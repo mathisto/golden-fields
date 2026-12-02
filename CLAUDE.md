@@ -8,6 +8,8 @@ A code-only open world in three.js WebGPU + TSL. Start here:
   pixel-metric definition.
 - `docs/HARNESS.md` — the iteration harness: run it, drive it through `window.fields`, read shots from
   `.scratch/shots/`.
+- `docs/ROADMAP.md` — the current plan; `docs/DECISIONS.md` — who decided what (MATT or AUTO); `docs/KNOWLEDGE.md`
+  — index of all research.
 - `docs/STYLE.md` — the living style guide (shared palette, light, grade, variation).
 - `docs/inspiration/README.md` — when Matt drops a link, look at it and log it there with tags and a takeaway.
 
