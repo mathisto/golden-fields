@@ -90,6 +90,22 @@ function alphaDbPerM(f, tc, rh) {
 const agr = (hm, d) => Math.max(0, 4.8 - ((2 * hm) / d) * (17 + 300 / d));
 const FADE = 128 / (0.03 * sampleRate); // pool entry and exit fades, 30 ms
 
+// Aeolian voice (kind 3): white noise through constant-peak band-passes at f, 3f and 5f with the lift harmonics'
+// power 1 : 0.6 : 0.1 (Selfridge), each band's gain from its noise-equivalent bandwidth (pi / 2 x f / Q), so the
+// sum has unit mean square and the record's dB is its level.
+function bandpass(f, Q) {
+  const w = (2 * Math.PI * f) / SR, al = Math.sin(w) / (2 * Q), a0 = 1 + al;
+  return [al / a0, 0, -al / a0, (-2 * Math.cos(w)) / a0, (1 - al) / a0];
+}
+const LIFT = [[1, 1], [3, 0.6], [5, 0.1]], LIFT_SUM = 1.7;
+// Aspen voice (kind 4): leaf taps as Poisson events (a random-amplitude kick to a 1.5 ms decaying envelope on white
+// noise), through 1.5-6 kHz (research said 2-8; darker after Matt's first listen), fluttering at the leaf rate; normalized by the shot-noise mean square, the band's share of
+// white noise and the flutter's mean square (1.06), so again the record's dB is its level.
+const TAP_DECAY = Math.exp(-1 / (0.0015 * SR)), TAP_HP = biquad('hp', 1500), TAP_LP = biquad('lp', 6000);
+let TAP_BAND = 0;
+for (let k = 1; k < 2048; k++) { const f = (k / 2048) * (SR / 2); TAP_BAND += power(TAP_HP, f) * power(TAP_LP, f); }
+TAP_BAND /= 2048;
+
 class Voice { // one noise voice: two biquads of state, glided level, pan angle and low-pass multiplier
   constructor(k) { this.k = k; this.z = new Float64Array(8); this.lev = 0; this.th = Math.PI / 4; this.m = 0; this.kind = -1; this.l = null; }
 }
@@ -235,8 +251,8 @@ class Mixer extends AudioWorkletProcessor {
       const comp = ((lx - A1.x) * Math.sin(wd) + (lz - A1.z) * Math.cos(wd)) / rhz; // +1: listener downwind
       const weather = ramp * ((comp >= 0 ? 3.5 : 7.5) * comp * Math.min(1, u10 / 5) + (sunEl < 0 ? 6 : 0));
       let db = q[8] - 20 * Math.log10(Math.max(r, 1)) - agr((hs + hl) / 2, r) + weather;
-      if (kind === 1) db -= v.alpha * r; // a tone loses exactly its own frequency's absorption
-      const amp = P0 * 10 ** (db / 20) * (kind === 1 ? Math.SQRT2 : Math.sqrt(3));
+      if (kind === 1 || kind === 3) db -= v.alpha * r; // a tonal voice loses exactly its own frequency's absorption
+      const amp = P0 * 10 ** (db / 20) * (kind === 1 ? Math.SQRT2 : kind === 2 ? Math.sqrt(3) : 1);
       // pan by the bearing the sound arrives from, relative to where we look; sqrt 2 keeps the channel-mean power
       const th = ((Math.sin(Math.atan2(A1.x - lx, A1.z - lz) - yaw) + 1) * Math.PI) / 4;
       const gl1 = amp * Math.SQRT2 * Math.cos(th), gr1 = amp * Math.SQRT2 * Math.sin(th);
@@ -245,7 +261,7 @@ class Mixer extends AudioWorkletProcessor {
       // resonant biquad + one-pole (docs/research/sound/s-a4-airfilter.js, 0.4-1 dB) replaces it with the first real
       // broadband point source; its per-weather table takes ~0.5 s to build, so build it in a Worker
       let k1 = 1;
-      if (kind === 2) {
+      if (kind === 2 || kind === 4) {
         const a4 = v.alpha4k * r;
         k1 = a4 < 0.05 ? 1 : 1 - Math.exp((-2 * Math.PI * Math.min(sampleRate * 0.45, 4000 / Math.sqrt(10 ** (a4 / 20) - 1))) / sampleRate);
       }
@@ -265,6 +281,38 @@ class Mixer extends AudioWorkletProcessor {
             const t = sn * cr + cs * sr; cs = cs * cr - sn * sr; sn = t;
             g += dg; gl += dgl; gr += dgr;
           }
+        } else if (kind === 3) {
+          if (v.bf !== f || v.bq !== q[13]) {
+            v.bf = f; v.bq = q[13];
+            v.bands = LIFT.map(([h]) => (h * f < SR * 0.45 ? bandpass(h * f, q[13]) : null));
+            v.bg = LIFT.map(([h, pw]) => Math.sqrt(pw / LIFT_SUM / ((1 / 3) * ((Math.PI * h * f) / (2 * q[13])) / (SR / 2))));
+          }
+          const s = (seed * 2654435761) ^ (e.id * 40503), z = (v.z ??= new Float64Array(12)), [b0, b1, b2] = v.bands, [g0, g1, g2] = v.bg;
+          let ae = A0.ae;
+          for (let i = 0; i < len; i++, we += dwe, ae += dae) {
+            const x = rand(s, Math.floor(ae * SR) | 0) * 2 - 1;
+            let y = g0 * bq(b0, z, 0, x);
+            if (b1) y += g1 * bq(b1, z, 4, x);
+            if (b2) y += g2 * bq(b2, z, 8, x);
+            if (!edge || (we >= on && we < off)) { const gy = g * y; L[i] += gl * gy; R[i] += gr * gy; }
+            g += dg; gl += dgl; gr += dgr;
+          }
+        } else if (kind === 4) {
+          const lam = f / SR, fl = q[13], s = (seed * 2654435761) ^ (e.id * 40503), z = (v.z ??= new Float64Array(8));
+          const ex = (lam * lam) / (1 - TAP_DECAY) ** 2 + (lam * (1 + 1 / 12)) / (1 - TAP_DECAY * TAP_DECAY); // E[env^2]
+          const norm = 1 / Math.sqrt((ex / 3) * TAP_BAND * 1.06), w1 = 2 * Math.PI * fl;
+          let ae = A0.ae, env = v.env ?? 0;
+          for (let i = 0; i < len; i++, we += dwe, ae += dae) {
+            const n = Math.floor(ae * SR) | 0;
+            if (rand(s, n) < lam) env += 0.5 + rand(s ^ 0x5bd1e995, n);
+            env *= TAP_DECAY;
+            const y = bq(TAP_LP, z, 4, bq(TAP_HP, z, 0, env * (rand(s ^ 0x27d4eb2f, n) * 2 - 1)));
+            // leaf groups flutter at slightly different rates, so the modulation smears into shimmer
+            const m = 1 + 0.2 * (Math.sin(w1 * ae) + Math.sin(w1 * 1.13 * ae + 2.1) + Math.sin(w1 * 0.87 * ae + 4.4));
+            if (!edge || (we >= on && we < off)) { const gy = g * y * m * norm; L[i] += gl * gy; R[i] += gr * gy; }
+            g += dg; gl += dgl; gr += dgr;
+          }
+          v.env = env;
         } else {
           const s = (seed * 2654435761) ^ (e.id * 40503);
           let ae = A0.ae, l0 = v.lp[0], l1 = v.lp[1];

@@ -14,17 +14,60 @@
 // (rad), [4] eye height above ground (m), [5] wind at the listener (m/s), [6] air voice dB(A), then VOICES x
 // [bearing, kind, dB(A), brightness (low-pass multiplier)]; then at EH the emitter header (count, listener x y z,
 // world t as hi + lo floats, time rate, speed of sound, air T, RH, wind bearing (toward, rad), U10, sun elevation)
-// and REC floats per record: [id, kind, x, y, z, vx, vy, vz, dB SPL at 1 m, freq, on - t, off - t, height above
-// ground]. Positions are at world time t; the mixer moves them on by velocity.
+// and REC floats per record: [id, kind, x, y, z, vx, vy, vz, dB SPL at 1 m, freq (aspen: taps per second), on - t,
+// off - t, height above ground, a (aeolian: Q; aspen: flutter Hz)]. Positions are at world time t; the mixer moves them on by velocity.
 import { windAtCpu, windClock, windDirCpu, windProfileCpu } from '../wind.js';
-import { fieldAtCpu, NATIVE, WOODS, PASTURE } from '../landcover.js';
-import { roadDcpu, roadOffCpu, XS, groundYcpu } from '../road.js';
+import { fieldAtCpu, fieldMemoFrame, NATIVE, WOODS, PASTURE } from '../landcover.js';
+import { roadDcpu, roadOffCpu, roadCenterXcpu, XS, groundYcpu } from '../road.js';
+import { fenceSidesCpu } from '../roadside.js';
+import { listBluffs } from '../bluff.js';
 
 export const NEAR = 4, FAR = 8, VOICES = NEAR + FAR, HEAD = 7, STRIDE = 4;
 export const EH = HEAD + VOICES * STRIDE, EHN = 16, REC = 16, MAX_REC = 512;
 export const snapFloats = (n = MAX_REC) => EH + EHN + n * REC;
 export const SNAP_FLOATS = snapFloats();
-export const EMIT_KIND = { tone: 1, noise: 2 };
+export const EMIT_KIND = { tone: 1, noise: 2, aeolian: 3, aspen: 4 };
+
+// The world's own emitters (M3), rebuilt every frame from the same fields the picture draws, in reserved id ranges
+// above anything the bridge places (ids are float32: exact below 2^24).
+//   wires   Aeolian tones (Selfridge; L1 §2.6, L4 §4): vortices shed at f = St U / D, St 0.2, from the wind across
+//           the wire; Q from the Reynolds number; intensity as U^6. Fence sides within 30 m (one voice at the
+//           nearest point, D 2.5 mm) and the power line within 60 m (D 12 mm, three conductors at ~12 m).
+//   aspen   one voice per bluff within 300 m at its center: a patter of leaf taps whose rate follows the wind at the
+//           crown, fluttering at 3-4.5 Hz (Roden and Pearcy via L4 §3); level set at the bluff's edge.
+// ponytail: no lock-in to string modes (tension unknown) and no wake noise; add them if the wires sound thin.
+const ST = 0.2, NU = 1.5e-5, D_FENCE = 0.0025, D_LINE = 0.012, LINE_H = 11.8;
+const aeolian = (U, D) => ({ freq: (ST * U) / D, Q: 100 / (4.624e-5 * ((U * D) / NU) + 0.98) }); // df / f in %
+const R_FENCE = 30, R_LINE = 60, R_ASPEN = 300, bluffs = [];
+function worldEmitters(p, clock, cam, out) {
+  const [wx, wz] = windDirCpu(p, 2);
+  const across = (dx, dz) => Math.abs(dx * wz - dz * wx); // the wind's share across a wire running (dx, dz)
+  for (const s of fenceSidesCpu(p, cam.x, cam.z, R_FENCE + 10)) {
+    let x, z;
+    if (s.onHwy) { z = Math.min(Math.max(cam.z, Math.min(s.az, s.bz)), Math.max(s.az, s.bz)); x = s.rowX(z); }
+    else { const u = Math.min(Math.max((cam.x - s.ax) * s.dx + (cam.z - s.az) * s.dz, 0), s.L); x = s.ax + s.dx * u; z = s.az + s.dz * u; }
+    if (Math.hypot(x - cam.x, z - cam.z) > R_FENCE) continue;
+    const w = windAtCpu(p, x, z, clock, 0.75), U = w.mean * w.gust * across(s.dx, s.dz);
+    if (U < 0.5) continue;
+    const a = aeolian(U, D_FENCE), strands = s.type ? 2 : 4;
+    out.push({ id: 2e6 + s.id, kind: 'aeolian', x, z, h: 0.75, db: p.wireLevel + 60 * Math.log10(U / 5) + 10 * Math.log10(strands), freq: a.freq, a: a.Q });
+  }
+  if (p.powerLines > 0.5 && p.road > 0.5) {
+    const z = cam.z, x = roadCenterXcpu(p, z) + roadOffCpu(p) + p.poleOffset;
+    if (Math.abs(x - cam.x) < R_LINE) {
+      const w = windAtCpu(p, x, z, clock, LINE_H), U = w.mean * w.gust * across(0, 1);
+      // the thicker conductor sheds more (intensity ~ D per unit length, UNVERIFIED), three of them
+      if (U > 0.5) { const a = aeolian(U, D_LINE); out.push({ id: 9e6, kind: 'aeolian', x, z, h: LINE_H, db: p.wireLevel + 60 * Math.log10(U / 5) + 10 * Math.log10((3 * D_LINE) / D_FENCE), freq: a.freq, a: a.Q }); }
+    }
+  }
+  for (const b of listBluffs(p, cam.x, cam.z, R_ASPEN, bluffs)) {
+    const w = windAtCpu(p, b.cx, b.cz, clock, b.H), U = w.mean * w.gust, R = b.R * Math.sqrt(b.aspect);
+    if (U < 0.3) continue;
+    // level at the edge, carried back to the center so spreading from there gives it at the edge
+    out.push({ id: 1e7 + b.id, kind: 'aspen', x: b.cx, z: b.cz, h: 0.6 * b.H, db: p.aspenLevel + 20 * Math.log10(R) + 20 * Math.log10(U / 3), freq: Math.min(6000, Math.max(100, 1500 * U / 3)), a: 3 + 1.5 * Math.min(1, U / 4) });
+  }
+  return out.sort((m, n) => m.id - n.id);
+}
 export const STEP = 768; // offline snapshot step, frames (16 ms at 48 kHz, six render quanta)
 const R_NEAR = 3, R_FAR = 25; // where each ring samples wind and cover, m
 const R0 = 0.6, R1 = 8, R2 = 200; // nearest plant, near/far split, edge of the far field (m)
@@ -56,10 +99,12 @@ const share = (a, b, h) => Math.log((b * b + h * h) / (a * a + h * h));
 const TOTAL0 = share(R0, R2, 1.35); // the bed's level is set for an eye at 1.35 m (the car window)
 
 // Write the snapshot for world time t and the listener at cam (x, z, h, yaw); force = a KIND name puts every voice
-// on that cover (audio shots that compare covers); emitters = point sources (see emitterAt). Returns the floats
-// written.
-export function writeScene(f32, p, t, cam, force = null, emitters = []) {
+// on that cover (audio shots that compare covers); placed = point sources from the bridge; world = false leaves out
+// the world's own emitters. Records beyond the buffer's room are dropped. Returns the floats written.
+export function writeScene(f32, p, t, cam, force = null, placed = [], world = true) {
+  fieldMemoFrame(p);
   const clock = windClock(p, t), yaw = (cam.yaw * Math.PI) / 180;
+  const emitters = world ? worldEmitters(p, clock, cam, [...placed]) : placed;
   const h = Math.max(cam.h, 0.3);
   // whole-bed level: rural levels of ~45 dB(A) with U10 near 7.5 m/s (ETSU curve, SOURCE), ~1.5 dB(A) per m/s of
   // canopy wind (tree data, SOURCE); faded out below ~1 m/s
@@ -88,14 +133,14 @@ export function writeScene(f32, p, t, cam, force = null, emitters = []) {
     }
   }
   // point emitters, in id order (the mixer sums in this order: deterministic)
-  const n = Math.min(emitters.length, MAX_REC), th = Math.fround(t);
+  const n = Math.min(emitters.length, Math.floor((f32.length - EH - EHN) / REC)), th = Math.fround(t);
   const [wx, wz] = windDirCpu(p, 10), wd = Math.atan2(wx, wz); // bearing the wind blows toward
   f32.set([n, cam.x, groundYcpu(p, cam.x, cam.z) + h, cam.z, th, t - th, 1, 331.3 * Math.sqrt(1 + p.airTemp / 273.15),
     p.airTemp, p.humidity, wd, clock.U * windProfileCpu(p, 10), p.sunElevation], EH);
   for (let i = 0; i < n; i++) {
     const e = emitters[i], dt = t - (e.t ?? 0), x = e.x + (e.vx ?? 0) * dt, z = e.z + (e.vz ?? 0) * dt, hs = e.h ?? 1;
     f32.set([e.id, EMIT_KIND[e.kind] ?? 1, x, groundYcpu(p, x, z) + hs, z, e.vx ?? 0, 0, e.vz ?? 0, e.db, e.freq ?? 1000,
-      (e.on ?? -1e9) - t, (e.off ?? 1e9) - t, hs], EH + EHN + i * REC);
+      (e.on ?? -1e9) - t, (e.off ?? 1e9) - t, hs, e.a ?? 0], EH + EHN + i * REC);
   }
   return snapFloats(n);
 }

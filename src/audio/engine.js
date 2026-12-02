@@ -5,7 +5,7 @@
 // event), with no page reload. listen() renders offline for audio shots, the twin of pixel shots.
 import { analyze, spectrogram, wav } from './analyze.js';
 import { sha256 } from '../shot.js';
-import { publish, writeScene, SNAP_FLOATS, STEP, snapFloats } from './scene.js';
+import { publish, writeScene, SNAP_FLOATS, STEP, snapFloats, EH } from './scene.js';
 
 const SR = 48000; // both contexts, whatever the device runs at, so audio shots hash the same everywhere
 const FULL_SCALE_PA = 2; // live output 1.0 = 2 Pa (100 dB SPL) before the listening gain
@@ -106,19 +106,20 @@ export function createAudio(app) {
 
 // Offline audio shot: render `secs` of the world's sound at the current state, analyze it, upload WAV + spectrogram.
 // opts.probe = {kind: 'sine' | 'pink', freq, db} adds the test voice at the listener; opts.kind ('canola', 'cereal',
-// ...) sets every ring voice to one cover; opts.bed = false silences the wind bed; opts.emit = [{kind: 'tone' |
+// ...) sets every ring voice to one cover; opts.bed = false silences the world (wind bed, wires, aspen), 'emitters'
+// keeps the world's point voices and drops the rustle bed; opts.emit = [{kind: 'tone' |
 // 'noise', x, z, h, vx, vz, db (SPL at 1 m), freq, on, off, t}] adds point emitters (positions at world time t,
 // default the shot's start). World time runs 1:1 with the audio: the scene is written for every STEP frames ahead of
 // the render and handed over whole, so the render needs no suspends.
 export async function listen(app, name, { secs = 4, probe = null, kind = null, bed = true, emit = [] } = {}) {
   const frames = Math.round(secs * SR), steps = Math.ceil(frames / STEP);
   const { params, t, cam } = app.state;
-  const emitters = emit.map((e, i) => ({ id: i + 1, t, ...e })), stride = snapFloats(emitters.length);
+  const emitters = emit.map((e, i) => ({ id: i + 1, t, ...e })), stride = snapFloats(Math.min(512, emitters.length + 64)); // + room for the world's own
   const timeline = new Float32Array(steps * stride);
   for (let i = 0; i < steps; i++) {
     const f = timeline.subarray(i * stride, (i + 1) * stride);
-    writeScene(f, params, t + (i * STEP) / SR, cam, kind, emitters);
-    if (!bed) f[1] = 0;
+    writeScene(f, params, t + (i * STEP) / SR, cam, kind, emitters, !!bed);
+    if (bed !== true) f[1] = 0; // 'emitters': the world's point voices without the rustle bed
   }
   const ctx = new OfflineAudioContext({ numberOfChannels: 2, length: frames, sampleRate: SR });
   const node = await addMixer(ctx, { seed: params.seed, probe, timeline, stride });
@@ -135,7 +136,7 @@ export async function listen(app, name, { secs = 4, probe = null, kind = null, b
   chans.forEach((c, i) => pcm.set(new Uint8Array(c.buffer, c.byteOffset, c.byteLength), i * frames * 4));
   const out = {
     name, secs, sampleRate: SR, t: app.state.t, golden: app.state.golden, cam: { ...app.state.cam }, probe,
-    kind, bed, emit: emitters.length, ...m, pcmSha256: await sha256(pcm), voices: (probe ? 1 : 0) + (bed ? 14 : 0) + emitters.length, beds: bed ? 1 : 0,
+    kind, bed, emit: emitters.length, world: bed ? timeline[EH] - emitters.length : 0, worldKinds: bed ? [...new Set(Array.from({ length: timeline[EH] }, (_, i) => timeline[EH + 16 + i * 16 + 1]))] : [], ...m, pcmSha256: await sha256(pcm), voices: (probe ? 1 : 0) + (bed === true ? 14 : 0) + timeline[EH], beds: bed ? 1 : 0,
     usPerQuantum: +((renderMs * 1000) / (frames / 128)).toFixed(1), ms: { render: +renderMs.toFixed(1), analyze: +analyzeMs.toFixed(1) },
     spec: [spec.width, spec.height],
   };

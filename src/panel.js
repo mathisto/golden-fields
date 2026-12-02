@@ -68,6 +68,8 @@ export function createPanel(app) {
   sound.add(app.audio, 'gainDb', 0, 50, 1).name('listening gain (dB)');
   add(sound, 'rustleLevel', 25, 65, 0.5).name('wind bed dB(A) at 3 m/s');
   add(sound, 'rustleSlope', 0, 4, 0.1).name('bed dB per m/s');
+  add(sound, 'wireLevel', 0, 70, 0.5).name('wires dB at 1 m, 5 m/s');
+  add(sound, 'aspenLevel', 0, 60, 0.5).name('aspen dB at the bluff edge');
 
   const road = gui.addFolder('Road');
   add(road, 'road', 0, 1, 1).name('show road');

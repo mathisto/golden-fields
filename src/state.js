@@ -90,6 +90,8 @@ export const DEFAULTS = {
   rustleLevel: 30.5,
   rustleSlope: 0.5,
   // air for sound: absorption (ISO 9613-1), the speed of sound (AUTO: a July afternoon)
+  wireLevel: 40, // dB SPL at 1 m from a fence strand with 5 m/s across it (UNVERIFIED, by ear); power lines follow
+  aspenLevel: 30, // dB SPL at a bluff's edge with 3 m/s at the crown (UNVERIFIED; set near Matt's wind bed)
   airTemp: 25, // C
   humidity: 45, // % RH
   // far canopy (R2 first cut)

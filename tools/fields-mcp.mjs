@@ -131,7 +131,7 @@ server.registerTool('listen', {
       .describe('test voice at the listener: sine at freq Hz, or pink noise; db is dB SPL'),
     kind: z.enum(['canola', 'cereal', 'pulse', 'grass', 'stubble', 'woods']).optional()
       .describe('put every rustle-ring voice on one cover (compare covers)'),
-    bed: z.boolean().optional().describe('false renders the probe alone, without the wind bed (default true)'),
+    bed: z.union([z.boolean(), z.literal('emitters')]).optional().describe('false: no world sound (probe and emit only); "emitters": the world\'s wires and aspen without the rustle bed (default true)'),
     emit: z.array(z.object({
       kind: z.enum(['tone', 'noise']), x: z.number(), z: z.number(), h: z.number().optional(),
       vx: z.number().optional(), vz: z.number().optional(), db: z.number(), freq: z.number().optional(),
