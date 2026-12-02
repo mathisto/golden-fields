@@ -15,6 +15,7 @@ import { shade } from './light.js';
 import { groundYcpu } from './road.js';
 import { fieldsOfQuarterMemo, Q, BOOM, GAUGE } from './landcover.js';
 import { balerPlan, balerAt, BALER, cutterPlan, cutterAt } from './hay.js';
+import { sloughCellCpu } from './slough.js';
 
 const U32 = 4294967296;
 const MAXP = 512, MAXW = 256; // box parts, wheels
@@ -62,6 +63,34 @@ export function basis(hx, hz, climb = 0, bank = 0) {
 // 'baler' (m the baler, x.tractor the tractor, x.pl and x.g its plan and place), 'plane', or 'baleField' (a field
 // with a baler plan, for cameras). m holds the place and frame for drawing; x.vx, x.vz the velocity. Pure: the
 // picture and the sound (audio/scene.js) share it
+// a machine goes around a slough, not through it: where its pass crosses the circle that clears a basin's outline
+// (radius 1.18 R, the edge noise's reach, plus DRY m; in the basin's own stretched frame), it follows that circle
+// from the pass's entry to its exit on the shorter arc instead, at the same progress along the chord: continuous,
+// and the same detour on every frame of the pass
+const DRY = 4;
+function dry(p, x, z, hx, hz) {
+  if (p.sloughs < 0.5) return [x, z, hx, hz];
+  const S = p.sloughCell, i0 = Math.floor(x / S - 0.5), j0 = Math.floor(z / S - 0.5);
+  for (let i = i0; i <= i0 + 1; i++) for (let j = j0; j <= j0 + 1; j++) {
+    const b = sloughCellCpu(p, i, j);
+    if (!b || b.state === 3) continue;
+    const c = Math.cos(-b.rot), sn = Math.sin(-b.rot), Ra = b.R * b.aspect, rho = 1.18 + DRY / b.R;
+    const dx = x - b.cx, dz = z - b.cz, lx = (dx * c - dz * sn) / Ra, lz = (dx * sn + dz * c) / b.R;
+    const r2 = lx * lx + lz * lz;
+    if (r2 >= rho * rho) continue;
+    let ux = (hx * c - hz * sn) / Ra, uz = (hx * sn + hz * c) / b.R;
+    const ul = Math.hypot(ux, uz); ux /= ul; uz /= ul;
+    const bb = lx * ux + lz * uz, q = Math.sqrt(bb * bb - r2 + rho * rho), t0 = -bb - q, t1 = -bb + q;
+    const th0 = Math.atan2(lz + t0 * uz, lx + t0 * ux), th1 = Math.atan2(lz + t1 * uz, lx + t1 * ux);
+    let dt = th1 - th0;
+    dt -= Math.round(dt / (2 * Math.PI)) * 2 * Math.PI;
+    const th = th0 + (-t0 / (t1 - t0)) * dt, sg = dt < 0 ? -1 : 1;
+    const toW = (ax, az) => [ax * Ra * c + az * b.R * sn, -ax * Ra * sn + az * b.R * c]; // the stretched frame back to the world
+    const [px, pz] = toW(rho * Math.cos(th), rho * Math.sin(th)), [tx, tz] = toW(-sg * Math.sin(th), sg * Math.cos(th)), tl = Math.hypot(tx, tz);
+    return [b.cx + px, b.cz + pz, tx / tl, tz / tl];
+  }
+  return [x, z, hx, hz];
+}
 export function machinesAround(p, t, cx, cz, put) {
   if ((p.machinery ?? 1) <= 0.5) return;
   const q0 = Math.floor((cx - RANGE) / Q), q1 = Math.floor((cx + RANGE) / Q);
@@ -84,9 +113,8 @@ export function machinesAround(p, t, cx, cz, put) {
       const tl = fract1((t + h01(f.id | 0, 5, p.seed) * period) / period) * period;
       const g = coverage(tl * v, a0, a1, cs, BOOM);
       if (!g) continue;
-      const x = ns ? g.c : g.a, z = ns ? g.a : g.c;
+      const [x, z, hx, hz] = dry(p, ns ? g.c : g.a, ns ? g.a : g.c, ns ? g.hc : g.ha, ns ? g.ha : g.hc);
       if (Math.hypot(x - cx, z - cz) > RANGE) continue;
-      const hx = ns ? g.hc : g.ha, hz = ns ? g.ha : g.hc;
       const m = { x, z, y: groundYcpu(p, x, z), yaw: Math.atan2(hx, hz), basis: basis(hx, hz), dist: tl * v };
       put('sprayer', m, f, { paint: h01(f.id | 0, 7, p.seed), vx: hx * v, vz: hz * v });
     }
@@ -99,9 +127,8 @@ export function machinesAround(p, t, cx, cz, put) {
         if (!pl) continue;
         const g = cutterAt(pl, t);
         if (!g) continue;
-        const x = pl.alongX ? g.along : g.c, z = pl.alongX ? g.c : g.along;
+        const [x, z, hx, hz] = dry(p, pl.alongX ? g.along : g.c, pl.alongX ? g.c : g.along, pl.alongX ? g.ha : g.hc, pl.alongX ? g.hc : g.ha);
         if (Math.hypot(x - cx, z - cz) > RANGE) continue;
-        const hx = pl.alongX ? g.ha : g.hc, hz = pl.alongX ? g.hc : g.ha;
         put('cutter', { x, z, y: groundYcpu(p, x, z), basis: basis(hx, hz), yaw: Math.atan2(hx, hz), dist: g.s }, f, { paint: h01(f.id | 0, 29, p.seed), vx: hx * pl.v, vz: hz * pl.v });
       }
     }
@@ -117,9 +144,8 @@ export function machinesAround(p, t, cx, cz, put) {
         if (!g || !gt) continue;
         const pos = (h) => (pl.alongX ? [h.along, h.c] : [h.c, h.along]);
         const hd = (h) => (pl.alongX ? [h.ha, h.hc] : [h.hc, h.ha]);
-        const [bx, bz] = pos(g), [tx, tz] = pos(gt);
-        if (Math.hypot(bx - cx, bz - cz) > RANGE) continue;
-        const [thx, thz] = hd(gt);
+        if (Math.hypot(pos(g)[0] - cx, pos(g)[1] - cz) > RANGE) continue;
+        const [bx, bz] = dry(p, ...pos(g), ...hd(g)), [tx, tz, thx, thz] = dry(p, ...pos(gt), ...hd(gt));
         // the baler points at the tractor's hitch
         const dx = tx - bx, dz = tz - bz;
         put('baler', { x: bx, z: bz, y: groundYcpu(p, bx, bz), basis: basis(dx, dz), yaw: Math.atan2(dx, dz), dist: g.s }, f, {

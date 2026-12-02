@@ -353,6 +353,12 @@ research sound/05 M1-M3 (levels design values, UNVERIFIED):
 Fixed in passing: on a return pass the drops came out farthest first, so the cycle waited for a drop up to 800 m away
 (`baleDrops` now sorts). Not yet: hydraulics and PTO whine on the windrower, the sprayer's pump, Matt's ear.
 
+Also fixed then: windrows, bales and machines ignored the sloughs, so a baler drove across open water through
+floating windrows. Windrows now end at the reeds (`sloughSD` per segment), bales and drops keep 2 m clear
+(`basinSD` against the field's basins, `sloughSDCpu`), and a machine whose pass meets a slough follows a circle
+clear of it (1.18 R + 4 m in the basin's frame) from the pass's entry to its exit (`machinery.js dry`); on the arc it
+runs up to ~1.6x its speed (arc over chord), left as is.
+
 ## What is where
 
 | File | Job |

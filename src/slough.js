@@ -48,6 +48,22 @@ export function sloughCellCpu(p, ci, cj) {
   return { cx, cz, R, aspect, rot, id: hash2(seed + 99991, ci, cj) % 65521, state, salt };
 }
 export function edgeCpu(id, th) { return 1 + 0.18 * gnoise(SALT + id, Math.cos(th) * 1.6 + id * 0.31, Math.sin(th) * 1.6); }
+// signed distance to the nearest keep-out basin (every state but cropped-through), the CPU twin of sloughSD
+export function sloughSDCpu(p, x, z) {
+  if (p.sloughs < 0.5) return 1e9;
+  const S = p.sloughCell, i0 = Math.floor(x / S - 0.5), j0 = Math.floor(z / S - 0.5);
+  let best = 1e9;
+  for (let i = i0; i <= i0 + 1; i++) for (let j = j0; j <= j0 + 1; j++) {
+    const b = sloughCellCpu(p, i, j);
+    if (b && b.state !== 3) best = Math.min(best, basinSD(b, x, z));
+  }
+  return best;
+}
+export function basinSD(b, x, z) {
+  const dx = x - b.cx, dz = z - b.cz, c = Math.cos(-b.rot), sn = Math.sin(-b.rot);
+  const lx = (dx * c - dz * sn) / (b.R * b.aspect), lz = (dx * sn + dz * c) / b.R;
+  return (Math.hypot(lx, lz) - edgeCpu(b.id, Math.atan2(lz, lx))) * b.R;
+}
 export function listSloughs(p, x, z, range, out) {
   const S = p.sloughCell;
   out.length = 0;

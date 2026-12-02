@@ -20,6 +20,7 @@ import { fieldAt, fieldsOfQuarterMemo, Q, HAY, WINDROW, PASTURE } from './landco
 import { gnoiseNode } from './noise-gpu.js';
 import { hash2 } from './noise.js';
 import { groundYcpu } from './road.js';
+import { sloughSD, sloughSDCpu, listSloughs, basinSD } from './slough.js';
 
 const U32 = 4294967296;
 const SEG = 1; // m per windrow segment (lumps along the row need it)
@@ -27,6 +28,7 @@ const NL = 34, NS = 300; // lines and segments per direction (~150 m around the 
 const XS = 5; // cross-section points
 const BALE_R = 4000; // m, bale range
 const BALE_CAP = 8192;
+const BALE_DRY = 2; // m from a slough's reed edge: no bale in the water or the reeds
 
 // A baler at work (docs/research/machinery/SYNTHESIS.md, item 5): about half of the windrowed fields are being
 // baled. The baler takes the windrow lines in order across the field, alternating direction, with a U-turn between
@@ -80,9 +82,12 @@ export function balerAt(pl, t) {
 export const cutterAt = balerAt; // the same line schedule
 // where baler plan pl drops its bales on line slot k: distances into the line in the baler's direction (the same
 // per-line hash the static bales use), so a drop time is (k L + into) / v on the cycle (the sound's baler script)
-export function baleDrops(f, pl, k) {
-  const li = pl.lis[k], fwd = k % 2 === 0, rh = (s) => hash2(f.id % 1000003, li, s) / U32, out = [];
-  for (let along = pl.b0 + rh(1) * 110, s = 2; along < pl.b1; s++) { out.push(fwd ? along - pl.b0 : pl.b1 - along); along += 90 + rh(s * 11) * 60; }
+export function baleDrops(p, f, pl, k) {
+  const li = pl.lis[k], fwd = k % 2 === 0, rh = (s) => hash2(f.id % 1000003, li, s) / U32, out = [], c = (li + 0.5) * WINDROW;
+  for (let along = pl.b0 + rh(1) * 110, s = 2; along < pl.b1; s++) {
+    if (sloughSDCpu(p, pl.alongX ? along : c, pl.alongX ? c : along) > BALE_DRY) out.push(fwd ? along - pl.b0 : pl.b1 - along);
+    along += 90 + rh(s * 11) * 60;
+  }
   return out.sort((a, b) => a - b); // nearest first on return passes too
 }
 export function createHay(u, groundH) {
@@ -121,7 +126,8 @@ export function createHay(u, groundH) {
     const laid = inCut.and(c.lessThan(u.cutProg.x.sub(1)).or(abs(c.sub(u.cutProg.x)).lessThan(1).and(midA.sub(u.cutProg.y).mul(u.cutProg.z).lessThan(0))));
     const isRows = f.hay.equal(float(HAY.windrows)).or(f.hay.equal(float(HAY.standing)).and(laid));
     const alive = f.crop.equal(float(PASTURE)).and(isRows).and(f.ns.equal(want))
-      .and(f.edge.greaterThan(10)).and(u.hay.greaterThan(0.5)).and(baled.not());
+      .and(f.edge.greaterThan(10)).and(u.hay.greaterThan(0.5)).and(baled.not())
+      .and(sloughSD(u, mid).greaterThan(1)); // not out over a slough's water and reeds
     // a windrow wanders a little and its crest is lumpy (rake and swather), all from noise along the row
     const n1 = gnoiseNode(int(811).add(k.mul(7)), vec2(a.div(6), c.mul(0.13)));
     const n2 = gnoiseNode(int(823), vec2(a.div(1.7), c.mul(0.29)));
@@ -305,7 +311,7 @@ export function createHay(u, groundH) {
       } else u.cutRect.value.set(0, 0, 0, 0);
     }
     const cx = Math.round(camera.position.x / 200) * 200, cz = Math.round(camera.position.z / 200) * 200;
-    const kk = [cx, cz, p.seed, p.cropMix, p.hay, p.hillAmp, p.hillWavelength, p.road, p.roadDivided].join('|');
+    const kk = [cx, cz, p.seed, p.cropMix, p.hay, p.hillAmp, p.hillWavelength, p.road, p.roadDivided, p.sloughs, p.sloughCell, p.sloughDensity, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
     if (kk === key) return;
     key = kk;
     let n = 0, fields = 0;
@@ -320,6 +326,7 @@ export function createHay(u, groundH) {
           const fx = (f.x0 + f.x1) / 2, fz = (f.z0 + f.z1) / 2;
           if (Math.hypot(fx - cx, fz - cz) > BALE_R + Q) continue;
           fields++;
+          const bs = listSloughs(p, fx, fz, Math.hypot(f.x1 - f.x0, f.z1 - f.z0) / 2 + 120, []).filter((b) => b.state !== 3); // keep-out basins on it
           // lines across the field; positions along each line from a per-line hash
           const alongX = f.ns === 0; // ns 0: windrows run along x at constant z
           const c0 = alongX ? f.z0 : f.x0, c1 = alongX ? f.z1 : f.x1;
@@ -330,7 +337,7 @@ export function createHay(u, groundH) {
             let along = b0 + rh(1) * 110;
             for (let s = 2; along < b1 && n < BALE_CAP; s++) {
               const x = alongX ? along : c, z = alongX ? c : along;
-              if (Math.hypot(x - cx, z - cz) < BALE_R) {
+              if (Math.hypot(x - cx, z - cz) < BALE_R && bs.every((b) => basinSD(b, x, z) > BALE_DRY)) { // none in a slough
                 const R = 0.78 + 0.1 * rh(s * 3);
                 const W = 1.25 + 0.3 * rh(s * 3 + 1);
                 a0[n * 4] = x; a0[n * 4 + 1] = groundYcpu(p, x, z) + R - 0.06; a0[n * 4 + 2] = z;
