@@ -18,6 +18,8 @@ export const DEFAULTS = {
   sunElevation: 35, // degrees (0-3 for sunset)
   sunAzimuth: 210, // degrees
   lighting: 0.6, // 0 = flat palette color, 1 = full lambert
+  sunGain: 0.75, // direct sun on surfaces (light.js shade)
+  ambientGain: 0.45, // skylight on surfaces (light.js shade)
   exposure: 1.0,
   hazeScale: 1, // x the physical aerial-perspective distance (2-3 for a hazy day)
   // sky: Hillaire LUT atmosphere (atmosphere.js) + a volumetric cumulus slab that also casts the shadows (clouds.js)

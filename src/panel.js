@@ -194,6 +194,8 @@ export function createPanel(app) {
   add(light, 'sunElevation', -4, 90, 0.1).name('sun elevation (deg)');
   add(light, 'sunAzimuth', 0, 360, 1);
   add(light, 'lighting', 0, 1, 0.01);
+  add(light, 'sunGain', 0, 2, 0.01).name('sun gain');
+  add(light, 'ambientGain', 0, 1.5, 0.01).name('skylight gain');
   add(light, 'exposure', 0.2, 3, 0.01);
   add(light, 'hazeScale', 0, 10, 0.01).name('aerial distance x');
 

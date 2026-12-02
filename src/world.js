@@ -162,7 +162,7 @@ export function createWorld(params, renderer) {
   const road = hot(createRoad, D, () => createRoad(u, H));
   const ditch = hot(createDitchGrass, D, () => createDitchGrass(u, H));
   const cars = hot(createCars, D, () => createCars(u));
-  const power = hot(createPowerLines, D, () => createPowerLines(u, H));
+  const power = hot(createPowerLines, D, () => createPowerLines(u));
   const sloughs = hot(createSloughs, D, () => createSloughs(u, H));
   const yards = hot(createFarmyards, D, () => createFarmyards(u));
   const cereal = hot(createCereal, D, () => createCereal(u, H));

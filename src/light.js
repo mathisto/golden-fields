@@ -9,9 +9,10 @@ export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null } =
   const ndl = dot(N, u.sunDir);
   // translucent surfaces (petals) also catch light from behind
   const lambert = max(ndl, 0).add(max(ndl.negate(), 0).mul(translucent));
-  let sun = lambert.mul(0.75).mul(u.clouds.shadow(worldPos)).mul(u.sunTint);
+  // the two gains are params (sunGain, ambientGain): tuning them needs no shader rebuild
+  let sun = lambert.mul(u.sunGain).mul(u.clouds.shadow(worldPos)).mul(u.sunTint);
   if (sunMul) sun = sun.mul(sunMul); // extra direct-sun occlusion a caller knows about (bluff shadows on plants)
-  const lit = mix(vec3(1), sun.add(u.skyTint.mul(0.45)), u.lighting);
+  const lit = mix(vec3(1), sun.add(u.skyTint.mul(u.ambientGain)), u.lighting);
   const c = base.mul(lit).mul(u.exposure);
   // aerial perspective from the same atmosphere that draws the sky: distant ground melts into the real horizon
   const ap = u.atmo.aerial(worldPos, cameraPosition);

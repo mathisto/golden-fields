@@ -218,6 +218,15 @@ cloud weather map re-centers every 8 km of drift.
   lights, adds aerial perspective and the knee), so a `light.js` edit recompiles one pipeline. Not done: it touches
   every material, transparency and alpha-to-coverage paths, and costs bandwidth at 5120x1440; it is the next lever
   if shared edits become frequent.
+- **Per-material compile cost (2026-12-02, measured serially).** Cloning each live material with a tiny code change
+  (forces fresh WGSL) and compiling it alone: 45 materials, 6.5 s in total; in a real reload they overlap to ~1.4 s.
+  Even trivial materials cost ~100 ms each (pipeline creation and node building, not shading code: `shade()` is two
+  texture taps and the knee), so the material count matters as much as size. Slowest: far canopy 570 ms, bluff
+  shells 440, ditch grass 384, aspen leaves 366, sloughs 284; the power line's three materials were ~620 ms because
+  every pole base and wire end evaluated the full ground function on the GPU, so the pole bases now come from the CPU
+  twins (records refreshed in follow). `shade()`'s two gains are params (`sunGain`, `ambientGain`): tuning them
+  needs no rebuild. A WGSL-changing `light.js` edit at G1 now reloads in ~1.6 s. Next levers: merge small materials
+  (the yard kit's five, machinery's two) and move more anchor points (sloughs, bluffs) to CPU records.
 - **Never build a second world in the page.** With the hot cache, a second `createWorld` reuses the live systems and
   `scene.add` moves their meshes into the new scene (an object has one parent); disposing it left the live view black.
   `fields.compileStats()` now measures the live world in place.

@@ -86,6 +86,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Franklin's gulls (12-40) wheel low behind every working baler; per-quarter field lists are memoized (cleared when a field param changes) so machinery and birds scan quarters cheaply (machinery 0.52 -> 0.13 ms CPU) | `birds.js`, `landcover.js` fieldsOfQuarterMemo | — |
 | 2026-12-02 | Grid-road traffic for the view: a stream per grid road and direction, a vehicle every ~20 km (real roads: 5-40 a day), 68-90 km/h, pickups 60%, grain trucks 20%; none in the valley | `cars.js` gridTrafficAt | `GSLOT`, `GPRES` |
 | 2026-12-02 | Dust plumes as capsule segments (1 s each, 70 s long), Gaussian across, erf along; wake sigma 1.5 m growing ~0.3 m/s^0.85, rising to ~10 m; coarse/fine decay 4 s / 40 s; no depth read (it split the render pass and broke the GPU timer): a fade toward the ground under each segment instead | `dust.js` | `dust` param off; constants in `follow` |
+| 2026-12-02 | Power-line pole bases come from the CPU twins (records), with CPU hashes for the jitter, lean and tint: pole positions moved slightly; shade()'s sun and skylight gains became params with the same values | `powerlines.js`, `light.js` | — |
 
 ## Open (needs Matt eventually, not blocking)
 
