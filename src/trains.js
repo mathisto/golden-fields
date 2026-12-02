@@ -88,6 +88,15 @@ export function createTrains(u) {
       col = mix(col, vec3(0.85, 0.84, 0.8), band);
       col = mix(col, mix(vec3(0.05), vec3(0.85, 0.7, 0.1), stripes), rear);
       col = mix(col, vec3(0.03, 0.035, 0.04), glass);
+      // the long hood's doors (dark seams every ~1.3 m below the band), the cab's side windows, the radiator grille at
+      // the rear top (a locomotive read as a red box)
+      const hoodZ = step(vQ.z, 0.3).mul(step(-0.47, vQ.z));
+      const seam = step(0.9, abs(vQ.z.mul(17).fract().sub(0.5)).mul(2)).mul(step(0.08, vQ.y)).mul(step(vQ.y, 0.5)).mul(hoodZ);
+      const sideWin = step(0.3, vQ.z).mul(step(vQ.z, 0.42)).mul(step(0.66, vQ.y)).mul(step(vQ.y, 0.84)).mul(step(0.45, abs(vQ.x)));
+      const grille = step(vQ.z, -0.3).mul(step(-0.46, vQ.z)).mul(step(0.7, vQ.y)).mul(step(abs(vQ.z.mul(60).fract().sub(0.5)), 0.25));
+      col = mix(col, col.mul(0.45), seam.mul(vLoco));
+      col = mix(col, vec3(0.03, 0.035, 0.04), sideWin.mul(vLoco));
+      col = mix(col, vec3(0.08, 0.07, 0.07), grille.mul(vLoco));
       col = mix(col, vec3(0.06), step(vQ.y, 0.06));
       return shade(u, col, N, p);
     })();
@@ -96,20 +105,48 @@ export function createTrains(u) {
   const bodies = new THREE.Mesh(bodyGeo, bodyMat);
   bodies.name = 'train-bodies';
 
-  // ---------- trucks: two dark blocks per vehicle ----------
+  // ---------- trucks: two per vehicle, and a fuel tank between a locomotive's ----------
+  // (three instances per vehicle; the third is the locomotive's fuel tank, hidden under a hopper. Without it the sky
+  // showed between a locomotive's trucks and the body floated over them, R1)
   const truckMat = new THREE.MeshBasicNodeMaterial();
   {
-    const vi = instanceIndex.div(uint(2)), k = instanceIndex.mod(uint(2));
+    const vi = instanceIndex.div(uint(3)), k = instanceIndex.mod(uint(3));
     const t0 = R0.element(vi), t1 = R1.element(vi);
-    const tl = select(t1.x.lessThan(0.5), float(LOCO.L), float(HOPPER.L));
-    const off = select(k.equal(uint(0)), tl.mul(0.36), tl.mul(-0.36));
+    const loco = t1.x.lessThan(0.5);
+    const tl = select(loco, float(LOCO.L), float(HOPPER.L));
+    const isTank = k.equal(uint(2));
+    const off = select(k.equal(uint(0)), tl.mul(0.36), select(k.equal(uint(1)), tl.mul(-0.36), float(0)));
     const q = positionGeometry;
-    const local = vec3(q.x.mul(2.6), q.y.add(0.5).mul(1.05), q.z.mul(select(t1.x.lessThan(0.5), float(4.2), float(2.6))).add(off));
+    // a truck: 2.6 m wide, 1.05 m tall, 4.2 m (three axles) or 2.6 m long; the tank: 2.7 m wide, 9 m long, from
+    // 0.35 m up to the frame
+    const sz = select(isTank, float(9), select(loco, float(4.2), float(2.6)));
+    const local = select(isTank, vec3(q.x.mul(2.7), q.y.add(0.5).mul(0.8).add(0.35), q.z.mul(sz)),
+      vec3(q.x.mul(2.6), q.y.add(0.5).mul(1.05), q.z.mul(sz).add(off)));
     const yaw = select(t0.w.greaterThan(0), float(0), float(Math.PI));
     const c = cos(yaw), s = sin(yaw);
-    truckMat.positionNode = select(t1.y.lessThan(-0.5), vec3(0, -1e5, 0),
+    const hide = t1.y.lessThan(-0.5).or(isTank.and(loco.not()));
+    truckMat.positionNode = select(hide, vec3(0, -1e5, 0),
       t0.xyz.add(vec3(local.x.mul(c).add(local.z.mul(s)), local.y, local.z.mul(c).sub(local.x.mul(s)))));
-    truckMat.colorNode = Fn(() => shade(u, vec3(0.05, 0.045, 0.04), vec3(0, 1, 0), positionWorld))();
+    const vQ = varying(q), vTank = varying(select(isTank, float(1), float(0))), vAx = varying(select(loco, float(3), float(2)));
+    const vN = varying(normalize(vec3(q.x.mul(c).add(q.z.mul(s)), q.y.mul(0.6), q.z.mul(c).sub(q.x.mul(s)))));
+    truckMat.colorNode = Fn(() => {
+      // wheels on the truck's sides: one dark disc per axle with a lighter rim and hub, the side frame over them
+      const za = vQ.z.add(0.5).mul(vAx); // 0..axles along the truck
+      const wz = za.fract().sub(0.5), wy = vQ.y.add(0.5).sub(0.42);
+      const r = length(vec2(wz.mul(1.4), wy.mul(1.6)));
+      const side = step(0.45, abs(vQ.x));
+      const wheel = step(r, 0.42).mul(side);
+      const rim = step(0.34, r).mul(wheel), hub = step(r, 0.1).mul(wheel);
+      const frameBar = step(0.55, vQ.y.add(0.5)).mul(step(vQ.y.add(0.5), 0.8)).mul(side);
+      let col = vec3(0.05, 0.045, 0.04);
+      col = mix(col, vec3(0.13, 0.1, 0.08), wheel); // rusty steel
+      col = mix(col, vec3(0.2, 0.17, 0.14), rim.add(hub).min(1));
+      col = mix(col, vec3(0.07, 0.065, 0.06), frameBar);
+      // the tank: dark gray, rounded toward its top and bottom
+      const tankC = vec3(0.1, 0.1, 0.1).mul(mix(0.7, 1.2, smoothstep(-0.5, 0.3, vQ.y)));
+      col = mix(col, tankC, vTank);
+      return shade(u, col, normalize(vN), positionWorld);
+    })();
   }
   const trucks = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), truckMat);
   trucks.name = 'train-trucks';
@@ -180,7 +217,7 @@ export function createTrains(u) {
       }
     }
     for (const a of [a0, a1]) a.value.needsUpdate = true;
-    bodies.count = n; trucks.count = n * 2; glows.count = n * 2;
+    bodies.count = n; trucks.count = n * 3; glows.count = n * 2;
     stats.trains = trains; stats.vehicles = n;
   }
   function dispose() { for (const m of [bodies, trucks, glows]) { m.geometry.dispose(); m.material.dispose(); } }
