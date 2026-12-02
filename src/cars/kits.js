@@ -145,6 +145,50 @@ export function hopper(lead = true) {
   return B;
 }
 
+// Travel trailer, bumper pull (05 RV row; rvshare / Camping World dimension guides, SNIPPET): 8.0 m coupler to
+// bumper, a 6.8 m (22 ft) box 2.44 m wide, roof 3.05 m plus the A/C, a rounded front cap with its window, a tandem
+// just behind the box center, the A-frame tongue with twin propane bottles. The door and awning are on the curb side
+// (-x; +x is the left of a body heading +z).
+export const RV = { L: 8.0, box: 1.2, axles: [4.75, 5.55], r: 0.33 };
+export function rv() {
+  const B = new Builder(), L = RV.L, Z = (d) => L / 2 - d, hw = 1.22, d0 = RV.box, yb = 0.56, yt = 3.05;
+  const [a0, a1] = RV.axles, wl = RV.r + 0.12;
+  sheet(B, [[Z(d0), yb], [Z(d0), 2.15, true], [Z(d0 + 0.2), 2.7, true], [Z(d0 + 0.55), 2.98, true], [Z(d0 + 0.9), yt],
+    [Z(L - 0.08), yt, true], [Z(L), yt - 0.1, true], [Z(L), yb], [Z(a1 + wl), yb], [Z(a1 + wl - 0.1), 0.86], [Z(a0 - wl + 0.1), 0.86], [Z(a0 - wl), yb]],
+    hw, { b: 0.08, mat: MAT.paint });
+  box(B, [0, (yb + 0.86) / 2, Z((a0 + a1) / 2)], [0.9, (0.86 - yb) / 2, wl + (a1 - a0) / 2 - 0.05], { b: 0, mat: MAT.under }); // wheel-well liner
+  // the graphic: a dark band low on each side and a thin one under the roof line
+  for (const sx of [-1, 1]) {
+    box(B, [sx * (hw + 0.004), 1.05, Z((d0 + 0.4 + a0 - wl) / 2)], [0.006, 0.12, (a0 - wl - d0 - 0.4) / 2], { b: 0, mat: MAT.trim });
+    box(B, [sx * (hw + 0.004), 2.78, Z((d0 + 0.9 + L - 0.15) / 2)], [0.006, 0.035, (L - 0.15 - d0 - 0.9) / 2], { b: 0, mat: MAT.trim });
+  }
+  // windows: the front cap, two each side, the door and its window on the curb side, a rear window
+  panel(B, [[-0.8, 2.25, Z(d0 + 0.08)], [0.8, 2.25, Z(d0 + 0.08)], [0.8, 2.62, Z(d0 + 0.24)], [-0.8, 2.62, Z(d0 + 0.24)]], [0, 0.4, 1], { mat: MAT.glass });
+  for (const sx of [-1, 1]) for (const [d, l] of [[d0 + 1.2, 0.55], [L - 1.0, 0.45]]) box(B, [sx * (hw + 0.006), 2.15, Z(d)], [0.008, 0.32, l], { b: 0.01, mat: MAT.glass });
+  box(B, [hw + 0.006, 2.2, Z(d0 + 3.2)], [0.008, 0.28, 0.7], { b: 0.01, mat: MAT.glass });
+  box(B, [-hw - 0.006, 1.45, Z(d0 + 2.4)], [0.01, 0.95, 0.33], { b: 0.01, mat: MAT.panel });
+  box(B, [-hw - 0.014, 2.0, Z(d0 + 2.4)], [0.008, 0.22, 0.18], { b: 0.01, mat: MAT.glass });
+  box(B, [-hw - 0.02, 0.45, Z(d0 + 2.4)], [0.12, 0.03, 0.3], { b: 0.01, mat: MAT.alu });
+  box(B, [-hw - 0.06, 2.88, Z((d0 + 1.0 + L - 1.4) / 2)], [0.06, 0.06, (L - 1.4 - d0 - 1.0) / 2], { b: 0.03, mat: MAT.trim });
+  box(B, [0, 2.0, Z(L) - 0.006], [0.45, 0.22, 0.008], { b: 0.01, mat: MAT.glass });
+  // roof: the A/C shroud and two vents
+  box(B, [0, yt + 0.12, Z(d0 + 2.9)], [0.38, 0.12, 0.5], { b: 0.08, mat: MAT.panel });
+  for (const d of [d0 + 1.3, L - 1.3]) box(B, [0.3, yt + 0.05, Z(d)], [0.22, 0.05, 0.22], { b: 0.02, mat: MAT.panel });
+  // frame and belly, rear bumper (the sewer hose tube) with tail lamps
+  for (const sx of [-1, 1]) box(B, [sx * 0.85, yb - 0.08, Z((d0 + L) / 2)], [0.04, 0.08, (L - d0) / 2 - 0.05], { b: 0.01, mat: MAT.under });
+  box(B, [0, yb + 0.02, Z((d0 + L) / 2)], [hw - 0.05, 0.03, (L - d0) / 2 - 0.05], { b: 0.01, mat: MAT.under });
+  box(B, [0, yb - 0.05, Z(L) + 0.06], [hw - 0.05, 0.05, 0.05], { b: 0.01, mat: MAT.alu });
+  for (const sx of [-1, 1]) box(B, [sx * (hw - 0.2), 0.8, Z(L) - 0.01], [0.13, 0.06, 0.02], { b: 0.01, mat: MAT.tail });
+  for (const sx of [-1, 1]) box(B, [sx * (hw + 0.01), 0.95, Z((a0 + a1) / 2)], [0.012, 0.03, 0.03], { b: 0, mat: MAT.amber });
+  // tongue: two rails converging on the coupler, the jack, two propane bottles and their cover, safety chains
+  for (const sx of [-1, 1]) for (let i = 0; i < 6; i++) { const t = (i + 0.5) / 6; box(B, [sx * 0.55 * t, 0.5, Z(0.1 + (d0 - 0.1) * t)], [0.045, 0.06, (d0 - 0.1) / 12 + 0.02], { b: 0.01, mat: MAT.under }); }
+  box(B, [0, 0.5, Z(0.1)], [0.06, 0.06, 0.12], { b: 0.02, mat: MAT.under });
+  lathe(B, [0, 0.25, Z(0.55)], [[0.035, 0], [0.035, 0.6]], { axis: 'y', seg: 8, mat: MAT.alu });
+  for (const sx of [-1, 1]) lathe(B, [sx * 0.19, 0.56, Z(0.85)], [[0.12, 0], [0.16, 0.08], [0.16, 0.45], [0.1, 0.56], [0.04, 0.6]], { axis: 'y', seg: 12, mat: MAT.panel });
+  box(B, [0, 1.12, Z(0.85)], [0.38, 0.06, 0.22], { b: 0.04, mat: MAT.trim });
+  return B;
+}
+
 // Light vehicles as station lofts (05 section 5, lane 6 6.4). Lines are [d, value] pairs, d meters back from the
 // front bumper: yr roof/hood top, ybl beltline, ysh shoulder, yb bottom, w body half width, wr greenhouse half
 // width at the roof; side and top list the d ranges with side glass and top glass (windshield, backlight); bed
@@ -234,4 +278,4 @@ export function lightVehicle(sp) {
 
 // archetype -> generator (ARCH ids from cars.js); the kit covers only these, the old tube draws the rest
 export const KITS = { 0: () => lightVehicle(LIGHT[0]), 1: () => lightVehicle(LIGHT[1]), 2: () => lightVehicle(LIGHT[2]),
-  3: () => lightVehicle(LIGHT[3]), 4: () => lightVehicle(LIGHT[4]), 5: () => tractor(), 6: () => van53(), 7: () => hopper(true), 9: () => hopper(false) };
+  3: () => lightVehicle(LIGHT[3]), 4: () => lightVehicle(LIGHT[4]), 5: () => tractor(), 6: () => van53(), 7: () => hopper(true), 8: () => rv(), 9: () => hopper(false) };

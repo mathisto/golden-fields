@@ -12,7 +12,7 @@ import {
   normalize, cross, dot, length, dFdx, dFdy, reflect, attributeArray, storage, instanceIndex, positionLocal, positionGeometry,
   positionWorld, cameraPosition, varying, color, Fn, exp, uv, uniform, attribute,
 } from 'three/tsl';
-import { KITS, TRACTOR, HOPPER, LIGHT } from './cars/kits.js';
+import { KITS, TRACTOR, HOPPER, LIGHT, RV } from './cars/kits.js';
 import { MAT } from './cars/mesh.js';
 import { shade } from './light.js';
 import { hash2 } from './noise.js';
@@ -61,7 +61,17 @@ function nextFront(a, next, Lb, sz = 1) {
   if (next === undefined) return Lb;
   if (a === ARCH.tractor) return TRACTOR.fifth * sz - (PIN[next] ?? 0.9);
   if (a === ARCH.hopper) return HOPPER.fifth - (PIN[next] ?? 0.9); // the lead's own fifth wheel, over its deck
-  return Lb + (next === ARCH.rv ? 1.4 : -0.9);
+  return Lb + (next === ARCH.rv ? 0.1 : -0.9); // the RV's coupler tip just behind the bumper, over the ball
+}
+// axle positions, m back from the body's front, and the wheel radius
+function axlesOf(a, Lb, sz) {
+  const P = PRESET[a];
+  if (a === ARCH.tractor) return [TRACTOR.axles.map((d) => d * sz), P[12] * sz];
+  if (a === ARCH.trailer) return [[Lb - 3.82, Lb - 2.58], P[12]];
+  if (a === ARCH.hopper) return [HOPPER.leadAxles, P[12]];
+  if (a === ARCH.pup) return [HOPPER.pupAxles, P[12]];
+  if (a === ARCH.rv) return [RV.axles, RV.r];
+  return [LIGHT[a].axles.map((d) => d * sz), LIGHT[a].r * sz];
 }
 const chainLen = (chain) => chain.reduce((acc, c, i) => acc + nextFront(c, chain[i + 1], PRESET[c][0]), 0);
 const KCUM = []; { let c = 0; for (const k of KINDS) { c += k.w; KCUM.push(c); } }
@@ -141,13 +151,16 @@ function garageRow() {
 export function garageCam(p0, kind, view = "side", fov = 8) {
   const p = { ...p0, roadCurve: 0 }; // a straight road: views square to the body
   const v = garageRow()[kind], L = chainLen(KINDS[kind].chain), x = roadCenterXcpu(p, v.z) - (roadOffCpu(p) + LANE);
-  const zc = v.z - L / 2, size = Math.max(L * 0.3, 3.5); // frame height, m (32:9 frame: width 3.6x)
-  const d = size / 2 / Math.tan((fov * Math.PI) / 360), h = 1.4; // h above the ground; yaw 0 looks toward -z
+  const H = Math.max(...KINDS[kind].chain.map((c) => PRESET[c][2])), zc = v.z - L / 2;
+  const size = Math.max(L * 0.33, H * 1.25, 3.5); // frame height, m (32:9 frame: width 3.6x)
+  const d = size / 2 / Math.tan((fov * Math.PI) / 360); // yaw 0 looks toward -z
+  // eye at half the body height above the road (cam.h is above the ground under the camera: the ditch, a hill)
+  const at = (cx, cz) => groundYcpu(p, x, zc) + H / 2 - groundYcpu(p, cx, cz);
   const cams = {
-    side: { x: x + d, z: zc, h, yaw: 90, pitch: 0 }, front: { x, z: v.z + d, h, yaw: 0, pitch: 0 },
-    rear: { x, z: v.z - L - d, h, yaw: 180, pitch: 0 }, top: { x: x + 0.01, z: zc, h: d, yaw: 90, pitch: -89.9 },
-    34: { x: x + d * 0.7, z: v.z + d * 0.7, h, yaw: 45, pitch: 0 },
+    side: { x: x + d, z: zc }, front: { x, z: v.z + d, yaw: 0 }, rear: { x, z: v.z - L - d, yaw: 180 },
+    top: { x: x + 0.01, z: zc, h: d, pitch: -89.9 }, 34: { x: x + d * 0.7, z: v.z + d * 0.7, yaw: 45 },
   };
+  for (const c of Object.values(cams)) Object.assign(c, { h: c.h ?? at(c.x, c.z), yaw: c.yaw ?? 90, pitch: c.pitch ?? 0 });
   return { cam: cams[view], set: { garage: kind + 1, fov, ditchGrass: 0, roadCurve: 0 } };
 }
 
@@ -522,10 +535,8 @@ export function createCars(u) {
         A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = a >= ARCH.trailer ? dirt * 0.5 : dirt;
         nb++;
         // wheels: axles at the front overhang and the wheelbase (trucks: tandems)
-        const wr = (LIGHT[a]?.r ?? P[12]) * sz, fo = P[4] * Lb, wb = P[3] * Lb;
-        const axles = a === ARCH.tractor ? TRACTOR.axles.map((d) => d * sz) : a === ARCH.trailer ? [Lb - 3.82, Lb - 2.58]
-          : a === ARCH.hopper ? HOPPER.leadAxles : a === ARCH.pup ? HOPPER.pupAxles : a === ARCH.rv ? [Lb * 0.58] : LIGHT[a] ? LIGHT[a].axles.map((d) => d * sz) : [fo, fo + wb];
-        const wwid = a >= ARCH.tractor ? 0.55 : 0.24;
+        const [axles, wr] = axlesOf(a, Lb, sz);
+        const wwid = a >= ARCH.tractor && a !== ARCH.rv ? 0.55 : 0.24;
         const half = P[1] * sz / 2 - wwid / 2 - 0.02;
         const spin = (v.s - back) / wr;
         const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -fz, rz = fx;
@@ -565,9 +576,8 @@ export function createCars(u) {
         const col = a === ARCH.hopper ? [0.5, 0.42, 0.3] : pc;
         A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = dirt;
         nb++;
-        const wr = (LIGHT[a]?.r ?? P[12]) * sz, fo = P[4] * Lb, wb = P[3] * Lb;
-        const axles = a === ARCH.tractor ? TRACTOR.axles.map((d) => d * sz) : a === ARCH.hopper ? HOPPER.leadAxles : LIGHT[a] ? LIGHT[a].axles.map((d) => d * sz) : [fo, fo + wb];
-        const wwid = a >= ARCH.tractor ? 0.55 : 0.24;
+        const [axles, wr] = axlesOf(a, Lb, sz);
+        const wwid = a >= ARCH.tractor && a !== ARCH.rv ? 0.55 : 0.24;
         const half = P[1] * sz / 2 - wwid / 2 - 0.02;
         const spin = (v.s - back) / wr;
         for (const ax of axles) {

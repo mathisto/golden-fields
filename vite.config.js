@@ -4,7 +4,7 @@
 // (over Vite's websocket), so tools/fields-mcp.mjs can drive the app without a browser tool.
 import { defineConfig } from 'vite';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 import { PNG } from 'pngjs';
 import { createDeflate, createGunzip, crc32, gunzipSync } from 'node:zlib';
@@ -96,6 +96,20 @@ function rpcPlugin() {
         return list[0];
       }
 
+      // An edit and a call sent in the same breath race the file watcher: the call could reach the page before Vite
+      // has even seen the change, and run the old code. Hold a call until the watcher has caught up with src/.
+      let seen = 0;
+      const saw = (f) => { try { seen = Math.max(seen, statSync(f).mtimeMs); } catch {} };
+      server.watcher.on('change', saw).on('add', saw);
+      const newest = () => readdirSync(resolve(import.meta.dirname, 'src'), { withFileTypes: true, recursive: true })
+        .reduce((m, e) => (e.isFile() ? Math.max(m, statSync(resolve(e.parentPath, e.name)).mtimeMs) : m), 0);
+      const caughtUp = async () => {
+        if (newest() <= seen) return;
+        for (let i = 0; i < 50 && newest() > seen; i++) await new Promise((r) => setTimeout(r, 20));
+        await new Promise((r) => setTimeout(r, 50)); // let Vite send the update ahead of the call
+      };
+      seen = newest();
+
       server.middlewares.use('/__fields/rpc', async (req, res) => {
         res.setHeader('content-type', 'application/json');
         if (req.method === 'GET') {
@@ -109,6 +123,7 @@ function rpcPlugin() {
             res.statusCode = 503;
             return res.end(JSON.stringify({ ok: false, error: 'No fields page is open. Open http://localhost:5199 (preview_start "fields").' }));
           }
+          await caughtUp();
           const rid = ++rids;
           const result = await new Promise((ok) => {
             const timer = setTimeout(() => { pending.delete(rid); ok({ ok: false, error: `timed out after ${timeoutMs} ms (is the page hidden or stuck?)` }); }, timeoutMs);
