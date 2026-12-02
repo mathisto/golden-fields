@@ -27,6 +27,7 @@ import { createLegumes } from './legumes.js';
 import { createHay } from './hay.js';
 import { createLakes } from './lakes.js';
 import { valleyCoverAt } from './landcover.js';
+import { gnoiseNode } from './noise-gpu.js';
 import { shade } from './light.js';
 import { createTurbines } from './turbines.js';
 import { createTrees } from './trees.js';
@@ -133,7 +134,10 @@ export function createWorld(params, renderer) {
     const sel = smoothstep(hv.sub(w), hv.add(w), coverage);
     const ground = color(palette.canolaGap);
     const base = mix(ground, mix(green, gold, sel), u.groundPattern);
-    return shade(u, mix(base, forestFloor, vWoods), N, positionWorld);
+    // the floor under the aspens: dark litter with brighter grass and sun flecks, faded out with distance
+    const fl = gnoiseNode(int(u.seed).add(721), xz.div(3.7)).mul(0.6).add(gnoiseNode(int(u.seed).add(723), xz.div(0.9)).mul(0.4));
+    const floorC = forestFloor.mul(mix(float(1), mix(0.7, 1.5, fl.mul(0.5).add(0.5)), float(1).sub(smoothstep(30, 200, dist))));
+    return shade(u, mix(base, floorC, vWoods), N, positionWorld);
   })();
   const terrain = new THREE.Mesh(flatGrid(), mat);
   terrain.name = 'terrain';
