@@ -78,7 +78,8 @@ export function createBridge(app) {
     if (opts.golden) {
       const g = GOLDEN[opts.golden];
       if (!g) throw new Error(`unknown golden "${opts.golden}". Known: ${Object.keys(GOLDEN).join(', ')}`);
-      Object.assign(state.cam, g.cam); state.t = g.t; state.golden = opts.golden;
+      Object.assign(state.cam, g.cam); if (g.set) Object.assign(state.params, g.set);
+      state.t = g.t; state.golden = opts.golden;
     }
     if (opts.cam) { Object.assign(state.cam, opts.cam); state.golden = null; }
     if (opts.set) for (const [k, v] of Object.entries(opts.set)) {

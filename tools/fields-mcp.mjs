@@ -60,7 +60,7 @@ function summary(m) {
 }
 
 const shotOpts = {
-  golden: z.enum(['G1', 'G2', 'G3', 'G4']).optional().describe('golden camera (sets camera and time)'),
+  golden: z.string().optional().describe('golden view: G1-G4 (field), P1 one plant, P2 contact sheet of 10, P3 plant from above, F1/F2 patch (see src/cameras.js)'),
   cam: z.object({ x: z.number(), z: z.number(), h: z.number(), yaw: z.number(), pitch: z.number() }).partial().optional()
     .describe('free camera; h is eye height above ground in m, yaw/pitch in degrees'),
   set: z.record(z.string(), z.number()).optional().describe('param overrides for this shot only, e.g. {"goldCoverage": 0.6}'),

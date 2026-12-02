@@ -32,12 +32,35 @@ export function createPanel(app) {
   add(terrain, 'hillWavelength', 50, 2000, 10).name('hill wavelength (m)');
 
   const mat = gui.addFolder('Gold-to-green test material');
+  add(mat, 'groundPattern', 0, 1, 1).name('show test pattern');
   add(mat, 'goldCoverage', 0, 1, 0.01);
   add(mat, 'grazingGain', 0, 2, 0.01);
   add(mat, 'gustAmp', 0, 1, 0.01);
   add(mat, 'gustWavelength', 5, 400, 1).name('gust wavelength (m)');
   add(mat, 'gustSpeed', 0, 30, 0.1).name('gust speed (m/s)');
   add(mat, 'windDir', 0, 360, 1).name('wind toward (deg)');
+
+  const plant = gui.addFolder('Canola');
+  plant.add(p, 'plantLayout', { 'one plant': 0, 'row of 10': 1, patch: 2 }).name('layout').onChange(on);
+  add(plant, 'plants', 0, 1, 1).name('show plants');
+  add(plant, 'plantSeed', 0, 500, 1).name('plant seed');
+  add(plant, 'patchSize', 1, 60, 0.5).name('patch size (m)');
+  add(plant, 'plantSpacing', 0.06, 0.5, 0.005).name('spacing (m)');
+  add(plant, 'plantJitter', 0, 1.5, 0.01).name('jitter');
+  add(plant, 'plantHeightMin', 0.3, 1.8, 0.01).name('height min (m)');
+  add(plant, 'plantHeightMax', 0.3, 1.8, 0.01).name('height max (m)');
+  add(plant, 'branchesMin', 0, 6, 1).name('branches min');
+  add(plant, 'branchesMax', 0, 6, 1).name('branches max');
+  add(plant, 'branchLow', 0, 1, 0.01).name('branch low');
+  add(plant, 'branchHigh', 0, 1, 0.01).name('branch high');
+  add(plant, 'branchSpread', 0, 0.5, 0.005).name('branch spread (m)');
+  add(plant, 'budsPerRaceme', 0, 12, 1).name('buds / raceme');
+  add(plant, 'floretsPerRaceme', 0, 22, 1).name('flowers / raceme');
+  add(plant, 'flowerSize', 0.005, 0.08, 0.001).name('flower size (m)');
+  add(plant, 'clusterRadius', 0, 0.12, 0.001).name('cluster radius (m)');
+  add(plant, 'flowerTilt', 0, 90, 1).name('flower tilt (deg)');
+  add(plant, 'podsPerRaceme', 0, 10, 1).name('pods / raceme');
+  add(plant, 'podLength', 0, 0.12, 0.002).name('pod length (m)');
 
   const light = gui.addFolder('Light');
   add(light, 'sunElevation', 0, 90, 0.5);

@@ -8,6 +8,10 @@ export const palette = {
   aspen: 0x0e140d,
   cloudBase: 0x5d7a8d,
   asphalt: 0x737370,
+  // plant parts: placeholders, not measured (photos show stalks only blurred and in shadow)
+  stalkGreen: 0x4d6b22,
+  podGreen: 0x5c7a2a,
+  budGreen: 0x9fa232,
   skyHorizon: 0xc4ced6, // placeholder, not measured
   skyZenith: 0x6d8fb4, // placeholder, not measured
 };

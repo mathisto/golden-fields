@@ -8,6 +8,7 @@ import {
 } from 'three/tsl';
 import { unitHeightNode } from './noise-gpu.js';
 import { palette } from './palette.js';
+import { createCanola } from './plant/canola.js';
 
 const SIZE = 8000; // m
 const SEGS = 800; // 10 m quads
@@ -31,6 +32,8 @@ export function createWorld(params) {
   u.time = uniform(0);
   u.sunDir = uniform(new THREE.Vector3(0, 1, 0));
   u.windVec = uniform(new THREE.Vector2(1, 0));
+  u.plantCount = uniform(1);
+  u.plantCols = uniform(1);
 
   const gold = color(palette.canolaGold);
   const green = color(palette.ditchGreen);
@@ -63,7 +66,8 @@ export function createWorld(params) {
     const hv = hash(int(cell.x).mul(73856093).bitXor(int(cell.y).mul(19349663)).add(int(u.seed).mul(83492791)));
     const w = clamp(dist.mul(0.002), 0.02, 0.5);
     const sel = smoothstep(hv.sub(w), hv.add(w), coverage);
-    const base = mix(green, gold, sel);
+    const ground = color(palette.canolaGap);
+    const base = mix(ground, mix(green, gold, sel), u.groundPattern);
     const lambert = max(dot(N, u.sunDir), 0);
     const lit = mix(float(1), lambert.mul(0.75).add(0.45), u.lighting);
     const c = base.mul(lit).mul(u.exposure);
@@ -73,6 +77,10 @@ export function createWorld(params) {
   const terrain = new THREE.Mesh(flatGrid(), mat);
   terrain.frustumCulled = false;
   scene.add(terrain);
+
+  // --- canola ---
+  const canola = createCanola(u, H);
+  scene.add(canola.group);
 
   // --- sky dome, follows the camera ---
   const skyMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false });
@@ -92,6 +100,7 @@ export function createWorld(params) {
     u.sunDir.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
     const wd = (p.windDir * Math.PI) / 180;
     u.windVec.value.set(Math.sin(wd), Math.cos(wd));
+    canola.apply(p);
   }
 
   function follow(camera) {
@@ -99,8 +108,8 @@ export function createWorld(params) {
   }
 
   function dispose() {
-    mat.dispose(); sky.geometry.dispose(); skyMat.dispose();
+    mat.dispose(); sky.geometry.dispose(); skyMat.dispose(); canola.dispose();
   }
 
-  return { scene, apply, follow, dispose };
+  return { scene, apply, follow, dispose, canola };
 }

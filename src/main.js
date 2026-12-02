@@ -34,6 +34,7 @@ const app = {
     const g = GOLDEN[id];
     if (!g) throw new Error(`unknown golden "${id}". Known: ${Object.keys(GOLDEN).join(', ')}`);
     Object.assign(state.cam, g.cam);
+    if (g.set) Object.assign(state.params, g.set);
     state.t = g.t;
     state.golden = id;
     app.changed();

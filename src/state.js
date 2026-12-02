@@ -21,6 +21,28 @@ export const DEFAULTS = {
   exposure: 1.0,
   fogDensity: 0.00035, // 1/m
   fov: 30, // vertical degrees; at 32:9 that is about 87 degrees horizontal
+  groundPattern: 0, // 1 = the M0 gold/green test pattern, 0 = plain ground under the crop
+  // canola (M1). Botany: 06-real-prairie.md 2.1. Branch numbers are UNVERIFIED starting points.
+  plants: 1, // 0 hides the plants
+  plantLayout: 2, // 0 = one plant, 1 = row of 10 (contact sheet), 2 = patch
+  plantSeed: 0, // offset into the plant ids, to flip through individuals
+  patchSize: 16, // m, side of the square patch
+  plantSpacing: 0.12, // m; 0.12 is ~70 plants/m2 (field 54-86)
+  plantJitter: 0.8, // fraction of spacing
+  plantHeightMin: 1.0, // m
+  plantHeightMax: 1.2,
+  branchesMin: 3,
+  branchesMax: 6,
+  branchLow: 0.45, // where side racemes leave the main stem, fraction of its height
+  branchHigh: 0.8,
+  branchSpread: 0.14, // m, how far a branch tip sits from the stem
+  budsPerRaceme: 6,
+  floretsPerRaceme: 18, // open flowers per raceme
+  flowerSize: 0.024, // m across one flower (real: ~17 mm)
+  clusterRadius: 0.035, // m, outer radius of the open-flower cluster
+  flowerTilt: 40, // degrees from facing straight up
+  podsPerRaceme: 8,
+  podLength: 0.05, // m
 };
 
 export const CAM_DEFAULT = { x: 0, z: 0, h: 1.35, yaw: 0, pitch: 0 };
@@ -49,6 +71,8 @@ function fromURL() {
 }
 
 export const state = (window.__fieldsState ??= fromURL());
+// new params added during a session appear with their defaults on the next hot reload
+for (const [k, v] of Object.entries(DEFAULTS)) if (!(k in state.params)) state.params[k] = v;
 
 let urlTimer = 0;
 export function syncURL() {
