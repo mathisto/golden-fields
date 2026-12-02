@@ -111,6 +111,8 @@ export const DEFAULTS = {
   moonPhase: 0, // 0 new (no moon) .. 1 full
   moonElevation: 20, // deg
   moonAzimuth: 160, // deg (as sunAzimuth: 0 north, 90 east) // the sky's turn at t = 0 (17.6 h: a July evening, the galactic center due south)
+  aurora: 0, // northern lights on dark nights (aurora.js): 0 off, 1 a typical southern-Saskatchewan display, 3 a storm
+  auroraDist: 500, // km north to the band (8 deg up at 500 km, 17 deg at 300)
   shelterbelts: 1, // field shelterbelts on the north-south quarter lines (shelterbelts.js); 0 off, >1 more
   cattle: 1, // herds on the grazed pastures (cattle.js; 0 = none, up to 2 = twice the herds)
   waterfowl: 1, // ducks, coots and broods on the sloughs (waterfowl.js; 0 = none)

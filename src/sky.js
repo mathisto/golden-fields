@@ -9,12 +9,13 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, vec3, int, exp, pow, acos, cos, max, min, clamp, dot, mix, normalize, smoothstep, positionWorld,
-  cameraPosition, If,
+  cameraPosition, If, uniform,
 } from 'three/tsl';
 import { fbmNode } from './noise-gpu.js';
 import { displayKnee } from './atmosphere.js';
 import { skyAmbient } from './clouds.js';
 import { starSky, moonSky } from './stars.js';
+import { auroraSky } from './aurora.js';
 
 function cirrusDensity(u, xz) {
   const seed = int(u.seed);
@@ -32,6 +33,8 @@ function cirrusDensity(u, xz) {
 
 // ---------- the sky dome ----------
 export function createSky(u) {
+  u.aurora ??= uniform(0);
+  u.auroraDist ??= uniform(500);
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false });
   const atmo = u.atmo;
   mat.colorNode = Fn(() => {
@@ -48,6 +51,8 @@ export function createSky(u) {
     If(u.starsOut.add(u.milkyWayOut).greaterThan(0.0001).and(u.stars.greaterThan(0.5)), () => { st.assign(starSky(u, dir, col, trans)); });
     // the moon (a uniform branch: skipped when it is new or down)
     If(u.moonOn.greaterThan(0.001), () => { st.assign(st.add(moonSky(u, dir, trans))); });
+    // the aurora (aurora.js): a uniform branch, only when switched on and the sky is dark enough for stars
+    If(u.aurora.greaterThan(0).and(u.starsOut.greaterThan(0.01)), () => { st.assign(st.add(auroraSky(u, dir, trans).mul(u.starsOut))); });
     col = col.add(st);
 
     const up = max(dir.y, 0.0005);

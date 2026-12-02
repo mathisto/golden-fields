@@ -213,6 +213,8 @@ export function createPanel(app) {
   add(light, 'moonPhase', 0, 1, 0.01).name('moon phase (0 new, 1 full)');
   add(light, 'moonElevation', -5, 70, 0.5).name('moon elevation');
   add(light, 'moonAzimuth', 0, 360, 1).name('moon azimuth');
+  add(light, 'aurora', 0, 4, 0.05).name('aurora');
+  add(light, 'auroraDist', 150, 1100, 10).name('aurora distance (km N)');
   add(light, 'exposure', 0.2, 3, 0.01);
   add(light, 'adaptation', 0, 1, 0.01).name('twilight adaptation');
   add(light, 'adaptMaxEV', 0, 20, 0.5).name('adaptation cap (EV)');
