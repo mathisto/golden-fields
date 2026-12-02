@@ -439,3 +439,22 @@ Sources: `04-composition-drawing.md` item 10 (MHS: field belts north-south again
 3. Drawn as an instanced wall per belt (no tree geometry): lumpy rounded crown, ragged sides, gaps, tapered ends,
    leaf-cluster mottling; the ground profile comes from the CPU. Reads well from the road (100 m to 9 km); close up
    it is a smooth wall (real trees along belts near the camera, as for the bluffs, are the next step).
+
+
+## Addendum (2026-12-02, after Matt's feedback: "shimmering way too much" up close, "green lumps" far away)
+
+**Near (`trees.js`).** Measured: in 1/30 s nearly every crown pixel changed. Causes: every leaf card spun at 4 Hz
+(0.35 rad) and showed its pale underside by |quake|, so it flashed at 8 Hz; the leaf disks were hard cutouts with
+alpha test, which crawl as they move; sub-pixel disks sparkled at range. Fixes: quake 0.12 rad and only within ~60 m;
+the underside only from gust silvering, as a smooth share; disk edges a pixel wide through alpha to coverage, no alpha
+test; below ~2 px the card merges into one opaque blob; cards 1.4 m (fuller crowns). With the wind stopped a frame
+pair now differs in 0.14% of pixels; with wind, what changes is the sway itself.
+
+**Far (`fartrees.js`, research `07-far-impostors.md`).** Bluff shells, belt walls, farmyard hedge boxes and the valley
+woods layer were smooth surfaces with no tree-scale shape, though a 10 m crown 2 km off is ~13 px wide at 5120.
+Now ~24k camera-facing crowns stand where those surfaces are (bluff edges every ~6 m domed shorter at the edge, a
+sparse inside, belt rows, yard rows, valley woods on a 15 m grid where the CPU woods mask is high), each a lobed crown
+with sphere normals lit by the sun (cones for spruce), a trunk, coverage through alpha to coverage, merged into one
+mass below a few pixels; the surfaces drop under them as fill (shells 80%, belt walls 70%, yard hedges 60%, woods
+layer 75%). Aspen, ash and poplar hand over from the real trees at 300-350 m; spruce, caragana and yard rows start at
+~80 m. +0.07 ms at G1. `farTrees` 0 restores the old look.
