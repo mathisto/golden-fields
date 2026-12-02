@@ -294,7 +294,7 @@ Each is a measured exit check. "Shot" means an offline audio shot through `field
 | A5 | Determinism | the same audio shot twice, after a page reload and after an unrelated hot reload: identical PCM hash |
 | A6 | Loop speed | worklet edit to new sound ≤ 300 ms; a 4 s shot rendered and written ≤ 1.5 s; numbers-only ≤ 1 s |
 | A7 | Distance chain | a probe tone at 1 km: attenuation at 1 / 2 / 4 kHz matches ISO 9613-1 at the scene's T/RH within 1 dB; Agr at 100 m within 0.5 dB of the formula; arrival delay d / c within 1 ms; Doppler ratio within 0.5% |
-| A8 | Wind | rustle level slope 1.5 ± 0.5 dB(A) per m/s over 1-6 m/s; A-weighted energy mostly in 500 Hz-10 kHz; spectral centroid canola < cereal < grass; the gust in G1 reaches the left and right ring voices with the lag the field predicts |
+| A8 | Wind | rustle level slope as set (Matt's ear 2026-12-02: 0.5 dB per m/s at 30.5 dB(A); the literature's 1.5 was near-field) within ± 0.2 over 2-6 m/s; A-weighted energy mostly in 500 Hz-10 kHz; spectral centroid canola < cereal < grass; the gust in G1 reaches the left and right ring voices with the lag the field predicts |
 | A9 | Traffic | pass-by LAmax at 15 m ~75 (car) / ~80 (truck) dB(A); stream LAeq ~58 / 51 / 45 / 40 dB at 50 / 200 / 500 / 1000 m; all ±3 dB |
 | A10 | Trains | horn partials at 311/370/466 Hz ±2%, ≥ 96 dB within 30 m; wayside ~82 dB(A) at 25 m ±3; whistle-post timing and pattern per CROR 14(l) |
 | A11 | Turbines | one turbine ~37 dB(A) at 500 m and ~28 at 1 km ±3; AM at 3x the rotor rate, 2-3 dB depth by day |
