@@ -14,7 +14,7 @@ import {
   positionWorld, fract, fwidth, sqrt, color, Loop, int, If, Discard, atan,
 } from 'three/tsl';
 import { shade } from './light.js';
-import { groundYcpu } from './road.js';
+import { groundYcpu, roadClearCpu } from './road.js';
 import { listBluffs, edgeCpu } from './bluff.js';
 import { beltsAt, BELT_SPECIES, beltPoint } from './shelterbelts.js';
 import { yardOfCpu, Q, YARD } from './landcover.js';
@@ -157,27 +157,60 @@ export function createFarTrees(u) {
   // the valley woods (the far canopy's crown layer): clumps of aspens on a world-aligned 24 m grid where the woods
   // mask is high, within 4 km; sampled only when the camera moves 400 m (valleyCoverSmoothCpu is not cheap)
   const woods = []; let wKey = '';
-  function sampleWoods(p, cx, cz) {
-    const kk = [Math.round(cx / 400), Math.round(cz / 400), p.seed, p.valley, p.valleyZ, p.valleyWidth, p.valleyDepth, p.road, p.roadX].join('|');
-    if (kk === wKey) return;
-    wKey = kk;
-    woods.length = 0;
-    if (!(p.valley > 0.5)) return;
-    const G = 15, R = 3500, half = p.valleyWidth / 2 + 50;
-    for (let gx = Math.floor((cx - R) / G); gx <= Math.ceil((cx + R) / G); gx++) {
-      for (let gz = Math.floor((cz - R) / G); gz <= Math.ceil((cz + R) / G); gz++) {
-        const x0 = gx * G, z0 = gz * G;
-        if (valleyBandCpu(p, x0, z0) > half) continue;
+  // chunks of 480 m, each sampled once (until a valley param changes); moving only samples the chunks coming into
+  // range (re-sampling the whole 7 km window every 400 m of travel was a ~100 ms hitch)
+  const CH = 480, chunks = new Map(); let chKey = '';
+  function woodsChunk(p, qx, qz) {
+    const out = [];
+    const G = 15, C = 60;
+    const bandMax = Math.max(p.valleyWidth / 2 + 850, p.valleyFloor / 2 + (1.2 * p.valleyDepth) / 0.055 + 50);
+    const wAt = (x, z) => valleyCoverSmoothCpu(p, x, z).woods;
+    // The walls with woods reach past the main band: side coulees ~1.8 km from the centerline, and the road coulee
+    // ~3 km along the highway (its woods had no crowns). So: a 60 m coarse pass, then the 15 m grid only inside
+    // coarse cells that touch woods (the mask changes over ~100 m).
+    if (valleyBandCpu(p, qx * CH + CH / 2, qz * CH + CH / 2) > bandMax + CH) return out;
+    for (let a = 0; a < CH / C; a++) for (let b = 0; b < CH / C; b++) {
+      const x0 = qx * CH + a * C, z0 = qz * CH + b * C;
+      if (valleyBandCpu(p, x0 + C / 2, z0 + C / 2) > bandMax) continue;
+      if (Math.max(wAt(x0, z0), wAt(x0 + C, z0), wAt(x0, z0 + C), wAt(x0 + C, z0 + C), wAt(x0 + C / 2, z0 + C / 2)) < 0.2) continue;
+      for (let i = 0; i < C / G; i++) for (let j = 0; j < C / G; j++) {
+        const gx = Math.round(x0 / G) + i, gz = Math.round(z0 / G) + j;
         const r = h01(gx, gz, 8811);
-        const x = x0 + (r - 0.5) * 10, z = z0 + (h01(gx, gz, 8813) - 0.5) * 10;
-        const w = valleyCoverSmoothCpu(p, x, z).woods;
-        if (w < 0.55) continue;
-        woods.push([x, z, r]);
+        const x = gx * G + (r - 0.5) * 10, z = gz * G + (h01(gx, gz, 8813) - 0.5) * 10;
+        if (wAt(x, z) < 0.55) continue;
+        // not on the highway (the road coulee's walls carry woods right down to the pavement) nor on the rail line
+        if (p.road > 0.5 && roadClearCpu(p, x, z) < 22) continue;
+        if (p.rail > 0.5 && Math.abs(x - p.railX) < 25) continue;
+        out.push([x, z, r, groundYcpu(p, x, z)]); // its ground height once, here
       }
     }
+    return out;
+  }
+  function sampleWoods(p, cx, cz) {
+    const kk = [Math.round(cx / 400), Math.round(cz / 400), p.seed, p.valley, p.valleyZ, p.valleyWidth, p.valleyDepth, p.valleyFloor, p.road, p.roadX, p.roadCurve, p.roadCurveLen, p.roadDivided, p.rail, p.railX, p.hillWavelength].join('|');
+    if (kk === wKey) return;
+    wKey = kk;
+    const ck = kk.slice(kk.indexOf('|', kk.indexOf('|') + 1) + 1);
+    if (ck !== chKey) { chunks.clear(); chKey = ck; }
+    woods.length = 0;
+    if (!(p.valley > 0.5)) return;
+    const R = 3500;
+    for (let qx = Math.floor((cx - R) / CH); qx <= Math.floor((cx + R) / CH); qx++) {
+      for (let qz = Math.floor((cz - R) / CH); qz <= Math.floor((cz + R) / CH); qz++) {
+        const k = qx + ',' + qz;
+        let ch = chunks.get(k);
+        if (!ch) { ch = woodsChunk(p, qx, qz); chunks.set(k, ch); }
+        for (const w of ch) if (Math.hypot(w[0] - cx, w[1] - cz) <= R) woods.push(w);
+      }
+    }
+    if (chunks.size > 2000) chunks.clear(); // a long flight: start over (the next refresh refills what is near)
   }
   const bl = [];
   let key = '';
+  // ground heights by tree position, kept across refreshes (the same trees recur as the camera moves; the lookups
+  // were most of a ~70 ms refresh every 150 m of travel); cleared when the world's params change
+  const gy = new Map(); let gyKey = '';
+  const bluffTrees = new Map();
   function follow(camera, p) {
     group.visible = p.trees > 0.5 && (p.farTrees ?? 1) > 0;
     if (!group.visible) return;
@@ -186,43 +219,62 @@ export function createFarTrees(u) {
       p.treeHeightMax, p.shelterbelts, p.farmyards, p.farmDensity, p.road, p.roadX, p.valley, p.rail, p.treeRange, p.hillAmp].join('|');
     if (kk === key) return;
     key = kk;
+    const gk = kk.slice(kk.indexOf('|', kk.indexOf('|') + 1) + 1) + '|' + [p.hillWavelength, p.valleyZ, p.valleyWidth, p.valleyDepth, p.valleyFloor, p.roadCurve, p.roadCurveLen, p.roadDivided].join('|');
+    if (gk !== gyKey || gy.size > 400000) { gy.clear(); bluffTrees.clear(); gyKey = gk; }
+    const groundAt = (x, z) => {
+      const k = x + ',' + z; // exact: a rounded key could hand one tree another's height (history-dependent shots)
+      let y = gy.get(k);
+      if (y === undefined) { y = groundYcpu(p, x, z); gy.set(k, y); }
+      return y;
+    };
     const A0 = arrs[0].value.array, A1 = arrs[1].value.array;
     let n = 0;
     const nearReal = (p.treeRange ?? 350) - 50;
-    const put = (x, z, H, R, kind, seed, near) => {
+    const put = (x, z, H, R, kind, seed, near, y) => {
       if (n >= MAXT) return;
       const d = Math.hypot(x - camera.position.x, z - camera.position.z);
       if (d > RANGE || d < near - 5) return;
       const i = n * 4;
-      A0[i] = x; A0[i + 1] = groundYcpu(p, x, z); A0[i + 2] = z; A0[i + 3] = H;
+      A0[i] = x; A0[i + 1] = y ?? groundAt(x, z); A0[i + 2] = z; A0[i + 3] = H;
       A1[i] = R; A1[i + 1] = kind; A1[i + 2] = seed; A1[i + 3] = near;
       n++;
     };
     // bluffs: around the edge every ~6 m, a sparse inside on a jittered 10 m grid
     listBluffs(p, cx, cz, RANGE, bl);
     for (const b of bl) {
-      const c = Math.cos(b.rot), s = Math.sin(b.rot);
-      const ring = 2 * Math.PI * b.R * Math.sqrt((1 + b.aspect * b.aspect) / 2);
-      const m = Math.max(8, Math.round(ring / 6));
-      for (let k = 0; k < m; k++) {
-        const th = (k + h01(b.id, k, 3)) / m * 2 * Math.PI;
-        const e = edgeCpu(b.id, th) + 0.5 / b.R; // at the outline, so the edge trees' trunks stand in front of the shell
-        const lx = Math.cos(th) * e * b.R * b.aspect, lz = Math.sin(th) * e * b.R;
-        const r = h01(b.id, k, 7);
-        const H = b.H * (0.62 + 0.25 * r); // a bluff domes: younger, shorter suckers at its edge
-        put(b.cx + lx * c - lz * s, b.cz + lx * s + lz * c, H, H * (0.17 + 0.08 * h01(b.id, k, 9)), 0, h01(b.id, k, 11), nearReal);
+      // each bluff's trees once (until a param changes): [x, z, H, R, near, seed] by bluff id; ground from the memo
+      const bk = b.id + '|' + b.cx + '|' + b.cz;
+      let tr = bluffTrees.get(bk);
+      if (!tr) {
+        tr = [];
+        const c = Math.cos(b.rot), s = Math.sin(b.rot);
+        const ring = 2 * Math.PI * b.R * Math.sqrt((1 + b.aspect * b.aspect) / 2);
+        const m = Math.max(8, Math.round(ring / 6));
+        for (let k = 0; k < m; k++) {
+          const th = (k + h01(b.id, k, 3)) / m * 2 * Math.PI;
+          const e = edgeCpu(b.id, th) + 0.5 / b.R; // at the outline, so the edge trees' trunks stand in front of the shell
+          const lx = Math.cos(th) * e * b.R * b.aspect, lz = Math.sin(th) * e * b.R;
+          const r = h01(b.id, k, 7);
+          const H = b.H * (0.62 + 0.25 * r); // a bluff domes: younger, shorter suckers at its edge
+          const x = b.cx + lx * c - lz * s, z = b.cz + lx * s + lz * c;
+          tr.push(x, z, H, H * (0.17 + 0.08 * h01(b.id, k, 9)), -1, h01(b.id, k, 11), groundAt(x, z)); // near -1: nearReal
+        }
+        for (let gx = -b.R * b.aspect; gx < b.R * b.aspect; gx += 10) for (let gz = -b.R; gz < b.R; gz += 10) {
+          const jx = gx + (h01(b.id + 7, Math.round(gx), Math.round(gz)) - 0.5) * 7, jz = gz + (h01(b.id + 9, Math.round(gx), Math.round(gz)) - 0.5) * 7;
+          const lx = jx / (b.R * b.aspect), lz = jz / b.R;
+          if (Math.hypot(lx, lz) > edgeCpu(b.id, Math.atan2(lz, lx)) * 0.82) continue;
+          const r = h01(b.id + 3, Math.round(jx), Math.round(jz));
+          const rad = Math.hypot(lx, lz);
+          const H = b.H * (0.78 + 0.32 * (1 - rad * rad)) * (0.9 + 0.2 * r);
+          const x = b.cx + jx * c - jz * s, z = b.cz + jx * s + jz * c;
+          tr.push(x, z, H, H * 0.2, 60, r, groundAt(x, z)); // real trees stand only in the edge band: the inside's crowns come in from 60 m
+        }
+        bluffTrees.set(bk, tr);
       }
-      for (let gx = -b.R * b.aspect; gx < b.R * b.aspect; gx += 10) for (let gz = -b.R; gz < b.R; gz += 10) {
-        const jx = gx + (h01(b.id + 7, Math.round(gx), Math.round(gz)) - 0.5) * 7, jz = gz + (h01(b.id + 9, Math.round(gx), Math.round(gz)) - 0.5) * 7;
-        const lx = jx / (b.R * b.aspect), lz = jz / b.R;
-        if (Math.hypot(lx, lz) > edgeCpu(b.id, Math.atan2(lz, lx)) * 0.82) continue;
-        const r = h01(b.id + 3, Math.round(jx), Math.round(jz));
-        const rad = Math.hypot(lx, lz);
-        const H = b.H * (0.78 + 0.32 * (1 - rad * rad)) * (0.9 + 0.2 * r);
-        put(b.cx + jx * c - jz * s, b.cz + jx * s + jz * c, H, H * 0.2, 0, r, 60); // real trees stand only in the edge band: the inside's crowns come in from 60 m
-      }
+      for (let i = 0; i < tr.length; i += 7) put(tr[i], tr[i + 1], tr[i + 2], tr[i + 3], 0, tr[i + 5], tr[i + 4] < 0 ? nearReal : tr[i + 4], tr[i + 6]);
       stats.bluffs = bl.length;
     }
+    if (bluffTrees.size > 4000) bluffTrees.clear();
     // field shelterbelts: along each row every ~5 m (ash and poplar hand over from real trees; spruce, caragana do not)
     if ((p.shelterbelts ?? 1) > 0) {
       const belts = beltsAt(p, cx, cz, RANGE);
@@ -264,9 +316,9 @@ export function createFarTrees(u) {
     }
     // valley woods: clumps of a few aspens each (a wider, lumpier crown), from beyond the real woods' 140 m
     sampleWoods(p, camera.position.x, camera.position.z);
-    for (const [x, z, r] of woods) {
+    for (const [x, z, r, y] of woods) {
       const H = 9 + 5 * r;
-      put(x, z, H, H * (0.2 + 0.08 * h01(Math.round(x), Math.round(z), 5)), 0, r, 140);
+      put(x, z, H, H * (0.2 + 0.08 * h01(Math.round(x), Math.round(z), 5)), 0, r, 140, y);
     }
     stats.woods = woods.length;
     for (const a of arrs) a.value.needsUpdate = true;
