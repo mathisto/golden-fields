@@ -11,7 +11,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, vec4, sin, cos, max, min, abs, mix, select, step, smoothstep, normalize, cross, dot, length, Fn, varying,
   attributeArray, storage, instanceIndex, vertexIndex, uint, cameraPosition, cameraProjectionMatrix, screenSize,
-  positionWorld, fract, fwidth, sqrt, color, Loop, int, If, Discard,
+  positionWorld, fract, fwidth, sqrt, color, Loop, int, If, Discard, atan,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { groundYcpu } from './road.js';
@@ -84,7 +84,10 @@ export function createFarTrees(u) {
         const lx = a.sub(0.5).mul(float(2).sub(lr.mul(2))).mul(0.9);
         const ly = b.sub(0.5).mul(halfH.mul(2).sub(lr.mul(2)).max(0)).add(select(fi.lessThan(0.5), halfH.sub(lr).mul(0.7), float(0)));
         const d = vec2(cx.sub(lx), cy.sub(ly));
-        const r = length(d).div(lr);
+        // a ragged lobe: its radius wobbles with the angle (leaf clusters sticking out), not a sphere's clean edge
+        const ang = atan(d.y, d.x);
+        const wob = sin(ang.mul(5).add(c.mul(20))).mul(0.08).add(sin(ang.mul(9).add(a.mul(30))).mul(0.05)).add(1);
+        const r = length(d).div(lr.mul(wob));
         const inside = smoothstep(float(1).add(fw.mul(1.5).div(lr)), float(1).sub(fw.mul(1.5).div(lr)), r);
         const z = sqrt(max(float(1).sub(r.mul(r)), 0)).mul(lr).add(c.mul(0.2)); // depth toward us
         If(inside.greaterThan(0.01).and(z.greaterThan(best)), () => {
@@ -188,7 +191,7 @@ export function createFarTrees(u) {
       const m = Math.max(8, Math.round(ring / 6));
       for (let k = 0; k < m; k++) {
         const th = (k + h01(b.id, k, 3)) / m * 2 * Math.PI;
-        const e = edgeCpu(b.id, th) - 2.5 / b.R;
+        const e = edgeCpu(b.id, th) + 0.5 / b.R; // at the outline, so the edge trees' trunks stand in front of the shell
         const lx = Math.cos(th) * e * b.R * b.aspect, lz = Math.sin(th) * e * b.R;
         const r = h01(b.id, k, 7);
         const H = b.H * (0.62 + 0.25 * r); // a bluff domes: younger, shorter suckers at its edge
