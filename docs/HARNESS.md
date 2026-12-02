@@ -291,5 +291,3 @@ the window, so what is on screen is what shots capture.
 - **URL drift fixed (2026-12-02).** The URL writer (state.js `syncURL`, debounced 120 ms) used to fire in the middle
   of a shot and record the shot's camera and params. It now waits while `app.busy` is set, so shots and sweeps leave
   the URL alone; the manual `replaceState` restore described above is no longer needed.
-- **`t: 0` in a shot means the live clock (2026-12-02).** The shot options treat 0 as unset, so a shot at t 0 renders at
-  the page's current time; that is why the views use t 0.1. Use a nonzero t for a time-pinned shot.
