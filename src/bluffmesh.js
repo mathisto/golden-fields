@@ -7,7 +7,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, int, cos, sin, mix, smoothstep, clamp, normalize, cross, dFdx, dFdy, select, positionLocal, length, step,
-  positionWorld, instanceIndex, varying, color, Fn, attributeArray, storage,
+  positionWorld, instanceIndex, varying, color, Fn, attributeArray, storage, cameraPosition,
 } from 'three/tsl';
 import { gnoiseNode } from './noise-gpu.js';
 import { shade } from './light.js';
@@ -94,7 +94,14 @@ export function createBluffShells(u, groundH) {
     // crowns catch light, hollows between them stay dark; per-crown tint variation
     const tint = mix(float(0.78), float(1.15), vLump.mul(0.5).add(0.5));
     // a canopy seen from outside is mostly shadowed interior leaves: its effective albedo is far below one leaf's
-    const cc = leaf.mul(mix(float(u.bluffBaseDark), float(1), band)).mul(tint).mul(u.bluffValue);
+    // T4: up close the interior reads as shadowed foliage, not a wall: leaf-cluster mottling at ~0.6 and ~2 m,
+    // with sunlit flecks, faded out with distance (beyond ~80 m it is sub-pixel anyway)
+    const near = float(1).sub(smoothstep(20, 80, length(p.sub(cameraPosition))));
+    const m1 = gnoiseNode(int(id).add(SALT + 31), p.xz.add(vec2(p.y.mul(0.7), p.y.mul(-0.4))).div(0.6));
+    const m2 = gnoiseNode(int(id).add(SALT + 37), vec2(p.x.add(p.z), p.y).div(2.1));
+    const fleck = smoothstep(0.35, 0.55, m1.mul(0.7).add(m2.mul(0.5)));
+    const mott = mix(float(1), mix(float(0.55), float(1.9), fleck), near);
+    const cc = leaf.mul(mix(float(u.bluffBaseDark), float(1), band)).mul(tint).mul(u.bluffValue).mul(mott);
     return shade(u, cc, N, p, { translucent: 0.25 });
   })();
   const mesh = new THREE.Mesh(polarGrid(), mat);
