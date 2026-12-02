@@ -18,7 +18,7 @@ import {
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
-import { fieldAt, fieldAtCpu, yardAt, gridDist } from './landcover.js';
+import { fieldAt, fieldAtCpu, yardAt, gridDist, yardOfCpu, Q, YARD } from './landcover.js';
 import { roadClear } from './road.js';
 import { sloughSD } from './slough.js';
 import { cutHay } from './plant/canopy.js';
@@ -55,19 +55,23 @@ export function createForage(u, groundH) {
     const out = vec3(0, -10000, 0).toVar();
     If(pre, () => {
       const f = fieldAt(u, xz);
-      const clear = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(yardAt(u, xz).lessThan(0.5))
+      const inYard = yardAt(u, xz).greaterThan(0.5);
+      const clear = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(inYard.not())
         .and(gridDist(xz).greaterThan(10.5)).and(sloughSD(u, xz).greaterThan(0)) /* not out over a slough's water and reeds */;
-      If(f.crop.greaterThan(5.5).and(f.crop.lessThan(7.5)).and(clear), () => {
+      // farmyards: a mown lawn (kind 5), short blades from the ground (the lawn was flat green paint)
+      const lawn = inYard.and(roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)));
+      If(f.crop.greaterThan(5.5).and(f.crop.lessThan(7.5)).and(clear).or(lawn), () => {
         const hay = cutHay(u, xz, f.hay, f.ns);
         const rank = step(hk(4), 0.12).mul(step(hay, 0.5));
-        const kind = select(f.crop.greaterThan(6.5), float(4), select(hay.lessThan(0.5), rank, select(hay.lessThan(1.5), float(2), float(3))));
-        const isStub = step(2.5, kind).mul(step(kind, 3.5));
+        const kind = select(lawn, float(5), select(f.crop.greaterThan(6.5), float(4), select(hay.lessThan(0.5), rank, select(hay.lessThan(1.5), float(2), float(3)))));
+        const isLawn = step(4.5, kind);
+        const isStub = step(2.5, kind).mul(step(kind, 3.5)).add(isLawn); // from the ground, short
         // the sheet's height (canopy.js): blades rise from inside it and stand a little over it; toward the grid's
         // edge they sink into it
-        const sheet = select(kind.lessThan(1.5), float(0.3), select(kind.lessThan(2.5), float(0.55), select(kind.lessThan(3.5), float(0.08), float(0.3))));
+        const sheet = select(kind.lessThan(1.5), float(0.3), select(kind.lessThan(2.5), float(0.55), select(kind.lessThan(3.5), float(0.08), select(kind.lessThan(4.5), float(0.3), float(0)))));
         const sink = smoothstep(16, 25, dist);
         const over = select(kind.lessThan(0.5), mix(0.04, 0.2, hb(1)), select(kind.lessThan(1.5), mix(0.2, 0.45, hb(1)),
-          select(kind.lessThan(2.5), mix(0.05, 0.25, hb(1)), select(kind.lessThan(3.5), mix(0.0, 0.06, hb(1)), mix(0.1, 0.35, hb(1))))));
+          select(kind.lessThan(2.5), mix(0.05, 0.25, hb(1)), select(kind.lessThan(3.5), mix(0.0, 0.06, hb(1)), select(kind.lessThan(4.5), mix(0.1, 0.35, hb(1)), mix(0.05, 0.1, hb(1)))))));
         const g = groundH(xz);
         const rootY = select(isStub.greaterThan(0.5), g, g.add(sheet.mul(0.55)));
         const tall = select(isStub.greaterThan(0.5), sheet.add(over), sheet.mul(0.45).add(over)).mul(float(1).sub(sink.mul(0.8)));
@@ -99,16 +103,16 @@ export function createForage(u, groundH) {
 
   const vT = varying(t), vH = varying(hb(8));
   const cPasture = color(palette.cropPasture), cHay = color(palette.hayStanding), cStub = color(palette.hayStubble);
-  const cNative = color(palette.nativeGrass), green = color(palette.ditchGreen), straw = color(0xb0a468);
+  const cNative = color(palette.nativeGrass), green = color(palette.ditchGreen), straw = color(0xb0a468), lawnC = color(0x56682f);
   mat.colorNode = Fn(() => {
     const N0 = normalize(vNP);
     const Nn = select(dot(N0, cameraPosition.sub(positionWorld)).lessThan(0), N0.negate(), N0);
     const k = vKindP;
     // the sheet's own color at the base (so the blades grow out of it), greener and lighter blades above; rank tufts
     // darker with a pale seed-head tip; stubble straw with a few green regrowth blades
-    const sheetC = select(k.lessThan(1.5), cPasture, select(k.lessThan(2.5), cHay, select(k.lessThan(3.5), cStub, cNative))).mul(vTintP);
+    const sheetC = select(k.lessThan(1.5), cPasture, select(k.lessThan(2.5), cHay, select(k.lessThan(3.5), cStub, select(k.lessThan(4.5), cNative, lawnC.mul(0.8))))).mul(vTintP);
     const bladeC = select(k.lessThan(0.5), mix(green.mul(1.6), straw, vH.mul(vH).mul(0.8)), select(k.lessThan(1.5), green.mul(0.85),
-      select(k.lessThan(2.5), cHay.mul(1.15), select(k.lessThan(3.5), select(vH.lessThan(0.75), straw, green), mix(cNative, straw, 0.3)))));
+      select(k.lessThan(2.5), cHay.mul(1.15), select(k.lessThan(3.5), select(vH.lessThan(0.75), straw, green), select(k.lessThan(4.5), mix(cNative, straw, 0.3), mix(lawnC.mul(mix(1.15, 1.6, vH)), straw, vH.mul(vH).mul(0.25)))))));
     const tipC = select(k.greaterThan(0.5).and(k.lessThan(1.5)), mix(bladeC, straw, 0.6), bladeC.mul(mix(0.95, 1.15, vH)));
     const c = mix(sheetC.mul(0.8), mix(bladeC, tipC, smoothstep(0.6, 1, vT)), smoothstep(0, 0.5, vT));
     return shade(u, c, Nn, positionWorld, { translucent: 0.35 });
@@ -134,11 +138,14 @@ export function createForage(u, groundH) {
     u.forageX0.value = Math.floor(camera.position.x / CELL) * CELL - (N / 2) * CELL;
     u.forageZ0.value = Math.floor(camera.position.z / CELL) * CELL - (N / 2) * CELL;
     if (p) {
-      const k = [Math.round(camera.position.x / 4), Math.round(camera.position.z / 4), p.seed, p.cropMix, p.valley, p.rail, p.road].join('|');
+      const k = [Math.round(camera.position.x / 4), Math.round(camera.position.z / 4), p.seed, p.cropMix, p.valley, p.rail, p.road, p.farmDensity].join('|');
       if (k !== key) {
         key = k; near = false;
         for (let i = -3; i <= 3 && !near; i++) for (let j = -3; j <= 3 && !near; j++)
-          { const c = fieldAtCpu(p, camera.position.x + i * 8.4, camera.position.z + j * 8.4).crop; if (c > 5.5 && c < 7.5) near = true; }
+          { const x = camera.position.x + i * 8.4, z = camera.position.z + j * 8.4;
+            const c = fieldAtCpu(p, x, z).crop; if (c > 5.5 && c < 7.5) near = true;
+            const y = yardOfCpu(p, Math.floor(x / Q), Math.floor(z / Q)); // a farmyard's lawn
+            if (y && (x - y.ox) * y.sx >= 0 && (x - y.ox) * y.sx <= YARD && (z - y.oz) * y.sz >= 0 && (z - y.oz) * y.sz <= YARD) near = true; }
       }
     }
     mesh.visible = on && near;
