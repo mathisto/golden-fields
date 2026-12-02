@@ -13,7 +13,7 @@ import * as THREE from 'three/webgpu';
 import {
   uint, float, vec2, vec3, cos, sin, max, min, clamp, mix, normalize, cross, dot, length, abs, pow, step, smoothstep,
   select, varying, vertexIndex, instanceIndex, cameraPosition, faceDirection, color, Fn, floor, fract, attributeArray,
-  storage, dFdx, dFdy, fwidth,
+  storage, dFdx, dFdy, fwidth, atan,
 } from 'three/tsl';
 import { palette } from './palette.js';
 import { shade } from './light.js';
@@ -257,8 +257,19 @@ export function createTrees(u) {
     // the quake no longer shows the underside (it strobed every card at twice the quake rate)
     const flip = smoothstep(rc(15).sub(0.2), rc(15).add(0.2), smoothstep(1.0, 1.45, gustHere).mul(u.leafSilver));
     const vUnder = varying(flip.mul(0.8));
+    // Leaves: a jittered 5 x 5 grid of leaf ellipses (~17 cm on a 1.4 m card; nine 38 cm disks read as polka dots,
+    // 12 cm leaves speckled see-through at 30 m), each rotated, nine in ten cells filled, inside a ragged round card; the same cost per pixel
+    // however many leaves.
+    const leafCell = (uv) => {
+      const g = uv.mul(0.5).add(0.5).mul(5);
+      const id = floor(g), f = fract(g).sub(0.5);
+      const h = fract(sin(id.x.mul(12.9898).add(id.y.mul(78.233)).add(vCard.mul(0.731))).mul(43758.5453));
+      const h2 = fract(h.mul(97.13).add(0.31));
+      return { f, h, h2 };
+    };
     leafMat.colorNode = Fn(() => {
-      const c0 = mix(cLeaf, cLeafUnder.mul(1.15), vUnder.mul(0.75)).mul(vAO);
+      const { h2 } = leafCell(vUV);
+      const c0 = mix(cLeaf, cLeafUnder.mul(1.15), vUnder.mul(0.75)).mul(vAO).mul(mix(0.82, 1.18, h2)); // leaf to leaf
       return shade(u, c0, normalize(vN).mul(faceDirection), vPos, { translucent: 0.45 });
     })();
     // a cluster of round leaves on the card: ~9 disks at hashed spots, their edges a pixel wide (alpha to coverage
@@ -266,17 +277,19 @@ export function createTrees(u) {
     // ~2 px the card fades to one soft round blob of the same coverage: a far crown reads as foliage, not glitter.
     leafMat.opacityNode = Fn(() => {
       const fw = fwidth(vUV.x).add(fwidth(vUV.y)).mul(0.5).max(1e-4);
-      let m = float(0);
-      for (let i = 0; i < 9; i++) {
-        const hx = fract(sin(vCard.mul(12.9898 + i * 7.1).add(i * 3.7)).mul(43758.5453));
-        const hy = fract(sin(vCard.mul(78.233 + i * 5.3).add(i * 1.9)).mul(24634.6345));
-        const cpos = vec2(hx, hy).mul(1.4).sub(0.7);
-        const rr = mix(0.22, 0.32, fract(hx.mul(7.3).add(hy)));
-        m = max(m, smoothstep(rr.add(fw), rr.sub(fw), length(vUV.sub(cpos))));
-      }
-      // the blob: opaque, its edge lumpy from the same disks grown (a translucent blob dithered as a gray ghost)
-      const blob = max(smoothstep(0.95, 0.75, length(vUV)), m);
-      return mix(m, blob, smoothstep(0.18, 0.32, fw));
+      const { f, h, h2 } = leafCell(vUV);
+      const a = h2.mul(6.283), ca = cos(a), sa = sin(a);
+      const j = f.sub(vec2(h.sub(0.5), h2.sub(0.5)).mul(0.18));
+      const r = vec2(j.x.mul(ca).add(j.y.mul(sa)), j.y.mul(ca).sub(j.x.mul(sa)));
+      const e = length(vec2(r.x.div(0.48), r.y.div(0.38)));
+      const fe = fw.mul(5 * 2.4);
+      const leaf = smoothstep(float(1).add(fe), float(1).sub(fe), e).mul(step(h, 0.9));
+      const rag = mix(0.82, 1.0, fract(sin(floor(atan(vUV.y, vUV.x).mul(2.5)).add(vCard)).mul(9631.3)));
+      const card = smoothstep(rag.add(fw), rag.sub(fw), length(vUV));
+      const m = leaf.mul(card);
+      // far away the leaves are sub-pixel: one soft opaque blob (a translucent one dithered as a gray ghost)
+      const blob = smoothstep(0.95, 0.75, length(vUV));
+      return mix(m, max(blob, m), smoothstep(0.06, 0.12, fw)); // leaves ~0.3 uv wide: merge while ~2.5 px
     })();
     leafMat.alphaTest = 0;
     leafMat.alphaToCoverage = true;
