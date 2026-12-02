@@ -86,7 +86,11 @@ export function createBluffShells(u, groundH) {
   // is then a canopy over the grove, and between the edge trees' trunks we look into the stand (the far side's edge
   // trees, the ground) instead of at a black hill; its underside (double-sided) is the shaded ceiling of leaves.
   const foot = g.sub(0.3).add(nearEye.mul(H.mul(0.4).add(0.3)));
-  const y = select(isTop, yTop, foot.add(yTop.sub(foot).mul(wallH)));
+  const y0 = select(isTop, yTop, foot.add(yTop.sub(foot).mul(wallH)));
+  // within ~30 m of the outline (and inside it) the shell sinks out of sight: closer, its underside hung overhead as a
+  // flat dark plank; the real edge trees carry the view there
+  const sinkK = smoothstep(30, 15, dNear).mul(edgeTrees).mul(smoothstep(2.5, 1.2, camUp)); // (from about eye level only, as the lift)
+  const y = mix(y0, g.sub(2), sinkK);
   const wp = vec3(xz.x, y, xz.y);
   mat.positionNode = wp;
   const vH = varying(clamp(y.sub(g).div(H), 0, 1)); // height fraction above the ground
