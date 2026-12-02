@@ -81,6 +81,7 @@ export function createPanel(app) {
   road.add(p, 'dust', { off: 0, on: 1 }).name('grid-road dust').onChange(on);
   road.add(p, 'nightLights', { off: 0, on: 1 }).name('night lights').onChange(on);
   road.add(p, 'fences', { off: 0, on: 1 }).name('fences, crossings').onChange(on);
+  add(road, 'mirage', 0, 2, 0.05).name('road mirage');
   add(road, 'shelterbelts', 0, 3, 0.05).name('shelterbelts');
   road.add(p, 'valley', { off: 0, on: 1 }).name('valley').onChange(on);
   road.add(p, 'valleyZ', 2600, 8000, 10).name('valley centerline z (m)').onChange(on);

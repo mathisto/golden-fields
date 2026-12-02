@@ -8,6 +8,8 @@ import {
 import { palette } from './palette.js';
 import { shade } from './light.js';
 import { roadCenterX, roadD, roadProfileDist, XS } from './road.js';
+import { gnoiseNode } from './noise-gpu.js';
+import { displayKnee } from './atmosphere.js';
 
 // cross-section offsets (m from the centerline), dense where the surface changes
 const HALF = [0, 1.2, 2.4, 3.5, 3.62, 3.78, 3.9, 4.7, 5.6, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5, 13.6, 14.7, 15.8, 17,
@@ -95,7 +97,19 @@ function roadSide(u, ground, side) {
     const g0 = mix(verge, ditch, wet.mul(0.7).add(0.3)).mul(mix(0.8, 1.15, n));
     const g1 = mix(g0, flower, isFlower.mul(float(1).sub(smoothstep(15, 40, dist))));
     c = mix(c, g1, grass);
-    return shade(u, c, N, p);
+    const lit = shade(u, c, N, p);
+    // the hot-road mirage: on a sunny day, far down the pavement at a grazing view (under ~0.4 deg) the air over the
+    // asphalt bends the sky back up: a shimmering "pool" of sky, its edge wavering (inferior mirage; UNVERIFIED angles)
+    const elev = cameraPosition.y.sub(p.y).div(max(dist, 1));
+    const sunny = smoothstep(12, 35, u.sunElevationDeg).mul(u.mirage);
+    const shim = gnoiseNode(int(1709), vec2(p.x.mul(0.15), p.z.mul(0.02).sub(u.time.mul(0.7)))).mul(0.0012)
+      .add(gnoiseNode(int(1711), vec2(p.z.mul(0.08).add(u.time.mul(2.3)), p.x.mul(0.4))).mul(0.0006));
+    const m = smoothstep(0.0075, 0.003, elev.add(shim)).mul(smoothstep(70, 220, dist)).mul(float(1).sub(gr)).mul(sunny);
+    const V = p.sub(cameraPosition).div(dist);
+    const refl = normalize(vec3(V.x, V.y.negate().max(0.002), V.z));
+    const ap = u.atmo.aerial(p, cameraPosition);
+    const skyR = displayKnee(u.atmo.skyRadiance(refl).mul(u.skyGain).mul(0.85).mul(ap.T).add(ap.L.mul(u.skyGain)));
+    return mix(lit, skyR, m.min(0.9));
   })();
   const mesh = new THREE.Mesh(strip(), mat);
   mesh.frustumCulled = false;

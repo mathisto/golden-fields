@@ -98,6 +98,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Distant thunderstorms built but OFF by default (`storms` 0): from downwind they read as a mushroom and at sunset as a flat panel; see docs/research/storms/SYNTHESIS.md item 5 for what they need | `storms.js`, `clouds.js` stormMarch | set `storms` 0.6 to look |
 | 2026-12-02 | Field shelterbelts: single rows on ~1 north-south quarter line in 6, full or partial, species caragana 30% / ash-elm 40% / poplar 18% / spruce 12%; instanced walls (no trees near the camera yet) | `shelterbelts.js`, docs/research/trees/SYNTHESIS.md addendum | `shelterbelts` param (0 off) |
 | 2026-12-02 | The moon by params (phase, elevation, azimuth; default new = none, so no view changes): a Lommel-Seeliger sphere with maria, earthshine, a haze halo, lit limb toward the sun; moonlight a weak shadowless second light in shade() (~1/7 of full at a quarter) | `stars.js` moonSky, `light.js`, `world.js` | `moonPhase` 0 |
+| 2026-12-02 | Hot-road mirage: on pavement at view angles under ~0.4 deg below the horizon, beyond ~70-220 m, with a high sun (12-35 deg ramp), the road shows the sky in the mirror direction with a wavering edge (angles UNVERIFIED; no objects mirrored) | `roadmesh.js` | `mirage` param 0 |
 
 ## Open (needs Matt eventually, not blocking)
 

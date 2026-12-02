@@ -112,6 +112,7 @@ export function createWorld(params, renderer) {
   u.moonIllum ??= uniform(0);
   u.moonOn ??= uniform(0);
   u.moonLight ??= uniform(new THREE.Color(0, 0, 0));
+  u.sunElevationDeg ??= uniform(0); // degrees, for effects keyed to the sun's height (the road mirage)
   u.nightLights ??= uniform(0); // 0 by day .. 1 after sunset: photocell lights (yard lights, beacons; sunTints)
   u.nightFade ??= uniform(1); // 1 by day and at sunset, ~0 at night (sunTints): fades the flat palette share
   u.lightsOn ??= uniform(0); // 0 day .. 1 dusk: car lamps (sunTints)
@@ -235,6 +236,7 @@ export function createWorld(params, renderer) {
     lastT = t;
     for (const k of Object.keys(p)) if (u[k]) u[k].value = p[k];
     u.time.value = t;
+    u.sunElevationDeg.value = p.sunElevation;
     { const f = celestialFrame(p, t); u.celX.value.set(...f.x); u.celY.value.set(...f.y); u.celZ.value.set(...f.z); }
     const el = (p.sunElevation * Math.PI) / 180, az = (p.sunAzimuth * Math.PI) / 180;
     u.sunDir.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
