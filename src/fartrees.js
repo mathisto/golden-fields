@@ -65,7 +65,7 @@ export function createFarTrees(u) {
     const pos = center.add(n3.mul(R)).add(rgt.mul(cu.mul(halfW))).add(upv.mul(cv.mul(1.04).sub(0.65).mul(H).mul(grow)));
     // the near hand-over: each crown switches on whole at its own distance between near + 5 and near + 50 m (an
     // alpha fade dithered them into gray ghosts over the real trees)
-    const fadeIn = step(near.add(5).add(seed.mul(45)), dist);
+    const fadeIn = select(near.lessThan(1), float(1), step(near.add(5).add(seed.mul(45)), dist)); // near 0: always
     mat.positionNode = select(fadeIn.greaterThan(0.001), pos, vec3(0, -1e5, 0));
     const vUV = varying(vec2(cu.mul(1.18), cv.mul(1.04))); // x in crown radii, y in tree heights
     const vRH = varying(R.div(H)), vKind = varying(kind), vSeed = varying(seed), vFade = varying(fadeIn);
@@ -225,7 +225,7 @@ export function createFarTrees(u) {
       for (const b of belts) {
         const S = BELT_SPECIES[b.sp], kind = [4, 1, 2, 3][b.sp];
         const L = b.a1 - b.a0, step = b.sp === 0 ? 3.5 : 5;
-        const near = b.sp === 1 || b.sp === 2 ? nearReal : 80;
+        const near = b.sp === 1 || b.sp === 2 ? nearReal : 0; // spruce and caragana have no real trees: crowns at every distance
         for (let s = 4; s < L - 4; s += step) {
           const r = h01(b.id + 51, Math.round(s), 3);
           const [x, z] = beltPoint(b, s + (r - 0.5) * 2);
@@ -251,7 +251,7 @@ export function createFarTrees(u) {
             const la = a + (r - 0.5) * 2;
             const x = side ? y.ox + y.sx * d : y.ox + y.sx * la, z = side ? y.oz + y.sz * la : y.oz + y.sz * d;
             const H = h * (0.85 + 0.3 * r);
-            put(x, z, H, kind === 3 ? H * 0.2 : H * 0.24, kind, r, 80);
+            put(x, z, H, kind === 3 ? H * 0.2 : H * 0.24, kind, r, 0); // no real trees in the yard rows: at every distance
           }
         }
       }

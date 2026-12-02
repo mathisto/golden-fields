@@ -153,7 +153,7 @@ export function createFarmyards(u) {
       // shelterbelts along the two outer sides: spruce outside, deciduous, caragana inside
       // a shelterbelt seen whole is mostly shadowed interior foliage: dark, like the bluffs
       const rows = [[3, 16 + 4 * rnd(1), [0.035, 0.06, 0.035]], [9, 12 + 3 * rnd(2), [0.07, 0.1, 0.045]], [15, 4.5, [0.1, 0.13, 0.06]]];
-      const hs = (p.farTrees ?? 1) > 0 ? 0.6 : 1; // under the crowns of fartrees.js the hedge is fill, not the skyline
+      const hs = (p.farTrees ?? 1) > 0 ? 0.4 : 1; // under the crowns of fartrees.js (drawn at every distance) the hedge is fill, not the skyline
       for (const [d, h, col] of rows) {
         let [x, z] = W(YARD / 2, d); put('hedge', x, z, 0, YARD, h * hs, 4.5, col, 0, 1, 0, p);
         [x, z] = W(d, YARD / 2); put('hedge', x, z, Math.PI / 2, YARD, h * hs, 4.5, col, 0, 1, 0, p);
