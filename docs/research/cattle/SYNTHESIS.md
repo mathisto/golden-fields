@@ -40,4 +40,4 @@ G1 byte-identical (no herd in its frame). Hot add of the system 118 ms.
 **Template rebuilt (2026-12-02):** the boxes and the octagonal sausage read as toys at 3-5 m (K1). Every part is now a
 loft of superellipse rings with its own normals: a flat-backed barrel with hips, pin bones and thighs down to the hocks,
 a deep brisket, a neck with a dewlap, a head narrowing to a broad muzzle, flat ears, legs with knee, hock, fetlock and a
-flared hoof, and a tail with a switch hanging against the rump (~1,200 triangles). K1 cost unchanged within noise.
+flared hoof, and a tail with a switch hanging against the rump (~830 triangles, was ~110). K1 cost unchanged within noise.
