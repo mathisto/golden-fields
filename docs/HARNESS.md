@@ -175,6 +175,13 @@ cloud weather map re-centers every 8 km of drift.
   nodeUniformN not found", "unresolved value 'fragCoord'"). Pass them as parameters, or keep the function inline.
 - A dynamic `Loop` end (`Loop({ start: int(0), end: int(u.x) })`) lets a step count be a live slider.
 - `window.__fieldsShaderErrors` keeps old errors until the page reloads; clear it before judging a fix.
+- The browser caches compiled pipelines by their WGSL text. An edit inside one system recompiles only its own
+  materials (hot reload ~1 s); an edit to a shared module that every material calls (`wind.js`, `light.js`,
+  `atmosphere.js`, `clouds.js` shadow) changes every material's text and recompiles all 25: 3-6 s. Measured
+  2026-12-02. Making `windAt` an Fn layout did not shrink the shaders (the aspen size is its own geometry code) and
+  was reverted.
+- A JavaScript `-node.x` is NaN in WGSL (an invalid pipeline, and the frame silently stops updating). Use
+  `.negate()`. The console shows it; `shaderErrors` may not if it was cleared.
 
 ## Gotchas
 
