@@ -9,7 +9,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec3, sin, cos, max, abs, mix, select, step, smoothstep, normalize, cross, dot, dFdx, dFdy, Fn, varying,
   attributeArray, storage, instanceIndex, positionGeometry, positionWorld, cameraPosition, length,
-  cameraProjectionMatrix, screenSize, fract, atan,
+  cameraProjectionMatrix, screenSize, fract, atan, Discard, If, screenCoordinate, floor,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { groundYcpu } from './road.js';
@@ -45,11 +45,23 @@ export function coverage(s, a0, a1, cs, w) {
   return { a: end + sg * R * Math.sin(th), c: cs[k] + dc * (R - R * Math.cos(th)), ha: sg * Math.cos(th), hc: dc * Math.sin(th), k };
 }
 
+// a machine's frame: forward from the heading, climb angle and bank (positive banks the right wing down); right =
+// up x forward, so the template's +x is right, +y up, +z forward (the shader rebuilds forward as right x up)
+export function basis(hx, hz, climb = 0, bank = 0) {
+  const l = Math.hypot(hx, hz) || 1, cg = Math.cos(climb);
+  const F = [cg * hx / l, Math.sin(climb), cg * hz / l];
+  let R = [F[2], 0, -F[0]]; const rl = Math.hypot(R[0], R[2]) || 1; R = [R[0] / rl, 0, R[2] / rl];
+  let U = [F[1] * R[2] - F[2] * R[1], F[2] * R[0] - F[0] * R[2], F[0] * R[1] - F[1] * R[0]];
+  const cb = Math.cos(bank), sb = Math.sin(bank);
+  const R2 = R.map((v, k) => v * cb - U[k] * sb), U2 = U.map((v, k) => v * cb + R[k] * sb);
+  return { R: R2, U: U2, F };
+}
+
 export function createMachinery(u) {
   const group = new THREE.Group();
-  // ---------- box parts: (x, y, z, yaw), (sx, sy, sz, kind), (r, g, b, _) ----------
-  const pa = [0, 1, 2].map(() => attributeArray(MAXP, 'vec4'));
-  const [p0, p1, p2] = pa.map((a) => storage(a.value, 'vec4', MAXP).toReadOnly().element(instanceIndex));
+  // ---------- box parts: (x, y, z, _), (sx, sy, sz, kind), (r, g, b, _), right, up (the part's basis) ----------
+  const pa = [0, 1, 2, 3, 4].map(() => attributeArray(MAXP, 'vec4'));
+  const [p0, p1, p2, p3, p4] = pa.map((a) => storage(a.value, 'vec4', MAXP).toReadOnly().element(instanceIndex));
   const boxMat = new THREE.MeshBasicNodeMaterial();
   {
     const q = positionGeometry;
@@ -63,8 +75,8 @@ export function createMachinery(u) {
     const lx = q.x.mul(mix(float(1), float(0.7), isTank.mul(smoothstep(0.6, 1, yu)).mul(abs(q.x).mul(2))));
     const ly = q.y.mul(mix(float(1), float(0.85), isTank.mul(smoothstep(0.3, 0.5, abs(q.x)))));
     const local = vec3(lx, ly, q.z).mul(sz);
-    const c = cos(p0.w), s = sin(p0.w);
-    boxMat.positionNode = p0.xyz.add(vec3(local.x.mul(c).add(local.z.mul(s)), local.y, local.z.mul(c).sub(local.x.mul(s))));
+    const Rv = p3.xyz, Uv = p4.xyz, Fv = cross(Rv, Uv);
+    boxMat.positionNode = p0.xyz.add(Rv.mul(local.x)).add(Uv.mul(local.y)).add(Fv.mul(local.z));
     const vQ = varying(q), vK = varying(kind), vC = varying(p2.xyz), vS = varying(p1.xyz);
     boxMat.colorNode = Fn(() => {
       const p = positionWorld;
@@ -77,6 +89,11 @@ export function createMachinery(u) {
       const lace = step(0.75, abs(fract(along.add(vQ.y)).sub(0.5)).mul(2)).max(step(0.42, abs(vQ.y)));
       let col = vC.mul(mix(float(1), mix(float(0.35), float(1), lace), boom));
       col = mix(col, vec3(0.04, 0.05, 0.06), glass);
+      // a propeller's blur (kind 4): a round disc, every third pixel, so the sky shows through it
+      If(vK.greaterThan(3.5), () => {
+        const st = floor(screenCoordinate.x).add(floor(screenCoordinate.y).mul(2)).mod(3);
+        If(length(vQ.xy).greaterThan(0.5).or(st.greaterThan(0.5)), () => { Discard(); });
+      });
       return shade(u, col, N, p);
     })();
   }
@@ -112,13 +129,14 @@ export function createMachinery(u) {
   for (const m of [boxes, wheels]) { m.frustumCulled = false; m.count = 0; group.add(m); }
 
   // ---------- CPU layout ----------
-  let np = 0, nw = 0, P0, P1, P2, W0, W1;
+  let np = 0, nw = 0, P0, P1, P2, P3, P4, W0, W1;
   // a part at machine-local (right, up, forward) offset, size (across, up, along), kind, color
   function part(m, lx, ly, lz, sx, sy, sz, kind, col) {
     if (np >= MAXP) return;
-    const i = np * 4, c = Math.cos(m.yaw), s = Math.sin(m.yaw);
-    // the template's +z is forward; yaw rotates it like the shader (x' = x c + z s, z' = z c - x s)
-    P0[i] = m.x + lx * c + lz * s; P0[i + 1] = m.y + ly; P0[i + 2] = m.z + lz * c - lx * s; P0[i + 3] = m.yaw;
+    const i = np * 4, { R, U, F } = m.basis;
+    P0[i] = m.x + R[0] * lx + U[0] * ly + F[0] * lz; P0[i + 1] = m.y + R[1] * lx + U[1] * ly + F[1] * lz;
+    P0[i + 2] = m.z + R[2] * lx + U[2] * ly + F[2] * lz;
+    P3[i] = R[0]; P3[i + 1] = R[1]; P3[i + 2] = R[2]; P4[i] = U[0]; P4[i + 1] = U[1]; P4[i + 2] = U[2];
     P1[i] = sx; P1[i + 1] = sy; P1[i + 2] = sz; P1[i + 3] = kind;
     P2[i] = col[0]; P2[i + 1] = col[1]; P2[i + 2] = col[2];
     np++;
@@ -150,15 +168,30 @@ export function createMachinery(u) {
     for (const sgn of [-1, 1]) part(m, sgn * (BOOM / 4 + 0.8), by, bz, BOOM / 2 - 1.6, 0.5, 0.16, 2, [0.62, 0.62, 0.6]);
   }
 
-  const stats = { sprayers: 0, parts: 0, near: null }; // near: the closest machine [x, z, yaw deg], for cameras
+  // the aerial applicator (Air Tractor class: 15.9 m span, 10.2 m long, OPENED), built along +z, low wing
+  function plane(m, paint) {
+    const dark = [0.12, 0.12, 0.13];
+    part(m, 0, 0, 0.3, 1.25, 1.5, 7.6, 0, paint); // fuselage
+    part(m, 0, 0.05, 4.4, 1.15, 1.25, 1.2, 0, dark); // cowling
+    part(m, 0, 0.95, 1.0, 0.85, 0.6, 1.5, 1, paint); // canopy glass
+    part(m, 0, -0.1, -4.2, 0.6, 0.8, 2.2, 0, paint); // tail cone
+    part(m, 0, -0.55, 0.9, 15.85, 0.22, 2.1, 0, paint); // wing
+    part(m, 0, -0.75, -0.25, 13.5, 0.06, 0.06, 0, dark); // spray boom under the trailing edge
+    part(m, 0, 0.1, -4.9, 5.4, 0.12, 1.3, 0, paint); // tailplane
+    part(m, 0, 1.0, -4.9, 0.12, 1.9, 1.5, 0, paint); // fin
+    part(m, 0, 0.05, 5.05, 2.7, 2.7, 0.03, 4, [0.2, 0.2, 0.2]); // the propeller's blur, a stippled disc
+    for (const sx of [-1.3, 1.3]) part(m, sx, -1.25, 2.4, 0.18, 1.3, 0.35, 0, dark); // landing gear legs
+  }
+
+  const stats = { sprayers: 0, planes: 0, parts: 0, near: null, nearPlane: null }; // near: the closest machine [x, z, yaw deg], for cameras
   const PAINTS = [[0.55, 0.12, 0.08], [0.16, 0.34, 0.14], [0.78, 0.62, 0.12], [0.8, 0.8, 0.78]]; // red, green, yellow, white (generic)
   function follow(camera, p, t) {
     group.visible = (p.machinery ?? 1) > 0.5;
     if (!group.visible) return;
-    P0 = pa[0].value.array; P1 = pa[1].value.array; P2 = pa[2].value.array; W0 = wa[0].value.array; W1 = wa[1].value.array;
+    [P0, P1, P2, P3, P4] = pa.map((a) => a.value.array); W0 = wa[0].value.array; W1 = wa[1].value.array;
     np = 0; nw = 0;
     let sprayers = 0, nd = Infinity;
-    stats.near = null;
+    stats.near = null; stats.nearPlane = null;
     const cx = camera.position.x, cz = camera.position.z;
     const q0 = Math.floor((cx - RANGE) / Q), q1 = Math.floor((cx + RANGE) / Q);
     const s0 = Math.floor((cz - RANGE) / Q), s1 = Math.floor((cz + RANGE) / Q);
@@ -183,12 +216,68 @@ export function createMachinery(u) {
         const x = ns ? g.c : g.a, z = ns ? g.a : g.c;
         if (Math.hypot(x - cx, z - cz) > RANGE) continue;
         const hx = ns ? g.hc : g.ha, hz = ns ? g.ha : g.hc;
-        const m = { x, z, y: groundYcpu(p, x, z), yaw: Math.atan2(hx, hz), dist: tl * v };
+        const m = { x, z, y: groundYcpu(p, x, z), yaw: Math.atan2(hx, hz), basis: basis(hx, hz), dist: tl * v };
         const d = Math.hypot(x - cx, z - cz);
         if (d < nd) { nd = d; stats.near = [Math.round(x), Math.round(z), Math.round(m.yaw * 180 / Math.PI)]; }
         sprayer(m, PAINTS[Math.floor(h01(f.id | 0, 7, p.seed) * PAINTS.length)]);
         sprayers++;
       }
+    }
+    // ---------- aerial applicators: one plane in about 3% of canola fields, working a third of the time ----------
+    {
+      const PR = 7000, V = 55, SW = 20, EXT = 70, H = 4.5; // m/s, swath, overrun past the field, height over the crop (UNVERIFIED)
+      let planes = 0, npd = Infinity;
+      const q0p = Math.floor((cx - PR) / Q), q1p = Math.floor((cx + PR) / Q);
+      const s0p = Math.floor((cz - PR) / Q), s1p = Math.floor((cz + PR) / Q);
+      for (let qi = q0p; qi <= q1p; qi++) for (let qj = s0p; qj <= s1p; qj++) {
+        if (Math.hypot((qi + 0.5) * Q - cx, (qj + 0.5) * Q - cz) > PR + Q) continue;
+        for (const f of fieldsOfQuarterCpu(p, qi, qj)) {
+          if (f.crop !== CANOLA || h01(f.id | 0, 11, p.seed) > 0.03) continue;
+          // passes along the field's long side; the order skips m passes so every turn is a wide semicircle
+          const ns = (f.z1 - f.z0) >= (f.x1 - f.x0);
+          const c0 = ns ? f.x0 : f.z0, c1 = ns ? f.x1 : f.z1, a0 = (ns ? f.z0 : f.x0) - EXT, a1 = (ns ? f.z1 : f.x1) + EXT;
+          const n = Math.floor((c1 - c0) / SW), m = 7;
+          const order = [];
+          for (let b = 0; b < n; b += 2 * m) for (let j = 0; j < m; j++) { if (b + j < n) order.push(b + j); if (b + j + m < n) order.push(b + j + m); }
+          const cs = order.map((k) => c0 + (k + 0.5) * SW);
+          const st = a1 - a0;
+          let total = 0;
+          const seg = cs.map((c, k) => { const r = k < cs.length - 1 ? Math.max(Math.abs(cs[k + 1] - c) / 2, 30) : 0; const L = st + Math.PI * r; total += L; return r; });
+          const period = total / V / 0.33;
+          const tl = fract1((t + h01(f.id | 0, 13, p.seed) * period) / period) * period;
+          let sArc = tl * V;
+          if (sArc >= total) continue;
+          let k = 0;
+          for (; k < cs.length; k++) { const L = st + Math.PI * seg[k]; if (sArc < L) break; sArc -= L; }
+          if (k >= cs.length) continue;
+          const fwd = k % 2 === 0, sg = fwd ? 1 : -1;
+          let A, C, ha, hc, climb = 0, bank = 0, alt = H;
+          if (sArc <= st) { A = fwd ? a0 + sArc : a1 - sArc; C = cs[k]; ha = sg; hc = 0; }
+          else {
+            const r = seg[k], th = (sArc - st) / r, dc = Math.sign(cs[k + 1] - cs[k]) || 1;
+            A = (fwd ? a1 : a0) + sg * r * Math.sin(th); C = cs[k] + dc * (r - r * Math.cos(th));
+            ha = sg * Math.cos(th); hc = dc * Math.sin(th);
+            // the pull-up: climb out of the pass and dive back into the next
+            const up = Math.min(55, r * 0.7);
+            alt = H + up * Math.sin(th);
+            climb = Math.atan2(up * Math.cos(th), r);
+            // bank toward the turn's center: right of the heading or left
+            const rightA = ns ? -hc : hc, rightC = ns ? ha : -ha; // (right in a, c) = heading rotated
+            const toCa = (fwd ? a1 : a0) - A, toCc = cs[k] + dc * r - C;
+            const side = Math.sign(toCa * rightA + toCc * rightC) || 1;
+            bank = side * Math.min(Math.atan2(V * V / r, 9.81), 1.1);
+          }
+          const x = ns ? C : A, z = ns ? A : C;
+          if (Math.hypot(x - cx, z - cz) > PR) continue;
+          const hx = ns ? hc : ha, hz = ns ? ha : hc;
+          const mm = { x, z, y: groundYcpu(p, x, z) + 1.2 + alt, basis: basis(hx, hz, climb, bank) };
+          plane(mm, h01(f.id | 0, 17, p.seed) < 0.6 ? [0.86, 0.7, 0.12] : [0.86, 0.86, 0.84]); // yellow or white
+          planes++;
+          const d = Math.hypot(x - cx, z - cz);
+          if (d < npd) { npd = d; stats.nearPlane = [Math.round(x), Math.round(mm.y), Math.round(z)]; }
+        }
+      }
+      stats.planes = planes;
     }
     for (const a of [...pa, ...wa]) a.value.needsUpdate = true;
     boxes.count = np; wheels.count = nw;

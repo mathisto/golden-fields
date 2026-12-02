@@ -29,6 +29,8 @@ export const GOLDEN = {
   R2: { label: 'R2 rail: the trestle over the valley, from the wooded wall', cam: { x: -1300, z: 3300, h: 30, yaw: -70, pitch: 0 }, t: 0, set: { plantLayout: 3, road: 1 } },
   R3: { label: 'R3 rail: the town and its elevators from the east', cam: { x: -380, z: -2380, h: 1.7, yaw: 55, pitch: 4 }, t: 0, set: { plantLayout: 3, road: 1 } },
   B1: { label: 'B1 birds: a blackbird flock over the canola, swallows low, a hawk high', cam: { x: -150, z: 140, h: 1.5, yaw: 46, pitch: 18 }, t: 60, set: { plantLayout: 3, road: 1 } },
+  M1: { label: 'M1 machinery: a sprayer on the canola tramlines, boom out', cam: { x: 975, z: 250, h: 2.2, yaw: -40, pitch: -3 }, t: 60, set: { plantLayout: 3, road: 1 } },
+  M2: { label: 'M2 machinery: an aerial applicator in its pull-up turn', cam: { x: 4420, z: 1620, h: 1.7, yaw: 117, pitch: 9 }, t: 62.3, set: { plantLayout: 3, road: 1 } },
   F2: { label: 'F2 patch at a grazing angle, car window', cam: { x: 0, z: 14, h: 1.35, yaw: 0, pitch: -2 }, t: 0, set: { plantLayout: 2, road: 0 } },
 };
 

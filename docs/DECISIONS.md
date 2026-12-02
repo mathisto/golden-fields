@@ -81,6 +81,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Birds thin out from 2 deg below the horizon and are gone by -6 deg | `birds.js` follow | `sm(-6, -2, ...)` |
 | 2026-12-02 | Twilight clouds left physically dim (no boost): the fix is exposure adaptation in the grade layer | `world.js` sunTints | — |
 | 2026-12-02 | Farm machinery: sprayers on canola tramlines first (one canola field in eight, at work 45% of the time, 20 km/h, generic paint), then an aerial applicator and a baler; windrowers deferred | `machinery.js`, `docs/research/machinery/SYNTHESIS.md` | `machinery` param off |
+| 2026-12-02 | Aerial applicator: a yellow or white Air Tractor-class plane in ~3% of canola fields, a third of the time; 55 m/s, 4.5 m over the crop, 20 m swath, passes in a skip-7 order so each turn is a ~70 m pull-up semicircle (to ~50 m) | `machinery.js` | constants in the plane block |
 
 ## Open (needs Matt eventually, not blocking)
 
