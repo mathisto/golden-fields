@@ -96,6 +96,7 @@ export function createWorld(params, renderer) {
   const D = [u, u.atmo, u.clouds]; // what a cached system may hold on to
   const myAtmo = u.atmo, myClouds = u.clouds; // this world's own references (u is shared with the next world) // the cumulus slab and its shadows, shared the same way
   u.sunTint ??= uniform(new THREE.Color(1, 1, 1));
+  u.nightFade ??= uniform(1); // 1 by day and at sunset, ~0 at night (sunTints): fades the flat palette share
   u.lightsOn ??= uniform(0); // 0 day .. 1 dusk: car lamps (sunTints)
   u.flaxBloom ??= uniform(0); // 0..1 flax flowers open (morning), from the sun's azimuth (sunTints)
   u.skyTint ??= uniform(new THREE.Color(1, 1, 1));
@@ -269,7 +270,10 @@ export function createWorld(params, renderer) {
       u.flaxBloom.value = sm(230, 190, p.sunAzimuth) * sm(-2, 4, p.sunElevation);
     }
     const s = Math.min(1, Math.max(0, (p.sunElevation + 2) / 27));
-    const a = 0.22 + 0.78 * s * s * (3 - 2 * s);
+    // night: below the horizon the skylight floor and the flat palette share fade out (1 down to -0.5 deg, so sunset
+    // views keep their look; about starlight by -12 deg)
+    { const x = Math.min(1, Math.max(0, (p.sunElevation + 12) / 11.5)); u.nightFade.value = 0.02 + 0.98 * x * x * (3 - 2 * x); }
+    const a = (0.22 + 0.78 * s * s * (3 - 2 * s)) * u.nightFade.value;
     u.skyTint.value.setRGB(a * (0.92 + 0.08 * ex[0]), a * (0.95 + 0.05 * ex[1]), a);
   }
 
