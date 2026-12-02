@@ -55,6 +55,7 @@ export function createWorld(params, renderer) {
   u.time ??= uniform(0);
   u.cells4 ??= uniform(4, 'int'); // loop bound for the 2x2 cell searches (bluff.js): uniform so it is never unrolled
   u.camGround ??= uniform(0); // ground height under the camera, from the CPU twin (set in follow)
+  u.terrainOrigin ??= uniform(new THREE.Vector2()); // the terrain grid's center, snapped to its quads (follow)
   u.sunDir ??= uniform(new THREE.Vector3(0, 1, 0));
   u.windVec ??= uniform(new THREE.Vector2(1, 0));
   u.windNow ??= uniform(0); // mean canopy-top speed now (m/s), wind clock
@@ -102,7 +103,8 @@ export function createWorld(params, renderer) {
   const H = makeGround(u, Hterr); // terrain with the road prism cut in
   // the coarse (10 m) terrain sinks 2 m under the road strip, which draws the road zone at full resolution
   const Hmesh = (xz) => H(xz).sub(u.road.mul(2).mul(float(1).sub(smoothstep(22, 24.5, roadClear(u, xz)))));
-  const pxz = positionLocal.xz;
+  // the grid follows the camera, snapped to its 10 m quads so the vertex lattice stays world-aligned (no swimming)
+  const pxz = positionLocal.xz.add(u.terrainOrigin);
   mat.positionNode = vec3(pxz.x, Hmesh(pxz), pxz.y);
   const e = 1.0;
   const dhdx = H(pxz.add(vec2(e, 0))).sub(H(pxz.sub(vec2(e, 0)))).div(2 * e);
@@ -244,6 +246,7 @@ export function createWorld(params, renderer) {
     if (renderer) u.clouds.update(renderer, lastParams, camera);
     u.camPos.value.copy(camera.position);
     u.camGround.value = groundYcpu(lastParams, camera.position.x, camera.position.z);
+    u.terrainOrigin.value.set(Math.round(camera.position.x / (SIZE / SEGS)) * (SIZE / SEGS), Math.round(camera.position.z / (SIZE / SEGS)) * (SIZE / SEGS));
     canola.setCamera(camera);
     canola.setTiles(pickTiles(camera, lastParams));
     // per-plant records for the visible tiles, computed once per plant before the plants are drawn
