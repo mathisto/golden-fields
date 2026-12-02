@@ -174,6 +174,8 @@ export const DEFAULTS = {
   leafScatter: 0.8, // m, how far clusters scatter off their twig
   crownNormals: 0.7, // 0 = card normals, 1 = crown-ellipsoid normals (spike S-T7)
   crownAO: 0.7, // darkening deep inside the crown (spike S-T7)
+  crownDensity: 0.25, // 1/m: leaf volume the sun crosses inside a crown (self-shadow; 0 = off; trees-near/02)
+  leafGlow: 1.2, // backlit leaves: forward-scattered sunlight through the blades (light.js transmit; 0 = off)
   // aspen bluffs as a field (trees T2): src/bluff.js, src/bluffmesh.js
   bluffs: 1, // 0 hides them
   bluffCell: 500, // m, one bluff at most per cell

@@ -126,6 +126,8 @@ export function createPanel(app) {
   add(tr, 'leafScatter', 0, 2, 0.01).name('cluster scatter (m)');
   add(tr, 'crownNormals', 0, 1, 0.01).name('crown normals');
   add(tr, 'crownAO', 0, 1, 0.01).name('crown depth dark');
+  add(tr, 'crownDensity', 0, 0.8, 0.01).name('crown self-shadow');
+  add(tr, 'leafGlow', 0, 4, 0.01).name('backlit leaf glow');
   add(tr, 'treeLean', 0, 0.2, 0.001).name('lean at 10 m/s (rad)');
   add(tr, 'treeSwayHz', 0, 2, 0.01).name('sway Hz at 14 m');
   add(tr, 'leafFlutter', 0, 1.5, 0.01).name('leaf quake');

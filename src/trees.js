@@ -13,7 +13,7 @@ import * as THREE from 'three/webgpu';
 import {
   uint, float, vec2, vec3, cos, sin, max, min, clamp, mix, normalize, cross, dot, length, abs, pow, step, smoothstep,
   select, varying, vertexIndex, instanceIndex, cameraPosition, faceDirection, color, Fn, floor, fract, attributeArray,
-  storage, dFdx, dFdy, fwidth, atan,
+  storage, dFdx, dFdy, fwidth, atan, sqrt, exp, uniform,
 } from 'three/tsl';
 import { palette } from './palette.js';
 import { shade } from './light.js';
@@ -248,6 +248,18 @@ export function createTrees(u) {
     const vUV = varying(vec2(cx, cy));
     const vAO = varying(mix(float(1), smoothstep(0.1, 1.0, depth).mul(0.7).add(0.3), u.crownAO));
     const vCard = varying(float(q.mod(uint(9973))));
+    // Sun through the crown (research trees-near/02, item 1): the sun ray's path from this card to the crown
+    // ellipsoid's surface, attenuated as a leaf volume, exp(-k L). Cards on the sunny side stay lit, the inside and
+    // the far side fall into the crown's own shade: self-shadowing without a shadow map. A few cards catch sunflecks
+    // through gaps (aspen stands pass ~30% of the light: trees-near/03). Per card, so it never shimmers.
+    u.crownDensity ??= uniform(0.25); // 1/m: ~0.25 leaves ~20% after a 6.5 m crown
+    u.leafGlow ??= uniform(1.2); // backlit leaves: forward-scattered sun (light.js transmit)
+    const rad3 = vec3(T.crownR, T.crownRy, T.crownR);
+    const dS = u.sunDir.div(rad3);
+    const qa = dot(dS, dS), qb = dot(toC, dS), qc = dot(toC, toC).sub(1);
+    const tExit = max(qb.negate().add(sqrt(max(qb.mul(qb).sub(qa.mul(qc)), 0))).div(qa), 0);
+    const fleck = step(0.88, rc(17)).mul(0.6);
+    const vSunT = varying(mix(exp(tExit.mul(u.crownDensity).negate()), float(1), fleck).max(0.08));
     // T5 gust silvering: in a gust, aspen leaves flip to their pale undersides and the flash runs across the crown
     // with the wind. The tree's gust (shared wind field) plus a ripple along the wind decides what share flips.
     const wd2 = vec2(u.windVec.x, u.windVec.y);
@@ -293,7 +305,7 @@ export function createTrees(u) {
       const c0 = mix(cLeaf, cLeafUnder.mul(1.15), vUnder.mul(0.75)).mul(vAO).mul(L.shade); // leaf to leaf
       // the tilt fades with the leaves themselves (sub-pixel leaves must not sparkle)
       const tilt = L.tilt.mul(1.1).mul(float(1).sub(smoothstep(0.04, 0.1, fw)));
-      return shade(u, c0, normalize(normalize(vN).mul(faceDirection).add(tilt)), vPos, { translucent: 0.45 });
+      return shade(u, c0, normalize(normalize(vN).mul(faceDirection).add(tilt)), vPos, { translucent: 0.45, sunMul: vSunT, transmit: u.leafGlow });
     })();
     // Edges a pixel wide (alpha to coverage antialiases them; the old hard cutout with alphaTest crawled as the
     // cards moved). When the leaves fall below ~2.5 px the card fades to one soft round blob of the same coverage: a

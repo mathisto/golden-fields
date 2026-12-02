@@ -2,15 +2,22 @@
 // its own lights. Placeholder model for M0/M1: Lambert + ambient, optional translucency, aerial perspective.
 // Sun light is tinted by the atmosphere (warm at low sun) and blocked by the cloud field (cloud shadows); the fog
 // haze is the atmosphere's own in-scattering toward that point, so distant ground melts into the actual horizon.
-import { max, abs, dot, mix, cameraPosition, vec3 } from 'three/tsl';
+import { max, abs, dot, mix, cameraPosition, vec3, normalize } from 'three/tsl';
 import { displayKnee } from './atmosphere.js';
 
-export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null } = {}) {
+export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null, transmit = 0 } = {}) {
   const ndl = dot(N, u.sunDir);
   // translucent surfaces (petals) also catch light from behind
   const lambert = max(ndl, 0).add(max(ndl.negate(), 0).mul(translucent));
   // the two gains are params (sunGain, ambientGain): tuning them needs no shader rebuild
   let sun = lambert.mul(u.sunGain).mul(u.clouds.shadow(worldPos)).mul(u.sunTint);
+  // thin leaves seen against the sun glow: forward-scattered sunlight through the blade, strongest looking straight
+  // toward the sun (pow 4 lobe, Crysis vegetation, GPU Gems 3 ch. 16; docs/research/trees-near). Opt-in: a material
+  // that does not pass it compiles the same code as before.
+  if (transmit) {
+    const toSun = max(dot(normalize(worldPos.sub(cameraPosition)), u.sunDir), 0);
+    sun = sun.add(toSun.mul(toSun).mul(toSun.mul(toSun)).mul(transmit).mul(u.sunGain).mul(u.clouds.shadow(worldPos)).mul(u.sunTint));
+  }
   if (sunMul) sun = sun.mul(sunMul); // extra direct-sun occlusion a caller knows about (bluff shadows on plants)
   // moonlight: a second, weak, shadowless light (0 when the moon is new or down)
   const moon = max(dot(N, u.moonDir), 0).add(max(dot(N, u.moonDir).negate(), 0).mul(translucent)).mul(u.moonLight);

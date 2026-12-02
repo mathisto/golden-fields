@@ -11,7 +11,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, vec4, sin, cos, max, min, abs, mix, select, step, smoothstep, normalize, cross, dot, length, Fn, varying,
   attributeArray, storage, instanceIndex, vertexIndex, uint, cameraPosition, cameraProjectionMatrix, screenSize,
-  positionWorld, fract, fwidth, sqrt, color, Loop, int, If, Discard, atan,
+  positionWorld, fract, fwidth, sqrt, color, Loop, int, If, Discard, atan, uniform,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { groundYcpu, roadClearCpu } from './road.js';
@@ -42,6 +42,7 @@ export function createFarTrees(u) {
   // r0 (x, ground y, z, height), r1 (crown radius, kind, seed 0..1, near fade start m)
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   mat.alphaToCoverage = true;
+  u.leafGlow ??= uniform(1.2);
   {
     const H = r0.w, R = r1.x, kind = r1.y, seed = r1.z, near = r1.w;
     const root = r0.xyz;
@@ -141,7 +142,7 @@ export function createFarTrees(u) {
       const isTrunk = trunk.mul(float(1).sub(crown));
       const base = mix(leaf.mul(vari).mul(ao).mul(1.2), bark, isTrunk);
       // coverage goes to alpha to coverage (MSAA): soft, stable edges without TAA
-      return vec4(shade(u, base, N, positionWorld, { translucent: float(0.35).mul(float(1).sub(isTrunk)) }), alpha);
+      return vec4(shade(u, base, N, positionWorld, { translucent: float(0.35).mul(float(1).sub(isTrunk)), transmit: u.leafGlow.mul(0.6).mul(float(1).sub(isTrunk)) }), alpha);
     })();
   }
   const geo = new THREE.BufferGeometry();
