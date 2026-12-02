@@ -227,6 +227,11 @@ cloud weather map re-centers every 8 km of drift.
   twins (records refreshed in follow). `shade()`'s two gains are params (`sunGain`, `ambientGain`): tuning them
   needs no rebuild. A WGSL-changing `light.js` edit at G1 now reloads in ~1.6 s. Next levers: merge small materials
   (the yard kit's five, machinery's two) and move more anchor points (sloughs, bluffs) to CPU records.
+- **`camera('<view>')` applies the view's `set` to the live params (2026-12-02).** Calling it with N1 (which sets
+  sunElevation -18 and clears the clouds) left Matt's session at night after switching back to G1, and the URL kept
+  the change. To look at or bench a view without touching the live params, use `shot` with `cam` and `set` (per-shot
+  overrides), or `camera({x, z, h, yaw, pitch})`. If it happens, restore with `set({...})` and rewrite the query
+  (`history.replaceState`) and `localStorage['fields:lastQuery']`: the bridge's `set` does not sync the URL.
 - **Never build a second world in the page.** With the hot cache, a second `createWorld` reuses the live systems and
   `scene.add` moves their meshes into the new scene (an object has one parent); disposing it left the live view black.
   `fields.compileStats()` now measures the live world in place.

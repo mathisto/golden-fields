@@ -80,6 +80,7 @@ export function createPanel(app) {
   road.add(p, 'machinery', { off: 0, on: 1 }).name('farm machinery').onChange(on);
   road.add(p, 'dust', { off: 0, on: 1 }).name('grid-road dust').onChange(on);
   road.add(p, 'nightLights', { off: 0, on: 1 }).name('night lights').onChange(on);
+  road.add(p, 'fences', { off: 0, on: 1 }).name('fences, crossings').onChange(on);
   road.add(p, 'valley', { off: 0, on: 1 }).name('valley').onChange(on);
   road.add(p, 'valleyZ', 2600, 8000, 10).name('valley centerline z (m)').onChange(on);
   road.add(p, 'valleyDepth', 30, 180, 1).name('valley depth (m)').onChange(on);

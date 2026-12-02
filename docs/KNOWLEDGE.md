@@ -18,6 +18,7 @@ Everything we have learned, so no research is done twice. Each topic folder hold
 | Farm machinery at work | `docs/research/machinery/` | built: sprayers on the tramlines, aerial applicators, balers with bales on schedule, gulls behind them; windrowers, dust behind machines and spray open |
 | Grid-road traffic and dust plumes | `docs/research/dust/` | built: pickups and grain trucks on the gravel grid roads, stateless capsule-segment plumes with forward-scattering light; plume tuning against photos open |
 | The prairie night | `docs/research/night/` | built: the ground goes dark, turbine beacons, yard and town lights, stars and the Milky Way turning with the sky; moon, twilight sky brightness, aurora and light domes open |
+| Fences and roadside furniture | `docs/research/roadside/` | built: pasture fences (barbed and electric), stop signs and delineators at grid-road crossings; continuous delineators, guide signs, guardrails open |
 
 Other records:
 
