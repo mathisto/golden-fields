@@ -70,6 +70,7 @@ export function createPanel(app) {
   add(road, 'roadCurveLen', 200, 6000, 10).name('curve wavelength (m)');
   add(road, 'cropMix', 0, 1, 0.01).name('crop mix (0 = all canola)');
   add(road, 'gridRoads', 0, 1, 1).name('grid roads');
+  road.add(p, 'cereal', { off: 0, on: 1 }).name('cereal heads').onChange(on);
   road.add(p, 'farmyards', { off: 0, on: 1 }).name('farmyards').onChange(on);
   add(road, 'farmDensity', 0, 0.5, 0.01).name('farm density');
   road.add(p, 'sloughs', { off: 0, on: 1 }).name('sloughs').onChange(on);

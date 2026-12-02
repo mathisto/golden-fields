@@ -21,6 +21,7 @@ import { createCars } from './cars.js';
 import { createPowerLines } from './powerlines.js';
 import { createSloughs } from './slough.js';
 import { createFarmyards } from './farmyards.js';
+import { createCereal } from './cereal.js';
 import { shade } from './light.js';
 import { createTurbines } from './turbines.js';
 import { createTrees } from './trees.js';
@@ -62,6 +63,7 @@ export function createWorld(params, renderer) {
   u.floretSlots = uniform(24);
   u.camPos = uniform(new THREE.Vector3()); // the camera about to render, for compute passes
   u.roadOff = uniform(0); // m, carriageway offset (0 = undivided)
+  u.cerealX0 = uniform(0); u.cerealZ0 = uniform(0); // m, corner of the cereal-heads grid
   u.poleZ0 = uniform(0); // m, first power pole along the road (camera-following)
   u.bluffShadowLen = uniform(20); // m, reach of bluff shadows on the canola
   u.grassZ0 = uniform(0); // m, first ditch-grass row along the road (camera-following, grid-snapped)
@@ -129,6 +131,7 @@ export function createWorld(params, renderer) {
   const power = createPowerLines(u, H);
   const sloughs = createSloughs(u, H);
   const yards = createFarmyards(u);
+  const cereal = createCereal(u, H);
   road.mesh.name = 'road';
   scene.add(road.mesh);
   scene.add(ditch.mesh);
@@ -136,6 +139,7 @@ export function createWorld(params, renderer) {
   scene.add(power.group);
   scene.add(sloughs.mesh);
   scene.add(yards.group);
+  scene.add(cereal.mesh);
   const turbines = createTurbines(u);
   scene.add(turbines.group);
   const trees = createTrees(u);
@@ -184,6 +188,7 @@ export function createWorld(params, renderer) {
     trees.apply(p, (x, z) => groundYcpu(p, x, z));
     bluffs.apply(p);
     ditch.apply(p);
+    cereal.apply(p);
   }
 
   // Sun and sky tints for surfaces: the sun reddens and dims toward the horizon (Preetham extinction along the sun
@@ -217,11 +222,12 @@ export function createWorld(params, renderer) {
     power.follow(camera, lastParams);
     sloughs.follow(camera, lastParams);
     yards.follow(camera, lastParams);
+    cereal.follow(camera);
     trees.follow(camera, lastParams, bluffs.list);
   }
 
   function dispose() {
-    mat.dispose(); skyDome.dispose(); u.atmo.dispose(); u.clouds.dispose(); ditch.dispose(); cars.dispose(); power.dispose(); sloughs.dispose(); yards.dispose(); canola.dispose(); canopy.dispose(); road.dispose(); turbines.dispose(); trees.dispose(); bluffs.dispose();
+    mat.dispose(); skyDome.dispose(); u.atmo.dispose(); u.clouds.dispose(); ditch.dispose(); cars.dispose(); power.dispose(); sloughs.dispose(); yards.dispose(); cereal.dispose(); canola.dispose(); canopy.dispose(); road.dispose(); turbines.dispose(); trees.dispose(); bluffs.dispose();
   }
 
   // passes that must run before the scene renders at a given size (the half-resolution clouds); every render path

@@ -553,6 +553,8 @@ export function createCanola(u, groundH) {
 
   // how many plants the GPU actually drew last frame, per ring (async readback; for bench and status only)
   async function readDrawn(renderer) {
+    // no canola tiles yet (a view inside another crop): the totals buffer was never uploaded
+    if (!renderer.backend.get(cull.totalsAttr)?.buffer) return RINGS.map(() => 0);
     const buf = await renderer.getArrayBufferAsync(cull.totalsAttr);
     return Array.from(new Uint32Array(buf)).slice(0, RINGS.length);
   }
