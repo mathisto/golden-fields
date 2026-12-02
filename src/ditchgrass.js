@@ -10,7 +10,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, int, sin, cos, mix, clamp, max, min, normalize, cross, dot, length, smoothstep, select,
-  step, sqrt, hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor,
+  step, sqrt, hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, If, varyingProperty,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
@@ -40,8 +40,6 @@ export function createDitchGrass(u, groundH) {
   const dAbs = float(XS.gravelEnd + 0.3).add(float(k).add(hk(2)).mul(CELL));
   const lateral = select(innerV, u.roadOff.sub(dAbs), u.roadOff.add(dAbs));
   const xz = vec2(roadCenterX(u, z).add(side.mul(lateral)), z);
-  const g = groundH(xz);
-  const root = vec3(xz.x, g, xz.y);
   // verge only: up to a ragged line just under the canola edge
   const inVerge = select(innerV, lateral.greaterThan(0.2), dAbs.lessThan(u.fieldEdge.add(hk(3).sub(0.3).mul(0.8))))
     .and(u.road.greaterThan(0.5)).and(u.ditchGrass.greaterThan(0.5));
@@ -53,7 +51,14 @@ export function createDitchGrass(u, groundH) {
   // the ditch bottom is wetter: taller, greener grass there
   const wet = smoothstep(XS.backTop, XS.ditchEnd, dAbs).mul(smoothstep(XS.gravelEnd, XS.ditchStart, dAbs));
 
-  // blade within the tuft
+  // blade within the tuft (the ground, the wind and the blade shape run only for living tufts: ~80% of the 86k
+  // tufts are thinned away by distance, and their vertices ran the whole shader; M1 lost 0.7 ms to this)
+  const vNp = varyingProperty('vec3', 'vGrassN');
+  mat.positionNode = Fn(() => {
+  const out = vec3(0, -10000, 0).toVar();
+  If(alive, () => {
+  const g = groundH(xz);
+  const root = vec3(xz.x, g, xz.y);
   const vid = vertexIndex.toUint();
   const b = vid.div(uint(VPB)), v = vid.mod(uint(VPB));
   const t = float(v.div(uint(2))).div(SEG);
@@ -78,10 +83,16 @@ export function createDitchGrass(u, groundH) {
   const pxW = length(cameraPosition.sub(p)).mul(0.0007);
   const wid = max(float(0.01).mul(widen), pxW).mul(float(1).sub(t).mul(0.9).add(0.1));
   const pos = p.add(perp.mul(sideW.mul(wid)));
-  mat.positionNode = select(alive, pos, vec3(0, -10000, 0));
+  out.assign(pos);
+  vNp.assign(normalize(cross(perp, tangent).add(perp.mul(sideW).mul(0.4))));
+  });
+  return out;
+  })();
 
-  const vT = varying(t), vWet = varying(wet), vTall = varying(hb(3));
-  const vN = varying(normalize(cross(perp, tangent).add(perp.mul(sideW).mul(0.4))));
+  const vidO = vertexIndex.toUint(), bO = vidO.div(uint(VPB)), vO = vidO.mod(uint(VPB));
+  const vT = varying(float(vO.div(uint(2))).div(SEG)), vWet = varying(wet);
+  const vTall = varying(hash(uint(cz).mul(2654435761).bitXor(uint(ix).mul(40503)).bitXor(bO.mul(97)).add(uint(3))));
+  const vN = vNp;
   const green = color(palette.ditchGreen);
   const straw = color(0x9a9446);
   mat.colorNode = Fn(() => {
