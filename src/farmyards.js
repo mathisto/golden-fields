@@ -10,7 +10,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec3, sin, cos, normalize, positionLocal, normalLocal, instanceIndex, varying, attributeArray, storage,
   Fn, positionWorld, cameraPosition, dot, max, pow, reflect, mix, smoothstep, select, int, vec2, positionGeometry, step,
-  abs, floor, hash, uint,
+  abs, floor, hash, uint, dFdx, dFdy, clamp,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { yardOfCpu, Q, YARD, townCpu, TOWN_SPACING, TOWN_HALF, TOWN_X1 } from './landcover.js';
@@ -79,7 +79,7 @@ export function createFarmyards(u) {
       const fres = float(0.5).add(float(0.5).mul(pow(float(1).sub(max(dot(N0, V), 0)), 3)));
       const sun = pow(max(dot(R, u.sunDir), 0), 40).mul(2).mul(u.sunTint);
       col = col.add(sky.mul(fres).mul(0.22).add(sun.mul(0.6)).mul(max(vMetal, 0)));
-      const dwelling = step(vMetal, -0.25).mul(step(abs(N0.y), 0.5));
+      const dwelling = step(vMetal, -0.25).mul(step(-1.5, vMetal)).mul(step(abs(N0.y), 0.5));
       const along = select(abs(N0.x).greaterThan(abs(N0.z)), vG.z.mul(vS.z), vG.x.mul(vS.x)); // meters along the wall
       const up = vG.y.mul(vS.y);
       const cellW = floor(along.div(3.2));
@@ -88,6 +88,16 @@ export function createFarmyards(u) {
       const lit = step(0.35, hash(uint(int(cellW).add(1000)).add(uint(int(vS.x.mul(13).add(vS.z.mul(7)))))));
       const glass = mix(vec3(0.05, 0.06, 0.07).add(sky.mul(0.08)), vec3(1.0, 0.72, 0.4).mul(1.6), u.lightsOn.mul(lit));
       col = mix(col, glass, inWin.mul(dwelling));
+      // elevators (metal < -1.5): weathered board siding with rain streaks, and the painted name band near the top of
+      // the walls that face the track (lane 3: town names were painted there; we draw the band, not the letters)
+      const elev = step(vMetal, -1.5).mul(step(abs(N0.y), 0.5));
+      const fwB = abs(dFdx(along.mul(6.5))).add(abs(dFdy(along.mul(6.5))));
+      const board = step(0.85, along.mul(6.5).fract()).mul(float(1).sub(clamp(fwB, 0, 1))).mul(0.18);
+      const streak = gnoiseNode(int(7131), vec2(along.mul(1.7), up.mul(0.08))).mul(0.5).add(0.5);
+      const weather = mix(float(0.82), float(1.08), streak).mul(float(1).sub(board));
+      const nameBand = step(vS.y.sub(5.5), up).mul(step(up, vS.y.sub(3.2))).mul(step(0.5, abs(N0.x))).mul(step(15, vS.y));
+      col = mix(col, col.mul(weather), elev);
+      col = mix(col, shade(u, vec3(0.86, 0.85, 0.8), N, p), nameBand.mul(elev).mul(0.85));
       return col;
     })();
     const mesh = new THREE.Mesh(geo, mat);
@@ -192,14 +202,14 @@ export function createFarmyards(u) {
           const f = 0.78 + 0.22 * rnd(20 + e);
           const col = pc.map((c) => c * f), roofC = [0.2, 0.19, 0.18];
           const eave = 20.5 + 2.5 * rnd(30 + e);
-          put('box', ex, ez, 0, 9, eave, 9, col, 0, 0, 0, p);
+          put('box', ex, ez, 0, 9, eave, 9, col, -2, 0, 0, p);
           put('roof', ex, ez, Math.PI / 2, 9.4, 3.4, 9.4, roofC, 0, 0, eave, p);
           put('box', ex, ez, 0, 4, 5, 5, col, 0, 0, eave + 1.6, p); // cupola
           put('roof', ex, ez, Math.PI / 2, 5.4, 1.6, 4.4, roofC, 0, 0, eave + 6.6, p);
           put('box', ex + 4.5 + 2.5, ez, 0, 5, 5, 8, col, 0, 0, 0, p); // driveway
           put('roof', ex + 4.5 + 2.5, ez, 0, 5.4, 1.8, 8.4, roofC, 0, 0, 5, p);
           if (rnd(40 + e) < 0.6) { // a crib annex along the track
-            put('box', ex, ez + 4.5 + 6, 0, 8, 9, 12, col.map((c) => c * 0.95), 0, 0, 0, p);
+            put('box', ex, ez + 4.5 + 6, 0, 8, 9, 12, col.map((c) => c * 0.95), -2, 0, 0, p);
             put('roof', ex, ez + 4.5 + 6, Math.PI / 2, 12.4, 2.2, 8.4, roofC, 0, 0, 9, p);
           }
         }
