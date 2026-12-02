@@ -84,6 +84,23 @@ export function fieldsOfQuarterCpu(p, qi, qj) {
     ...fieldAtCpu(p, x0 + (a + c) / 2, z0 + (b + d) / 2) }));
 }
 export function cropAtCpu(p, x, z) { return fieldAtCpu(p, x, z).crop; }
+// The same, memoized per quarter for the systems that scan many quarters every frame (machinery, birds, hay). The
+// world calls fieldMemoFrame(p) once per frame; any param a field depends on clears the memo.
+const FIELD_KEYS = ['seed', 'cropMix', 'valley', 'valleyZ', 'valleyDepth', 'valleyWidth', 'valleyFloor', 'rail', 'railX',
+  'road', 'roadX', 'roadCurve', 'roadCurveLen', 'roadDivided', 'roadMedian', 'hillAmp', 'hillWavelength'];
+const fqMemo = new Map();
+let fqSig = '';
+export function fieldMemoFrame(p) {
+  const sig = FIELD_KEYS.map((k) => p[k]).join('|');
+  if (sig !== fqSig) { fqSig = sig; fqMemo.clear(); }
+}
+export function fieldsOfQuarterMemo(p, qi, qj) {
+  const k = qi * 65536 + qj;
+  let v = fqMemo.get(k);
+  if (!v) { v = fieldsOfQuarterCpu(p, qi, qj); fqMemo.set(k, v); }
+  return v;
+}
+
 
 // Farmyards (landcover research lane 2: ~13 farm operations per township in SK, so ~1 quarter in 10 holds a yard):
 // a square lot of YARD m in one corner of the quarter, inset by the road allowance; the golden quarters stay open.

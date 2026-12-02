@@ -30,7 +30,7 @@ import { createRail } from './rail.js';
 import { createTrains } from './trains.js';
 import { createBirds } from './birds.js';
 import { createMachinery } from './machinery.js';
-import { valleyCoverAt, yardAt } from './landcover.js';
+import { valleyCoverAt, yardAt, fieldMemoFrame } from './landcover.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { shade } from './light.js';
 import { createTurbines } from './turbines.js';
@@ -228,6 +228,7 @@ export function createWorld(params, renderer) {
     wind.hub = +(clock.U * windProfileCpu(p, p.hubHeight)).toFixed(2);
     wind.cloud = +(clock.U * windProfileCpu(p, CLOUD_H) * p.cloudWindScale).toFixed(2);
     sunTints(p);
+    fieldMemoFrame(p);
     canola.apply(p);
     canopy.apply(p);
     road.apply(p);

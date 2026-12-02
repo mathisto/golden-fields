@@ -13,7 +13,7 @@ import {
 } from 'three/tsl';
 import { shade } from './light.js';
 import { groundYcpu } from './road.js';
-import { fieldsOfQuarterCpu, Q, BOOM, GAUGE } from './landcover.js';
+import { fieldsOfQuarterMemo, Q, BOOM, GAUGE } from './landcover.js';
 import { balerPlan, balerAt, BALER } from './hay.js';
 
 const U32 = 4294967296;
@@ -217,7 +217,7 @@ export function createMachinery(u) {
     const q0 = Math.floor((cx - RANGE) / Q), q1 = Math.floor((cx + RANGE) / Q);
     const s0 = Math.floor((cz - RANGE) / Q), s1 = Math.floor((cz + RANGE) / Q);
     for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
-      for (const f of fieldsOfQuarterCpu(p, qi, qj)) {
+      for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
         if (f.crop !== CANOLA) continue;
         const id = f.id / U32;
         if (h01(f.id | 0, 3, p.seed) > 0.12) continue; // a sprayer works ~1 canola field in 8 at some point (AUTO)
@@ -249,7 +249,7 @@ export function createMachinery(u) {
       let balers = 0, nbf = Infinity;
       stats.baleField = null;
       for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
-        for (const f of fieldsOfQuarterCpu(p, qi, qj)) {
+        for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
           const pl = balerPlan(p, f);
           if (!pl) continue;
           const fd = Math.hypot((f.x0 + f.x1) / 2 - cx, (f.z0 + f.z1) / 2 - cz);
@@ -273,7 +273,7 @@ export function createMachinery(u) {
       }
       stats.balers = balers;
     }
-    // ---------- aerial applicators: one plane in about 3% of canola fields, working a third of the time ----------
+    // ---------- aerial applicators: one plane in about 1.5% of canola fields, working a third of the time ----------
     {
       const PR = 7000, V = 55, SW = 20, EXT = 70, H = 4.5; // m/s, swath, overrun past the field, height over the crop (UNVERIFIED)
       let planes = 0, npd = Infinity;
@@ -281,8 +281,8 @@ export function createMachinery(u) {
       const s0p = Math.floor((cz - PR) / Q), s1p = Math.floor((cz + PR) / Q);
       for (let qi = q0p; qi <= q1p; qi++) for (let qj = s0p; qj <= s1p; qj++) {
         if (Math.hypot((qi + 0.5) * Q - cx, (qj + 0.5) * Q - cz) > PR + Q) continue;
-        for (const f of fieldsOfQuarterCpu(p, qi, qj)) {
-          if (f.crop !== CANOLA || h01(f.id | 0, 11, p.seed) > 0.03) continue;
+        for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
+          if (f.crop !== CANOLA || h01(f.id | 0, 11, p.seed) > 0.015) continue;
           // passes along the field's long side; the order skips m passes so every turn is a wide semicircle
           const ns = (f.z1 - f.z0) >= (f.x1 - f.x0);
           const c0 = ns ? f.x0 : f.z0, c1 = ns ? f.x1 : f.z1, a0 = (ns ? f.z0 : f.x0) - EXT, a1 = (ns ? f.z1 : f.x1) + EXT;

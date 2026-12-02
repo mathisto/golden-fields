@@ -11,15 +11,18 @@ import {
 } from 'three/tsl';
 import { shade } from './light.js';
 import { groundYcpu } from './road.js';
+import { fieldsOfQuarterMemo, Q } from './landcover.js';
+import { balerPlan, balerAt } from './hay.js';
 
 const MAXB = 1024;
 const TAU = Math.PI * 2, G = 9.81;
-const HAWK = 0, SWALLOW = 1, BLACKBIRD = 2;
+const HAWK = 0, SWALLOW = 1, BLACKBIRD = 2, GULL = 3;
 // per kind: wingspan (m, lane 1 OPENED), body length scale, wing chord scale, tail fork
 const KIND = [
   { span: 1.27, body: 0.78, chord: 1.9, fork: 0 },
   { span: 0.33, body: 0.95, chord: 0.8, fork: 0.15 },
   { span: 0.37, body: 1.15, chord: 1.0, fork: 0 },
+  { span: 0.86, body: 0.8, chord: 0.95, fork: 0 }, // Franklin's gull (lane 1, OPENED: 76-89 cm)
 ];
 const SB = 0.035, SH = 0.22; // body half-width and the wing's elbow, as fractions of the wingspan
 
@@ -69,8 +72,9 @@ export function createBirds(u) {
   const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const kind = r2.z;
   const isHawk = kind.lessThan(0.5), isSwallow = kind.greaterThan(0.5).and(kind.lessThan(1.5));
-  const bodyS = select(isHawk, float(KIND[0].body), select(isSwallow, float(KIND[1].body), float(KIND[2].body)));
-  const chordS = select(isHawk, float(KIND[0].chord), select(isSwallow, float(KIND[1].chord), float(KIND[2].chord)));
+  const isGull = kind.greaterThan(2.5);
+  const bodyS = select(isHawk, float(KIND[0].body), select(isSwallow, float(KIND[1].body), select(isGull, float(KIND[3].body), float(KIND[2].body))));
+  const chordS = select(isHawk, float(KIND[0].chord), select(isSwallow, float(KIND[1].chord), select(isGull, float(KIND[3].chord), float(KIND[2].chord))));
   const fork = select(isSwallow, float(KIND[1].fork), float(0));
   // frame: forward, then right and up rolled by the bank
   const F = normalize(r1.xyz);
@@ -105,7 +109,7 @@ export function createBirds(u) {
     const toCam = cameraPosition.sub(p);
     const N = select(dot(nF, toCam).lessThan(0), nF.negate(), nF);
     const belly = step(dot(vU, toCam), 0); // seen from below
-    const hawk = step(vK, 0.5), swallow = step(0.5, vK).mul(step(vK, 1.5)), bb = step(1.5, vK);
+    const hawk = step(vK, 0.5), swallow = step(0.5, vK).mul(step(vK, 1.5)), bb = step(1.5, vK).mul(step(vK, 2.5)), gull = step(2.5, vK);
     // Swainson's: brown above; from below a pale body and wing linings with dark flight feathers and tips
     const flight = vW.mul(max(step(vC, -0.045), step(0.4, vS)));
     const hawkC = mix(vec3(0.16, 0.11, 0.07), mix(vec3(0.6, 0.54, 0.44), vec3(0.17, 0.15, 0.13), flight), belly);
@@ -114,7 +118,11 @@ export function createBirds(u) {
     // red-winged blackbird: black, the male's red shoulder on top
     const ep = vW.mul(step(0.05, vS)).mul(step(vS, 0.13)).mul(step(0.02, vC)).mul(float(1).sub(belly));
     const bbC = mix(vec3(0.025), vec3(0.6, 0.07, 0.03), ep);
-    const col = hawkC.mul(hawk).add(swC.mul(swallow)).add(bbC.mul(bb));
+    // Franklin's gull: white body, gray mantle and wings with black tips; the black hood at the head
+    const tips = vW.mul(step(0.4, vS));
+    const hood = float(1).sub(vW).mul(step(0.1, vC));
+    const gullC = mix(mix(mix(vec3(0.5, 0.52, 0.56), vec3(0.88, 0.88, 0.86), float(1).sub(vW).mul(belly.max(0.5))), vec3(0.04), tips), vec3(0.08), hood);
+    const col = hawkC.mul(hawk).add(swC.mul(swallow)).add(bbC.mul(bb)).add(gullC.mul(gull));
     return shade(u, col, N, p);
   })();
   mat.opacityNode = vA;
@@ -125,9 +133,9 @@ export function createBirds(u) {
   mesh.renderOrder = 1;
   group.add(mesh);
 
-  const stats = { birds: 0, hawks: 0, swallows: 0, flocks: 0, near: [null, null, null] }; // near: per kind, for cameras
+  const stats = { birds: 0, hawks: 0, swallows: 0, flocks: 0, gulls: 0, near: [null, null, null, null] }; // near: per kind, for cameras
   let n = 0, camX = 0, camZ = 0;
-  const nearD = [0, 0, 0];
+  const nearD = [0, 0, 0, 0];
   let A0, A1, A2;
   const ground = (p, x, z) => groundYcpu(p, x, z);
   function put(x, y, z, k, vx, vy, vz, roll, th1, th2, fold) {
@@ -154,7 +162,7 @@ export function createBirds(u) {
     A0 = arrs[0].value.array; A1 = arrs[1].value.array; A2 = arrs[2].value.array;
     n = 0;
     const cx = camera.position.x, cz = camera.position.z;
-    camX = cx; camZ = cz; nearD.fill(Infinity); stats.near = [null, null, null];
+    camX = cx; camZ = cz; nearD.fill(Infinity); stats.near = [null, null, null, null];
     const out = sm(-6, -2, p.sunElevation); // birds thin out after sunset
     const seed = (p.seed | 0) * 101 + 7;
     let hawks = 0, swallows = 0, flocks = 0;
@@ -254,6 +262,43 @@ export function createBirds(u) {
         }
         flocks++;
       }
+    }
+
+    // ---------- Franklin's gulls wheeling behind the balers (lane 1: gulls follow farm machinery) ----------
+    {
+      const RNG = 2500;
+      let gulls = 0;
+      const q0 = Math.floor((cx - RNG) / Q), q1 = Math.floor((cx + RNG) / Q);
+      const s0 = Math.floor((cz - RNG) / Q), s1 = Math.floor((cz + RNG) / Q);
+      for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
+        const pl = balerPlan(p, f);
+        if (!pl) continue;
+        const g = balerAt(pl, t);
+        if (!g) continue;
+        const bx = pl.alongX ? g.along : g.c, bz = pl.alongX ? g.c : g.along;
+        if (Math.hypot(bx - cx, bz - cz) > RNG) continue;
+        const hx = pl.alongX ? g.ha : g.hc, hz = pl.alongX ? g.hc : g.ha;
+        const gy = ground(p, bx, bz);
+        const count = Math.round((12 + 28 * h01(f.id | 0, 31, seed)) * out);
+        for (let m = 0; m < count; m++) {
+          const r = (k) => h01((f.id | 0) + m * 977, k, seed + 9);
+          // each gull wheels on its own loop centered 6-30 m behind the machine (most close in), low over the cut hay
+          const back = 6 + 24 * r(1) * r(1), side = (r(2) - 0.5) * 22;
+          const ox = bx - hx * back - hz * side, oz = bz - hz * back + hx * side;
+          const R = 4 + 9 * r(3), w = (r(4) < 0.5 ? 1 : -1) * (6.5 + 3 * r(5)) / R;
+          const a = w * t + TAU * r(6);
+          const x = ox + R * Math.cos(a), z = oz + R * Math.sin(a);
+          const y = gy + 1.6 + 6 * r(7) * r(7) + 1.4 * Math.sin(0.7 * t + TAU * r(8));
+          const vx = -R * w * Math.sin(a), vz = R * w * Math.cos(a);
+          const roll = bank(vx, vz, -w * w * R * Math.cos(a), -w * w * R * Math.sin(a));
+          // slow deep beats in bursts, long glides
+          const gate = sm(-0.1, 0.3, Math.sin(TAU * 0.35 * t + TAU * r(9)));
+          const ph = TAU * 3.4 * t + TAU * r(10);
+          put(x, y, z, GULL, vx, 0.6 * Math.cos(0.7 * t + TAU * r(8)), vz, roll, gate * 0.6 * Math.sin(ph) + (1 - gate) * 0.08, gate * 0.75 * Math.sin(ph - 0.5) - (1 - gate) * 0.1, 0);
+          gulls++;
+        }
+      }
+      stats.gulls = gulls;
     }
 
     for (const a of arrs) a.value.needsUpdate = true;

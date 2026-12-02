@@ -16,7 +16,7 @@ import {
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
-import { fieldAt, fieldsOfQuarterCpu, Q, HAY, WINDROW, PASTURE } from './landcover.js';
+import { fieldAt, fieldsOfQuarterMemo, Q, HAY, WINDROW, PASTURE } from './landcover.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { hash2 } from './noise.js';
 import { groundYcpu } from './road.js';
@@ -234,7 +234,7 @@ export function createHay(u, groundH) {
       if (p.hay > 0.5) {
         const qi0 = Math.floor(px / Q), qj0 = Math.floor(pz / Q);
         for (let qi = qi0 - 1; qi <= qi0 + 1; qi++) for (let qj = qj0 - 1; qj <= qj0 + 1; qj++) {
-          for (const f of fieldsOfQuarterCpu(p, qi, qj)) {
+          for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
             const pl = balerPlan(p, f);
             if (!pl) continue;
             const d = Math.hypot(Math.max(f.x0 - px, 0, px - f.x1), Math.max(f.z0 - pz, 0, pz - f.z1));
@@ -262,7 +262,7 @@ export function createHay(u, groundH) {
       const q0 = Math.floor((cx - BALE_R) / Q), q1 = Math.floor((cx + BALE_R) / Q);
       const s0 = Math.floor((cz - BALE_R) / Q), s1 = Math.floor((cz + BALE_R) / Q);
       for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
-        for (const f of fieldsOfQuarterCpu(p, qi, qj)) {
+        for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
           const pl = balerPlan(p, f);
           if (f.crop !== PASTURE || (f.hay !== HAY.baled && !pl)) continue;
           const fx = (f.x0 + f.x1) / 2, fz = (f.z0 + f.z1) / 2;
