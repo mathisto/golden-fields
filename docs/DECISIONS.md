@@ -22,6 +22,11 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision | Where | How to change |
 | --- | --- | --- | --- |
+| 2026-12-02 | Sound: no measured HRIRs (recorded data); stereo pan plus a head model from code | `docs/research/sound/SYNTHESIS.md` | allow a measured HRIR set |
+| 2026-12-02 | Sound: cross-origin isolation (COOP/COEP) on the dev server for the SharedArrayBuffer snapshot, postMessage fallback | `vite.config.js` (M0) | drop the headers; the fallback carries everything |
+| 2026-12-02 | Sound: params airTemp 25 C, humidity 45% (July afternoon) for absorption, speed of sound, cricket rate | `state.js` (M0/M6) | set the params |
+| 2026-12-02 | Sound: physical levels, ~60 dB HDR window and limiter; first gesture starts sound, `M` mutes; no music; thunder deferred | `src/audio/` | say so |
+| 2026-12-02 | Sound: audio goldens G1, highway ditch, slough edge, under a turbine (+ a crossing with M7); 48 kHz everywhere | `src/audio/`, cameras | move any view |
 | 2026-12-02 | After Matt's feedback (distant trees read as green lumps): distant bluffs, field belts and farmyard rows get lit crown impostors (~9k, out to 5.5 km); the bluff shells drop to 45% (the edge trees stand at the outline, trunks in front), belt walls to 70% and yard hedges to 60% as fill under them | `fartrees.js`, `bluffmesh.js`, `shelterbelts.js`, `farmyards.js` | farTrees 0 restores the shells and walls |
 | 2026-12-02 | After Matt's feedback (the crowns strobed): leaf quake 0.35 -> 0.12 rad and only within ~60 m; the pale underside shows only in gust silvering, as a smooth share; leaf disks antialiased (alpha to coverage, no alpha test) and merged into one opaque blob per card when below ~2 px; leaf cards 1.4 m (fuller crowns). Live params leafFlutter and leafCardSize set to match | `trees.js`, state | leafFlutter, leafCardSize, leafSilver |
 | 2026-12-02 | Lamps light the ground once it is dark (-1 to -4 deg): 16 nearest yard/street lights within 1.2 km, 12 nearest headlights within 300 m; added after shade() so light.js is untouched | `nightpool.js` | nightLights 0 |

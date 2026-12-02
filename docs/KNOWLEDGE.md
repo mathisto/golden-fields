@@ -28,6 +28,7 @@ Everything we have learned, so no research is done twice. Each topic folder hold
 | Wetlands and ditches | `docs/research/wetlands/` | built: waterfowl on the sloughs (dabbling ducks, coots, broods in line) and July ditch wildflowers past the mown strip; views W1, F4 |
 | Wet lows: dry sloughs and swales | `docs/research/wet-lows/` | step 1 built: sloughs are open water, wet meadow or dry basin (mud, foxtail, salt); views W1-W3; grassed swales through the crops (`swale.js`). Cropped-through basins next |
 | Insects | `docs/research/insects/` | built: cabbage whites and sulphurs over the crops, honey bees at the flowers, green darners over open sloughs (`insects.js`) |
+| Sound | `docs/research/sound/` | planned: procedural audio from code (AudioWorklet mixer reading the wind field and system records, ISO 9613 distance, CNOSSOS traffic, Aeolian wires, measured bird timings); M0 harness next |
 | Aurora | `docs/research/aurora/` | built, off by default: curtains as analytic sheets (green border, red tops, rays, travelling folds), 0.79 ms on aurora nights; view N3 |
 | Night light on the ground | `docs/research/nightlight/` | built: pools under yard and street lights (and on the walls), headlight beams on the road, only when dark; views N4, N5 |
 

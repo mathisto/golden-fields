@@ -71,6 +71,12 @@ the shell, plant MSAA options; then M4 gold tuning against the photos (B1-B4) an
 Ditch grass blades on the plant plumbing; then sloughs, parcels/patchwork, power poles, grain bins, divided highway
 (`docs/BACKLOG.md`).
 
+### G. Sound (plan: `docs/research/sound/SYNTHESIS.md`)
+Every sound synthesized from code (Matt, 2026-12-02: recordings only for offline tuning). M0 the harness
+(`fields.listen` audio shots, MCP `listen`, gesture and mute, hot swap) -> M1 wind bed from the one wind -> M2 voice
+pool and distance chain -> M3 wires and aspen -> M4 traffic -> M5 birds -> M6 insects and beds -> M7 trains -> M8
+turbines -> M9 machinery, cattle, waterfowl -> M10 night and polish. Bars A1-A14; Matt's ear at every milestone.
+
 ## Order of work for the run
 1. Finish trees T1-T2 (bluffs on the horizon are the biggest visual gap).
 2. One wind (B): small, high-value, unblocks clouds and turbines.
