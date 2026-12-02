@@ -176,6 +176,8 @@ export const DEFAULTS = {
   crownAO: 0.7, // darkening deep inside the crown (spike S-T7)
   crownDensity: 0.25, // 1/m: leaf volume the sun crosses inside a crown (self-shadow; 0 = off; trees-near/02)
   leafGlow: 1.2, // backlit leaves: forward-scattered sunlight through the blades (light.js transmit; 0 = off)
+  nearLeaves: 1, // real leaves (individual quads) on the nearest 12 trees within 16 m; 0 = cards only (trees.js)
+  nearLeafSize: 0.085, // m, their blade length (aspen blades 3-7 cm, plus the petiole's reach)
   // aspen bluffs as a field (trees T2): src/bluff.js, src/bluffmesh.js
   bluffs: 1, // 0 hides them
   bluffCell: 500, // m, one bluff at most per cell

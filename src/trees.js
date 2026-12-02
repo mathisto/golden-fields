@@ -13,7 +13,7 @@ import * as THREE from 'three/webgpu';
 import {
   uint, float, vec2, vec3, cos, sin, max, min, clamp, mix, normalize, cross, dot, length, abs, pow, step, smoothstep,
   select, varying, vertexIndex, instanceIndex, cameraPosition, faceDirection, color, Fn, floor, fract, attributeArray,
-  storage, dFdx, dFdy, fwidth, atan, sqrt, exp, uniform, vec4, If, Discard,
+  storage, dFdx, dFdy, fwidth, atan, sqrt, exp, uniform, vec4, If, Discard, varyingProperty,
 } from 'three/tsl';
 import { palette } from './palette.js';
 import { shade } from './light.js';
@@ -36,6 +36,9 @@ const BRANCH_CARDS = N1 * CARDS_PER_BRANCH;
 const CARDS = TWIG_CARDS + BRANCH_CARDS + TOP_CARDS; // 372
 const GOLDEN_ANGLE = 2.399963;
 export const MAX_TREES = 4096;
+// real leaves for the nearest trees (trees-near SYNTHESIS, deferred item 7): NEAR trees within NEAR_R m, LPC leaves
+// on each of their cards; the cards hand over to them between NEAR_R - 4 and NEAR_R
+const NEAR = 12, LPC = 40, NEAR_R = 16;
 
 function mix32(x) {
   let h = x.bitXor(x.shiftRight(uint(16))).mul(uint(0x7feb352d));
@@ -58,8 +61,8 @@ function ribbon(p, T, w, side) {
 }
 
 // --- the tree function: everything derives from the record (root, seed) ---
-function treeOf(u, rec) {
-  const t = rec.element(instanceIndex);
+function treeOf(u, rec, idx = instanceIndex) {
+  const t = rec.element(idx);
   const root = t.xyz;
   // w = seed + height / 64 m: bluff edge trees carry their height (the shell's profile at their inset);
   // a whole number means "pick a height from the seed" (the lab layouts)
@@ -135,6 +138,71 @@ function treeOf(u, rec) {
   return { root, seed, r, H, cb, crownR, crownC, crownRy, axis, bend, theta, wdir, w, T0, T1, T2 };
 }
 
+
+// One leaf card of tree T: its place in the crown, its frame (quaking about a tilted axis), and the per-card lighting
+// terms. Shared by the cards and by the real near leaves (which sit on their card's frame).
+function cardOf(u, T, q) {
+  const isTop = q.greaterThanEqual(uint(TWIG_CARDS + BRANCH_CARDS));
+  const isBranchCard = q.greaterThanEqual(uint(TWIG_CARDS)).and(isTop.not());
+  const twig = q.div(uint(CARDS_PER_TWIG)); // twig cards: 0 .. N1*N2-1
+  const bq = q.sub(uint(TWIG_CARDS)); // branch cards: index past the twig cards
+  const c = select(isBranchCard, bq.mod(uint(CARDS_PER_BRANCH)), q.mod(uint(CARDS_PER_TWIG)));
+  const axisId = select(isBranchCard, uint(1).add(bq.div(uint(CARDS_PER_BRANCH))), uint(N1 + 1).add(twig));
+  const ax = T.axis(select(isTop, uint(0), axisId));
+  const rc = (k) => toUnit(mix32(T.seed.add(q.mul(uint(0x8da6b343))).add(uint(k))));
+  // twig and branch cards along their axis with a radial scatter; top cards cluster around the leader's tip
+  const per = select(isBranchCard, float(CARDS_PER_BRANCH), float(CARDS_PER_TWIG));
+  const u0 = select(isBranchCard, float(0.3), float(0.15));
+  const uq = mix(u0, 1.0, float(c).add(rc(1)).div(per));
+  const onTwig = ax.at(uq).add(vec3(rc(2).sub(0.5), rc(3).sub(0.5), rc(4).sub(0.5)).mul(u.leafScatter));
+  const ta = rc(5).mul(6.283);
+  const topP = T.bend(T.T2.sub(vec3(0, rc(6).mul(1.6), 0)).add(vec3(cos(ta), 0, sin(ta)).mul(rc(7).mul(T.crownR.mul(0.35)))));
+  const local = select(isTop, topP, onTwig);
+  // leaf quaking: the card spins about a tilted axis, fast, scaled by the wind (flattened petioles, research lane 5)
+  // (near the camera only: beyond ~60 m a sub-pixel flutter can only sparkle; Matt, 2026-12-02: the crowns strobed)
+  const camD = length(T.root.add(local).sub(cameraPosition));
+  const quake = sin(u.time.mul(u.leafFlutterHz.mul(mix(0.8, 1.25, rc(8)))).mul(Math.PI * 2).add(rc(9).mul(6.283)))
+    .mul(u.leafFlutter).mul(T.w.speed.div(3).min(2)).mul(smoothstep(60, 20, camD));
+  const nA = normalize(vec3(rc(10).sub(0.5), rc(11).mul(0.8).add(0.2), rc(12).sub(0.5)));
+  const e1a = normalize(cross(nA, vec3(0.3, 0, 1)));
+  const e2a = cross(nA, e1a);
+  const rot = rc(13).mul(6.283).add(quake);
+  const e1 = e1a.mul(cos(rot)).add(e2a.mul(sin(rot)));
+  const e2 = e2a.mul(cos(rot)).sub(e1a.mul(sin(rot)));
+  const size = u.leafCardSize.mul(mix(0.8, 1.2, rc(14)));
+  // crown-volume shading: normals bent toward the crown ellipsoid, darker deep inside it
+  const toC = local.sub(T.crownC).div(vec3(T.crownR, T.crownRy, T.crownR));
+  const depth = clamp(length(toC), 0, 1.2);
+  const nCrown = normalize(toC);
+  const n = normalize(mix(normalize(cross(e1, e2)), nCrown, u.crownNormals));
+  const ao = mix(float(1), smoothstep(0.1, 1.0, depth).mul(0.7).add(0.3), u.crownAO);
+  // Sun through the crown (research trees-near/02, item 1): the sun ray's path from this card to the crown
+  // ellipsoid's surface, attenuated as a leaf volume, exp(-k L). Cards on the sunny side stay lit, the inside and
+  // the far side fall into the crown's own shade: self-shadowing without a shadow map. A few cards catch sunflecks
+  // through gaps (aspen stands pass ~30% of the light: trees-near/03). Per card, so it never shimmers.
+  u.crownDensity ??= uniform(0.25); // 1/m: ~0.25 leaves ~20% after a 6.5 m crown
+  u.leafGlow ??= uniform(1.2); // backlit leaves: forward-scattered sun (light.js transmit)
+  const rad3 = vec3(T.crownR, T.crownRy, T.crownR);
+  const dS = u.sunDir.div(rad3);
+  const qa = dot(dS, dS), qb = dot(toC, dS), qc = dot(toC, toC).sub(1);
+  const tExit = max(qb.negate().add(sqrt(max(qb.mul(qb).sub(qa.mul(qc)), 0))).div(qa), 0);
+  const fleck = step(0.88, rc(17)).mul(0.6);
+  const sunT = mix(exp(tExit.mul(u.crownDensity).negate()), float(1), fleck).max(0.08);
+  // T5 gust silvering: in a gust, aspen leaves flip to their pale undersides and the flash runs across the crown
+  // with the wind. The tree's gust (shared wind field) plus a ripple along the wind decides what share flips.
+  const wd2 = vec2(u.windVec.x, u.windVec.y);
+  const ripple = sin(dot(local.xz, wd2).mul(0.6).sub(u.time.mul(3.2)).add(rc(16).mul(0.8))).mul(0.18);
+  const gustHere = T.w.gust.add(ripple);
+  // a smooth share, not a per-card on/off: cards fading through their flip read as a flash running over the crown;
+  // the quake no longer shows the underside (it strobed every card at twice the quake rate)
+  const flip = smoothstep(rc(15).sub(0.2), rc(15).add(0.2), smoothstep(1.0, 1.45, gustHere).mul(u.leafSilver));
+  // the card's frame without the quake (real leaves hang still on it and flutter on their own petioles)
+  const r0 = rc(13).mul(6.283);
+  const e1s = e1a.mul(cos(r0)).add(e2a.mul(sin(r0))), e2s = e2a.mul(cos(r0)).sub(e1a.mul(sin(r0)));
+  const quakeAmp = u.leafFlutter.mul(T.w.speed.div(3).min(2)).mul(smoothstep(60, 20, camD));
+  return { local, e1, e2, e1s, e2s, quakeAmp, size, rc, camD, toC, depth, n, ao, sunT, flip };
+}
+
 function templateGeometry(verts, index) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts * 3), 3));
@@ -148,6 +216,12 @@ export function createTrees(u) {
   const group = new THREE.Group();
   const recAttr = attributeArray(MAX_TREES, 'vec4');
   const rec = storage(recAttr.value, 'vec4', MAX_TREES).toReadOnly();
+  const nearFlagAttr = attributeArray(MAX_TREES, 'float'), nearSlotAttr = attributeArray(NEAR, 'float');
+  const nearRec = storage(nearFlagAttr.value, 'float', MAX_TREES).toReadOnly();
+  const nearSlots = storage(nearSlotAttr.value, 'float', NEAR).toReadOnly();
+  u.nearN ??= uniform(0);
+  u.nearLeaves ??= uniform(1);
+  u.nearLeafSize ??= uniform(0.085);
   const cBark = color(palette.aspenBark);
   const cLeaf = color(palette.aspenLeaf);
   const cLeafUnder = color(palette.aspenLeafUnder);
@@ -206,69 +280,24 @@ export function createTrees(u) {
     const vid = vertexIndex.toUint();
     const q = vid.div(uint(4));
     const corner = vid.mod(uint(4));
-    const isTop = q.greaterThanEqual(uint(TWIG_CARDS + BRANCH_CARDS));
-    const isBranchCard = q.greaterThanEqual(uint(TWIG_CARDS)).and(isTop.not());
-    const twig = q.div(uint(CARDS_PER_TWIG)); // twig cards: 0 .. N1*N2-1
-    const bq = q.sub(uint(TWIG_CARDS)); // branch cards: index past the twig cards
-    const c = select(isBranchCard, bq.mod(uint(CARDS_PER_BRANCH)), q.mod(uint(CARDS_PER_TWIG)));
-    const axisId = select(isBranchCard, uint(1).add(bq.div(uint(CARDS_PER_BRANCH))), uint(N1 + 1).add(twig));
-    const ax = T.axis(select(isTop, uint(0), axisId));
-    const rc = (k) => toUnit(mix32(T.seed.add(q.mul(uint(0x8da6b343))).add(uint(k))));
-    // twig and branch cards along their axis with a radial scatter; top cards cluster around the leader's tip
-    const per = select(isBranchCard, float(CARDS_PER_BRANCH), float(CARDS_PER_TWIG));
-    const u0 = select(isBranchCard, float(0.3), float(0.15));
-    const uq = mix(u0, 1.0, float(c).add(rc(1)).div(per));
-    const onTwig = ax.at(uq).add(vec3(rc(2).sub(0.5), rc(3).sub(0.5), rc(4).sub(0.5)).mul(u.leafScatter));
-    const ta = rc(5).mul(6.283);
-    const topP = T.bend(T.T2.sub(vec3(0, rc(6).mul(1.6), 0)).add(vec3(cos(ta), 0, sin(ta)).mul(rc(7).mul(T.crownR.mul(0.35)))));
-    const local = select(isTop, topP, onTwig);
-    // leaf quaking: the card spins about a tilted axis, fast, scaled by the wind (flattened petioles, research lane 5)
-    // (near the camera only: beyond ~60 m a sub-pixel flutter can only sparkle; Matt, 2026-12-02: the crowns strobed)
-    const camD = length(T.root.add(local).sub(cameraPosition));
-    const quake = sin(u.time.mul(u.leafFlutterHz.mul(mix(0.8, 1.25, rc(8)))).mul(Math.PI * 2).add(rc(9).mul(6.283)))
-      .mul(u.leafFlutter).mul(T.w.speed.div(3).min(2)).mul(smoothstep(60, 20, camD));
-    const nA = normalize(vec3(rc(10).sub(0.5), rc(11).mul(0.8).add(0.2), rc(12).sub(0.5)));
-    const e1a = normalize(cross(nA, vec3(0.3, 0, 1)));
-    const e2a = cross(nA, e1a);
-    const rot = rc(13).mul(6.283).add(quake);
-    const e1 = e1a.mul(cos(rot)).add(e2a.mul(sin(rot)));
-    const e2 = e2a.mul(cos(rot)).sub(e1a.mul(sin(rot)));
-    const size = u.leafCardSize.mul(mix(0.8, 1.2, rc(14)));
+    const card = cardOf(u, T, q);
+    const { local, e1, e2, size } = card;
     const cx = float(corner.mod(uint(2))).mul(2).sub(1);
     const cy = float(corner.div(uint(2))).mul(2).sub(1);
     const pos = T.root.add(local).add(e1.mul(cx.mul(size).mul(0.5))).add(e2.mul(cy.mul(size).mul(0.5)));
     leafMat.positionNode = pos;
-    // crown-volume shading: normals bent toward the crown ellipsoid, darker deep inside it
-    const toC = local.sub(T.crownC).div(vec3(T.crownR, T.crownRy, T.crownR));
-    const depth = clamp(length(toC), 0, 1.2);
-    const nCrown = normalize(toC);
-    const n = normalize(mix(normalize(cross(e1, e2)), nCrown, u.crownNormals));
+    const { toC, depth, n, ao, sunT, flip } = card;
     const vN = varying(n);
     const vPos = varying(pos);
     const vUV = varying(vec2(cx, cy));
-    const vAO = varying(mix(float(1), smoothstep(0.1, 1.0, depth).mul(0.7).add(0.3), u.crownAO));
+    const vAO = varying(ao);
     const vCard = varying(float(q.mod(uint(9973))));
-    // Sun through the crown (research trees-near/02, item 1): the sun ray's path from this card to the crown
-    // ellipsoid's surface, attenuated as a leaf volume, exp(-k L). Cards on the sunny side stay lit, the inside and
-    // the far side fall into the crown's own shade: self-shadowing without a shadow map. A few cards catch sunflecks
-    // through gaps (aspen stands pass ~30% of the light: trees-near/03). Per card, so it never shimmers.
-    u.crownDensity ??= uniform(0.25); // 1/m: ~0.25 leaves ~20% after a 6.5 m crown
-    u.leafGlow ??= uniform(1.2); // backlit leaves: forward-scattered sun (light.js transmit)
-    const rad3 = vec3(T.crownR, T.crownRy, T.crownR);
-    const dS = u.sunDir.div(rad3);
-    const qa = dot(dS, dS), qb = dot(toC, dS), qc = dot(toC, toC).sub(1);
-    const tExit = max(qb.negate().add(sqrt(max(qb.mul(qb).sub(qa.mul(qc)), 0))).div(qa), 0);
-    const fleck = step(0.88, rc(17)).mul(0.6);
-    const vSunT = varying(mix(exp(tExit.mul(u.crownDensity).negate()), float(1), fleck).max(0.08));
-    // T5 gust silvering: in a gust, aspen leaves flip to their pale undersides and the flash runs across the crown
-    // with the wind. The tree's gust (shared wind field) plus a ripple along the wind decides what share flips.
-    const wd2 = vec2(u.windVec.x, u.windVec.y);
-    const ripple = sin(dot(local.xz, wd2).mul(0.6).sub(u.time.mul(3.2)).add(rc(16).mul(0.8))).mul(0.18);
-    const gustHere = T.w.gust.add(ripple);
-    // a smooth share, not a per-card on/off: cards fading through their flip read as a flash running over the crown;
-    // the quake no longer shows the underside (it strobed every card at twice the quake rate)
-    const flip = smoothstep(rc(15).sub(0.2), rc(15).add(0.2), smoothstep(1.0, 1.45, gustHere).mul(u.leafSilver));
+    const vSunT = varying(sunT);
     const vUnder = varying(flip.mul(0.8));
+    // cards of the trees whose real leaves are drawn (near.js below) hand over to them inside ~12-16 m
+    // (each card and its own leaves swap whole at the card's own distance in that band: an alpha fade dithered both
+    // into gray ghosts)
+    const vNearFade = varying(float(1).sub(nearRec.element(instanceIndex).mul(step(card.camD, card.rc(19).mul(4).add(NEAR_R - 4)))));
     // Leaves: two offset, differently rotated grids of leaf ellipses (LG x LG per 1.4 m card), each leaf
     // rotated and jittered, the second layer filling the first one's gaps, so a crown reads as overlapping leaves
     // rather than one regular halftone of dots (nine 38 cm disks read as polka dots, one grid as a dot screen); all
@@ -314,7 +343,7 @@ export function createTrees(u) {
       // far away the leaves are sub-pixel: one soft opaque blob (a translucent one dithered as a gray ghost)
       const blob = smoothstep(0.95, 0.75, length(vUV));
       const facing = abs(dot(normalize(vN), normalize(cameraPosition.sub(vPos))));
-      const alpha = mix(m, max(blob, m), smoothstep(0.3 / LG, 0.6 / LG, fw)).mul(smoothstep(0.1, 0.16, facing)); // narrow: a wide fade dithered whole cards into gray ghosts
+      const alpha = mix(m, max(blob, m), smoothstep(0.3 / LG, 0.6 / LG, fw)).mul(smoothstep(0.1, 0.16, facing)).mul(vNearFade); // narrow: a wide fade dithered whole cards into gray ghosts
       If(alpha.lessThan(0.02), () => { Discard(); });
       const c0 = mix(cLeaf, cLeafUnder.mul(1.15), vUnder.mul(0.75)).mul(vAO).mul(L.shade); // leaf to leaf
       // the tilt fades with the leaves themselves (sub-pixel leaves must not sparkle)
@@ -325,6 +354,91 @@ export function createTrees(u) {
     leafMat.alphaToCoverage = true;
   }
   const leaves = new THREE.Mesh(templateGeometry(CARDS * 4, quadIndex(CARDS)), leafMat);
+
+  // ---------- real leaves on the nearest trees ----------
+  // Each leaf sits on its card's frame (so it rides the card's sway and quake) but at its own depth in the card's
+  // cluster and its own tilt and spin: true 3D foliage with parallax, where a card is one painted plane. Only the
+  // trees in a near slot run any of it (If): the rest of the instances leave at once.
+  const nearMat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+  {
+    const inst = instanceIndex;
+    const slot = inst.div(uint(CARDS * LPC)), rem = inst.mod(uint(CARDS * LPC));
+    const q = rem.div(uint(LPC)), j = rem.mod(uint(LPC));
+    const corner = vertexIndex.toUint().mod(uint(4));
+    const cx = float(corner.mod(uint(2))).mul(2).sub(1), cy = float(corner.div(uint(2))).mul(2).sub(1);
+    const live = float(slot).lessThan(u.nearN).and(u.nearLeaves.greaterThan(0.5));
+    const vNl = varyingProperty('vec3', 'vNearN'), vPl = varyingProperty('vec3', 'vNearP');
+    const vAOl = varyingProperty('float', 'vNearAO'), vSunl = varyingProperty('float', 'vNearSun');
+    const vFl = varyingProperty('float', 'vNearFade'), vUnl = varyingProperty('float', 'vNearUnder'), vHl = varyingProperty('float', 'vNearH');
+    nearMat.positionNode = Fn(() => {
+      const out = vec3(0, -1e5, 0).toVar();
+      If(live, () => {
+        const T = treeOf(u, rec, uint(nearSlots.element(slot)));
+        const card = cardOf(u, T, q);
+        const hl = (k) => toUnit(mix32(T.seed.add(q.mul(uint(0x8da6b343))).add(j.mul(uint(0x9e3779b1))).add(uint(k))));
+        const cn = normalize(cross(card.e1s, card.e2s));
+        // on the card's disc (its still frame), spread through a cluster ~0.4 card-sizes deep
+        const rr = sqrt(hl(1)).mul(0.6).mul(card.size), aa = hl(2).mul(6.283);
+        const lp = card.local.add(card.e1s.mul(cos(aa).mul(rr))).add(card.e2s.mul(sin(aa).mul(rr)))
+          .add(cn.mul(hl(3).sub(0.5).mul(0.4).mul(card.size)));
+        // its own hang: the card's normal tilted by up to ~55 deg, any spin
+        const nl = normalize(cn.add(vec3(hl(4).sub(0.5), hl(5).sub(0.5), hl(6).sub(0.5)).mul(1.6)));
+        const t1a = normalize(cross(nl, normalize(vec3(hl(7).sub(0.5), 0.6, hl(8).sub(0.5)))));
+        const t2a = cross(nl, t1a);
+        // aspen quake: the blade twists about its own petiole axis (t2), in place, at the card's quake rate and size
+        const tw = sin(u.time.mul(u.leafFlutterHz.mul(mix(0.8, 1.25, hl(11)))).mul(Math.PI * 2).add(hl(12).mul(6.283))).mul(card.quakeAmp).mul(2.5);
+        const t1 = t1a.mul(cos(tw)).add(nl.mul(sin(tw))), t2 = t2a;
+        const ls = u.nearLeafSize.mul(mix(0.8, 1.25, hl(9)));
+        const pos = T.root.add(lp).add(t1.mul(cx.mul(ls).mul(0.5))).add(t2.mul(cy.mul(ls).mul(0.62)));
+        out.assign(pos);
+        vNl.assign(normalize(mix(nl, normalize(card.toC), u.crownNormals.mul(0.7))));
+        vPl.assign(pos); vAOl.assign(card.ao); vSunl.assign(card.sunT); vUnl.assign(card.flip.mul(0.8));
+        vFl.assign(step(card.camD, card.rc(19).mul(4).add(NEAR_R - 4))); vHl.assign(hl(10));
+      });
+      return out;
+    })();
+    const vLUV = varying(vec2(cx, cy));
+    nearMat.colorNode = Fn(() => {
+      // an aspen blade: round-ovate with a short point (trees-near/03), edges a pixel wide for alpha to coverage
+      const uv = vLUV;
+      const w = mix(float(0.88), float(1), smoothstep(-0.5, 0.4, uv.y));
+      const e = length(vec2(uv.x.div(w), uv.y.add(uv.x.mul(uv.x).mul(0.25).mul(step(0, uv.y)))));
+      const fw = fwidth(e).max(1e-4);
+      const alpha = smoothstep(float(1).add(fw), float(1).sub(fw), e).mul(vFl);
+      If(alpha.lessThan(0.02), () => { Discard(); });
+      const c0 = mix(cLeaf, cLeafUnder.mul(1.15), vUnl.mul(0.75)).mul(vAOl).mul(mix(0.78, 1.2, vHl))
+        .mul(float(1).sub(smoothstep(0.75, 1, e).mul(0.15))); // a darker rim
+      return vec4(shade(u, c0, normalize(vNl).mul(faceDirection), vPl, { translucent: 0.45, sunMul: vSunl, transmit: u.leafGlow, hemi: 1 }), alpha);
+    })();
+    nearMat.alphaToCoverage = true;
+  }
+  const nearLeaves = new THREE.Mesh(templateGeometry(4, quadIndex(1)), nearMat);
+  nearLeaves.name = 'aspen-near-leaves';
+  nearLeaves.frustumCulled = false;
+  nearLeaves.count = NEAR * CARDS * LPC;
+  group.add(nearLeaves);
+  // the nearest trees within NEAR_R (by their crown's distance), every frame: slots for the real leaves, flags so
+  // their cards hand over
+  let nearPrev = [];
+  function updateNear(camera, p) {
+    const a = recAttr.value.array, flags = nearFlagAttr.value.array, slots = nearSlotAttr.value.array;
+    for (const i of nearPrev) flags[i] = 0;
+    const n = wood.count, cand = [];
+    const on = (p.nearLeaves ?? 1) > 0 && p.trees > 0.5;
+    if (on) for (let i = 0; i < n; i++) {
+      const d = Math.hypot(a[i * 4] - camera.position.x, a[i * 4 + 2] - camera.position.z) - 2.5;
+      if (d < NEAR_R) cand.push([d, i]);
+    }
+    cand.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+    nearPrev = cand.slice(0, NEAR).map((c) => c[1]);
+    nearPrev.forEach((i, k) => { flags[i] = 1; slots[k] = i; });
+    u.nearN.value = nearPrev.length;
+    edge.near = nearPrev.length; edge.nearCand = cand.length; edge.nearRecs = n;
+    u.nearLeaves.value = on ? 1 : 0;
+    u.nearLeafSize.value = p.nearLeafSize ?? 0.085;
+    nearFlagAttr.value.needsUpdate = true; nearSlotAttr.value.needsUpdate = true;
+    nearLeaves.visible = nearPrev.length > 0;
+  }
 
   wood.name = 'aspen-wood'; leaves.name = 'aspen-leaves';
   for (const m of [wood, leaves]) { m.frustumCulled = false; m.count = 0; group.add(m); }
@@ -357,7 +471,9 @@ export function createTrees(u) {
   // 0.9-1.15, so the crowns meet the shell's surface and break its silhouette. CPU records, refreshed when the
   // camera crosses a 25 m cell; the shell alone carries bluffs beyond treeRange.
   const edge = { n: 0 };
-  function follow(camera, p, bluffList) {
+  // (the near set is picked after the records are rebuilt for this camera: picked before, it saw the last place's trees)
+  function follow(camera, p, bluffList) { followRecords(camera, p, bluffList); updateNear(camera, p); }
+  function followRecords(camera, p, bluffList) {
     if (p.treeLayout >= 0.5 || p.trees < 0.5) return;
     const R = p.treeRange;
     const cx = Math.round(camera.position.x / 25) * 25, cz = Math.round(camera.position.z / 25) * 25;
@@ -450,7 +566,7 @@ export function createTrees(u) {
     wood.count = leaves.count = n;
     wood.visible = leaves.visible = n > 0;
   }
-  function dispose() { for (const m of [wood, leaves]) { m.geometry.dispose(); m.material.dispose(); } }
+  function dispose() { for (const m of [wood, leaves, nearLeaves]) { m.geometry.dispose(); m.material.dispose(); } }
   return { group, apply, follow, dispose, counts: TREE_COUNTS, edge };
 }
 
