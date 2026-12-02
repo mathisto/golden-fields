@@ -69,8 +69,12 @@ export async function upload(name, meta, rgba) {
   body.set(json, 4);
   body.set(rgba, 4 + json.length);
   // gzip natively before sending: localhost uploads through the browser pane run at only ~30 MB/s.
+  const t0 = performance.now();
   const gz = await new Response(new Blob([body]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+  const t1 = performance.now();
   const r = await fetch(`/__fields/shot?name=${encodeURIComponent(name)}`, { method: 'POST', body: gz });
   if (!r.ok) throw new Error(`shot upload failed: ${r.status} ${await r.text()}`);
-  return r.json();
+  const file = await r.json();
+  file.phases = { ...file.phases, gzipMs: +(t1 - t0).toFixed(1), postMs: +(performance.now() - t1).toFixed(1), sentBytes: gz.byteLength };
+  return file;
 }

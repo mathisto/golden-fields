@@ -83,7 +83,11 @@ function shotsPlugin() {
           const name = (url.searchParams.get('name') || 'shot').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120);
           // Body (gzipped): 4-byte big-endian JSON length, JSON metrics, then raw RGBA8 rows (top row first).
           // PNG encoding happens here: the browser's canvas PNG encoder took about 1 s per 2560x720 shot.
-          const buf = gunzipSync(await readBody(req));
+          const tr = performance.now();
+          const raw = await readBody(req);
+          const tg = performance.now();
+          const buf = gunzipSync(raw);
+          const tz = performance.now();
           const jlen = buf.readUInt32BE(0);
           const meta = JSON.parse(buf.subarray(4, 4 + jlen).toString('utf8'));
           const [width, height] = meta.size;
@@ -98,6 +102,7 @@ function shotsPlugin() {
           meta.file = { png: pngPath, bytes: png.length, pngSha256: pngSha, encodeMs };
           writeFileSync(pngPath, png);
           writeFileSync(resolve(SHOTS, `${name}.json`), JSON.stringify(meta, null, 2));
+          meta.file.phases = { recvMs: +(tg - tr).toFixed(1), gunzipMs: +(tz - tg).toFixed(1), encodeMs, serverMs: +(performance.now() - tr).toFixed(1) };
           res.setHeader('content-type', 'application/json');
           res.end(JSON.stringify(meta.file));
         } catch (e) {
