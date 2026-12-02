@@ -280,6 +280,36 @@ export function hopper(lead = true) {
   return B;
 }
 
+// Converter A-dolly, tandem (Strick ordering guide DOLLY-PS 8/21, OPENED): pintle eye 0.87 m up, 2.49 m ahead of the
+// fifth-wheel center, fifth wheel top 1.205 m, axles 1.245 m apart under it, 2.59 m over the tires, a 1.22 m galvanized
+// I-beam frame, a hinged tapered drawbar on a screw jack with a caster, 295/75R22.5 duals (r 0.507). It turns a
+// 53 ft van into a Turnpike double's rear trailer. d is meters back from the eye.
+export const DOLLY = { L: 3.7, fifth: 2.49, axles: [1.84, 3.09], r: 0.507 };
+export function dolly() {
+  const B = new Builder(), L = DOLLY.L, Z = (d) => L / 2 - d, fw = 0.61, yf = 1.205;
+  // drawbar: a tapered plate from the eye to the frame's front crossmember, rising to the frame
+  sheet(B, [[Z(0.12), 0.82], [Z(1.3), 0.9], [Z(1.3), 1.04], [Z(0.12), 0.92]], (z) => 0.07 + 0.53 * Math.min(1, Math.max(0, (Z(0.12) - z) / 1.18)), { b: 0.01, mat: MAT.galv });
+  box(B, [0, 0.87, Z(0.06)], [0.06, 0.05, 0.08], { b: 0.02, mat: MAT.galv });
+  // the lead trailer's pintle hook and its mount, drawn here (only a double's lead carries one)
+  box(B, [0, 0.9, Z(-0.22)], [0.08, 0.08, 0.2], { b: 0.02, mat: MAT.under });
+  box(B, [0, 1.04, Z(-0.38)], [0.14, 0.17, 0.03], { b: 0.01, mat: MAT.under });
+  // screw jack with its caster, cranked up for the road
+  box(B, [0.12, 0.66, Z(0.7)], [0.04, 0.22, 0.04], { b: 0.01, mat: MAT.galv });
+  box(B, [0.12, 0.38, Z(0.7)], [0.04, 0.08, 0.08], { b: 0.02, mat: MAT.rubber });
+  // frame: two rails, front and rear crossmembers
+  for (const sx of [-1, 1]) box(B, [sx * fw, 0.97, Z(2.45)], [0.05, 0.09, 1.15], { b: 0.01, mat: MAT.galv });
+  for (const d of [1.33, 3.57]) box(B, [0, 0.97, Z(d)], [fw, 0.09, 0.05], { b: 0.01, mat: MAT.galv });
+  // fifth wheel on its mounting plate, the air tank ahead of it
+  box(B, [0, 1.09, Z(DOLLY.fifth)], [0.5, 0.03, 0.42], { b: 0.01, mat: MAT.under });
+  box(B, [0, yf - 0.04, Z(DOLLY.fifth)], [0.45, 0.04, 0.45], { b: 0.04, mat: MAT.under });
+  lathe(B, [0, 0.82, Z(1.6)], [[0, 0.17], [0.55, 0.17]].map(([t, r]) => [r, t - 0.275]), { axis: 'x', seg: 10, mat: MAT.galv });
+  // mud flaps behind the rear axle; tail lamps and tape on the rear crossmember
+  for (const sx of [-1, 1]) box(B, [sx * 0.95, 0.55, Z(3.66)], [0.3, 0.3, 0.01], { b: 0, mat: MAT.rubber });
+  for (const sx of [-1, 1]) lamp(B, [sx * 0.42, 0.97, Z(3.62) - 0.02], [0.12, 0.05, 0.02], LAMP.tail, BACK);
+  for (let x = -fw + 0.1, k = 0; x < fw - 0.1; x += 0.3, k++) box(B, [x + 0.12, 0.97, Z(3.62) - 0.005], [0.12, 0.025, 0.004], { b: 0, mat: k % 2 ? MAT.tape : MAT.tapeRed });
+  return B;
+}
+
 // Travel trailer, bumper pull (05 RV row; rvshare / Camping World dimension guides, SNIPPET): 8.0 m coupler to
 // bumper, a 6.8 m (22 ft) box 2.44 m wide, roof 3.05 m plus the A/C, a rounded front cap with its window, a tandem
 // just behind the box center, the A-frame tongue with twin propane bottles. The door and awning are on the curb side
@@ -447,4 +477,4 @@ export function lightVehicle(sp) {
 // archetype -> generator (ARCH ids from cars.js); the kit covers only these, the old tube draws the rest
 export const KITS = { 0: () => lightVehicle(LIGHT[0]), 1: () => lightVehicle(LIGHT[1]), 2: () => lightVehicle(LIGHT[2]),
   3: () => lightVehicle(LIGHT[3]), 4: () => lightVehicle(LIGHT[4]), 5: () => tractor(), 6: () => van53(), 7: () => hopper(true), 8: () => rv(), 9: () => hopper(false),
-  10: () => van53({ reefer: true }), 11: () => tractor({ day: true }), 12: () => flatbed(), 13: () => flatbed({ load: false }), 14: () => longhood(), 15: () => longhood({ sleeper: false }) };
+  10: () => van53({ reefer: true }), 11: () => tractor({ day: true }), 12: () => flatbed(), 13: () => flatbed({ load: false }), 14: () => longhood(), 15: () => longhood({ sleeper: false }), 16: () => dolly() };

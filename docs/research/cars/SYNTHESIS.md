@@ -92,12 +92,16 @@ counts (Super B 21% of trucks -> 6%, vans up). The long-hood conventional (Peter
 8.45 m tractor, level hood to 2.07 m, upright grille and 15 degree windshield, 72 in flat-top sleeper to 3.31 m, polished
 tanks, twin stacks, sweeping fenders) as a sleeper and a day cab, in four kinds that take about 10% of tractors and
 about 30% of flatbeds (`KINDS` 12-15).
+The Turnpike double (`KINDS` 16, 12 per 100 trucks, taken from the single vans): two 53 ft vans in one fleet color on a
+tandem converter A-dolly from Strick's ordering guide (DOLLY-PS 8/21, OPENED: eye 0.87 m up and 2.49 m ahead of the
+fifth-wheel center, fifth wheel 1.205 m, axles 1.245 m apart, 295/75R22.5 duals), the eye 0.4 m behind the lead's
+sill on its pintle hook: boxes 2.0 m apart, 40.2 m overall against Saskatchewan's 41 m. Lane 13 section 8 says "53 ft
+plus a 28 ft pup", but its own Headingley count is the 9-axle Turnpike (3 + 2 + 2 + 2), which is two 53s; we built that.
 
 Left, in order:
-1. Turnpike doubles (12 per 100 trucks, folded into vans for now): a converter dolly body and a 53 ft + 53 ft chain.
-2. Tankers (5 per 100), livestock pot (1.5), straight grain truck (2), dump (3): lane 13 sections 2, 4, 5 (weaker
+1. Tankers (5 per 100), livestock pot (1.5), straight grain truck (2), dump (3): lane 13 sections 2, 4, 5 (weaker
    sources).
-3. Photo checks from `reference/drive/` (cab gap, mix, skirt share): blocked until the photos are on hopper.
+2. Photo checks from `reference/drive/` (cab gap, mix, skirt share): blocked until the photos are on hopper.
 
 ### Phases (sequencing, not durations)
 
