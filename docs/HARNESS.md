@@ -288,3 +288,6 @@ the window, so what is on screen is what shots capture.
   unchanged, so the G1 hash moved once (now `c0a4da43...`). A fresh page load is the reference: two fresh loads give
   identical bytes, but a page that has taken a few hundred hot reloads can drift by a few levels inside the clouds.
   Reload the page before recording a new golden hash.
+- **URL drift fixed (2026-12-02).** The URL writer (state.js `syncURL`, debounced 120 ms) used to fire in the middle
+  of a shot and record the shot's camera and params. It now waits while `app.busy` is set, so shots and sweeps leave
+  the URL alone; the manual `replaceState` restore described above is no longer needed.

@@ -17,8 +17,8 @@ import {
 import { shade } from './light.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { hash2 } from './noise.js';
-import { Q, GRID_NS, yardOfCpu } from './landcover.js';
-import { groundYcpu, roadClearCpu } from './road.js';
+import { Q, GRID_NS, GRID_EW, yardOfCpu } from './landcover.js';
+import { groundYcpu, roadClearCpu, roadCenterXcpu } from './road.js';
 import { valleyClearCpu, roadCouleeClearCpu } from './valley.js';
 import { palette } from './palette.js';
 
@@ -63,11 +63,43 @@ export function beltsAt(p, cx, cz, R = RANGE) {
     if (Math.hypot(x - cx, (z0 + z1) / 2 - cz) > R + Q) continue;
     const u = r(6);
     const sp = u < 0.3 ? 0 : u < 0.7 ? 1 : u < 0.88 ? 2 : 3;
-    out.push({ x, z0, z1, sp, id: hash2(seed + 999, qi, qj) % 65521 });
+    out.push({ ew: 0, c: x, a0: z0, a1: z1, x, z0, z1, sp, id: hash2(seed + 999, qi, qj) % 65521 });
+    if (out.length >= MAXB) return out;
+  }
+  // east-west belts on the east-west quarter lines, fewer (AUTO: most field belts run north-south, across the
+  // prevailing westerlies); they stop short of the highway's right-of-way and the rail line instead of crossing them
+  for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
+    const r = (k) => hash2(seed + k * 131 + 50021, qi, qj) / U32;
+    if (r(1) > 0.1 * (p.shelterbelts ?? 1)) continue;
+    const z = qj * Q + (r(2) - 0.5) * 6;
+    const gz = z / GRID_EW - 0.5;
+    if (p.gridRoads > 0.5 && Math.abs(gz - Math.round(gz)) * GRID_EW < 20) continue;
+    const full = r(3) < 0.55;
+    const a = full ? 0.02 : r(4) * 0.5, b = full ? 0.98 : a + 0.25 + r(5) * 0.45;
+    let x0 = qi * Q + a * Q, x1 = qi * Q + Math.min(b, 0.98) * Q;
+    // clip to one side of a crossing (keep the longer piece)
+    const clip = (cut, half) => {
+      if (cut + half < x0 || cut - half > x1) return;
+      if (cut - half - x0 >= x1 - cut - half) x1 = cut - half; else x0 = cut + half;
+    };
+    if (p.road > 0.5) clip(roadCenterXcpu(p, z), 75);
+    if (p.rail > 0.5) clip(p.railX, 60);
+    if (x1 - x0 < 150) continue;
+    if (!valleyClearCpu(p, x0, z, 80) || !valleyClearCpu(p, x1, z, 80) || !valleyClearCpu(p, (x0 + x1) / 2, z, 80)) continue;
+    if (!roadCouleeClearCpu(p, (x0 + x1) / 2, z, 40)) continue;
+    let yard = false;
+    for (const yj of [qj - 1, qj]) { const y = yardOfCpu(p, qi, yj); if (y && Math.abs(y.oz - z) < 200) yard = true; }
+    if (yard) continue;
+    if (Math.hypot((x0 + x1) / 2 - cx, z - cz) > R + Q) continue;
+    const u = r(6);
+    const sp = u < 0.3 ? 0 : u < 0.7 ? 1 : u < 0.88 ? 2 : 3;
+    out.push({ ew: 1, c: z, a0: x0, a1: x1, sp, id: hash2(seed + 1999, qi, qj) % 65521 });
     if (out.length >= MAXB) return out;
   }
   return out;
 }
+// a point on a belt's center line, s meters along it
+export function beltPoint(b, s) { return b.ew ? [b.a0 + s, b.c] : [b.c, b.a0 + s]; }
 
 export function createShelterbelts(u) {
   const group = new THREE.Group();
@@ -81,9 +113,10 @@ export function createShelterbelts(u) {
     const vid = vertexIndex.toUint();
     const seg = vid.div(uint(7)), k = vid.mod(uint(7));
     const t = float(seg).div(SEGS); // 0..1 along the belt
-    const len = r0.z.sub(r0.y);
-    const z = mix(r0.y, r0.z, t), x0 = r0.x;
-    const id = r0.w, H0 = r1.x, W0 = r1.y, lump = r1.z, sp = r1.w;
+    // r0: the fixed coordinate (x for north-south belts, z for east-west), the span along, id; r1.w: species + 4 if E-W
+    const ew = step(3.5, r1.w);
+    const z = mix(r0.y, r0.z, t), x0 = r0.x; // "z" is the coordinate along the row, "x0" the row's line
+    const id = r0.w, H0 = r1.x, W0 = r1.y, lump = r1.z, sp = r1.w.sub(ew.mul(4));
     // the ground: the CPU profile, linearly interpolated
     const gi = t.mul(PROF - 1), g0 = floor(gi), gf = gi.sub(g0);
     const base = uint(instanceIndex).mul(uint(PROF)).add(uint(g0));
@@ -96,7 +129,8 @@ export function createShelterbelts(u) {
     const isSpruce = step(2.5, sp);
     const Hc = H0.mul(float(1).add(n1.mul(lump)).add(n2.mul(lump.mul(0.6)))).mul(ends).mul(mix(0.35, 1, gap));
     // near the camera, ash and poplar belts are drawn as real trees (trees.js): the wall steps down to a skirt there
-    const treed = step(0.5, sp).mul(step(sp, 2.5)).mul(float(1).sub(smoothstep(u.treeRange.mul(0.75), u.treeRange, length(vec2(x0, z).sub(cameraPosition.xz)))));
+    const lineXZ = mix(vec2(x0, z), vec2(z, x0), ew);
+    const treed = step(0.5, sp).mul(step(sp, 2.5)).mul(float(1).sub(smoothstep(u.treeRange.mul(0.75), u.treeRange, length(lineXZ.sub(cameraPosition.xz)))));
     const HcT = Hc.mul(mix(float(1), float(0.22), treed));
     const Wc = W0.mul(float(1).add(n1.mul(0.25))).mul(ends.mul(0.7).add(0.3)).mul(mix(0.5, 1, gap)).mul(mix(float(1), float(0.75), treed));
     // cross-section: 0 ground W, 1 lower side W, 2 shoulder W, 3 crown, 4 shoulder E, 5 lower side E, 6 ground E
@@ -106,8 +140,10 @@ export function createShelterbelts(u) {
     // a rounded crown, not a roof ridge (a ridge read as gables along the row)
     const xw = select(ax.greaterThan(2.5), Wc.mul(0.75), select(ax.greaterThan(1.5), Wc, select(ax.greaterThan(0.5), Wc.mul(0.7), float(0))));
     const yh = select(ax.greaterThan(2.5), float(-0.3), select(ax.greaterThan(1.5), HcT.mul(0.45), select(ax.greaterThan(0.5), HcT.mul(0.95), HcT)));
-    mat.positionNode = vec3(x0.add(sx.mul(xw)), gy.add(yh), z);
-    const vH = varying(yh.div(max(HcT, 0.5))), vSp = varying(sp), vN = varying(normalize(vec3(sx.mul(step(0.5, ax)), mix(float(0.35), float(1.2), step(ax, 1.5)), 0)));
+    const across = x0.add(sx.mul(xw));
+    mat.positionNode = vec3(mix(across, z, ew), gy.add(yh), mix(z, across, ew));
+    const nS = sx.mul(step(0.5, ax)), nY = mix(float(0.35), float(1.2), step(ax, 1.5));
+    const vH = varying(yh.div(max(HcT, 0.5))), vSp = varying(sp), vN = varying(normalize(vec3(nS.mul(float(1).sub(ew)), nY, nS.mul(ew))));
     const leaf = color(palette.aspenLeaf);
     mat.colorNode = Fn(() => {
       const p = positionWorld;
@@ -159,15 +195,16 @@ export function createShelterbelts(u) {
     list.forEach((b, i) => {
       const S = BELT_SPECIES[b.sp];
       const rr = (k) => hash2(b.id + 31, k, 7) / U32;
-      a0[i * 4] = b.x; a0[i * 4 + 1] = b.z0; a0[i * 4 + 2] = b.z1; a0[i * 4 + 3] = b.id;
-      a1[i * 4] = S.H * (0.8 + 0.4 * rr(1)); a1[i * 4 + 1] = S.W * (0.8 + 0.4 * rr(2)); a1[i * 4 + 2] = S.lump; a1[i * 4 + 3] = b.sp;
-      for (let k = 0; k < PROF; k++) g[i * PROF + k] = groundYcpu(p, b.x, b.z0 + ((b.z1 - b.z0) * k) / (PROF - 1));
-      const d = Math.hypot(b.x - camera.position.x, (b.z0 + b.z1) / 2 - camera.position.z);
-      if (d < nd) { nd = d; stats.near = [Math.round(b.x), Math.round((b.z0 + b.z1) / 2), b.sp]; }
+      a0[i * 4] = b.c; a0[i * 4 + 1] = b.a0; a0[i * 4 + 2] = b.a1; a0[i * 4 + 3] = b.id;
+      a1[i * 4] = S.H * (0.8 + 0.4 * rr(1)); a1[i * 4 + 1] = S.W * (0.8 + 0.4 * rr(2)); a1[i * 4 + 2] = S.lump; a1[i * 4 + 3] = b.sp + 4 * b.ew;
+      const L = b.a1 - b.a0;
+      for (let k = 0; k < PROF; k++) { const [px, pz] = beltPoint(b, (L * k) / (PROF - 1)); g[i * PROF + k] = groundYcpu(p, px, pz); }
+      const [mx, mz] = beltPoint(b, L / 2), d = Math.hypot(mx - camera.position.x, mz - camera.position.z);
+      if (d < nd) { nd = d; stats.near = [Math.round(mx), Math.round(mz), b.sp, b.ew]; }
     });
     for (const a of [A0, A1, G]) a.value.needsUpdate = true;
     mesh.count = list.length;
-    stats.belts = list.length;
+    stats.belts = list.length; stats.ew = list.filter((b) => b.ew).length;
   }
   function dispose() { geo.dispose(); mat.dispose(); }
   return { group, follow, dispose, stats };

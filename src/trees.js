@@ -348,13 +348,16 @@ export function createTrees(u) {
     if ((p.shelterbelts ?? 1) > 0) {
       for (const b of beltsAt(p, cx, cz, R + 400)) {
         if (b.sp !== 1 && b.sp !== 2) continue;
-        if (Math.abs(b.x - cx) > R) continue;
+        // the row's line (c) and the span along it, for north-south and east-west belts alike
+        const cc = b.ew ? cz : cx, ca = b.ew ? cx : cz;
+        if (Math.abs(b.c - cc) > R) continue;
         const S = BELT_SPECIES[b.sp];
-        const z0 = Math.max(b.z0 + 8, cz - R), z1 = Math.min(b.z1 - 8, cz + R);
+        const z0 = Math.max(b.a0 + 8, ca - R), z1 = Math.min(b.a1 - 8, ca + R);
         for (let k = Math.ceil(z0 / 3.5); k * 3.5 < z1 && n < MAX_TREES; k++) {
-          const kk = b.id * 104729 + k;
+          const kk = (b.id + 7 * b.ew) * 104729 + k;
           if (hash(kk + 3) < 0.08) continue; // a missing tree here and there
-          const z = k * 3.5 + (hash(kk) - 0.5) * 1.2, x = b.x + (k % 2 ? 1 : -1) * 0.9 + (hash(kk + 1) - 0.5) * 0.8;
+          const along = k * 3.5 + (hash(kk) - 0.5) * 1.2, off = b.c + (k % 2 ? 1 : -1) * 0.9 + (hash(kk + 1) - 0.5) * 0.8;
+          const x = b.ew ? along : off, z = b.ew ? off : along;
           if (Math.hypot(x - camera.position.x, z - camera.position.z) > R) continue;
           const H = Math.min(S.H * (0.8 + 0.35 * hash(kk + 2)), 63);
           const seed = ((kk * 2654435761) >>> 0) % 65536;
