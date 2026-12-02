@@ -267,7 +267,9 @@ export function createCars(u) {
     const fres = float(0.04).add(float(0.96).mul(pow(float(1).sub(cosV), 5)));
     const R = reflect(V.negate(), N);
     const sky = u.atmo.skyRadiance(normalize(vec3(R.x, max(R.y, 0.02), R.z))).mul(u.skyGain);
-    const spec = fres.mul(mix(float(0.7), float(1.2), glass));
+    // a reflection pointing down sees the road, not the sky (the underbody of a semi glowed sky blue), and the
+    // underbody has no clearcoat
+    const spec = fres.mul(mix(float(0.7), float(1.2), glass)).mul(smoothstep(-0.3, 0.05, R.y)).mul(float(1).sub(under));
     // a sun glint: the windshield flash that gives cars away kilometers off
     const sunSpec = pow(max(dot(R, u.sunDir), 0), 400).mul(30).mul(u.sunTint).mul(mix(0.3, 1, glass));
     c = c.add(sky.mul(spec)).add(sunSpec.mul(fres));
@@ -296,15 +298,20 @@ export function createCars(u) {
   const wyaw = q0.w;
   const wf = vec3(sin(wyaw), 0, cos(wyaw)), wrt = vec3(wf.z.negate(), 0, wf.x);
   wheelMat.positionNode = q0.xyz.add(wrt.mul(lp.x.mul(ww))).add(wf.mul(rz.mul(wr))).add(vec3(0, ry.mul(wr), 0));
-  const vRad = varying(length(lp.yz)), vSide = varying(abs(lp.x));
+  const vRad = varying(length(positionGeometry.yz)), vSide = varying(abs(positionGeometry.x)); // template coords (positionLocal is world once positionNode is set)
   wheelMat.colorNode = Fn(() => {
     const p = positionWorld;
     const nF = normalize(cross(dFdx(p), dFdy(p)));
     const N = select(dot(nF, cameraPosition.sub(p)).lessThan(0), nF.negate(), nF);
-    const rim = step(vRad, 0.62).mul(step(0.45, vSide));
-    return shade(u, mix(vec3(0.025), vec3(0.35, 0.35, 0.36), rim), N, p);
+    // the outer face: a steel rim with a darker hub and a ring of lug nuts, a black sidewall around it
+    const face = step(0.45, vSide);
+    const rim = step(vRad, 0.62).mul(face);
+    const hub = step(vRad, 0.2).mul(face);
+    const lip = smoothstep(0.55, 0.6, vRad).mul(rim);
+    const c = mix(vec3(0.025), mix(vec3(0.5, 0.5, 0.52), vec3(0.22, 0.22, 0.24), hub.add(lip.mul(0.6)).min(1)), rim);
+    return shade(u, c, N, p);
   })();
-  const wheels = new THREE.Mesh(wheelTemplate(14), wheelMat);
+  const wheels = new THREE.Mesh(wheelTemplate(22), wheelMat); // 22 sides: 14 read as faceted up close
   wheels.name = 'car-wheels';
 
   // ---------- blob shadows ----------
