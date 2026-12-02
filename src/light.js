@@ -12,7 +12,9 @@ export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null } =
   // the two gains are params (sunGain, ambientGain): tuning them needs no shader rebuild
   let sun = lambert.mul(u.sunGain).mul(u.clouds.shadow(worldPos)).mul(u.sunTint);
   if (sunMul) sun = sun.mul(sunMul); // extra direct-sun occlusion a caller knows about (bluff shadows on plants)
-  const lit = mix(vec3(u.nightFade), sun.add(u.skyTint.mul(u.ambientGain)), u.lighting);
+  // moonlight: a second, weak, shadowless light (0 when the moon is new or down)
+  const moon = max(dot(N, u.moonDir), 0).add(max(dot(N, u.moonDir).negate(), 0).mul(translucent)).mul(u.moonLight);
+  const lit = mix(vec3(u.nightFade), sun.add(moon).add(u.skyTint.mul(u.ambientGain)), u.lighting);
   const c = base.mul(lit).mul(u.exposure);
   // aerial perspective from the same atmosphere that draws the sky: distant ground melts into the real horizon
   const ap = u.atmo.aerial(worldPos, cameraPosition);

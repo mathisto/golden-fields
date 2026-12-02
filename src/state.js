@@ -98,7 +98,10 @@ export const DEFAULTS = {
   starGain: 6, // a magnitude-0 star's peak
   milkyWayGain: 0.035,
   starFade: 30, // how fast the stars give way to a brightening sky
-  siderealHours: 17.6, // the sky's turn at t = 0 (17.6 h: a July evening, the galactic center due south)
+  siderealHours: 17.6,
+  moonPhase: 0, // 0 new (no moon) .. 1 full
+  moonElevation: 20, // deg
+  moonAzimuth: 160, // deg (as sunAzimuth: 0 north, 90 east) // the sky's turn at t = 0 (17.6 h: a July evening, the galactic center due south)
   shelterbelts: 1, // field shelterbelts on the north-south quarter lines (shelterbelts.js); 0 off, >1 more
   storms: 0, // EXPERIMENTAL, off: share of 70 km cells that grow a thunderstorm once every 4 h (storms.js)
   fences: 1, // pasture fences and the stop signs at grid-road crossings (roadside.js)

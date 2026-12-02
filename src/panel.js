@@ -205,6 +205,9 @@ export function createPanel(app) {
   add(light, 'milkyWayGain', 0, 0.2, 0.001).name('Milky Way');
   add(light, 'starFade', 1, 200, 1).name('star fade vs sky');
   add(light, 'siderealHours', 0, 24, 0.1).name('sky turn (sidereal h)');
+  add(light, 'moonPhase', 0, 1, 0.01).name('moon phase (0 new, 1 full)');
+  add(light, 'moonElevation', -5, 70, 0.5).name('moon elevation');
+  add(light, 'moonAzimuth', 0, 360, 1).name('moon azimuth');
   add(light, 'exposure', 0.2, 3, 0.01);
   add(light, 'hazeScale', 0, 10, 0.01).name('aerial distance x');
 

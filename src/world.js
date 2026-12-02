@@ -106,6 +106,12 @@ export function createWorld(params, renderer) {
   u.celZ ??= uniform(new THREE.Vector3(0, 0, 1));
   u.starsOut ??= uniform(0); // stars through nautical twilight, the Milky Way once dark (sunTints)
   u.milkyWayOut ??= uniform(0);
+  u.moonDir ??= uniform(new THREE.Vector3(0, 1, 0)); // the moon (stars.js moonSky, light.js; set in sunTints)
+  u.moonX ??= uniform(new THREE.Vector3(1, 0, 0));
+  u.moonSun ??= uniform(new THREE.Vector3(0, 0, 1));
+  u.moonIllum ??= uniform(0);
+  u.moonOn ??= uniform(0);
+  u.moonLight ??= uniform(new THREE.Color(0, 0, 0));
   u.nightLights ??= uniform(0); // 0 by day .. 1 after sunset: photocell lights (yard lights, beacons; sunTints)
   u.nightFade ??= uniform(1); // 1 by day and at sunset, ~0 at night (sunTints): fades the flat palette share
   u.lightsOn ??= uniform(0); // 0 day .. 1 dusk: car lamps (sunTints)
@@ -291,6 +297,27 @@ export function createWorld(params, renderer) {
     // night: below the horizon the skylight floor and the flat palette share fade out (1 down to -0.5 deg, so sunset
     // views keep their look; about starlight by -12 deg)
     { const x = Math.min(1, Math.max(0, (3 - p.sunElevation) / 5)); u.nightLights.value = x * x * (3 - 2 * x); }
+    // the moon: placed by params (phase 0 new .. 1 full), lit from the sun's side; its light falls faster than its
+    // lit fraction (a quarter moon gives ~1/7 of full: lane 1); seen through the air (the ground's transmittance)
+    {
+      const ph = Math.min(1, Math.max(0, p.moonPhase ?? 0));
+      const el = ((p.moonElevation ?? 20) * Math.PI) / 180, az = ((p.moonAzimuth ?? 160) * Math.PI) / 180;
+      const m = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
+      u.moonDir.value.copy(m);
+      // x: toward the sun's side, in the plane facing us
+      const sd = u.sunDir.value, ex = sd.clone().sub(m.clone().multiplyScalar(sd.dot(m)));
+      if (ex.lengthSq() < 1e-8) ex.set(1, 0, 0);
+      u.moonX.value.copy(ex.normalize());
+      const a = Math.PI * (1 - ph); // phase angle: 0 full, pi new
+      u.moonSun.value.set(Math.sin(a), 0, Math.cos(a));
+      u.moonIllum.value = Math.pow(ph, 2.8);
+      const up = Math.min(1, Math.max(0, (p.moonElevation + 1) / 4));
+      u.moonOn.value = ph > 0.01 ? up : 0;
+      const tm = sunTintCpu(p, Math.max(m.y, 0.0), 0.01);
+      const nx = Math.min(1, Math.max(0, (p.sunElevation + 12) / 11.5)), nf = 0.02 + 0.98 * nx * nx * (3 - 2 * nx); // (this frame's night fade)
+      const L = 0.12 * u.moonIllum.value * up * (1 - nf * 0.9);
+      u.moonLight.value.setRGB(L * tm[0] * 0.85, L * tm[1] * 0.9, L * tm[2]);
+    }
     { const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
       u.starsOut.value = sm(-4, -11, p.sunElevation); u.milkyWayOut.value = sm(-10, -16, p.sunElevation); }
     { const x = Math.min(1, Math.max(0, (p.sunElevation + 12) / 11.5)); u.nightFade.value = 0.02 + 0.98 * x * x * (3 - 2 * x); }

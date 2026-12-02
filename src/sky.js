@@ -14,7 +14,7 @@ import {
 import { fbmNode } from './noise-gpu.js';
 import { displayKnee } from './atmosphere.js';
 import { skyAmbient } from './clouds.js';
-import { starSky } from './stars.js';
+import { starSky, moonSky } from './stars.js';
 
 function cirrusDensity(u, xz) {
   const seed = int(u.seed);
@@ -46,6 +46,8 @@ export function createSky(u) {
     // (a uniform branch: by day and at sunset the whole star field is skipped)
     const st = vec3(0).toVar();
     If(u.starsOut.add(u.milkyWayOut).greaterThan(0.0001).and(u.stars.greaterThan(0.5)), () => { st.assign(starSky(u, dir, col, trans)); });
+    // the moon (a uniform branch: skipped when it is new or down)
+    If(u.moonOn.greaterThan(0.001), () => { st.assign(st.add(moonSky(u, dir, trans))); });
     col = col.add(st);
 
     const up = max(dir.y, 0.0005);

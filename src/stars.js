@@ -12,7 +12,7 @@
 // darkens (their visibility against the sky radiance) and the clouds cover them (they composite after).
 import {
   float, int, vec2, vec3, uint, abs, max, min, exp, sin, cos, sqrt, atan, asin, floor, fract, mix, dot, length,
-  normalize, select, step, smoothstep, clamp, hash, cameraProjectionMatrix, screenSize,
+  normalize, select, step, smoothstep, clamp, hash, cameraProjectionMatrix, screenSize, cross,
 } from 'three/tsl';
 import { fbmNode } from './noise-gpu.js';
 
@@ -104,4 +104,32 @@ export function starSky(u, dir, skyRad, trans) {
   const vis = clamp(float(1).sub(lum.mul(u.starFade)), 0, 1).pow(2).mul(u.stars);
   // and by the sun's depression: stars come out through nautical twilight, the Milky Way only once it is dark
   return stars.mul(u.starsOut).add(mwc.add(floorC).mul(u.milkyWayOut)).mul(trans).mul(vis);
+}
+
+// ---------- the moon (docs/research/night: lanes 1-2) ----------
+// a sphere ~0.52 deg across shaded per pixel: Lommel-Seeliger (a flat full moon), maria from noise, earthshine on the
+// dark side; its lit limb faces the sun; a halo in the haze. u.moonDir, u.moonSun (the sun's direction in the moon's
+// view frame: x toward the sun's side, z toward us), u.moonIllum (0 new .. 1 full) come from the CPU (world.js).
+export function moonSky(u, dir, trans) {
+  const m = u.moonDir;
+  const cosA = dot(dir, m);
+  const R = float(0.00454); // radius, rad (0.26 deg)
+  // the moon's frame: z toward the viewer (-m), x toward the sun's side, y the rest
+  const ex = u.moonX, ey = normalize(cross(m, ex));
+  const off = dir.sub(m.mul(cosA));
+  const px = dot(off, ex).div(R), py = dot(off, ey).div(R);
+  const r2 = px.mul(px).add(py.mul(py));
+  const inside = clamp(float(1).sub(r2).mul(40), 0, 1).mul(step(0, cosA));
+  const nz = sqrt(max(float(1).sub(r2), 0));
+  const n = vec3(px, py, nz);
+  const mu0 = max(dot(n, u.moonSun), 0), mu = max(nz, 0.05);
+  const ls = mu0.div(mu0.add(mu)).mul(2);
+  const maria = fbmNode(int(9101), vec2(px, py).mul(1.6).add(vec2(0.3, -0.2)), 3).mul(0.5).add(0.5);
+  const alb = mix(0.62, 1.0, smoothstep(0.38, 0.62, maria));
+  const earthshine = float(0.012).mul(float(1).sub(u.moonIllum));
+  const disc = vec3(1.0, 0.97, 0.92).mul(ls.mul(alb).mul(1.6).add(earthshine)).mul(inside);
+  // the halo: a soft glow a few degrees around it, as bright as the lit fraction
+  const th = sqrt(max(float(2).mul(float(1).sub(cosA)), 0)).div(0.0175); // degrees from the moon
+  const halo = vec3(0.75, 0.8, 0.9).mul(float(0.06).div(float(1).add(th.mul(th)).pow(1.2))).mul(u.moonIllum);
+  return disc.add(halo).mul(trans).mul(u.moonOn);
 }

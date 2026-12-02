@@ -100,6 +100,7 @@ Stop starting big work near the deadline; leave everything committed with a hand
 | Grid roads and dust | pickups, crossovers and grain trucks on the gravel section-line roads (a traffic field like the highway's), each trailing a stateless dust plume: capsule segments born at its past positions that drift, rise, widen and settle, Gaussian across and erf along so the trail is continuous, billowing noise that rides with the dust, forward-scattering light; view D1 | D1 5.6 ms; G1 6.2 ms |
 | Night | the ground goes dark after sunset; red beacons on wind-farm edges flashing in sync, amber and white yard lights, town streetlights; procedural stars (to mag 7, flux-conserving, B-V tints, twinkling low) and the Milky Way with the Great Rift, turning with the sidereal sky; view N1 | stars skipped by day (G1 6.0 ms); ~0.45 ms per half-frame of night sky |
 | Fences and crossings | barbed and electric fences around pasture and most hayland (posts from CPU records, coverage-clamped wires), following the right-of-way along the highway; a stop sign with our own stroke lettering and three delineators on each side road at grid-road crossings; views X1, F3 | G1 unchanged 6.1 ms |
+| Moon | a moon by params (phase, place; off by default), shaded with maria and earthshine, a halo, weak moonlight on the land; view N2 | goldens unchanged |
 | Shelterbelts | field shelterbelts on the north-south quarter lines (caragana, ash, poplar, spruce; full or partial quarters, gappy), drawn as instanced walls with lumpy crowns on CPU ground profiles; water mirrors the cloud deck; distant storms built but off (experimental) | G1 6.1 ms |
 | Fixes | template coordinates from `positionGeometry` (a `positionLocal` varying carries world coordinates once `positionNode` is set): car and bale shadows, bale shading, pole normals, turbine haze; the terrain grid follows the camera | golden hash unchanged by the terrain move |
 
@@ -118,7 +119,7 @@ reloads), clouds lit at their own height.
 
 **Loop:** an edit inside one system reloads in ~110-170 ms (`src/hot.js` keeps every other system and its pipelines).
 An edit to shared shading that changes the WGSL (`light.js`, `wind.js`, `atmosphere.js`) rebuilds every material:
-~0.6 s away from canola, ~1.8-2.2 s at G1 (the canola plant pipelines; since the valley, a bigger ground function in
+~0.6 s away from canola, ~1.8 s at G1 (measured again after the night, roadside and belts: 1.82 s, 1.61 s of it compiles) (the canola plant pipelines; since the valley, a bigger ground function in
 every vertex shader; since the rail, ~8 more pipelines). The driver compiles pipelines about one at a time, so this
 grows with total shader volume; a system edit stays ~140 ms. Measured per
 pipeline (`docs/HARNESS.md`, "Shared-module reloads"): the driver compiles pipelines about one at a time, so the
