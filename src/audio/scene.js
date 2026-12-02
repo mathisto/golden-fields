@@ -181,6 +181,8 @@ function worldEmitters(p, clock, cam, out, t) {
       const r = (k) => h01(i, j, p.seed * 7919 + 600 + k), x = (i + r(1)) * 8, z = (j + r(2)) * 8;
       if (Math.hypot(x - cam.x, z - cam.z) > 12 || r(3) >= (grassy(x, z) ? 0.7 : 0.15)) continue;
       out.push({ id: 16.7e6 + ((Math.imul(i, 83492791) ^ Math.imul(j, 2971215073)) >>> 0) % 5e4, kind: 'bird', t, x, z, h: 0.3, db: 50, freq: 10, a: 1, b: dayAct });
+      // two in five are band-wings that take off now and then, crackling in flight (B17 crepitation; UNVERIFIED share)
+      if (r(4) < 0.4) out.push({ id: 16.75e6 + ((Math.imul(i, 2654435761) ^ Math.imul(j, 40503)) >>> 0) % 1e4, kind: 'bird', t, x, z, h: 0.5, db: 60, freq: 21, a: 1, b: dayAct });
     }
     // a mosquito at dusk and dawn near a slough (B18): one whining flier orbiting the listener at 0.5-2.5 m
     if (e > -6 && e < 8 && U < 3 && T > 12 && listSloughs(p, cam.x, cam.z, 150, sloughs).length) {

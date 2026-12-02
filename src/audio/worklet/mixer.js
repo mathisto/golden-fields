@@ -438,6 +438,16 @@ const BIRDS = [
       for (let i = 0, t = 0; i < n; i++, t += 0.9 + 0.3 * r(10 + i)) out.push(tone(t, [[0, 1050 * p], [0.1, 1050 * p], [0.22, 1500 * p], [0.3, 1450 * p]], H, 1, { att: 0.01, rel: 0.04 }));
       return out;
     } },
+  { // 21 band-winged grasshopper crepitation (B17): a 1-3 s flight of 2-5 crackling bursts, each 15-40 clicks at 120-200
+    // per s (broadband, most energy 3-8 kHz: K3 clicks through a 5 kHz band, Q 1.5, ~0.5 ms decay); a flight per ~12 s
+    S: 12, fa: 5000, dur: 3.3, band: [5000, 1.5], call(r) {
+      const out = [], nb = 2 + Math.floor(4 * r(1)), T = 1 + 2 * r(2);
+      for (let b = 0; b < nb; b++) {
+        const t0 = (b / nb) * T + 0.1 * r(10 + b), rate = 120 + 80 * r(20 + b), n = 15 + Math.floor(26 * r(30 + b));
+        for (let i = 0; i < n; i++) out.push(noise(t0 + i / rate + 0.002 * r(100 + 50 * b + i), 0.0015, 0.6 + 0.4 * r(400 + 50 * b + i), 0.0002, 0.0012));
+      }
+      return out;
+    } },
 ];
 for (const b of BIRDS) if (b.band) { b.bq = bandpass(b.band[0], b.band[1]); let m = 0; for (let k = 1; k < 2048; k++) m += power(b.bq, (k / 2048) * (SR / 2)); b.bu = 1 / Math.sqrt(m / 2048 / 3); }
 

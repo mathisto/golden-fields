@@ -375,8 +375,9 @@ dawn and dusk with a night floor).
 | 18 clay-colored sparrow | 1.6-1.75 s | 2.1-6.9 s | 4.6-6.0 kHz, median 5.2 | centroid 5.2 +-0.4; 2.5-7 s |
 | 19 vesper sparrow | 2.66 s | 4.6-13.6 s | 3.0-5.2 kHz | 2.4-2.6 s; 2.8-5.2 kHz |
 | 20 sora | ker-wees ~0.9-1.2 s apart | | 2.1-2.9 kHz (partial 2) | 2.1 -> 3.0 kHz |
+| 21 crepitation (two in five grasshoppers, by day within 12 m) | bursts 0.01-0.26 s, median 0.15 | flights ~12 s | 3.9-7.0 kHz | 06 B17: 15-40 clicks at 120-200 per s, 3-8 kHz |
 
-G1 all sound 412-431 us per quantum, same hash twice (`464ca82d`); a dawn spot (`cam 400, -800`, sun 0 east) 316 us.
+G1 all sound 416-432 us per quantum, same hash twice (`003f4b08` with crepitation); a dawn spot (`cam 400, -800`, sun 0 east) 316 us.
 
 ### Night and polish (sound M10, 2026-12-02)
 
