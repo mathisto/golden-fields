@@ -74,7 +74,15 @@ export function createFarmyards(u) {
       const V = normalize(cameraPosition.sub(p));
       const N0 = normalize(vN);
       const N = normalize(mix(N0, vec3(0, 1, 0), vHedge.mul(0.5)));
-      let col = addLamps(shade(u, vCol, N, p, { translucent: vHedge.mul(0.2) }), poolLight(u, p, N), vCol); // the yard light on the walls
+      // hedges: leaf-cluster mottling (sunlit tufts, dark holes) and a darker foot, faded once sub-pixel (they were flat
+      // gray-green boxes between the spruce up close)
+      const q = vec2(p.x.add(p.z), p.y).div(1.3);
+      const fwq = clamp(abs(dFdx(q.x)).add(abs(dFdy(q.x))), 0, 1);
+      const tuft = gnoiseNode(int(7141), q).mul(0.6).add(gnoiseNode(int(7143), q.mul(2.6)).mul(0.4)).mul(float(1).sub(fwq));
+      const foot = smoothstep(0, 2.5, vG.y.add(0.5).mul(vS.y));
+      const cH = vCol.mul(tuft.mul(0.45).add(1)).mul(mix(0.6, 1.1, foot)).mul(vec3(0.95, 1.08, 0.9));
+      const cB = select(vHedge.greaterThan(0.5), cH, vCol);
+      let col = addLamps(shade(u, cB, N, p, { translucent: vHedge.mul(0.2) }), poolLight(u, p, N), cB); // the yard light on the walls
       // galvanized steel: the sky in the mirror direction, a soft sun sheen
       const R = reflect(V.negate(), N0);
       const sky = u.atmo.skyRadiance(normalize(vec3(R.x, max(R.y, 0.02), R.z))).mul(u.skyGain);
