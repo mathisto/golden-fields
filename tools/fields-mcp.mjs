@@ -129,6 +129,9 @@ server.registerTool('listen', {
     secs: z.number().optional().describe('seconds to render (default 4)'),
     probe: z.object({ kind: z.enum(['sine', 'pink']), freq: z.number().optional(), db: z.number() }).optional()
       .describe('test voice at the listener: sine at freq Hz, or pink noise; db is dB SPL'),
+    kind: z.enum(['canola', 'cereal', 'pulse', 'grass', 'stubble', 'woods']).optional()
+      .describe('put every rustle-ring voice on one cover (compare covers)'),
+    bed: z.boolean().optional().describe('false renders the probe alone, without the wind bed (default true)'),
     image: z.boolean().optional().describe('return the spectrogram (default true)'),
   },
 }, async ({ name, image = true, ...o }) => {

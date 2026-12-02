@@ -189,6 +189,7 @@ function loop(ts) {
   moveCamera(dt);
   if (state.playing) { state.t += dt * state.rate; dirty = true; }
   renderNow();
+  app.audio.tick();
   const c = state.cam;
   hud.textContent =
     `${frame.gpuMs != null ? `GPU ${frame.gpuMs.toFixed(2)} ms` : 'GPU n/a'}  CPU ${frame.cpuMs.toFixed(2)} ms  ` +

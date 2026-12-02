@@ -5,11 +5,15 @@
 // event), with no page reload. listen() renders offline for audio shots, the twin of pixel shots.
 import { analyze, spectrogram, wav } from './analyze.js';
 import { sha256 } from '../shot.js';
+import { publish, writeScene, SNAP_FLOATS, STEP } from './scene.js';
 
 const SR = 48000; // both contexts, whatever the device runs at, so audio shots hash the same everywhere
 const FULL_SCALE_PA = 2; // live output 1.0 = 2 Pa (100 dB SPL). ponytail: fixed; the HDR window replaces it (S-A7)
 const WORKLET = new URL('./worklet/mixer.js', import.meta.url).href;
+// snap: the live scene snapshot, shared with the mixer (seqlock, scene.js) when the page is cross-origin isolated;
+// without isolation the same floats go by postMessage each frame
 const A = (window.__fieldsAudio ??= { n: 1, ctx: null, master: null, voice: null, muted: false, volume: 0.5, hint: true });
+A.snap ??= self.crossOriginIsolated ? new SharedArrayBuffer(SNAP_FLOATS * 4) : new ArrayBuffer(SNAP_FLOATS * 4);
 try { A.muted = localStorage.getItem('fields:mute') === '1'; } catch {}
 
 import.meta.hot?.on('fields:worklet', () => window.__fieldsAudio.onWorklet?.());
@@ -23,7 +27,7 @@ async function addMixer(ctx, opts) {
 
 async function swap(seed) {
   const old = A.voice, now = A.ctx.currentTime;
-  const node = await addMixer(A.ctx, { seed });
+  const node = await addMixer(A.ctx, { seed, snap: A.snap instanceof SharedArrayBuffer ? A.snap : null });
   const g = A.ctx.createGain();
   g.gain.setValueAtTime(0, now);
   g.gain.linearRampToValueAtTime(1, now + 0.03);
@@ -69,17 +73,28 @@ export function createAudio(app) {
     }),
     // play the probe live (Matt's ear, level checks): probe({kind: 'sine', freq: 1000, db: 60}) or probe(null)
     probe: (p = null) => { A.voice?.node.port.postMessage({ probe: p }); return !!A.voice; },
+    // once per frame from the loop: what the mixer hears now
+    tick() {
+      if (!A.voice) return;
+      const { params, t, cam } = app.state;
+      publish(A.snap, params, t, cam);
+      if (!(A.snap instanceof SharedArrayBuffer)) A.voice.node.port.postMessage({ scene: new Float32Array(A.snap) });
+    },
     dispose() { removeEventListener('pointerdown', onGesture); removeEventListener('keydown', onKey); },
   };
 }
 
 // Offline audio shot: render `secs` of the world's sound at the current state, analyze it, upload WAV + spectrogram.
-// opts.probe = {kind: 'sine' | 'pink', freq, db} adds the test voice. ponytail: the scene is one snapshot for the
-// whole render (nothing moves yet); M2 steps it with suspend(t) once emitters move.
-export async function listen(app, name, { secs = 4, probe = null } = {}) {
-  const frames = Math.round(secs * SR);
+// opts.probe = {kind: 'sine' | 'pink', freq, db} adds the test voice; opts.kind ('canola', 'cereal', ...) sets every
+// ring voice to one cover; opts.bed = false renders the probe alone. World time runs 1:1 with the audio: the scene is
+// written for every STEP frames ahead of the render and handed over whole, so the render needs no suspends.
+export async function listen(app, name, { secs = 4, probe = null, kind = null, bed = true } = {}) {
+  const frames = Math.round(secs * SR), steps = Math.ceil(frames / STEP);
+  const { params, t, cam } = app.state;
+  const timeline = new Float32Array(bed ? steps * SNAP_FLOATS : 0);
+  for (let i = 0; bed && i < steps; i++) writeScene(timeline.subarray(i * SNAP_FLOATS, (i + 1) * SNAP_FLOATS), params, t + (i * STEP) / SR, cam, kind);
   const ctx = new OfflineAudioContext({ numberOfChannels: 2, length: frames, sampleRate: SR });
-  const node = await addMixer(ctx, { seed: app.state.params.seed, probe });
+  const node = await addMixer(ctx, { seed: params.seed, probe, timeline });
   node.connect(ctx.destination);
   const t0 = performance.now();
   const buf = await ctx.startRendering();
@@ -93,7 +108,7 @@ export async function listen(app, name, { secs = 4, probe = null } = {}) {
   chans.forEach((c, i) => pcm.set(new Uint8Array(c.buffer, c.byteOffset, c.byteLength), i * frames * 4));
   const out = {
     name, secs, sampleRate: SR, t: app.state.t, golden: app.state.golden, cam: { ...app.state.cam }, probe,
-    ...m, pcmSha256: await sha256(pcm), voices: probe ? 1 : 0, beds: 0,
+    kind, bed, ...m, pcmSha256: await sha256(pcm), voices: (probe ? 1 : 0) + (bed ? 8 : 0), beds: bed ? 1 : 0,
     usPerQuantum: +((renderMs * 1000) / (frames / 128)).toFixed(1), ms: { render: +renderMs.toFixed(1), analyze: +analyzeMs.toFixed(1) },
     spec: [spec.width, spec.height],
   };

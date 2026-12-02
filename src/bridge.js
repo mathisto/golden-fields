@@ -307,7 +307,8 @@ export function createBridge(app) {
     state, goldens: GOLDEN, adapter: app.adapterInfo,
     set, camera, time, render, metrics, shot, diff, bench, compileStats, shader, determinism, calibrate, windTwin,
     // listen(name, opts): offline audio shot -> numbers + .scratch/shots/<name>.wav, .spec.png, .audio.json;
-    // opts: golden, cam, set, t (as shot) plus secs and probe {kind: 'sine' | 'pink', freq, db}
+    // opts: golden, cam, set, t (as shot) plus secs, probe {kind: 'sine' | 'pink', freq, db}, kind (every ring voice
+    // on one cover: 'canola', 'cereal', 'pulse', 'grass', 'stubble', 'woods') and bed (false = probe alone)
     listen: (name = 'listen', opts = {}) => withOpts(opts, () => listenOffline(app, name, opts)),
     probe: (p) => app.audio?.probe(p),
     photos: photoMetric,
@@ -325,7 +326,8 @@ export function createBridge(app) {
   await calibrate()          S14 color-accuracy swatches
   await determinism(name)    S1 same shot twice
   await status()             hot-reload count and ms, frame stats, audio state
-  await listen(name, opts)   audio shot: LAeq, octaves, hash + WAV and spectrogram; opts as shot plus secs, probe
+  await listen(name, opts)   audio shot: LAeq, octaves, hash + WAV and spectrogram; opts as shot plus secs, probe,
+                             kind (one cover for the whole ring), bed (false = probe alone)
   probe({kind, freq, db})    play the test voice live (after a click starts sound); probe(null) stops it`,
   };
 }
