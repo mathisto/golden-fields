@@ -137,6 +137,8 @@ server.registerTool('listen', {
       vx: z.number().optional(), vz: z.number().optional(), db: z.number(), freq: z.number().optional(),
       on: z.number().optional(), off: z.number().optional(),
     })).optional().describe('point emitters: world x/z, height h above ground, velocity m/s, db = dB SPL at 1 m, tone freq Hz, on/off world times'),
+    head: z.boolean().optional().describe('the headphone head model (ITD and head shadow) on every point voice'),
+    hdr: z.boolean().optional().describe('through the live HDR window at the listening gain (levels then as heard, not physical)'),
     image: z.boolean().optional().describe('return the spectrogram (default true)'),
   },
 }, async ({ name, image = true, ...o }) => {

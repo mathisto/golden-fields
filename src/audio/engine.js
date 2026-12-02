@@ -16,13 +16,14 @@ const WORKLET = new URL('./worklet/mixer.js', import.meta.url).href;
 const A = (window.__fieldsAudio ??= { n: 1, ctx: null, master: null, voice: null, muted: true, gainDb: 20, hint: true });
 A.emitters ??= []; // live point emitters (bridge: fields.emit)
 if (A.snap?.byteLength !== SNAP_FLOATS * 4) A.snap = self.crossOriginIsolated ? new SharedArrayBuffer(SNAP_FLOATS * 4) : new ArrayBuffer(SNAP_FLOATS * 4);
-// listening gain over physical level: +20 dB puts the 45 dB(A) wind bed near -35 dBFS. ponytail: one fixed gain; the
-// HDR window (S-A7) replaces it once loud sources arrive
-try { A.gainDb = +(localStorage.getItem('fields:gainDb') ?? 20); } catch {}
+// listening gain over physical level: +20 dB puts the 45 dB(A) wind bed near -35 dBFS. Loud sources (a horn at 30 m
+// is 108 dB(A)) would clip there: the mixer's HDR window ducks the mix past -12 dBFS RMS at this gain
+try { A.gainDb = +(localStorage.getItem('fields:gainDb') ?? 20); A.head = localStorage.getItem('fields:head') === '1'; } catch {}
 
 import.meta.hot?.on('fields:worklet', () => window.__fieldsAudio.onWorklet?.());
 
-function level() { return A.muted ? 0 : 10 ** (A.gainDb / 20) / FULL_SCALE_PA; }
+const scale = () => 10 ** (A.gainDb / 20) / FULL_SCALE_PA; // output units per Pa
+function level() { return A.muted ? 0 : scale(); }
 
 async function addMixer(ctx, opts) {
   await ctx.audioWorklet.addModule(`${WORKLET}?n=${A.n}`);
@@ -31,7 +32,7 @@ async function addMixer(ctx, opts) {
 
 async function swap(seed) {
   const old = A.voice, now = A.ctx.currentTime;
-  const node = await addMixer(A.ctx, { seed, snap: A.snap instanceof SharedArrayBuffer ? A.snap : null });
+  const node = await addMixer(A.ctx, { seed, snap: A.snap instanceof SharedArrayBuffer ? A.snap : null, hdr: scale(), head: !!A.head });
   const g = A.ctx.createGain();
   g.gain.setValueAtTime(0, now);
   g.gain.linearRampToValueAtTime(1, now + 0.03);
@@ -75,6 +76,14 @@ export function createAudio(app) {
       A.gainDb = v;
       try { localStorage.setItem('fields:gainDb', String(v)); } catch {}
       if (A.ctx) A.master.gain.setTargetAtTime(level(), A.ctx.currentTime, 0.05);
+      A.voice?.node.port.postMessage({ hdr: scale() });
+    },
+    // headphones: the spherical head model on every point voice (per browser, like the gain)
+    get headphones() { return !!A.head; },
+    set headphones(v) {
+      A.head = !!v;
+      try { localStorage.setItem('fields:head', v ? '1' : '0'); } catch {}
+      A.voice?.node.port.postMessage({ head: A.head });
     },
     hud: () => (A.muted ? 'M for sound' : !A.ctx ? 'click for sound' : 'M mutes'),
     status: () => ({
@@ -111,7 +120,7 @@ export function createAudio(app) {
 // 'noise', x, z, h, vx, vz, db (SPL at 1 m), freq, on, off, t}] adds point emitters (positions at world time t,
 // default the shot's start). World time runs 1:1 with the audio: the scene is written for every STEP frames ahead of
 // the render and handed over whole, so the render needs no suspends.
-export async function listen(app, name, { secs = 4, probe = null, kind = null, bed = true, emit = [] } = {}) {
+export async function listen(app, name, { secs = 4, probe = null, kind = null, bed = true, emit = [], hdr = false, head = false } = {}) {
   const frames = Math.round(secs * SR), steps = Math.ceil(frames / STEP);
   const { params, t, cam } = app.state;
   const emitters = emit.map((e, i) => ({ id: i + 1, t, ...e })), stride = snapFloats(Math.min(512, emitters.length + 256)); // + room for the world's own (64 dropped the highest ids)
@@ -122,7 +131,7 @@ export async function listen(app, name, { secs = 4, probe = null, kind = null, b
     if (bed !== true) f[1] = 0; // 'emitters': the world's point voices without the rustle bed
   }
   const ctx = new OfflineAudioContext({ numberOfChannels: 2, length: frames, sampleRate: SR });
-  const node = await addMixer(ctx, { seed: params.seed, probe, timeline, stride });
+  const node = await addMixer(ctx, { seed: params.seed, probe, timeline, stride, hdr: hdr ? scale() : 0, head }); // hdr: as heard live (levels no longer physical)
   node.connect(ctx.destination);
   const t0 = performance.now();
   const buf = await ctx.startRendering();

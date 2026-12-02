@@ -75,6 +75,8 @@ const STEP = 768, HEAD = 7, STRIDE = 4, VOICES = 12; // keep in step with scene.
 const EH = HEAD + VOICES * STRIDE, EHN = 16, REC = 16, MAX_REC = 512, POOL = 256; // point emitters (M2)
 const LEVEL_GLIDE = 1 - Math.exp(-1 / (0.3 * sampleRate)); // levels swell, they do not flicker
 const PAN_GLIDE = 1 - Math.exp(-128 / (0.04 * sampleRate)); // per quantum: turning the head is quick
+// the HDR window: its top (fast RMS, dBFS), how fast it slides back down (dB/s), the RMS follower's attack and decay
+const HDR_TOP = -12, HDR_REL = 6, HDR_ATT = 1 - Math.exp(-1 / (0.005 * sampleRate)), HDR_DEC = 1 - Math.exp(-1 / (0.1 * sampleRate));
 
 // ISO 9613-1 pure-tone air absorption, dB per meter. VERIFIED 2026-12-02: coefficients per sengpielaudio.com/
 // AirdampingFormula.htm; matches ISO 9613-2:1996 Table 2 within its rounding (max 0.43 dB/km over six T/RH rows)
@@ -391,6 +393,33 @@ function bq(q, z, o, x) {
   return y;
 }
 
+// Brown and Duda's spherical head (1998; SYNTHESIS L3, the headphone toggle): for each ear, Woodworth's arrival delay
+// and a one-pole, one-zero head shadow H(s) = (a s + b) / (s + b), b = 2c / r, a = 1.05 + 0.95 cos(th / 150 deg * 180 deg),
+// th the angle between the source and the ear's axis (cos th = lat for the right ear). No low-frequency level
+// difference: the head only shadows the highs, and the delay carries the rest
+const HEAD_R = 0.0875, HEAD_B = (2 * 343) / HEAD_R, HEAD_K = 2 * sampleRate, HEAD_N = 256; // ring > a quantum + 31 samples
+function head(v, M, L, R, lat) {
+  const h = (v.hd ??= { buf: new Float32Array(HEAD_N), w: 0, d: [-1, -1], x: [0, 0], y: [0, 0] }), n = M.length;
+  for (let i = 0; i < n; i++) h.buf[(h.w + i) & (HEAD_N - 1)] = M[i];
+  for (let e = 0; e < 2; e++) {
+    const th = Math.acos(Math.max(-1, Math.min(1, e ? lat : -lat))); // e 0 left, 1 right
+    const al = 1.05 + 0.95 * Math.cos((th / ((150 * Math.PI) / 180)) * Math.PI);
+    const d1 = ((th < Math.PI / 2 ? -Math.cos(th) : th - Math.PI / 2) + 1) * (HEAD_R / 343) * sampleRate; // samples, >= 0
+    const d0 = h.d[e] < 0 ? d1 : h.d[e], dd = (d1 - d0) / n;
+    const b0 = (al * HEAD_K + HEAD_B) / (HEAD_K + HEAD_B), b1 = (HEAD_B - al * HEAD_K) / (HEAD_K + HEAD_B), a1 = (HEAD_B - HEAD_K) / (HEAD_K + HEAD_B);
+    const O = e ? R : L;
+    let x1 = h.x[e], y1 = h.y[e], d = d0;
+    for (let i = 0; i < n; i++, d += dd) {
+      const w = h.w + i, rp = w - d, k = Math.floor(rp), f = rp - k;
+      const xs = h.buf[k & (HEAD_N - 1)] * (1 - f) + h.buf[(k + 1) & (HEAD_N - 1)] * f;
+      const y = b0 * xs + b1 * x1 - a1 * y1;
+      x1 = xs; y1 = y; O[i] += y;
+    }
+    h.x[e] = x1; h.y[e] = y1; h.d[e] = d1;
+  }
+  h.w = (h.w + n) & (HEAD_N - 1);
+}
+
 class Mixer extends AudioWorkletProcessor {
   constructor({ processorOptions = {} }) {
     super();
@@ -435,7 +464,25 @@ class Mixer extends AudioWorkletProcessor {
         L[i] += v; R[i] += v;
       }
     }
+    if (this.o.hdr) this.hdr(L, R);
     return this.alive;
+  }
+
+  // HDR window (Frostbite's; SYNTHESIS open question 5, spike S-A7): the mix stays at physical level until its fast
+  // RMS at the listening gain (o.hdr: output units per Pa) would pass HDR_TOP dBFS; then the window slides up with it,
+  // within a quantum, and slides back at HDR_REL dB/s, so a horn at 30 m ducks the night instead of clipping and the
+  // night comes back over a few seconds. A soft knee above 0.6 of full scale takes what the attack lets through
+  hdr(L, R) {
+    const s = this.o.hdr, n = L.length;
+    let env = this.henv ?? 0;
+    for (let i = 0; i < n; i++) { const e = Math.max(L[i] * L[i], R[i] * R[i]); env += (e - env) * (e > env ? HDR_ATT : HDR_DEC); }
+    this.henv = env;
+    const lv = 10 * Math.log10(env * s * s + 1e-30), g0 = this.hdb ?? 0;
+    const g1 = Math.min(0, HDR_TOP - lv, g0 + (HDR_REL * n) / sampleRate);
+    this.hdb = g1;
+    const a0 = 10 ** (g0 / 20), da = (10 ** (g1 / 20) - a0) / n, c = 0.98 / s, k = 0.6 * c;
+    const knee = (y) => { const m = Math.abs(y); return m <= k ? y : Math.sign(y) * (k + (c - k) * Math.tanh((m - k) / (c - k))); };
+    for (let i = 0; i < n; i++) { const a = a0 + da * i; L[i] = knee(L[i] * a); if (R !== L) R[i] = knee(R[i] * a); }
   }
 
   // the scene for this quantum: the offline timeline, or the live snapshot under its seqlock (odd = mid-write;
@@ -477,6 +524,10 @@ class Mixer extends AudioWorkletProcessor {
     else for (let k = 0; k < 3; k++) this.lis[k] += (S[EH + 1 + k] - this.lis[k]) * 0.2;
     const [lx, ly, lz] = this.lis, tSnap = S[EH + 4] + S[EH + 5], rate = S[EH + 6], c = S[EH + 7];
     const tc = S[EH + 8], rh = S[EH + 9], wd = S[EH + 10], u10 = S[EH + 11], sunEl = S[EH + 12];
+    const ss = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+    // headphones: each voice goes mono into VM and the head model places it; else equal-power straight into L, R
+    const hp = !!this.o.head, VM = hp ? (this.vm ??= new Float32Array(len)) : null, OL = hp ? VM : L, OR = hp ? VM : R;
+    const stab = ss(4, -4, sunEl) * (1 - ss(5, 9, u10)); // night stability, 0 (day, or windy) to 1
     const w0 = this.w, a0 = n0 / sampleRate, dA = len / sampleRate, w1 = w0 + rate * dA;
     // candidates: rough loudness (spreading only) picks who gets a voice
     const recs = [];
@@ -521,16 +572,19 @@ class Mixer extends AudioWorkletProcessor {
       const r = A1.r, rhz = Math.max(0.1, Math.hypot(A1.x - lx, A1.z - lz));
       if (v.af !== f || v.atc !== tc || v.arh !== rh) { v.af = f; v.atc = tc; v.arh = rh; v.alpha = alphaDbPerM(f, tc, rh); v.alpha4k = alphaDbPerM(4000, tc, rh); }
       // weather: wind along the path and night stability, ramped in from 100 to 250 m (L4 §1: +3-4 dB downwind,
-      // -5 to -10 dB upwind at 250 m; inversions +5 dB and more at night). Magnitudes UNVERIFIED by ear.
+      // -5 to -10 dB upwind at 250 m). The inversion forms through dusk (sun 4 to -4 deg) unless the wind mixes the
+      // layer (u10 past 5-9 m/s), and carries farther the farther the source: +4 dB at 250 m to +8 from 1 km (L4 §1:
+      // +5.5 dB at 500 m modeled, 10-15 dB at 400-630 Hz measured). Magnitudes UNVERIFIED by ear.
       const ramp = Math.min(1, Math.max(0, (rhz - 100) / 150));
       const comp = ((lx - A1.x) * Math.sin(wd) + (lz - A1.z) * Math.cos(wd)) / rhz; // +1: listener downwind
-      const weather = ramp * ((comp >= 0 ? 3.5 : 7.5) * comp * Math.min(1, u10 / 5) + (sunEl < 0 ? 6 : 0));
+      const weather = ramp * ((comp >= 0 ? 3.5 : 7.5) * comp * Math.min(1, u10 / 5) + stab * (4 + 4 * Math.min(1, Math.max(0, (rhz - 250) / 750))));
       let db = q[8] - 20 * Math.log10(Math.max(r, 1)) - agr((hs + hl) / 2, r) + weather;
       if (kind === 1 || kind === 3 || kind === 10) db -= v.alpha * r; // a tonal voice loses exactly its own frequency's absorption
       const amp = P0 * 10 ** (db / 20) * (kind === 1 ? Math.SQRT2 : kind === 2 ? Math.sqrt(3) : 1); // kind 5: bands carry the rest
       // pan by the bearing the sound arrives from, relative to where we look; sqrt 2 keeps the channel-mean power
-      const th = ((Math.sin(Math.atan2(A1.x - lx, A1.z - lz) - yaw) + 1) * Math.PI) / 4;
-      const gl1 = amp * Math.SQRT2 * Math.cos(th), gr1 = amp * Math.SQRT2 * Math.sin(th);
+      const lat = Math.sin(Math.atan2(A1.x - lx, A1.z - lz) - yaw), th = ((lat + 1) * Math.PI) / 4; // lat +1: on the right
+      const gl1 = hp ? amp : amp * Math.SQRT2 * Math.cos(th), gr1 = hp ? 0 : amp * Math.SQRT2 * Math.sin(th);
+      if (hp) VM.fill(0);
       if (fresh || v.gl === 0 && v.gr === 0) { v.gl = gl1; v.gr = gr1; }
       // noise: air absorption as two one-poles fitted at 4 kHz, up to ~5 dB off per octave. ponytail: spike S-A4's
       // resonant biquad + one-pole (docs/research/sound/s-a4-airfilter.js, 0.4-1 dB) replaces it with the first real
@@ -552,7 +606,7 @@ class Mixer extends AudioWorkletProcessor {
           let sn = Math.sin(ph), cs = Math.cos(ph);
           const cr = Math.cos(dph), sr = Math.sin(dph);
           for (let i = 0; i < len; i++, we += dwe) {
-            if (!edge || (we >= on && we < off)) { const gy = g * sn; L[i] += gl * gy; R[i] += gr * gy; }
+            if (!edge || (we >= on && we < off)) { const gy = g * sn; OL[i] += gl * gy; OR[i] += gr * gy; }
             const t = sn * cr + cs * sr; cs = cs * cr - sn * sr; sn = t;
             g += dg; gl += dgl; gr += dgr;
           }
@@ -569,7 +623,7 @@ class Mixer extends AudioWorkletProcessor {
             let y = g0 * bq(b0, z, 0, x);
             if (b1) y += g1 * bq(b1, z, 4, x);
             if (b2) y += g2 * bq(b2, z, 8, x);
-            if (!edge || (we >= on && we < off)) { const gy = g * y; L[i] += gl * gy; R[i] += gr * gy; }
+            if (!edge || (we >= on && we < off)) { const gy = g * y; OL[i] += gl * gy; OR[i] += gr * gy; }
             g += dg; gl += dgl; gr += dgr;
           }
         } else if (kind === 4) {
@@ -584,7 +638,7 @@ class Mixer extends AudioWorkletProcessor {
             const y = bq(TAP_LP, z, 4, bq(TAP_HP, z, 0, env * (rand(s ^ 0x27d4eb2f, n) * 2 - 1)));
             // leaf groups flutter at slightly different rates, so the modulation smears into shimmer
             const m = 1 + 0.2 * (Math.sin(w1 * ae) + Math.sin(w1 * 1.13 * ae + 2.1) + Math.sin(w1 * 0.87 * ae + 4.4));
-            if (!edge || (we >= on && we < off)) { const gy = g * y * m * norm; L[i] += gl * gy; R[i] += gr * gy; }
+            if (!edge || (we >= on && we < off)) { const gy = g * y * m * norm; OL[i] += gl * gy; OR[i] += gr * gy; }
             g += dg; gl += dgl; gr += dgr;
           }
           v.env = env;
@@ -594,7 +648,7 @@ class Mixer extends AudioWorkletProcessor {
           let ae = A0.ae;
           for (let i = 0; i < len; i++, we += dwe, ae += dae) {
             const y = k * bq(TB_Q, z, 0, rand(s, Math.floor(ae * SR) | 0) * 2 - 1) * (1 + m * Math.sin(a0p + wbp * (we - tSnap)));
-            if (!edge || (we >= on && we < off)) { const gy = g * y; L[i] += gl * gy; R[i] += gr * gy; }
+            if (!edge || (we >= on && we < off)) { const gy = g * y; OL[i] += gl * gy; OR[i] += gr * gy; }
             g += dg; gl += dgl; gr += dgr;
           }
         } else if (kind === 7) {
@@ -643,7 +697,7 @@ class Mixer extends AudioWorkletProcessor {
                 y += en * nt.g * a;
               }
               if (sp.bq) y += sp.bu * bq(sp.bq, z, 0, xn * (rand(s, Math.floor(ae * SR) | 0) * 2 - 1));
-              if (!edge || (we >= on && we < off)) { const gy = g * y * kab; L[i] += gl * gy; R[i] += gr * gy; }
+              if (!edge || (we >= on && we < off)) { const gy = g * y * kab; OL[i] += gl * gy; OR[i] += gr * gy; }
               g += dg; gl += dgl; gr += dgr;
             }
           }
@@ -673,7 +727,7 @@ class Mixer extends AudioWorkletProcessor {
                 y += en * a;
               }
             }
-            if (!edge || (we >= on && we < off)) { const gy = g * y; L[i] += gl * gy; R[i] += gr * gy; }
+            if (!edge || (we >= on && we < off)) { const gy = g * y; OL[i] += gl * gy; OR[i] += gr * gy; }
             g += dg; gl += dgl; gr += dgr;
           }
         } else if (kind === 10) {
@@ -684,7 +738,7 @@ class Mixer extends AudioWorkletProcessor {
             const s1 = Math.sin(ph), c2 = 2 * Math.cos(ph);
             let y = h[0] * s1, sk = s1, sp0 = 0;
             for (let m = 1; m < h.length; m++) { const sn = c2 * sk - sp0; sp0 = sk; sk = sn; y += h[m] * sn; }
-            if (!edge || (we >= on && we < off)) { const gy = g * y; L[i] += gl * gy; R[i] += gr * gy; }
+            if (!edge || (we >= on && we < off)) { const gy = g * y; OL[i] += gl * gy; OR[i] += gr * gy; }
             g += dg; gl += dgl; gr += dgr;
           }
         } else if (kind === 9) {
@@ -704,7 +758,7 @@ class Mixer extends AudioWorkletProcessor {
             const c6 = cyc / 6, cd = cyc / lg.d2;
             y += lg.l2 * Math.sin(TAU * (cd - Math.floor(cd))) + lg.l6 * Math.sin(TAU * (c6 - Math.floor(c6)));
             y += lg.fan * bq(LOCO_FQ, z, 0, rand(s, Math.floor(ae * SR) | 0) * 2 - 1);
-            if (!edge || (we >= on && we < off)) { const gy = g * y; L[i] += gl * gy; R[i] += gr * gy; }
+            if (!edge || (we >= on && we < off)) { const gy = g * y; OL[i] += gl * gy; OR[i] += gr * gy; }
             g += dg; gl += dgl; gr += dgr;
           }
         } else if (kind === 5) {
@@ -729,7 +783,7 @@ class Mixer extends AudioWorkletProcessor {
             for (let b = 0; b < 8; b++) y += bg[b] * NT[b][(n + off[b]) & NT_M];
             if (rm) y *= rn * (1 + rm * (Math.cos(TAU * fb * we) + 0.5 * Math.cos(TAU * fa * we)));
             if (ff) for (let h = 0; h < 3; h++) { y += tg[h] * sn[h]; const t = sn[h] * cr[h] + cs[h] * sr[h]; cs[h] = cs[h] * cr[h] - sn[h] * sr[h]; sn[h] = t; }
-            if (!edge || (we >= on && we < off)) { const gy = g * y; L[i] += gl * gy; R[i] += gr * gy; }
+            if (!edge || (we >= on && we < off)) { const gy = g * y; OL[i] += gl * gy; OR[i] += gr * gy; }
             g += dg; gl += dgl; gr += dgr;
           }
         } else {
@@ -737,12 +791,13 @@ class Mixer extends AudioWorkletProcessor {
           let ae = A0.ae, l0 = v.lp[0], l1 = v.lp[1];
           for (let i = 0; i < len; i++, we += dwe, ae += dae) {
             l0 += k1 * (rand(s, Math.floor(ae * SR) | 0) * 2 - 1 - l0); l1 += k1 * (l0 - l1);
-            if (!edge || (we >= on && we < off)) { const gy = g * l1; L[i] += gl * gy; R[i] += gr * gy; }
+            if (!edge || (we >= on && we < off)) { const gy = g * l1; OL[i] += gl * gy; OR[i] += gr * gy; }
             g += dg; gl += dgl; gr += dgr;
           }
           v.lp[0] = l0; v.lp[1] = l1;
         }
       }
+      if (hp) head(v, VM, L, R, lat);
       v.gl = gl1; v.gr = gr1;
       if (!e.on && v.fade === 0) pv.delete(e.id);
     }

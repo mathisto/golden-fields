@@ -359,6 +359,34 @@ floating windrows. Windrows now end at the reeds (`sloughSD` per segment), bales
 clear of it (1.18 R + 4 m in the basin's frame) from the pass's entry to its exit (`machinery.js dry`); on the arc it
 runs up to ~1.6x its speed (arc over chord), left as is.
 
+### Night and polish (sound M10, 2026-12-02)
+
+- **HDR window** (mixer `hdr`, Frostbite's; open question 5, S-A7): at the default +20 dB listening gain full scale is
+  80 dB SPL, and G1's highway bed already peaked at +5 to +8 dBFS (a horn at 30 m would be +28). The mix now stays
+  physical until its fast RMS (5 ms attack, 100 ms decay) at the listening gain passes -12 dBFS; the window then
+  slides up within a quantum and back at 6 dB/s, and a soft knee above 0.6 of full scale takes the attack's overshoot.
+  Live only by default; `listen(name, {hdr: true})` renders as heard (levels no longer physical).
+- **Night stability** (the weather gain): the inversion forms through dusk (sun 4 to -4 deg) unless the wind mixes
+  the layer (u10 5-9 m/s), and adds +4 dB at 250 m growing to +8 from 1 km (was a flat +6 below the horizon).
+- **Field work stops at dark** (`machinesAround`, picture and sound): no sprayers, windrowers or balers below -4 deg
+  sun, no planes below +2. They were working (and droning at 42 dB(A) 2.5 km away) all night.
+- **Head model** (`headphones` in the Sound panel, per browser; `listen(name, {head: true})`): Brown and Duda's
+  spherical head on every point voice, Woodworth's delay and a one-pole, one-zero head shadow per ear, instead of
+  equal-power panning. The wind bed stays as it was.
+
+| Check (headless, M1 Max) | Result | Bar |
+| --- | --- | --- |
+| A 115 dB tone at 10 m over G1, 2 s, `hdr` | peak 79.8 dB SPL (full scale 80); G1's bed ducked ~10 dB, back at 6 dB/s after | no clipping |
+| Calm night (`sunElevation -12`, `windSpeed 0.5`), 2.5 km from the highway, no traffic, no insects or birds | 24.5 dB(A) | A13: floor 20-25 |
+| The same with crickets and singers | 30-34 dB(A) | (crickets are the July night) |
+| The same with the highway, at 1.5 / 2.5 km | 39.6 / 36.3 dB(A) | A13: highway audible over the floor at 1-2 km |
+| A noise source 10 m to the left, `head` | ITD 32 samples (0.67 ms); ILD 1.2 dB at 200-500 Hz, 15.8 at 4-8 kHz | Woodworth 0.66 ms; shadow highs only |
+| Cost, G1 20 s, all sound | 403-405 us per quantum; 506 with `head` | 800 |
+| Determinism | same hash twice (`31cbdcc6`, unchanged by M10 at G1) | equal |
+
+Not yet: A2 (a live 5-minute drive with `playbackStats`: needs a playing page) and A14 (Matt's ear at the goldens,
+headphones and speakers; the HDR top and release are his to tune).
+
 ## What is where
 
 | File | Job |

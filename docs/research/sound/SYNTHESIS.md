@@ -90,6 +90,10 @@ CC recording; analysis only, nothing stored). L3's measurements are VERIFIED (me
 - **M9 part 2 built (2026-12-02):** machinery from research sound/05 M1-M3: sprayer, windrower and baler tractor as
   farm diesels, the baler's bale cycle scripted against each drop (beeps, net-wrap hiss, gate whine, thump, clunk),
   the ag plane's propeller with exact Doppler. M9 done; left: hydraulics and PTO tones, the sprayer pump.
+- **M10 built (2026-12-02):** the HDR window (live; -12 dBFS fast-RMS top, 6 dB/s release, soft knee), night
+  stability through dusk and growing with distance, field work stopping at dark, and the spherical head model on the
+  headphone toggle. A13 passes (calm-night floor 24.5 dB(A), the highway audible at 1-2 km). Open: A2 on a live
+  drive, A14 (Matt's ear), sora, sparrows, horned lark, nighthawk and coyotes, crepitation.
 - **S-A4 answered (2026-12-02):** broadband voices need a 3rd-order resonant shape (α·d grows as f², ~20 dB per
   octave skirts): an RBJ low-pass biquad with Q 1.3 (falling to 0.5 past 1.5 km) then a bilinear one-pole, fitted
   per distance, within 0.4-1 dB per octave for bands under 20-30 dB down (one-pole 7.8, two one-poles 5.0). The fit

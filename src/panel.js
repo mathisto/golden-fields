@@ -66,6 +66,7 @@ export function createPanel(app) {
 
   const sound = gui.addFolder('Sound');
   sound.add(app.audio, 'gainDb', 0, 50, 1).name('listening gain (dB)');
+  sound.add(app.audio, 'headphones').name('headphones (head model)');
   add(sound, 'rustleLevel', 25, 65, 0.5).name('wind bed dB(A) at 3 m/s');
   add(sound, 'rustleSlope', 0, 4, 0.1).name('bed dB per m/s');
   add(sound, 'wireLevel', 0, 70, 0.5).name('wires dB at 1 m, 5 m/s');

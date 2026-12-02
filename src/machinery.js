@@ -93,9 +93,12 @@ function dry(p, x, z, hx, hz) {
 }
 export function machinesAround(p, t, cx, cz, put) {
   if ((p.machinery ?? 1) <= 0.5) return;
+  // field work stops at dark (past civil twilight, sun -4 deg: the hay is damp, spraying wants daylight); the planes
+  // fly by day only (sun above 2 deg). UNVERIFIED thresholds, AUTO
+  const dark = p.sunElevation < -4;
   const q0 = Math.floor((cx - RANGE) / Q), q1 = Math.floor((cx + RANGE) / Q);
   const s0 = Math.floor((cz - RANGE) / Q), s1 = Math.floor((cz + RANGE) / Q);
-  for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
+  if (!dark) for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
     for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
       if (f.crop !== CANOLA) continue;
       const id = f.id / U32;
@@ -124,7 +127,7 @@ export function machinesAround(p, t, cx, cz, put) {
     for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
       for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
         const pl = cutterPlan(p, f);
-        if (!pl) continue;
+        if (!pl || dark) continue;
         const g = cutterAt(pl, t);
         if (!g) continue;
         const [x, z, hx, hz] = dry(p, pl.alongX ? g.along : g.c, pl.alongX ? g.c : g.along, pl.alongX ? g.ha : g.hc, pl.alongX ? g.hc : g.ha);
@@ -140,6 +143,7 @@ export function machinesAround(p, t, cx, cz, put) {
         const pl = balerPlan(p, f);
         if (!pl) continue;
         put('baleField', null, f);
+        if (dark) continue;
         const g = balerAt(pl, t), gt = balerAt(pl, t + 5.6 / BALER.v);
         if (!g || !gt) continue;
         const pos = (h) => (pl.alongX ? [h.along, h.c] : [h.c, h.along]);
@@ -155,7 +159,7 @@ export function machinesAround(p, t, cx, cz, put) {
     }
   }
   // ---------- aerial applicators: one plane in about 1.5% of canola fields, working a third of the time ----------
-  {
+  if (p.sunElevation > 2) {
     const PR = 7000, V = 55, SW = 20, EXT = 70, H = 4.5; // m/s, swath, overrun past the field, height over the crop (UNVERIFIED)
     const q0p = Math.floor((cx - PR) / Q), q1p = Math.floor((cx + PR) / Q);
     const s0p = Math.floor((cz - PR) / Q), s1p = Math.floor((cz + PR) / Q);
