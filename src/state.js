@@ -97,6 +97,7 @@ export const DEFAULTS = {
   legumes: 1, // leaf-cluster tops of peas and lentils near the camera
   hay: 1, // windrows and round bales in the forage fields
   forage: 1, // grass blades out of pastures, hay and stubble near the camera (forage.js)
+  cattails: 1, // cattail leaves and spikes on the slough rims near the camera (cattails.js)
   valley: 1, // a Qu'Appelle-like meltwater valley north of the hero quarters (valley.js)
   valleyZ: 3900, // m, its centerline
   valleyDepth: 120, // m below the prairie (lane 1: ~140, 120-180)

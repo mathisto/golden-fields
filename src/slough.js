@@ -142,7 +142,10 @@ export function createSloughs(u, groundH) {
   const g = groundH(xz);
   // the water follows the ground just above it (terrain slopes of 2-4 % across a pond do not read); the reeds rise
   // from the ground to ~1.6 m at the water's edge
-  const y = select(isWater, g.add(0.15), g.add(reedTop));
+  // near the camera the cattail blades (cattails.js, to 65 m) carry the rim: the band sinks to 40% under them, as a
+  // mass of stems (at full height it read as a smooth box with sticks on top)
+  const nearRim = smoothstep(45, 65, length(xz.sub(cameraPosition.xz))).mul(0.6).add(0.4);
+  const y = select(isWater, g.add(0.15), g.add(reedTop.mul(select(u.cattails.greaterThan(0.5), nearRim, float(1)))));
   mat.positionNode = vec3(xz.x, y, xz.y);
   const vWater = varying(select(isWater, float(1), float(0)));
   const vRid = varying(id);

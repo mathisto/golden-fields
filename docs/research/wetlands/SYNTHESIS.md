@@ -39,3 +39,9 @@ July 15, and four-lane ditches full width after that. So in July the flowers sta
 `#E8D44D`, white `#F2F0E2`, 1-1.8 m) in 40-400 m bands on the foreslope and ditch bottom, alfalfa (`#7A5BB5`) in
 patches near field approaches, scattered gaillardia, coneflower and oxeye on the backslope. Lane 3: a new material
 (`ditchflowers.js`) on a sparse grid, not a branch in the ditch grass (6 M grass vertices would pay for it).
+
+**Cattails (2026-12-02):** the reed belt was a smooth band rising to 1.6 m at the water; from 30-80 m it read as a flat
+green plate around the pond and from eye level as a box. `cattails.js` stands blades out of it within 65 m: strap leaves
+1-2 cm wide, tallest at the water (to ~2.3 m), sedges finer and greener at the outer edge, and one stem in six in the
+inner belt carrying the brown head (15-20 cm, ~2.5 cm thick) with the spent male spike above; stiff in the wind. Near
+the camera the band sinks to 40% under them. Sizes from general botany, UNVERIFIED against photos.
