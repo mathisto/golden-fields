@@ -132,6 +132,8 @@ included a few band-edge rows.
 
 ## Controls
 
-Drag on the canvas to look; WASD to move, Q/E for eye height, Shift for speed. Moving or looking leaves the golden
-camera; the URL then carries the free camera. The canvas is always the largest 32:9 rectangle in the window, so what
-is on screen is what shots capture.
+A fly camera. **Left-drag** to look. **Right- or middle-drag** to pan. **Scroll** to dolly along the view direction.
+**W/S** fly forward/back where you are looking (pitch included), **A/D** strafe, **Q/E** down/up, **Shift** for
+speed. Speeds scale with height above ground, so zooming out to see the whole field stays quick. Moving or looking
+leaves the golden camera; the URL then carries the free camera. The canvas is always the largest 32:9 rectangle in
+the window, so what is on screen is what shots capture.

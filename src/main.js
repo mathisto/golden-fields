@@ -49,6 +49,8 @@ const app = {
     removeEventListener('keydown', kd);
     removeEventListener('keyup', ku);
     renderer.domElement.removeEventListener('pointerdown', pd);
+    renderer.domElement.removeEventListener('wheel', wheel);
+    renderer.domElement.removeEventListener('contextmenu', noMenu);
     panel.dispose();
     world.dispose();
   },
@@ -66,44 +68,76 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-// --- free camera: drag to look, WASD to move, Q/E eye height, Shift for speed ---
+// --- free camera (fly cam) ---
+//   left-drag  look            right- or middle-drag  pan (slide in the view plane)
+//   scroll     dolly along the view direction
+//   W/S        fly forward/back where you look (pitch included)   A/D strafe   Q/E down/up
+//   Shift      faster. All speeds scale with height above ground, so zooming out to see the field stays quick.
+// Camera state stays (x, z, h above ground, yaw, pitch), so moving over hills keeps your height above ground.
+function camBasis() {
+  const y = (state.cam.yaw * Math.PI) / 180, p = (state.cam.pitch * Math.PI) / 180;
+  const fwd = [-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)];
+  const right = [Math.cos(y), 0, -Math.sin(y)];
+  const up = [right[1] * fwd[2] - right[2] * fwd[1], right[2] * fwd[0] - right[0] * fwd[2], right[0] * fwd[1] - right[1] * fwd[0]];
+  return { fwd, right, up };
+}
+function moveBy(v, d) {
+  state.cam.x += v[0] * d; state.cam.h = Math.max(0.2, state.cam.h + v[1] * d); state.cam.z += v[2] * d;
+}
+const speedScale = () => Math.max(1.5, state.cam.h);
+const fast = (e) => (e?.shiftKey || keys.has('ShiftLeft') || keys.has('ShiftRight'));
+function touched() { state.golden = null; app.changed(); }
+
 function pd(e) {
   renderer.domElement.focus();
+  e.preventDefault();
   const sx = e.clientX, sy = e.clientY, y0 = state.cam.yaw, p0 = state.cam.pitch;
+  const look = e.button === 0;
   const k = state.params.fov / renderer.domElement.clientHeight;
+  let lx = sx, ly = sy;
   const mv = (ev) => {
-    state.cam.yaw = y0 + (ev.clientX - sx) * k;
-    state.cam.pitch = Math.max(-89, Math.min(89, p0 + (ev.clientY - sy) * k));
-    state.golden = null;
-    app.changed();
+    if (look) {
+      state.cam.yaw = y0 + (ev.clientX - sx) * k;
+      state.cam.pitch = Math.max(-89, Math.min(89, p0 + (ev.clientY - sy) * k));
+    } else {
+      // pan: about one pixel of motion at the distance of the ground below
+      const s = (speedScale() * 2 * Math.tan((state.params.fov * Math.PI) / 360)) / renderer.domElement.clientHeight;
+      const { right, up } = camBasis();
+      moveBy(right, -(ev.clientX - lx) * s * (fast(ev) ? 4 : 1));
+      moveBy(up, (ev.clientY - ly) * s * (fast(ev) ? 4 : 1));
+      lx = ev.clientX; ly = ev.clientY;
+    }
+    touched();
   };
   const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); };
   addEventListener('pointermove', mv);
   addEventListener('pointerup', up);
 }
+function wheel(e) {
+  e.preventDefault();
+  const notches = -e.deltaY / 100;
+  moveBy(camBasis().fwd, notches * 0.25 * speedScale() * (fast(e) ? 5 : 1));
+  touched();
+}
+const noMenu = (e) => e.preventDefault();
 const kd = (e) => { if (e.target === document.body || e.target === renderer.domElement) keys.add(e.code); };
 const ku = (e) => keys.delete(e.code);
 renderer.domElement.addEventListener('pointerdown', pd);
+renderer.domElement.addEventListener('wheel', wheel, { passive: false });
+renderer.domElement.addEventListener('contextmenu', noMenu);
 addEventListener('keydown', kd);
 addEventListener('keyup', ku);
 
 function moveCamera(dt) {
   if (!keys.size) return;
-  const sp = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 60 : 6) * dt;
-  const yaw = (state.cam.yaw * Math.PI) / 180;
-  const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-  let mx = 0, mz = 0, mh = 0;
-  if (keys.has('KeyW')) { mx += fx; mz += fz; }
-  if (keys.has('KeyS')) { mx -= fx; mz -= fz; }
-  if (keys.has('KeyA')) { mx += fz; mz -= fx; }
-  if (keys.has('KeyD')) { mx -= fz; mz += fx; }
-  if (keys.has('KeyE')) mh += 1;
-  if (keys.has('KeyQ')) mh -= 1;
-  if (!mx && !mz && !mh) return;
-  state.cam.x += mx * sp; state.cam.z += mz * sp;
-  state.cam.h = Math.max(0.2, state.cam.h + mh * sp * 0.5);
-  state.golden = null;
-  app.changed();
+  const sp = (fast() ? 8 : 1) * 2.5 * speedScale() * dt;
+  const { fwd, right } = camBasis();
+  let moved = false;
+  const go = (code, v, s) => { if (keys.has(code)) { moveBy(v, s * sp); moved = true; } };
+  go('KeyW', fwd, 1); go('KeyS', fwd, -1);
+  go('KeyD', right, 1); go('KeyA', right, -1);
+  go('KeyE', [0, 1, 0], 1); go('KeyQ', [0, 1, 0], -1);
+  if (moved) touched();
 }
 
 function renderNow() {
