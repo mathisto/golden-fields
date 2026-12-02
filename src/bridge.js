@@ -214,6 +214,17 @@ export function createBridge(app) {
 
   // compileStats(): build a throwaway world with fresh materials and time how long its pipelines take to compile,
   // plus the generated WGSL size per material. The number to watch when shaders get slow to hot reload.
+  // shader(name): the generated WGSL of a mesh in the live world (vertex and fragment), to diff materials
+  async function shader(name) {
+    const cam = new THREE.PerspectiveCamera();
+    applyCamera(cam, state.cam, state.params, 32 / 9);
+    let mesh = null;
+    app.world.scene.traverse((o) => { if (o.isMesh && o.name === name) mesh = o; });
+    if (!mesh) return { err: `no mesh named ${name}` };
+    const sh = await renderer.debug.getShaderAsync(app.world.scene, cam, mesh);
+    return { vs: sh.vertexShader, fs: sh.fragmentShader };
+  }
+
   async function compileStats({ sizes = true } = {}) {
     const w = createWorld(state.params, renderer);
     const cam = new THREE.PerspectiveCamera();
@@ -254,7 +265,7 @@ export function createBridge(app) {
 
   return {
     state, goldens: GOLDEN, adapter: app.adapterInfo,
-    set, camera, time, render, metrics, shot, diff, bench, compileStats, determinism, calibrate,
+    set, camera, time, render, metrics, shot, diff, bench, compileStats, shader, determinism, calibrate,
     photos: photoMetric,
     status: () => ({ hmr: app.hmr, frame: app.frameStats(), golden: state.golden, t: state.t, cam: { ...state.cam }, wind: { ...app.world.wind, rpm: app.world.turbines.stats.rpm, hubWind: app.world.turbines.stats.hubWind }, cars: { ...(app.world.cars?.stats || {}) }, yards: app.world.yards?.stats.yards, hay: { ...(app.world.hay?.stats || {}) }, sloughs: (app.world.sloughs?.list || []).slice(0, 3).map((b) => [Math.round(b.cx), Math.round(b.cz), Math.round(b.R)]), shaderErrors: window.__fieldsShaderErrors || [] }),
     step: (dt = 1 / 60) => app.step(dt),
