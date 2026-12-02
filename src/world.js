@@ -26,6 +26,7 @@ import { createCereal } from './cereal.js';
 import { createLegumes } from './legumes.js';
 import { createHay } from './hay.js';
 import { createLakes } from './lakes.js';
+import { createRail } from './rail.js';
 import { valleyCoverAt } from './landcover.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { shade } from './light.js';
@@ -59,6 +60,7 @@ export function createWorld(params, renderer) {
   u.cells4 ??= uniform(4, 'int'); // loop bound for the 2x2 cell searches (bluff.js): uniform so it is never unrolled
   u.camGround ??= uniform(0); // ground height under the camera, from the CPU twin (set in follow)
   u.lakeX0 ??= uniform(0); // first lake strip segment (lakes.js)
+  u.railZ0 ??= uniform(0); u.towerZ0 ??= uniform(0); // rail segments and trestle towers around the camera (rail.js)
   u.terrainOrigin ??= uniform(new THREE.Vector2()); // the terrain grid's center, snapped to its quads (follow)
   u.sunDir ??= uniform(new THREE.Vector3(0, 1, 0));
   u.windVec ??= uniform(new THREE.Vector2(1, 0));
@@ -160,6 +162,7 @@ export function createWorld(params, renderer) {
   const legumes = hot(createLegumes, D, () => createLegumes(u, H));
   const hay = hot(createHay, D, () => createHay(u, H));
   const lakes = hot(createLakes, D, () => createLakes(u));
+  const rail = hot(createRail, D, () => createRail(u, H));
   road.mesh.name = 'road';
   scene.add(road.mesh);
   scene.add(ditch.mesh);
@@ -171,6 +174,7 @@ export function createWorld(params, renderer) {
   scene.add(legumes.mesh);
   scene.add(hay.group);
   scene.add(lakes.mesh);
+  scene.add(rail.group);
   const turbines = hot(createTurbines, D, () => createTurbines(u));
   scene.add(turbines.group);
   const trees = hot(createTrees, D, () => createTrees(u));
@@ -223,6 +227,7 @@ export function createWorld(params, renderer) {
     legumes.apply(p);
     hay.apply(p);
     lakes.apply(p);
+    rail.apply(p);
   }
 
   // Sun and sky tints for surfaces: the sun reddens and dims toward the horizon (Preetham extinction along the sun
@@ -276,12 +281,13 @@ export function createWorld(params, renderer) {
     legumes.follow(camera);
     hay.follow(camera, lastParams);
     lakes.follow(camera);
+    rail.follow(camera);
     trees.follow(camera, lastParams, bluffs.list);
   }
 
   function dispose() {
     mat.dispose();
-    for (const sys of [skyDome, ditch, cars, power, sloughs, yards, cereal, legumes, hay, lakes, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
+    for (const sys of [skyDome, ditch, cars, power, sloughs, yards, cereal, legumes, hay, lakes, rail, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
   }
 
   // passes that must run before the scene renders at a given size (the half-resolution clouds); every render path

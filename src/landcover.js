@@ -13,6 +13,7 @@ export const Q = 805; // m, a quarter section
 export const CROPS = ['canola', 'wheat', 'durum', 'lentils', 'peas', 'flax', 'pasture'];
 // cover classes the valley walls take instead of a crop (docs/research/valleys, lane 2)
 export const NATIVE = 7, WOODS = 8;
+export const RAIL_ROW = 15; // m each side of the rail line kept in grass (docs/research/rail, lane 1: ~30 m right-of-way)
 const WEIGHTS = [0.34, 0.24, 0.14, 0.10, 0.06, 0.04, 0.08];
 const CUM = []; { let c = 0; for (const w of WEIGHTS) { c += w; CUM.push(c); } }
 const SALT = 50021;
@@ -37,6 +38,7 @@ export function fieldAtCpu(p, x, z) {
   const hs = hay(hash2(seed + 17, qi * 5 + sub, qj));
   const cv = valleyCoverCpu(p, x, z);
   if (cv >= 0) crop = cv;
+  if (p.rail > 0.5 && Math.abs(x - p.railX) < RAIL_ROW) crop = NATIVE; // the rail right-of-way: grass
   return { crop, edge, id: hash2(seed + 13, qi * 5 + sub, qj), hay: crop === PASTURE ? hs.state : 0, ns: hs.ns, sub };
 }
 
@@ -92,7 +94,7 @@ export function yardOfCpu(p, qi, qj) {
 // ---------- GPU ----------
 // vec4(crop, edge distance (m), field id hash in 0..1, 0); a WGSL function, uniforms passed in
 function makeFieldFn(withCover) {
-  return Fn(({ xz, seed, mixAmt, vp, vOn, roadCx, roadOn }) => {
+  return Fn(({ xz, seed, mixAmt, vp, vOn, roadCx, roadOn, rp }) => {
   const qi = int(floor(xz.x.div(Q))), qj = int(floor(xz.y.div(Q)));
   const s = seed.add(SALT);
   const m = float(hash2Node(s, qi, qj)).div(U32);
@@ -124,9 +126,10 @@ function makeFieldFn(withCover) {
     const onWall = v.P.greaterThan(0.04).and(v.P.lessThan(0.96));
     cropV = select(onWall, select(woods, float(WOODS), float(NATIVE)), crop);
   }
+  cropV = select(rp.y.greaterThan(0.5).and(abs(xz.x.sub(rp.x)).lessThan(RAIL_ROW)), float(NATIVE), cropV); // rail right-of-way
   const w = select(cropV.equal(float(PASTURE)), st, float(0)).add(float(hh.bitAnd(uint(1))).mul(4));
   return vec4(cropV, edge, id, w);
-  }, { xz: 'vec2', seed: 'int', mixAmt: 'float', vp: 'vec4', vOn: 'float', roadCx: 'float', roadOn: 'float', return: 'vec4' });
+  }, { xz: 'vec2', seed: 'int', mixAmt: 'float', vp: 'vec4', vOn: 'float', roadCx: 'float', roadOn: 'float', rp: 'vec2', return: 'vec4' });
 }
 const fieldFn = makeFieldFn(true), fieldFnPlain = makeFieldFn(false);
 
@@ -206,7 +209,7 @@ export function valleyCoverAt(u, xz) {
 export function fieldAt(u, xz, { cover = true } = {}) {
   const f = (cover ? fieldFn : fieldFnPlain)({
     xz: vec2(xz), seed: int(u.seed), mixAmt: u.cropMix, vp: vec4(u.valleyZ, u.valleyDepth, u.valleyWidth, u.valleyFloor),
-    vOn: cover ? u.valley : float(0), roadCx: roadCenterX(u, vec2(xz).y), roadOn: u.road,
+    vOn: cover ? u.valley : float(0), roadCx: roadCenterX(u, vec2(xz).y), roadOn: u.road, rp: vec2(u.railX, u.rail),
   });
   const ns = step(4, f.w);
   return { crop: f.x, edge: f.y, id: f.z, hay: f.w.sub(ns.mul(4)), ns };

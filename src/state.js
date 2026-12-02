@@ -89,6 +89,8 @@ export const DEFAULTS = {
   valleyDepth: 120, // m below the prairie (lane 1: ~140, 120-180)
   valleyWidth: 2000, // m rim to rim (lane 1: 1.6-2 km)
   valleyFloor: 800, // m, the flat floor
+  rail: 1, // the CP main line west of the highway, with trains and elevators (rail.js)
+  railX: -650, // m, the line's centerline
   cereal: 1, // upper stems and heads of wheat, durum and flax near the camera
   gridRoads: 1, // gravel roads on the section lines (N-S every mile, E-W every 2 miles)
   farmyards: 1, // farmsteads: shelterbelts, bins, quonset, house, shed
