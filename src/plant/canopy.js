@@ -134,7 +134,11 @@ export function createCanopy(u, groundH) {
     const cell = floor(p.xz.div(0.09));
     const hv = hash(int(cell.x).mul(73856093).bitXor(int(cell.y).mul(19349663)).add(int(u.seed).mul(83492791)));
     const wdt = clamp(dist.mul(0.012), 0.04, 0.5);
-    const sel = smoothstep(hv.sub(wdt), hv.add(wdt), cov);
+    // (within ~15 m the plants normally cover the shell; where they stop short, at field edges, the 9 cm cells drew a
+    // hard checkerboard: there the cells fade to their mean coverage, under a soft mottle)
+    const nearM = smoothstep(15, 5, dist);
+    const soft = gnoiseNode(int(u.seed).add(617), p.xz.div(0.7)).mul(0.25);
+    const sel = mix(smoothstep(hv.sub(wdt), hv.add(wdt), cov), clamp(cov.add(soft), 0, 1), nearM);
     const sheen = float(1).add(lean.mul(u.tiltSheen));
     let canolaC = mix(gap, gold, sel).mul(sheen);
     // sprayer wheel tracks: thin dark lines, band-limited by the pixel footprint; at grazing angles the standing crop
