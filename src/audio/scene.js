@@ -30,6 +30,7 @@ import { fowlOf } from '../waterfowl.js';
 import { machinesAround } from '../machinery.js';
 import { baleDrops, BALER } from '../hay.js';
 import { trainsAround, TRAIN_SPEED, LOCO, TRAIN_GAP } from '../trains.js';
+import { crossingsAround, crossingState } from '../crossings.js';
 import { GRID_EW } from '../landcover.js';
 import { placeTurbines, rotorCpu, MAX_TURBINES } from '../turbines.js';
 
@@ -111,6 +112,14 @@ function worldEmitters(p, clock, cam, out, t) {
   // road, an engine voice per locomotive, and the cars' rolling noise as a moving line cut into 9 segments around the
   // listener (finer near). Levels as measured beside the track: hornLevel dB(A) at 30.5 m, locoLevel at 30 m,
   // railLevel at 25 m at 89 km/h; records carry dB(A) at 1 m
+  // crossing bells (sound/04 section 8): one per active crossing on its east mast, ringing with the lights; bellLevel
+  // dB(A) at 3 m (TC loud tone 85-105), the record's dB at 1 m. The window's on time keys the scripted strikes
+  for (const c of crossingsAround(p, cam.z, 3000)) {
+    if (!c.active) continue;
+    const s = crossingState(p, t, c);
+    if (s.on - t > 30 || s.off < t) continue;
+    out.push({ id: 16.77e6 + (((c.m % 7000) + 7000) % 7000), kind: 'bird', t, x: c.x + 7.4, z: c.zc - 5.7, h: c.deck + 5, db: p.bellLevel + 9.5, freq: 22, on: s.on, off: s.off, a: 1, b: 1 });
+  }
   for (const tr of trainsAround(p, t, cam.z, 6000)) {
     const v = TRAIN_SPEED, jm = ((tr.j % 1e4) + 1e4) % 1e4, id = 15.2e6 + tr.track * 7e5 + jm * 64, vz = tr.d * v;
     const hash = (k) => h01(tr.j, tr.track * 977 + k, 4517);

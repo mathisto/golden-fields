@@ -32,8 +32,13 @@ Sources: `01-track.md` (the CP main line and its roadbed), `02-trains.md` (train
    elevators beside the siding: a 9 x 9 m crib ~22 m to the eave, gable roof, cupola, an annex and a driveway
    (sizes partly derived, UNVERIFIED), painted old CPR red, white, silver or orange and weathered; a handful of
    houses on a grid behind. Built from the farmyard kit. The nearest town sits 2.6 km south of the origin.
-8. **Deferred**: real sidings and meets, intermodal and tank trains, crossing signals at the grid roads, the town's
-   main street and church, wheels and trucks in detail.
+8. **Deferred**: real sidings and meets, intermodal and tank trains, the town's main street and church, wheels and
+   trucks in detail.
+9. **Level crossings** (built 2026-12-02, `src/crossings.js`): at each E-W grid road on the open prairie, the road
+   climbs 14 m to the grade line on grassed 2:1 fill, rubber panels and flangeways between the rails; a crossbuck and
+   "2" plate on each approach, or (60%, UNVERIFIED) a mast with two 300 mm red lights each way alternating at 55 per
+   minute and a bell, half of those with 6 m striped gates. Warning 25 s before the nose (TC: at least 20 s), gates
+   down 4 s later over 10 s, up 8 s after the tail clears. No crossing on a valley wall or the trestle.
 
 ## Adopted and rejected
 

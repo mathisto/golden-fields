@@ -79,7 +79,9 @@ CC recording; analysis only, nothing stored). L3's measurements are VERIFIED (me
   short-long over the 402 m before each E-W grid crossing; GE or EMD engine stacks per locomotive; the cars as a
   9-segment moving line with the bogie rhythm. Horn 108 dB(A) at 30.5 m with Doppler-exact chime lines; cars 82 dB(A)
   at 25 m. Vehicle and rail noise moved to shared octave-band tables, which fixed M4's +12 dB leak at 8 kHz.
-  Deferred: crossing bells, wheel flats, notch changes.
+  Deferred: wheel flats, notch changes. Crossing bells built with the drawn crossings (2026-12-02): bird-scheduler
+  species 22, a scripted strike train (521/732/934 Hz, 0.8/0.6/0.45 s rings, a 10 ms burst, 2.6 per s, UNVERIFIED)
+  across the lights' window; `bellLevel` 90 dB(A) at 3 m. Measured at 22.6 m: about 70 dB(A), period 0.39 s.
 - **M6 built (2026-12-02):** insects from research sound/06 B15-B18: a bee hum over canola (four voices carrying the
   area integral, `beeLevel` to tune), crickets on Dolbear's rate at dusk and night in grass, grasshopper
   stridulation by day, a mosquito orbiting the listener at dusk near sloughs. No class x sector beds: point voices

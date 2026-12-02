@@ -448,6 +448,16 @@ const BIRDS = [
       }
       return out;
     } },
+  { // 22 a level-crossing bell (sound/04 section 8: Farnell's modal bell, partials 521/732/934 Hz ringing 0.8 s, struck
+    // by a 10 ms noise burst; 2.6 strikes per s, UNVERIFIED), scripted across the record's whole warning window T
+    script: true, fa: 700, dur: 1, band: [2500, 1], call(r, rt, T = 200) {
+      const out = [];
+      for (let t = 0; t < T; t += 1 / 2.6) {
+        for (const [f, d, g] of [[521, 0.8, 1], [732, 0.6, 0.7], [934, 0.45, 0.5]]) out.push(tone(t, [[0, f], [d, f]], [1], g, { att: 0.002, rel: d - 0.002 }));
+        out.push(noise(t, 0.01, 0.3, 0.0005, 0.009));
+      }
+      return out;
+    } },
 ];
 for (const b of BIRDS) if (b.band) { b.bq = bandpass(b.band[0], b.band[1]); let m = 0; for (let k = 1; k < 2048; k++) m += power(b.bq, (k / 2048) * (SR / 2)); b.bu = 1 / Math.sqrt(m / 2048 / 3); }
 
@@ -726,7 +736,7 @@ class Mixer extends AudioWorkletProcessor {
           const calls = (v.calls ??= new Map()), k1 = Math.floor(A1.we / slot), act0 = [];
           if (sp.script) { // one scripted call from the record's on time
             let c = calls.get(-1);
-            if (!c || c.start !== on) { c = { start: on, notes: sp.call((i) => rand(s, i)) }; calls.set(-1, c); }
+            if (!c || c.start !== on) { c = { start: on, notes: sp.call((i) => rand(s, i), null, Math.min(off - on, 600)) }; calls.set(-1, c); }
             for (const nt of c.notes) if (A1.we >= c.start + nt.t0 && A0.we < c.start + nt.t0 + nt.d) act0.push([c.start + nt.t0, nt]);
           } else for (let k = Math.floor(A0.we / slot) - K; k <= k1; k++) {
             let c = calls.get(k);
