@@ -157,7 +157,6 @@ export const DEFAULTS = {
   roadMedian: 30, // m between the inner pavement edges (UNVERIFIED; a wide depressed grass median)
   ditchGrass: 1, // grass blades on the verge (M5)
   traffic: 1, // cars on the highway (track D)
-  carKit: 1, // 1 = archetypes with a part kit (src/cars/kits.js) draw from it, 0 = all from the old tube (A/B)
   garage: 0, // k > 0 replaces traffic with vehicle kind k - 1 parked (9 = all kinds in a row; fields.garage)
   powerLines: 1, // a rural power line along the highway
   poleSpan: 90, // m between poles (SaskPower rural, ~90 m)

@@ -3,14 +3,14 @@
 // one trajectory (constant lane speed), so they can never overlap (research lane 3). Slots of SLOT seconds hold
 // 0-3 vehicles at hashed headways; the slots near the camera are found by inverting position -> entry time.
 // Vehicles are chains of bodies (a semi is a tractor plus a trailer; a B-train two hoppers; a pickup may tow an RV).
-// One body template (a lofted superellipse, research lane 2) is shaped in the vertex shader from per-archetype
-// presets; wheels are a second instanced mesh; a soft blob shadow sits under each body.
+// Bodies are part kits (src/cars/kits.js) built once on the CPU and drawn with one indirect draw per archetype;
+// wheels are a second instanced mesh; a soft blob shadow sits under each body.
 // CPU builds the records (float64), the GPU only shapes and shades them.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, vec4, uint, int, sin, cos, mix, clamp, max, min, abs, pow, sign, smoothstep, select, step,
-  normalize, cross, dot, length, dFdx, dFdy, reflect, attributeArray, storage, instanceIndex, positionLocal, positionGeometry,
-  positionWorld, cameraPosition, varying, color, Fn, exp, uv, uniform, attribute,
+  float, vec2, vec3, uint, sin, cos, mix, max, abs, pow, smoothstep, select, step, normalize, cross, dot, length,
+  dFdx, dFdy, reflect, attributeArray, storage, instanceIndex, positionLocal, positionGeometry, positionWorld,
+  cameraPosition, varying, Fn, exp, uv, attribute,
 } from 'three/tsl';
 import { KITS, TRACTOR, HOPPER, LIGHT, RV } from './cars/kits.js';
 import { MAT } from './cars/mesh.js';
@@ -24,23 +24,21 @@ const MAXB = 256, MAXW = 1536;
 const SLOT = 9; // s
 const LANE = 1.85; // m, lane center from the centerline (3.7 m lanes)
 
-// presets per archetype: [L, W, H, wheelbase/L, frontOverhang/L, hood/L, cab/L, rake/L, rearRake/L, rearH/H,
-//   belt/H, clearance, wheelR, n, glass, noseH/H]
-//   rearH: height of the rear deck as a fraction of H (1 = boxy van/SUV/trailer); glass 0 = no windows
 export const ARCH = {
   sedan: 0, crossover: 1, pickup: 2, minivan: 3, van: 4, tractor: 5, trailer: 6, hopper: 7, rv: 8, pup: 9,
 };
+// per archetype: [length, width, height, lamp height, truck wheel radius] in m (the shapes live in the kits)
 const PRESET = [
-  [4.75, 1.82, 1.43, 0.58, 0.19, 0.22, 0.30, 0.10, 0.12, 0.70, 0.62, 0.14, 0.32, 5.0, 1, 0.55], // sedan
-  [4.65, 1.85, 1.70, 0.585, 0.18, 0.19, 0.48, 0.10, 0.06, 0.90, 0.56, 0.21, 0.36, 5.5, 1, 0.55], // crossover
-  [5.89, 2.03, 1.95, 0.625, 0.15, 0.26, 0.28, 0.06, 0.01, 0.58, 0.56, 0.23, 0.40, 6.5, 1, 0.62], // pickup
-  [5.19, 1.99, 1.77, 0.595, 0.17, 0.15, 0.62, 0.12, 0.04, 0.92, 0.52, 0.16, 0.34, 5.5, 1, 0.52], // minivan
-  [6.70, 2.07, 2.80, 0.56, 0.16, 0.13, 0.80, 0.08, 0.02, 1.00, 0.42, 0.20, 0.36, 7.0, 1, 0.38], // cargo van
-  [8.60, 2.44, 4.05, 0.70, 0.158, 0.23, 0.33, 0.08, 0.02, 0.33, 0.45, 0.45, 0.52, 6.0, 1, 0.42], // tractor (sleeper; drawn by the kit, src/cars/kits.js)
-  [16.15, 2.60, 4.11, 0.80, 0.03, 0.00, 1.00, 0.00, 0.00, 1.00, 0.30, 1.05, 0.50, 9.0, 0, 1.00], // 53 ft van
-  [8.60, 2.59, 3.66, 0.80, 0.03, 0.00, 1.00, 0.00, 0.00, 1.00, 0.30, 0.95, 0.50, 7.0, 0, 1.00], // Super B lead hopper (kit)
-  [8.00, 2.44, 3.20, 0.60, 0.20, 0.00, 1.00, 0.02, 0.00, 1.00, 0.35, 0.40, 0.33, 7.0, 1, 0.80], // travel trailer
-  [9.20, 2.59, 3.66, 0.80, 0.03, 0.00, 1.00, 0.00, 0.00, 1.00, 0.30, 0.95, 0.50, 7.0, 0, 1.00], // Super B pup hopper (kit)
+  [4.75, 1.82, 1.43, 0.75, 0], // sedan
+  [4.65, 1.85, 1.70, 0.85, 0], // crossover
+  [5.89, 2.03, 1.95, 1.0, 0], // pickup
+  [5.19, 1.99, 1.77, 0.85, 0], // minivan
+  [6.70, 2.07, 2.80, 0.95, 0], // cargo van
+  [8.60, 2.44, 4.05, 1.0, 0.52], // tractor (sleeper)
+  [16.15, 2.60, 4.11, 1.1, 0.50], // 53 ft van
+  [8.60, 2.59, 3.66, 1.4, 0.50], // Super B lead hopper
+  [8.00, 2.44, 3.20, 0.8, 0], // travel trailer
+  [9.20, 2.59, 3.66, 1.4, 0.50], // Super B pup hopper
 ];
 // vehicle kinds: chains of bodies, weights from the July Highway 1 mix (research lane 1: trucks ~35% at the
 // Manitoba border counts, ~2:1 single 53 ft vans to B-trains; light vehicles ~55% cars, 45% pickups/SUVs/vans)
@@ -66,10 +64,10 @@ function nextFront(a, next, Lb, sz = 1) {
 // axle positions, m back from the body's front, and the wheel radius
 function axlesOf(a, Lb, sz) {
   const P = PRESET[a];
-  if (a === ARCH.tractor) return [TRACTOR.axles.map((d) => d * sz), P[12] * sz];
-  if (a === ARCH.trailer) return [[Lb - 3.82, Lb - 2.58], P[12]];
-  if (a === ARCH.hopper) return [HOPPER.leadAxles, P[12]];
-  if (a === ARCH.pup) return [HOPPER.pupAxles, P[12]];
+  if (a === ARCH.tractor) return [TRACTOR.axles.map((d) => d * sz), P[4] * sz];
+  if (a === ARCH.trailer) return [[Lb - 3.82, Lb - 2.58], P[4]];
+  if (a === ARCH.hopper) return [HOPPER.leadAxles, P[4]];
+  if (a === ARCH.pup) return [HOPPER.pupAxles, P[4]];
   if (a === ARCH.rv) return [RV.axles, RV.r];
   return [LIGHT[a].axles.map((d) => d * sz), LIGHT[a].r * sz];
 }
@@ -216,21 +214,6 @@ export function gridRearAt(g, t, tb) {
 export const gridDust = (g) => GRID_KINDS[g.kind].dust * (g.v / 22);
 
 // ---------- the renderer ----------
-function bodyTemplate(S, R) {
-  // stations: cap, S rings, cap; ring vertex (u along 0..1, ring angle j/R, cap flag)
-  const pos = [];
-  const st = [-1, ...Array.from({ length: S }, (_, i) => i / (S - 1)), 2];
-  for (const u of st) for (let j = 0; j < R; j++) pos.push(u, j / R, 0);
-  const idx = [];
-  for (let a = 0; a < st.length - 1; a++) for (let j = 0; j < R; j++) {
-    const i0 = a * R + j, i1 = a * R + ((j + 1) % R), i2 = i0 + R, i3 = i1 + R;
-    idx.push(i0, i2, i1, i1, i2, i3);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(idx);
-  return g;
-}
 function wheelTemplate(N) {
   // a closed cylinder along local x (axle), radius 1, width 1: two rims + center points
   const pos = [], idx = [];
@@ -252,92 +235,16 @@ export function createCars(u) {
   const group = new THREE.Group();
   const b0 = attributeArray(MAXB, 'vec4'), b1 = attributeArray(MAXB, 'vec4'), b2 = attributeArray(MAXB, 'vec4');
   const w0 = attributeArray(MAXW, 'vec4'), w1 = attributeArray(MAXW, 'vec4');
-  const pre = attributeArray(PRESET.length * 4, 'vec4');
-  { const a = pre.value.array; PRESET.forEach((q, i) => { for (let k = 0; k < 16; k++) a[i * 16 + k] = q[k]; }); }
+  const pre = attributeArray(PRESET.length, 'vec4'); // L, W, H, lamp height
+  { const a = pre.value.array; PRESET.forEach((q, i) => { for (let k = 0; k < 4; k++) a[i * 4 + k] = q[k]; }); }
   const rd = (attr, n) => storage(attr.value, 'vec4', n).toReadOnly();
   const B0 = rd(b0, MAXB), B1 = rd(b1, MAXB), B2 = rd(b2, MAXB), W0 = rd(w0, MAXW), W1 = rd(w1, MAXW);
-  const PRE = rd(pre, PRESET.length * 4);
+  const PRE = rd(pre, PRESET.length);
 
-  // ---------- bodies ----------
-  const bodyMat = new THREE.MeshBasicNodeMaterial();
-  const r0 = B0.element(instanceIndex), r1 = B1.element(instanceIndex), r2 = B2.element(instanceIndex);
-  const arch = uint(r1.x);
-  const pA = PRE.element(arch.mul(4)), pB = PRE.element(arch.mul(4).add(1)), pC = PRE.element(arch.mul(4).add(2)), pD = PRE.element(arch.mul(4).add(3));
-  const sc = r1.y; // per-instance size jitter
-  const L = pA.x.mul(sc), Wd = pA.y.mul(sc), H = pA.z.mul(sc);
-  const hood = pB.y, cab = pB.z, rake = pB.w, rrake = pC.x, rearH = pC.y, belt = pC.z, clr = pC.w;
-  const nExp = pD.y, glassOn = pD.z, noseH = pD.w;
-  const uu = clamp(positionLocal.x, 0, 1);
-  const isCap = positionLocal.x.lessThan(0).or(positionLocal.x.greaterThan(1));
-  const th = positionLocal.y.mul(Math.PI * 2);
-  // top profile along the body (front = u 0): nose -> hood/cowl at belt -> windshield up to roof -> roof -> rear
-  const seg = (x, a, b) => clamp(x.sub(a).div(max(b.sub(a), 1e-3)), 0, 1);
-  const x1 = hood, x2 = hood.add(rake), x3 = hood.add(cab).sub(rrake), x4 = hood.add(cab);
-  const beltH = belt.mul(H);
-  const top = mix(H.mul(noseH), beltH.add(0.05), seg(uu, float(0), x1))
-    .add(H.sub(beltH.add(0.05)).mul(seg(uu, x1, x2)))
-    .sub(H.sub(H.mul(rearH)).mul(seg(uu, x3, x4)));
-  // rounded ends for cars; windowless boxes (van trailers, hoppers) keep square ends, or the tractor shows through
-  const bottom = clr.add(smoothstep(0.06, 0, uu).add(smoothstep(0.94, 1, uu)).mul(0.12).mul(glassOn));
-  const halfW = Wd.mul(0.5).mul(mix(float(1).sub(glassOn.mul(0.14)), float(1), smoothstep(0, 0.1, uu))).mul(mix(float(1).sub(glassOn.mul(0.06)), float(1), smoothstep(1, 0.92, uu)));
-  // superellipse ring: |cos|^(2/n), |sin|^(2/n) with signs; tumblehome narrows the greenhouse
-  const ct = cos(th), stt = sin(th);
-  const e = float(2).div(nExp);
-  const ex = sign(ct).mul(pow(abs(ct), e)), ey = sign(stt).mul(pow(abs(stt), e));
-  const y = bottom.add(top.sub(bottom).mul(ey.mul(0.5).add(0.5)));
-  const tumble = float(1).sub(smoothstep(beltH, H, y).mul(0.14).mul(glassOn));
-  const lat = select(isCap, float(0), ex.mul(halfW).mul(tumble));
-  const yy = select(isCap, bottom.add(top).mul(0.5), y);
-  const along = L.mul(float(0.5).sub(uu)); // front at +L/2
-  const yaw = r0.w;
-  const f = vec3(sin(yaw), 0, cos(yaw)), rgt = vec3(f.z.negate(), 0, f.x);
-  const wp = r0.xyz.add(f.mul(along)).add(rgt.mul(lat)).add(vec3(0, yy, 0));
-  // archetypes the part kit draws (overhaul, src/cars/): the tube folds them out of sight
-  const kitMask = uniform(0, 'uint');
-  bodyMat.positionNode = select(kitMask.shiftRight(arch).bitAnd(uint(1)).equal(uint(1)), vec3(0, -1e4, 0), wp);
-  const vU = varying(uu), vY = varying(yy.div(H)), vLat = varying(abs(ex)), vTop = varying(top.div(H));
-  const vPaint = varying(r2.xyz), vGlassOn = varying(glassOn), vX1 = varying(x1), vX4 = varying(x4), vBelt = varying(belt);
-  const vDirt = varying(r2.w);
-  bodyMat.colorNode = Fn(() => {
-    const p = positionWorld;
-    const nF = normalize(cross(dFdx(p), dFdy(p)));
-    const V = normalize(cameraPosition.sub(p));
-    const N = select(dot(nF, V).lessThan(0), nF.negate(), nF);
-    // regions: glass band between the cowl and the rear of the cab above the beltline; tires/underbody below
-    const inGlassX = step(vX1.add(0.01), vU).mul(step(vU, vX4.sub(0.01)));
-    const inGlassY = step(vBelt.add(0.04), vY).mul(step(vY, vTop.sub(0.035)));
-    const glass = inGlassX.mul(inGlassY).mul(vGlassOn);
-    const under = step(vY, 0.16);
-    // prairie dust on the lower body
-    const dust = smoothstep(0.45, 0.1, vY).mul(vDirt);
-    const paint = mix(vPaint, vec3(0.42, 0.38, 0.31), dust.mul(0.6));
-    const base = mix(mix(paint, vec3(0.03), under), vec3(0.02, 0.025, 0.03), glass);
-    // clearcoat / glass: the sky in the mirror direction, Schlick Fresnel (F0 0.04 paint, 0.05 glass)
-    const cosV = max(dot(N, V), 0);
-    const fres = float(0.04).add(float(0.96).mul(pow(float(1).sub(cosV), 5)));
-    const R = reflect(V.negate(), N);
-    const sky = u.atmo.skyRadiance(normalize(vec3(R.x, max(R.y, 0.02), R.z))).mul(u.skyGain);
-    // a reflection pointing down sees the road, not the sky (the underbody of a semi glowed sky blue), and the
-    // underbody has no clearcoat
-    const spec = fres.mul(mix(float(0.7), float(1.2), glass)).mul(smoothstep(-0.3, 0.05, R.y)).mul(float(1).sub(under));
-    // a sun glint: the windshield flash that gives cars away kilometers off
-    const sunSpec = pow(max(dot(R, u.sunDir), 0), 400).mul(30).mul(u.sunTint).mul(mix(0.3, 1, glass));
-    // reflections go through shade() so haze dims them with distance like the paint (07-vehicle-shading)
-    let c = shade(u, base, N, p, { spec: sky.mul(spec).add(sunSpec.mul(fres)) });
-    // tail and head lights: small masks at the ends at belt height
-    const lamp = step(abs(vY.sub(vBelt.mul(0.85))), 0.06).mul(step(0.62, vLat)).mul(vGlassOn);
-    const tail = lamp.mul(step(0.985, vU));
-    const head = lamp.mul(step(vU, 0.015));
-    // the front face below the lamps: a dark grille
-    const grille = step(vU, 0.012).mul(step(vY, vBelt.mul(0.78))).mul(step(0.22, vY)).mul(step(vLat, 0.6)).mul(vGlassOn);
-    c = mix(c, vec3(0.03), grille.mul(0.85));
-    // daytime running lights in front (Canada, since 1990), unlit red lenses behind; both full on at dusk
-    const headI = mix(float(0.9), float(3.2), u.lightsOn), tailI = mix(float(0.22), float(2.4), u.lightsOn);
-    c = mix(c, vec3(0.25, 0.02, 0.02), tail.mul(0.8));
-    return c.add(vec3(1, 0.06, 0.02).mul(tail).mul(tailI)).add(vec3(1, 0.95, 0.85).mul(head).mul(headI));
-  })();
-  const bodies = new THREE.Mesh(bodyTemplate(16, 16), bodyMat);
-  bodies.name = 'car-bodies';
+  // body records: shared by the blob shadows (the kit reads its own copies)
+  const r0 = B0.element(instanceIndex), r1 = B1.element(instanceIndex);
+  const pA = PRE.element(uint(r1.x)), sc = r1.y;
+  const f = vec3(sin(r0.w), 0, cos(r0.w)), rgt = vec3(f.z.negate(), 0, f.x);
 
   // ---------- part-kit bodies (overhaul lead review v2): every kit archetype in one mesh, one indirect draw per
   // archetype bucket; records copied per bucket from the body records each frame ----------
@@ -461,17 +368,17 @@ export function createCars(u) {
     const bi = instanceIndex.div(uint(4)), k = instanceIndex.mod(uint(4));
     const g0 = B0.element(bi), g1 = B1.element(bi);
     const ga = uint(g1.x);
-    const gA = PRE.element(ga.mul(4)), gC = PRE.element(ga.mul(4).add(2)), gD = PRE.element(ga.mul(4).add(3));
+    const gA = PRE.element(ga);
     const gsc = g1.y;
-    const gL = gA.x.mul(gsc), gW = gA.y.mul(gsc), gH = gA.z.mul(gsc);
+    const gL = gA.x.mul(gsc), gW = gA.y.mul(gsc);
     const flags = uint(g1.z);
     const isTail = k.greaterThanEqual(uint(2));
-    const has = select(isTail, flags.bitAnd(uint(2)).equal(uint(2)), flags.bitAnd(uint(1)).equal(uint(1))).and(gD.z.greaterThan(0.5));
+    const has = select(isTail, flags.bitAnd(uint(2)).equal(uint(2)), flags.bitAnd(uint(1)).equal(uint(1)));
     const side = select(k.mod(uint(2)).equal(uint(0)), float(-1), float(1));
     const gyaw = g0.w;
     const gf = vec3(sin(gyaw), 0, cos(gyaw)), grt = vec3(gf.z.negate(), 0, gf.x);
     const ctr = g0.xyz.add(gf.mul(select(isTail, gL.mul(-0.5).sub(0.02), gL.mul(0.5).add(0.02))))
-      .add(grt.mul(side.mul(gW).mul(0.4))).add(vec3(0, gC.z.mul(gH).mul(0.85), 0));
+      .add(grt.mul(side.mul(gW).mul(0.4))).add(vec3(0, gA.w.mul(gsc), 0));
     const toCam = cameraPosition.sub(ctr);
     const dist = length(toCam);
     const vdir = toCam.div(dist);
@@ -495,7 +402,7 @@ export function createCars(u) {
   glows.name = 'car-lamp-glows';
   glows.renderOrder = 2;
 
-  for (const m of [bodies, kitBodies, wheels, shadows, glows]) { m.frustumCulled = false; m.count = 0; group.add(m); }
+  for (const m of [kitBodies, wheels, shadows, glows]) { m.frustumCulled = false; m.count = 0; group.add(m); }
 
   // ---------- CPU: records for the vehicles near the camera ----------
   const stats = { vehicles: 0, bodies: 0, wheels: 0 };
@@ -612,12 +519,11 @@ export function createCars(u) {
       stats.nearHead = nc ? [Math.round(u.carA.array[0].x), Math.round(u.carA.array[0].z), +u.carB.array[0].x.toFixed(2), +u.carB.array[0].y.toFixed(2)] : null;
     }
     // kit buckets: copy each kit body's records into its archetype's run; one indirect draw per run
-    kitMask.value = p.carKit > 0.5 ? kitArch.reduce((m, a) => m | (1 << a), 0) : 0;
     let nk = 0;
     const KA = [k0.value.array, k1.value.array, k2.value.array], BA = [A0, A1, A2], ind = kitInd.array;
     kitArch.forEach((a, i) => {
       const first = nk;
-      if (kitMask.value) for (let j = 0; j < nb; j++) if (A1[j * 4] === a) { for (let q = 0; q < 3; q++) for (let k = 0; k < 4; k++) KA[q][nk * 4 + k] = BA[q][j * 4 + k]; nk++; }
+      for (let j = 0; j < nb; j++) if (A1[j * 4] === a) { for (let q = 0; q < 3; q++) for (let k = 0; k < 4; k++) KA[q][nk * 4 + k] = BA[q][j * 4 + k]; nk++; }
       ind[i * 5] = kitRange[a][1]; ind[i * 5 + 1] = nk - first; ind[i * 5 + 2] = kitRange[a][0]; ind[i * 5 + 3] = 0; ind[i * 5 + 4] = first;
     });
     kitInd.needsUpdate = true;
@@ -625,11 +531,11 @@ export function createCars(u) {
     kitBodies.count = Math.max(nk, 1); kitBodies.visible = nk > 0;
     stats.kit = nk;
     for (const a of [b0, b1, b2, w0, w1]) a.value.needsUpdate = true;
-    bodies.count = shadows.count = nb;
+    shadows.count = nb;
     glows.count = nb * 4;
     wheels.count = nw;
     stats.vehicles = list.length; stats.bodies = nb; stats.wheels = nw;
   }
-  function dispose() { for (const m of [bodies, kitBodies, wheels, shadows, glows]) { m.geometry.dispose(); m.material.dispose(); } }
+  function dispose() { for (const m of [kitBodies, wheels, shadows, glows]) { m.geometry.dispose(); m.material.dispose(); } }
   return { group, follow, dispose, stats };
 }
