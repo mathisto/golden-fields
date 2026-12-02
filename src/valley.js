@@ -75,6 +75,10 @@ export function valleyCpu(p, x, z, roadCx) {
 // the lake surface (absolute)
 export function lakeLevelCpu(p) { return -p.valleyDepth + 0.6; }
 
+// How far from the centerline (in valleyBandCpu's units) the woods reach: the side coulees ~1.8 km out and the road
+// coulee ~3 km along the highway. The near aspens (trees.js) and the far crowns (fartrees.js) both read it, so one
+// always takes over from the other.
+export const woodsReach = (p) => Math.max(p.valleyWidth / 2 + 850, p.valleyFloor / 2 + (1.2 * p.valleyDepth) / 0.055 + 50);
 // The valley band: meters from the centerline (no coulees, no road ramp), for placement rules that only need to
 // keep things out of the valley (yards, sloughs, bluffs, turbines). 1e9 with the valley off.
 export function valleyBandCpu(p, x, z) {

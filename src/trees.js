@@ -19,7 +19,7 @@ import { palette } from './palette.js';
 import { shade } from './light.js';
 import { windAt } from './wind.js';
 import { edgeCpu } from './bluff.js';
-import { valleyBandCpu } from './valley.js';
+import { valleyBandCpu, woodsReach } from './valley.js';
 import { valleyCoverSmoothCpu } from './landcover.js';
 import { roadClearCpu } from './road.js';
 import { beltsAt, BELT_SPECIES } from './shelterbelts.js';
@@ -613,8 +613,8 @@ export function createTrees(u) {
     // all of them within 60 m, beyond that only near the woods' edges, where they break the crown layer's silhouette
     // (interior trunks hide under it). Heights 9-13 m, as the far canopy's crown layer.
     const wood0 = n;
-    if (p.valley > 0.5 && valleyBandCpu(p, cx, cz) < p.valleyWidth / 2 + 500) {
-      const RW = 140, G = 7;
+    const RW = 140, G = 7;
+    if (p.valley > 0.5 && valleyBandCpu(p, cx, cz) < woodsReach(p) + RW) { // wherever the far crowns can stand
       const gx0 = Math.round(camera.position.x / G), gz0 = Math.round(camera.position.z / G);
       for (let i = -RW / G; i <= RW / G && n < MAX_TREES; i++) for (let j = -RW / G; j <= RW / G && n < MAX_TREES; j++) {
         const gi = gx0 + i, gj = gz0 + j;

@@ -20,7 +20,7 @@ import { beltsAt, BELT_SPECIES, beltPoint } from './shelterbelts.js';
 import { yardOfCpu, Q, YARD } from './landcover.js';
 import { hash2 } from './noise.js';
 import { valleyCoverSmoothCpu } from './landcover.js';
-import { valleyBandCpu } from './valley.js';
+import { valleyBandCpu, woodsReach } from './valley.js';
 import { palette } from './palette.js';
 
 const MAXT = 32768;
@@ -182,7 +182,7 @@ export function createFarTrees(u) {
   function woodsChunk(p, qx, qz) {
     const out = [];
     const G = 15, C = 60;
-    const bandMax = Math.max(p.valleyWidth / 2 + 850, p.valleyFloor / 2 + (1.2 * p.valleyDepth) / 0.055 + 50);
+    const bandMax = woodsReach(p);
     const wAt = (x, z) => valleyCoverSmoothCpu(p, x, z).woods;
     // The walls with woods reach past the main band: side coulees ~1.8 km from the centerline, and the road coulee
     // ~3 km along the highway (its woods had no crowns). So: a 60 m coarse pass, then the 15 m grid only inside
