@@ -267,3 +267,12 @@ export function fieldAt(u, xz, { cover = true } = {}) {
   const ns = step(4, f.w);
   return { crop: f.x, edge: f.y, id: f.z, hay: f.w.sub(ns.mul(4)), ns };
 }
+
+// in the field being cut (hay.js, the nearest one), standing hay behind the windrower reads as windrows (hay state 2)
+export function cutHay(u, xz, hay, ns) {
+  const inCut = xz.x.greaterThan(u.cutRect.x).and(xz.x.lessThan(u.cutRect.z)).and(xz.y.greaterThan(u.cutRect.y)).and(xz.y.lessThan(u.cutRect.w));
+  const across = select(ns.greaterThan(0.5), xz.x, xz.y), along = select(ns.greaterThan(0.5), xz.y, xz.x);
+  const c = floor(across.div(WINDROW)).add(0.5).mul(WINDROW);
+  const laid = c.lessThan(u.cutProg.x.sub(1)).or(abs(c.sub(u.cutProg.x)).lessThan(1).and(along.sub(u.cutProg.y).mul(u.cutProg.z).lessThan(0)));
+  return select(inCut.and(laid).and(abs(hay.sub(1)).lessThan(0.5)), float(2), hay);
+}

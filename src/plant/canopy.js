@@ -17,14 +17,8 @@ import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
 import { fieldAt, yardAt, gridDist, WINDROW, trackDist, valleyWallAt, valleyWoods } from '../landcover.js';
 
-// in the field being cut (hay.js, the nearest one), standing hay behind the windrower reads as windrows (hay state 2)
-export function cutHay(u, xz, hay, ns) {
-  const inCut = xz.x.greaterThan(u.cutRect.x).and(xz.x.lessThan(u.cutRect.z)).and(xz.y.greaterThan(u.cutRect.y)).and(xz.y.lessThan(u.cutRect.w));
-  const across = select(ns.greaterThan(0.5), xz.x, xz.y), along = select(ns.greaterThan(0.5), xz.y, xz.x);
-  const c = floor(across.div(WINDROW)).add(0.5).mul(WINDROW);
-  const laid = c.lessThan(u.cutProg.x.sub(1)).or(abs(c.sub(u.cutProg.x)).lessThan(1).and(along.sub(u.cutProg.y).mul(u.cutProg.z).lessThan(0)));
-  return select(inCut.and(laid).and(abs(hay.sub(1)).lessThan(0.5)), float(2), hay);
-}
+import { cutHay } from '../landcover.js'; // (moved there: forage.js uses it too, and importing it from here made every
+// canopy edit rebuild the forage grass as well)
 import { gnoiseNode } from '../noise-gpu.js';
 import { sloughSD, sloughCellSD } from '../slough.js';
 import { swaleSW } from '../swale.js';
@@ -249,12 +243,8 @@ export function createCanopy(u, groundH) {
   const canolaHole = step(fFrag.crop, 0.5).mul(step(hDist, inner)).mul(float(1).sub(vVC.y))
     .mul(float(1).sub(step(gridDist(positionWorld.xz), 10).mul(u.gridRoads)));
   mat.opacityNode = Fn(() => {
-    // the swale is tested only inside the canola hole (a few hundred pixels' worth of the shell)
-    const hole = canolaHole.toVar();
-    If(hole.greaterThan(0.5), () => {
-      const sw = swaleSW(u, positionWorld.xz);
-      If(abs(sw.x).lessThan(sw.y.add(0.6)).and(sw.y.greaterThan(0.5)), () => { hole.assign(0); });
-    });
+    // (the swale from the per-vertex varying: calling it here again put its noise in the fragment shader)
+    const hole = canolaHole.mul(float(1).sub(step(abs(vSwale.x), vSwale.y.add(0.6)).mul(step(0.5, vSwale.y))));
     return float(1).sub(u.road.mul(float(1).sub(step(u.fieldEdge, roadClear(u, positionWorld.xz)))))
       .mul(step(0, bluffSD(u, positionWorld.xz))).mul(step(0, sloughSD(u, positionWorld.xz))).mul(float(1).sub(hole)).mul(float(1).sub(yardAt(u, positionWorld.xz))); // and none inside bluffs or sloughs
   })();

@@ -281,6 +281,9 @@ the canola pixel cost (E) is no longer the frame's limit. The lean-sign spike S8
   constant passed as a varying comes out a few ULP off from pixel to pixel, and the hash blows that up: the far
   crowns' lobes jumped per pixel and whole crowns drew as a random stipple (2026-12-02). Round it in the fragment
   first: `floor(v.add(0.5))`, or quantize a 0..1 seed (`floor(v * 4096 + 0.5) / 4096`).
+- Import shared helpers from a leaf module (landcover.js, noise, light), never from a heavy system module: forage.js
+  importing `cutHay` from plant/canopy.js made every canopy edit rebuild the forage grass as well (2.2-3.3 s; 0.66 s
+  once `cutHay` moved to landcover.js, 2026-12-02).
 - `read_console_messages` with a pattern can miss "[vite] Failed to reload" (it once returned nothing while every
   reload failed); read the last few messages unfiltered after an edit, or run `node --check` on the file.
 - Shots without `golden` or `t` use the live clock (Matt plays the page), so two of them differ everywhere; pass `t`

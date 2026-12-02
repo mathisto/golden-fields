@@ -18,11 +18,10 @@ import {
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
-import { fieldAt, fieldAtCpu, yardAt, gridDist, yardOfCpu, Q, YARD } from './landcover.js';
+import { fieldAt, fieldAtCpu, yardAt, gridDist, yardOfCpu, Q, YARD, cutHay } from './landcover.js';
 import { swaleSW, swaleCpu } from './swale.js';
 import { roadClear } from './road.js';
 import { sloughSD } from './slough.js';
-import { cutHay } from './plant/canopy.js';
 
 const CELL = 0.25;
 const N = 200; // cells per side (50 m)
