@@ -79,14 +79,17 @@ function plantOf(u, groundH, src) {
   const pseedBase = mix32(uint(u.seed.toUint()).mul(uint(0x9e3779b1)).bitXor(idKey).add(u.plantSeed.toUint().mul(uint(0x27d4eb2d))));
   const r = (k) => toUnit(mix32(pseedBase.add(uint((k * 0x632be5ab) >>> 0))));
 
+  let rootY;
   if (src.tiles) {
     const jitter = vec2(r(101).sub(0.5), r(102).sub(0.5)).mul(u.plantJitter);
     xz = cell.add(0.5).add(jitter).mul(u.plantSpacing);
+    rootY = groundH(xz);
     // rank decides reach: ranks < 16 live to R2, < 64 to R1, the rest to R0; each fades at its own distance
     const k = id.mod(uint(src.perTile));
     const reach = select(k.lessThan(uint(16)), u.fadeR2, select(k.lessThan(uint(64)), u.fadeR1, u.fadeR0));
     const dmax = reach.mul(mix(0.8, 1.0, r(103)));
-    const d = length(xz.sub(cameraPosition.xz));
+    // 3D distance, so flying up thins the plants below instead of drawing sub-pixel flowers at full density
+    const d = length(vec3(xz.x, rootY, xz.y).sub(cameraPosition));
     fade = clamp(dmax.sub(d).div(dmax.mul(0.15)), 0, 1);
     // no crop on the road or in the ditch; a slightly ragged field edge
     const edge = u.fieldEdge.add(r(104).sub(0.5).mul(0.8));
@@ -96,8 +99,9 @@ function plantOf(u, groundH, src) {
   } else {
     const n = u.plantCount;
     xz = vec2(float(id).sub(n.sub(1).mul(0.5)).mul(0.8), 0);
+    rootY = groundH(xz);
   }
-  const root = vec3(xz.x, groundH(xz), xz.y);
+  const root = vec3(xz.x, rootY, xz.y);
 
   const Hp = mix(u.plantHeightMin, u.plantHeightMax, r(1));
   const nb = floor(mix(u.branchesMin, u.branchesMax.add(0.999), r(2)));

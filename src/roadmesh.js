@@ -62,8 +62,12 @@ export function createRoad(u, ground) {
     const aa = max(dist.mul(0.0015), 0.01); // line edge softness grows with distance
     const band = (a, b) => smoothstep(a.sub(aa), a.add(aa), ad).mul(float(1).sub(smoothstep(b.sub(aa), b.add(aa), ad)));
     // per-0.25 m speckle for asphalt and gravel texture
-    const cell = floor(p.xz.div(0.25));
-    const n = hash(int(cell.x).mul(73856093).bitXor(int(cell.y).mul(19349663)));
+    // two-scale speckle (6 cm and 25 cm), faded out with distance so it never shimmers
+    const cell = floor(p.xz.div(0.06));
+    const cellB = floor(p.xz.div(0.25));
+    const nA = hash(int(cell.x).mul(73856093).bitXor(int(cell.y).mul(19349663)));
+    const nB = hash(int(cellB.x).mul(83492791).bitXor(int(cellB.y).mul(19349663)));
+    const n = mix(nA.mul(0.6).add(nB.mul(0.4)), float(0.5), smoothstep(8, 40, dist));
     let c = asphalt.mul(mix(0.92, 1.06, n));
     // yellow dashed centerline (3 m dash, 9 m gap: US analogue, Canada UNVERIFIED)
     const dash = step(fract(p.z.div(12)), 0.25);
@@ -76,10 +80,14 @@ export function createRoad(u, ground) {
     // ditch grass: greener and darker toward the wet bottom, sunlit pasture tones up the slopes, a few wildflowers
     const grass = smoothstep(XS.gravelEnd - 0.4, XS.gravelEnd + 0.6, ad);
     const wet = smoothstep(XS.ditchStart - 1, XS.ditchStart + 1, ad).mul(float(1).sub(smoothstep(XS.ditchEnd, XS.backTop, ad)));
-    const fcell = floor(p.xz.div(0.18));
+    // wildflowers: small round dots, a few per square meter, gone beyond ~40 m
+    const fq = p.xz.div(0.22);
+    const fcell = floor(fq);
     const fh = hash(int(fcell.x).mul(19349663).bitXor(int(fcell.y).mul(83492791)).add(7));
+    const dotR = length(fract(fq).sub(0.5));
+    const isFlower = step(0.965, fh).mul(float(1).sub(step(0.16, dotR)));
     const g0 = mix(verge, ditch, wet.mul(0.7).add(0.3)).mul(mix(0.8, 1.15, n));
-    const g1 = mix(g0, flower, step(0.985, fh).mul(float(1).sub(smoothstep(30, 60, dist))));
+    const g1 = mix(g0, flower, isFlower.mul(float(1).sub(smoothstep(15, 40, dist))));
     c = mix(c, g1, grass);
     return shade(u, c, N, p);
   })();

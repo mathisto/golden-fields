@@ -2,7 +2,7 @@
 // Each render, for the camera doing the rendering, list the plant tiles that intersect its view frustum, sorted
 // into rings by their nearest distance to the camera. The GPU then draws only those tiles (see canola.js).
 import * as THREE from 'three/webgpu';
-import { roadDcpu } from '../road.js';
+import { roadDcpu, groundYcpu } from '../road.js';
 
 export const TILE = 16; // plant cells per tile side (a power of 2, for the Bayer prefix order)
 export const MAX_TILES = 4096; // per ring
@@ -23,6 +23,8 @@ export function pickTiles(camera, p) {
   const pad = 0.6 + p.branchSpread; // plants lean, branch and bend past their cell
   const yMin = -Math.abs(p.hillAmp) - 1, yMax = Math.abs(p.hillAmp) + p.plantHeightMax + 1;
   const cx = camera.position.x, cz = camera.position.z;
+  // camera height above the ground (plant tops ~1.2 m): rings use 3D distance, so altitude thins the plants
+  const hAbove = Math.max(camera.position.y - groundYcpu(p, cx, cz) - 1.2, 0);
   const patch = p.plantLayout < 2.5;
   const R = [p.lodR0, p.lodR1, p.lodR2];
   let x0, x1, z0, z1;
@@ -37,7 +39,7 @@ export function pickTiles(camera, p) {
     for (let tx = tx0; tx <= tx1; tx++) {
       const wx0 = tx * tileW, wx1 = wx0 + tileW;
       const dx = Math.max(wx0 - cx, 0, cx - wx1);
-      const dn = Math.hypot(dx, dz);
+      const dn = Math.hypot(dx, dz, hAbove);
       let ring = 0;
       if (!patch) {
         if (dn >= R[2]) continue;

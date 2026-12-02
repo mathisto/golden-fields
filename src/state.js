@@ -62,9 +62,9 @@ export const DEFAULTS = {
   ditchDepth: 0.6, // m, ditch bottom below the field
   fieldEdge: 19, // m from the centerline where the canola starts
   // LOD rings around the camera (layout 3): full density to R0, 1/4 to R1, 1/16 to R2, then the far canopy
-  lodR0: 12, // m
-  lodR1: 30,
-  lodR2: 60,
+  lodR0: 24, // m; the canola starts 19 m from the road, so the car-window view needs full density past that
+  lodR1: 45,
+  lodR2: 90,
   farCanopy: 1, // 0 hides it
   canopyInner: 0.55, // where the shell starts, fraction of the outer ring radius (lodR2)
   canopyLift: 0.86, // shell height, fraction of mean plant height

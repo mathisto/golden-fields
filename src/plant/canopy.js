@@ -37,7 +37,10 @@ export function createCanopy(u, groundH) {
   const mat = new THREE.MeshBasicNodeMaterial();
   // starts under the outer plants as a dense canopy floor (our near plants are sparser than a real canopy and
   // would show bare ground at grazing angles); the plants' flower tops stand on it
-  const inner = u.lodR2.mul(u.canopyInner);
+  // as the camera climbs, the plants thin out (3D LOD) and the shell closes in underneath
+  const hAbove = max(cameraPosition.y.sub(groundH(cameraPosition.xz)), 0);
+  const innerFlat = u.lodR2.mul(u.canopyInner);
+  const inner = max(innerFlat.mul(innerFlat).sub(hAbove.mul(hAbove)), 0.25).sqrt();
   const outer = float(6000);
   const rf = positionLocal.x;
   const af = positionLocal.z.mul(Math.PI * 2);
