@@ -28,7 +28,11 @@ below ~2.5 px with alpha to coverage, a calm hierarchy (tree sway, branch sway, 
 **Rejected for now:** Nanite-style voxels, full subsurface models, whole-leaf tumble (lane 1 item 8), texture-map
 leaves (lane 4). **Deferred:** instanced individual leaves inside ~10-20 m (lane 2 item 7): measure overdraw first.
 
-**Open, in order:**
+**Built after the first pass:** ~9 cm leaves (9 x 9 per card; footprint fades scaled; crown pixels changing per frame
+in wind 12% -> 9%), and an opt-in hemispheric ambient (`shade()` `hemi`) on leaves, bark and far crowns. Near bluff at
+40 m: 8.06 ms (the 120 fps line; G1 unchanged at 6.6 ms).
+
+**Open, in order (first two done):**
 - Leaf size: ours are ~17 cm, real aspen blades 3-7 cm (lane 3). Smaller leaves need the footprint fade to start
   closer; try ~9 cm with the fade measured by the flicker metric (crown pixels changing per frame).
 - Hemispheric ambient (sky from above, ground bounce from below, by normal y) so crown tops and undersides differ, and
