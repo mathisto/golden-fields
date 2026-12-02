@@ -76,6 +76,8 @@ export function createPanel(app) {
   add(sound, 'locoLevel', 70, 95, 0.5).name('locomotive dB(A) @30 m');
   add(sound, 'railLevel', 70, 95, 0.5).name('rail cars dB(A) @25 m');
   add(sound, 'beeLevel', 10, 50, 0.5).name('bee dB @1 m');
+  add(sound, 'machineLevel', 60, 90, 0.5).name('tractor dB(A) @7.5 m');
+  add(sound, 'planeLevel', 90, 120, 0.5).name('ag plane dB(A) @4.5 m');
   add(sound, 'birdLevel', -20, 10, 0.5).name('bird trim dB');
 
   const road = gui.addFolder('Road');

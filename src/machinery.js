@@ -58,6 +58,131 @@ export function basis(hx, hz, climb = 0, bank = 0) {
   return { R: R2, U: U2, F };
 }
 
+// The machines at work near (cx, cz) at time t, as calls put(type, m, f, x): type 'sprayer', 'cutter' (windrower),
+// 'baler' (m the baler, x.tractor the tractor, x.pl and x.g its plan and place), 'plane', or 'baleField' (a field
+// with a baler plan, for cameras). m holds the place and frame for drawing; x.vx, x.vz the velocity. Pure: the
+// picture and the sound (audio/scene.js) share it
+export function machinesAround(p, t, cx, cz, put) {
+  if ((p.machinery ?? 1) <= 0.5) return;
+  const q0 = Math.floor((cx - RANGE) / Q), q1 = Math.floor((cx + RANGE) / Q);
+  const s0 = Math.floor((cz - RANGE) / Q), s1 = Math.floor((cz + RANGE) / Q);
+  for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
+    for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
+      if (f.crop !== CANOLA) continue;
+      const id = f.id / U32;
+      if (h01(f.id | 0, 3, p.seed) > 0.12) continue; // a sprayer works ~1 canola field in 8 at some point (AUTO)
+      // tramlines as in landcover trackDist: across coordinate s = x if ns else z, pair centers phase + (k + 1/2) w
+      const ns = fract1(Math.fround(id * 7.3)) >= 0.5;
+      const ph = fract1(Math.fround(id * 3.1)) * BOOM;
+      const c0 = ns ? f.x0 : f.z0, c1 = ns ? f.x1 : f.z1, a0 = ns ? f.z0 : f.x0, a1 = ns ? f.z1 : f.x1;
+      const cs = [];
+      for (let k = Math.ceil((c0 + 8 - ph) / BOOM - 0.5); ph + (k + 0.5) * BOOM < c1 - 8; k++) cs.push(ph + (k + 0.5) * BOOM);
+      if (cs.length < 2) continue;
+      const v = 5.6; // m/s (20 km/h, UNVERIFIED)
+      const R = BOOM / 2, L = a1 - a0 - 2 * R + Math.PI * R;
+      const work = cs.length * L / v, period = work / 0.45; // at work 45% of the time (AUTO)
+      const tl = fract1((t + h01(f.id | 0, 5, p.seed) * period) / period) * period;
+      const g = coverage(tl * v, a0, a1, cs, BOOM);
+      if (!g) continue;
+      const x = ns ? g.c : g.a, z = ns ? g.a : g.c;
+      if (Math.hypot(x - cx, z - cz) > RANGE) continue;
+      const hx = ns ? g.hc : g.ha, hz = ns ? g.ha : g.hc;
+      const m = { x, z, y: groundYcpu(p, x, z), yaw: Math.atan2(hx, hz), basis: basis(hx, hz), dist: tl * v };
+      put('sprayer', m, f, { paint: h01(f.id | 0, 7, p.seed), vx: hx * v, vz: hz * v });
+    }
+  }
+  // ---------- windrowers: half of the standing-hay fields are being cut (hay.js cutterPlan) ----------
+  {
+    for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
+      for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
+        const pl = cutterPlan(p, f);
+        if (!pl) continue;
+        const g = cutterAt(pl, t);
+        if (!g) continue;
+        const x = pl.alongX ? g.along : g.c, z = pl.alongX ? g.c : g.along;
+        if (Math.hypot(x - cx, z - cz) > RANGE) continue;
+        const hx = pl.alongX ? g.ha : g.hc, hz = pl.alongX ? g.hc : g.ha;
+        put('cutter', { x, z, y: groundYcpu(p, x, z), basis: basis(hx, hz), yaw: Math.atan2(hx, hz), dist: g.s }, f, { paint: h01(f.id | 0, 29, p.seed), vx: hx * pl.v, vz: hz * pl.v });
+      }
+    }
+  }
+  // ---------- balers: in about a third of the windrowed hay fields (hay.js balerPlan; bales drop on its schedule) ----------
+  {
+    for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
+      for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
+        const pl = balerPlan(p, f);
+        if (!pl) continue;
+        put('baleField', null, f);
+        const g = balerAt(pl, t), gt = balerAt(pl, t + 5.6 / BALER.v);
+        if (!g || !gt) continue;
+        const pos = (h) => (pl.alongX ? [h.along, h.c] : [h.c, h.along]);
+        const hd = (h) => (pl.alongX ? [h.ha, h.hc] : [h.hc, h.ha]);
+        const [bx, bz] = pos(g), [tx, tz] = pos(gt);
+        if (Math.hypot(bx - cx, bz - cz) > RANGE) continue;
+        const [thx, thz] = hd(gt);
+        // the baler points at the tractor's hitch
+        const dx = tx - bx, dz = tz - bz;
+        put('baler', { x: bx, z: bz, y: groundYcpu(p, bx, bz), basis: basis(dx, dz), yaw: Math.atan2(dx, dz), dist: g.s }, f, {
+          tractor: { x: tx, z: tz, y: groundYcpu(p, tx, tz), basis: basis(thx, thz), yaw: Math.atan2(thx, thz), dist: g.s + 5.6 },
+          paintT: h01(f.id | 0, 19, p.seed), paintB: h01(f.id | 0, 23, p.seed), pl, g, vx: thx * BALER.v, vz: thz * BALER.v });
+      }
+    }
+  }
+  // ---------- aerial applicators: one plane in about 1.5% of canola fields, working a third of the time ----------
+  {
+    const PR = 7000, V = 55, SW = 20, EXT = 70, H = 4.5; // m/s, swath, overrun past the field, height over the crop (UNVERIFIED)
+    const q0p = Math.floor((cx - PR) / Q), q1p = Math.floor((cx + PR) / Q);
+    const s0p = Math.floor((cz - PR) / Q), s1p = Math.floor((cz + PR) / Q);
+    for (let qi = q0p; qi <= q1p; qi++) for (let qj = s0p; qj <= s1p; qj++) {
+      if (Math.hypot((qi + 0.5) * Q - cx, (qj + 0.5) * Q - cz) > PR + Q) continue;
+      for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
+        if (f.crop !== CANOLA || h01(f.id | 0, 11, p.seed) > 0.015) continue;
+        // passes along the field's long side; the order skips m passes so every turn is a wide semicircle
+        const ns = (f.z1 - f.z0) >= (f.x1 - f.x0);
+        const c0 = ns ? f.x0 : f.z0, c1 = ns ? f.x1 : f.z1, a0 = (ns ? f.z0 : f.x0) - EXT, a1 = (ns ? f.z1 : f.x1) + EXT;
+        const n = Math.floor((c1 - c0) / SW), m = 7;
+        const order = [];
+        for (let b = 0; b < n; b += 2 * m) for (let j = 0; j < m; j++) { if (b + j < n) order.push(b + j); if (b + j + m < n) order.push(b + j + m); }
+        const cs = order.map((k) => c0 + (k + 0.5) * SW);
+        const st = a1 - a0;
+        let total = 0;
+        const seg = cs.map((c, k) => { const r = k < cs.length - 1 ? Math.max(Math.abs(cs[k + 1] - c) / 2, 30) : 0; const L = st + Math.PI * r; total += L; return r; });
+        const period = total / V / 0.33;
+        const tl = fract1((t + h01(f.id | 0, 13, p.seed) * period) / period) * period;
+        let sArc = tl * V;
+        if (sArc >= total) continue;
+        let k = 0;
+        for (; k < cs.length; k++) { const L = st + Math.PI * seg[k]; if (sArc < L) break; sArc -= L; }
+        if (k >= cs.length) continue;
+        const fwd = k % 2 === 0, sg = fwd ? 1 : -1;
+        let A, C, ha, hc, climb = 0, bank = 0, alt = H;
+        if (sArc <= st) { A = fwd ? a0 + sArc : a1 - sArc; C = cs[k]; ha = sg; hc = 0; }
+        else {
+          const r = seg[k], th = (sArc - st) / r, dc = Math.sign(cs[k + 1] - cs[k]) || 1;
+          A = (fwd ? a1 : a0) + sg * r * Math.sin(th); C = cs[k] + dc * (r - r * Math.cos(th));
+          ha = sg * Math.cos(th); hc = dc * Math.sin(th);
+          // the pull-up: climb out of the pass and dive back into the next
+          const up = Math.min(55, r * 0.7);
+          alt = H + up * Math.sin(th);
+          climb = Math.atan2(up * Math.cos(th), r);
+          // bank toward the turn's center: right of the heading or left
+          const rightA = ns ? -hc : hc, rightC = ns ? ha : -ha; // (right in a, c) = heading rotated
+          const toCa = (fwd ? a1 : a0) - A, toCc = cs[k] + dc * r - C;
+          const side = Math.sign(toCa * rightA + toCc * rightC) || 1;
+          bank = side * Math.min(Math.atan2(V * V / r, 9.81), 1.1);
+        }
+        const x = ns ? C : A, z = ns ? A : C;
+        if (Math.hypot(x - cx, z - cz) > PR) continue;
+        const hx = ns ? hc : ha, hz = ns ? ha : hc;
+        // over its field's ground, never down into a valley the turn swings over
+        const fg = groundYcpu(p, (f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2);
+        const mm = { x, z, y: Math.max(groundYcpu(p, x, z), fg - 2) + 1.2 + alt, basis: basis(hx, hz, climb, bank) };
+        put('plane', mm, f, { yellow: h01(f.id | 0, 17, p.seed) < 0.6, vx: hx * V, vz: hz * V, rpm: h01(f.id | 0, 31, p.seed) });
+      }
+    }
+  }
+}
+
 export function createMachinery(u) {
   const group = new THREE.Group();
   // ---------- box parts: (x, y, z, _), (sx, sy, sz, kind), (r, g, b, _), right, up (the part's basis) ----------
@@ -224,149 +349,32 @@ export function createMachinery(u) {
     if (!group.visible) return;
     [P0, P1, P2, P3, P4] = pa.map((a) => a.value.array); W0 = wa[0].value.array; W1 = wa[1].value.array;
     np = 0; nw = 0;
-    let sprayers = 0, nd = Infinity;
-    stats.near = null; stats.nearPlane = null;
-    const cx = camera.position.x, cz = camera.position.z;
-    const q0 = Math.floor((cx - RANGE) / Q), q1 = Math.floor((cx + RANGE) / Q);
-    const s0 = Math.floor((cz - RANGE) / Q), s1 = Math.floor((cz + RANGE) / Q);
-    for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
-      for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
-        if (f.crop !== CANOLA) continue;
-        const id = f.id / U32;
-        if (h01(f.id | 0, 3, p.seed) > 0.12) continue; // a sprayer works ~1 canola field in 8 at some point (AUTO)
-        // tramlines as in landcover trackDist: across coordinate s = x if ns else z, pair centers phase + (k + 1/2) w
-        const ns = fract1(Math.fround(id * 7.3)) >= 0.5;
-        const ph = fract1(Math.fround(id * 3.1)) * BOOM;
-        const c0 = ns ? f.x0 : f.z0, c1 = ns ? f.x1 : f.z1, a0 = ns ? f.z0 : f.x0, a1 = ns ? f.z1 : f.x1;
-        const cs = [];
-        for (let k = Math.ceil((c0 + 8 - ph) / BOOM - 0.5); ph + (k + 0.5) * BOOM < c1 - 8; k++) cs.push(ph + (k + 0.5) * BOOM);
-        if (cs.length < 2) continue;
-        const v = 5.6; // m/s (20 km/h, UNVERIFIED)
-        const R = BOOM / 2, L = a1 - a0 - 2 * R + Math.PI * R;
-        const work = cs.length * L / v, period = work / 0.45; // at work 45% of the time (AUTO)
-        const tl = fract1((t + h01(f.id | 0, 5, p.seed) * period) / period) * period;
-        const g = coverage(tl * v, a0, a1, cs, BOOM);
-        if (!g) continue;
-        const x = ns ? g.c : g.a, z = ns ? g.a : g.c;
-        if (Math.hypot(x - cx, z - cz) > RANGE) continue;
-        const hx = ns ? g.hc : g.ha, hz = ns ? g.ha : g.hc;
-        const m = { x, z, y: groundYcpu(p, x, z), yaw: Math.atan2(hx, hz), basis: basis(hx, hz), dist: tl * v };
-        const d = Math.hypot(x - cx, z - cz);
-        if (d < nd) { nd = d; stats.near = [Math.round(x), Math.round(z), Math.round(m.yaw * 180 / Math.PI)]; }
-        sprayer(m, PAINTS[Math.floor(h01(f.id | 0, 7, p.seed) * PAINTS.length)]);
-        sprayers++;
+    const cx = camera.position.x, cz = camera.position.z, n = { sprayer: 0, cutter: 0, baler: 0, plane: 0 };
+    let nd = Infinity, npd = Infinity, nbf = Infinity;
+    stats.near = null; stats.nearPlane = null; stats.baleField = null;
+    const paint = (h, k = PAINTS.length) => PAINTS[Math.floor(h * k)];
+    machinesAround(p, t, cx, cz, (type, m, f, x) => {
+      if (type === 'baleField') {
+        const fd = Math.hypot((f.x0 + f.x1) / 2 - cx, (f.z0 + f.z1) / 2 - cz);
+        if (fd < nbf) { nbf = fd; stats.baleField = [Math.round((f.x0 + f.x1) / 2), Math.round((f.z0 + f.z1) / 2)]; }
+        return;
       }
-    }
-    // ---------- windrowers: half of the standing-hay fields are being cut (hay.js cutterPlan) ----------
-    {
-      let cutters = 0;
-      for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
-        for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
-          const pl = cutterPlan(p, f);
-          if (!pl) continue;
-          const g = cutterAt(pl, t);
-          if (!g) continue;
-          const x = pl.alongX ? g.along : g.c, z = pl.alongX ? g.c : g.along;
-          if (Math.hypot(x - cx, z - cz) > RANGE) continue;
-          const hx = pl.alongX ? g.ha : g.hc, hz = pl.alongX ? g.hc : g.ha;
-          windrower({ x, z, y: groundYcpu(p, x, z), basis: basis(hx, hz), yaw: Math.atan2(hx, hz), dist: g.s }, PAINTS[Math.floor(h01(f.id | 0, 29, p.seed) * 3)]);
-          cutters++;
-          const d = Math.hypot(x - cx, z - cz);
-          if (d < nd) { nd = d; stats.near = [Math.round(x), Math.round(z), Math.round(Math.atan2(hx, hz) * 180 / Math.PI)]; }
-        }
+      n[type]++;
+      const d = Math.hypot(m.x - cx, m.z - cz);
+      if (type === 'plane') {
+        plane(m, x.yellow ? [0.86, 0.7, 0.12] : [0.86, 0.86, 0.84]); // yellow or white
+        if (d < npd) { npd = d; stats.nearPlane = [Math.round(m.x), Math.round(m.y), Math.round(m.z)]; }
+        return;
       }
-      stats.cutters = cutters;
-    }
-    // ---------- balers: in about a third of the windrowed hay fields (hay.js balerPlan; bales drop on its schedule) ----------
-    {
-      let balers = 0, nbf = Infinity;
-      stats.baleField = null;
-      for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
-        for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
-          const pl = balerPlan(p, f);
-          if (!pl) continue;
-          const fd = Math.hypot((f.x0 + f.x1) / 2 - cx, (f.z0 + f.z1) / 2 - cz);
-          if (fd < nbf) { nbf = fd; stats.baleField = [Math.round((f.x0 + f.x1) / 2), Math.round((f.z0 + f.z1) / 2)]; }
-          const g = balerAt(pl, t), gt = balerAt(pl, t + 5.6 / BALER.v);
-          if (!g || !gt) continue;
-          const pos = (h) => (pl.alongX ? [h.along, h.c] : [h.c, h.along]);
-          const hd = (h) => (pl.alongX ? [h.ha, h.hc] : [h.hc, h.ha]);
-          const [bx, bz] = pos(g), [tx, tz] = pos(gt);
-          if (Math.hypot(bx - cx, bz - cz) > RANGE) continue;
-          const paint = PAINTS[Math.floor(h01(f.id | 0, 19, p.seed) * 3)];
-          const [thx, thz] = hd(gt);
-          tractor({ x: tx, z: tz, y: groundYcpu(p, tx, tz), basis: basis(thx, thz), yaw: Math.atan2(thx, thz), dist: g.s + 5.6 }, paint);
-          // the baler points at the tractor's hitch
-          const dx = tx - bx, dz = tz - bz;
-          baler({ x: bx, z: bz, y: groundYcpu(p, bx, bz), basis: basis(dx, dz), yaw: Math.atan2(dx, dz), dist: g.s }, PAINTS[Math.floor(h01(f.id | 0, 23, p.seed) * 3)]);
-          balers++;
-          const d = Math.hypot(bx - cx, bz - cz);
-          if (d < nd) { nd = d; stats.near = [Math.round(bx), Math.round(bz), Math.round(Math.atan2(dx, dz) * 180 / Math.PI)]; }
-        }
-      }
-      stats.balers = balers;
-    }
-    // ---------- aerial applicators: one plane in about 1.5% of canola fields, working a third of the time ----------
-    {
-      const PR = 7000, V = 55, SW = 20, EXT = 70, H = 4.5; // m/s, swath, overrun past the field, height over the crop (UNVERIFIED)
-      let planes = 0, npd = Infinity;
-      const q0p = Math.floor((cx - PR) / Q), q1p = Math.floor((cx + PR) / Q);
-      const s0p = Math.floor((cz - PR) / Q), s1p = Math.floor((cz + PR) / Q);
-      for (let qi = q0p; qi <= q1p; qi++) for (let qj = s0p; qj <= s1p; qj++) {
-        if (Math.hypot((qi + 0.5) * Q - cx, (qj + 0.5) * Q - cz) > PR + Q) continue;
-        for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
-          if (f.crop !== CANOLA || h01(f.id | 0, 11, p.seed) > 0.015) continue;
-          // passes along the field's long side; the order skips m passes so every turn is a wide semicircle
-          const ns = (f.z1 - f.z0) >= (f.x1 - f.x0);
-          const c0 = ns ? f.x0 : f.z0, c1 = ns ? f.x1 : f.z1, a0 = (ns ? f.z0 : f.x0) - EXT, a1 = (ns ? f.z1 : f.x1) + EXT;
-          const n = Math.floor((c1 - c0) / SW), m = 7;
-          const order = [];
-          for (let b = 0; b < n; b += 2 * m) for (let j = 0; j < m; j++) { if (b + j < n) order.push(b + j); if (b + j + m < n) order.push(b + j + m); }
-          const cs = order.map((k) => c0 + (k + 0.5) * SW);
-          const st = a1 - a0;
-          let total = 0;
-          const seg = cs.map((c, k) => { const r = k < cs.length - 1 ? Math.max(Math.abs(cs[k + 1] - c) / 2, 30) : 0; const L = st + Math.PI * r; total += L; return r; });
-          const period = total / V / 0.33;
-          const tl = fract1((t + h01(f.id | 0, 13, p.seed) * period) / period) * period;
-          let sArc = tl * V;
-          if (sArc >= total) continue;
-          let k = 0;
-          for (; k < cs.length; k++) { const L = st + Math.PI * seg[k]; if (sArc < L) break; sArc -= L; }
-          if (k >= cs.length) continue;
-          const fwd = k % 2 === 0, sg = fwd ? 1 : -1;
-          let A, C, ha, hc, climb = 0, bank = 0, alt = H;
-          if (sArc <= st) { A = fwd ? a0 + sArc : a1 - sArc; C = cs[k]; ha = sg; hc = 0; }
-          else {
-            const r = seg[k], th = (sArc - st) / r, dc = Math.sign(cs[k + 1] - cs[k]) || 1;
-            A = (fwd ? a1 : a0) + sg * r * Math.sin(th); C = cs[k] + dc * (r - r * Math.cos(th));
-            ha = sg * Math.cos(th); hc = dc * Math.sin(th);
-            // the pull-up: climb out of the pass and dive back into the next
-            const up = Math.min(55, r * 0.7);
-            alt = H + up * Math.sin(th);
-            climb = Math.atan2(up * Math.cos(th), r);
-            // bank toward the turn's center: right of the heading or left
-            const rightA = ns ? -hc : hc, rightC = ns ? ha : -ha; // (right in a, c) = heading rotated
-            const toCa = (fwd ? a1 : a0) - A, toCc = cs[k] + dc * r - C;
-            const side = Math.sign(toCa * rightA + toCc * rightC) || 1;
-            bank = side * Math.min(Math.atan2(V * V / r, 9.81), 1.1);
-          }
-          const x = ns ? C : A, z = ns ? A : C;
-          if (Math.hypot(x - cx, z - cz) > PR) continue;
-          const hx = ns ? hc : ha, hz = ns ? ha : hc;
-          // over its field's ground, never down into a valley the turn swings over
-          const fg = groundYcpu(p, (f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2);
-          const mm = { x, z, y: Math.max(groundYcpu(p, x, z), fg - 2) + 1.2 + alt, basis: basis(hx, hz, climb, bank) };
-          plane(mm, h01(f.id | 0, 17, p.seed) < 0.6 ? [0.86, 0.7, 0.12] : [0.86, 0.86, 0.84]); // yellow or white
-          planes++;
-          const d = Math.hypot(x - cx, z - cz);
-          if (d < npd) { npd = d; stats.nearPlane = [Math.round(x), Math.round(mm.y), Math.round(z)]; }
-        }
-      }
-      stats.planes = planes;
-    }
+      if (type === 'sprayer') sprayer(m, paint(x.paint));
+      else if (type === 'cutter') windrower(m, paint(x.paint, 3));
+      else { tractor(x.tractor, paint(x.paintT, 3)); baler(m, paint(x.paintB, 3)); }
+      if (d < nd) { nd = d; stats.near = [Math.round(m.x), Math.round(m.z), Math.round(m.yaw * 180 / Math.PI)]; }
+    });
+    stats.sprayers = n.sprayer; stats.cutters = n.cutter; stats.balers = n.baler; stats.planes = n.plane;
     for (const a of [...pa, ...wa]) a.value.needsUpdate = true;
     boxes.count = np; wheels.count = nw;
-    stats.sprayers = sprayers; stats.parts = np;
+    stats.parts = np;
   }
   function dispose() { for (const m of [boxes, wheels]) { m.geometry.dispose(); m.material.dispose(); } }
   return { group, follow, dispose, stats };

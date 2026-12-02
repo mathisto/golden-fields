@@ -78,6 +78,13 @@ export function balerAt(pl, t) {
 }
 
 export const cutterAt = balerAt; // the same line schedule
+// where baler plan pl drops its bales on line slot k: distances into the line in the baler's direction (the same
+// per-line hash the static bales use), so a drop time is (k L + into) / v on the cycle (the sound's baler script)
+export function baleDrops(f, pl, k) {
+  const li = pl.lis[k], fwd = k % 2 === 0, rh = (s) => hash2(f.id % 1000003, li, s) / U32, out = [];
+  for (let along = pl.b0 + rh(1) * 110, s = 2; along < pl.b1; s++) { out.push(fwd ? along - pl.b0 : pl.b1 - along); along += 90 + rh(s * 11) * 60; }
+  return out.sort((a, b) => a - b); // nearest first on return passes too
+}
 export function createHay(u, groundH) {
   const group = new THREE.Group();
   u.cutRect ??= uniform(new THREE.Vector4(0, 0, 0, 0)); // the nearest field being cut: rect, progress (canopy.js too)

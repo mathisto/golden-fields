@@ -184,12 +184,16 @@ for (const b of BUZZ) { const n = Math.sqrt(b.h.reduce((t, h) => t + h * h / 2, 
 // Locomotive engine (kind 9, sound/05 R3): the firing frequency (rec freq) and harmonics 1-14 at k^-0.8, half-order
 // and sixth-order lines 14 dB down, and the radiator fan as noise through 250 Hz (Q 0.7) 6 dB under the stack.
 // Normalized so the record's dB is dB(A) at 1 m.
+// rec a = 1: a farm diesel (05 M1, the same stack); 2: an ag plane's propeller (05 M3): the blade-pass frequency with
+// harmonics rich to the 6th, the shaft line (f / 3, three blades) 14 dB down, the turbine's roar as the fan band.
 const LOCO_H = Array.from({ length: 14 }, (_, k) => (k + 1) ** -0.8), LOCO_FQ = bandpass(250, 0.7), LOCO_FU = unitGain(LOCO_FQ);
-function locoGains(f) {
-  const pu = LOCO_H.reduce((t, h) => t + h * h / 2, 0) + 2 * 0.04 / 2, fan = Math.sqrt(pu / 4);
-  let P = LOCO_H.reduce((t, h, k) => t + (h * aw((k + 1) * f)) ** 2 / 2, 0) + ((0.2 * aw(f / 2)) ** 2 + (0.2 * aw(f / 6)) ** 2) / 2 + (fan * aw(250)) ** 2;
+const PROP_H = [1, 0.9, 0.7, 0.5, 0.4, 0.3, 0.22, 0.16, 0.12, 0.09, 0.07, 0.05, 0.04, 0.03, 0.02, 0.015];
+function locoGains(f, shape = 0) {
+  const H = shape === 2 ? PROP_H : LOCO_H, d2 = shape === 2 ? 3 : 2, l6 = shape === 2 ? 0 : 0.2;
+  const pu = H.reduce((t, h) => t + h * h / 2, 0) + (0.04 + l6 * l6) / 2, fan = Math.sqrt(pu / 4);
+  let P = H.reduce((t, h, k) => t + (h * aw((k + 1) * f)) ** 2 / 2, 0) + ((0.2 * aw(f / d2)) ** 2 + (l6 * aw(f / 6)) ** 2) / 2 + (fan * aw(250)) ** 2;
   P = 1 / Math.sqrt(P);
-  return { h: LOCO_H.map((h) => h * P), l2: 0.2 * P, l6: 0.2 * P, fan: fan * P };
+  return { h: H.map((h) => h * P), l2: 0.2 * P, d2, l6: l6 * P, fan: fan * P };
 }
 
 // Turbine voice (kind 6, sound M8): broadband trailing-edge noise, 250 Hz-2 kHz peaking near 600 Hz (L4 §6), exact
@@ -360,6 +364,20 @@ const BIRDS = [
     } },
   { // 14 ducklings (B14): each peeps every ~1.2 s (count = brood), a flat 3.75 kHz or a falling 3.0 -> 2.0 kHz whistle
     S: 1.2, fa: 3500, dur: 0.2, call: (r) => [r(1) < 0.5 ? tone(0, [[0, 3750], [0.17, 3750]], [1, 0.1], 1, { att: 0.01, rel: 0.03 }) : tone(0, [[0, 3000], [0.2, 2000]], [1, 0.1], 1, { att: 0.01, rel: 0.03 })] },
+  { // 15 a round baler's bale cycle (research sound/05 M2, all UNVERIFIED), scripted from the record's on time = the
+    // bale drop - 14 s: the bale-full alarm (three 2.8 kHz beeps), the net wrap (a 2-8 kHz hiss with a tick every
+    // 0.4 s), at the drop the tailgate's hydraulic whine (400 Hz, 2.5 s), the bale's thump 1.5 s later, the tailgate's
+    // clunk at 3.5 s. Gains against the whine (83 dB(A) at 7.5 m)
+    script: true, fa: 2000, dur: 18, band: [4000, 0.7], call(r) {
+      const out = [];
+      for (let i = 0; i < 3; i++) out.push(tone(0.36 * i, [[0, 2800], [0.18, 2800]], [1], 0.56, { att: 0.005, rel: 0.01 }));
+      out.push(noise(4, 8, 0.28, 1, 0.5));
+      for (let i = 0; i < 20; i++) out.push(noise(4 + 0.4 * i, 0.01, 0.4));
+      out.push(tone(14, [[0, 400], [2.5, 360]], [1, 0.5, 0.25], 1, { att: 0.2, rel: 0.3 }));
+      out.push(tone(15.5, [[0, 80], [0.35, 65]], [1], 0.56, { att: 0.005, rel: 0.33 }));
+      for (const [f, g] of [[600, 0.6], [950, 0.5], [1400, 0.4]]) out.push(tone(17.5 + 0.004 * r(f), [[0, f], [0.15, f]], [1], g, { att: 0.002, rel: 0.14 }));
+      return out;
+    } },
 ];
 for (const b of BIRDS) if (b.band) { b.bq = bandpass(b.band[0], b.band[1]); let m = 0; for (let k = 1; k < 2048; k++) m += power(b.bq, (k / 2048) * (SR / 2)); b.bu = 1 / Math.sqrt(m / 2048 / 3); }
 
@@ -584,7 +602,11 @@ class Mixer extends AudioWorkletProcessor {
           const s = (seed * 2654435761) ^ (e.id * 40503), kab = 10 ** (-alphaDbPerM(sp.fa, tc, rh) * r / 20);
           // the notes sounding in this quantum, from the calls of the slots that can reach it
           const calls = (v.calls ??= new Map()), k1 = Math.floor(A1.we / slot), act0 = [];
-          for (let k = Math.floor(A0.we / slot) - K; k <= k1; k++) {
+          if (sp.script) { // one scripted call from the record's on time
+            let c = calls.get(-1);
+            if (!c || c.start !== on) { c = { start: on, notes: sp.call((i) => rand(s, i)) }; calls.set(-1, c); }
+            for (const nt of c.notes) if (A1.we >= c.start + nt.t0 && A0.we < c.start + nt.t0 + nt.d) act0.push([c.start + nt.t0, nt]);
+          } else for (let k = Math.floor(A0.we / slot) - K; k <= k1; k++) {
             let c = calls.get(k);
             if (c === undefined) {
               const rk = (i) => rand(s ^ Math.imul(k, 0x2c1b3c6d), i), rs = (i) => rand(s ^ 0x5bd1e995, i);
@@ -596,7 +618,7 @@ class Mixer extends AudioWorkletProcessor {
             }
             if (c) for (const nt of c.notes) if (A1.we >= c.start + nt.t0 && A0.we < c.start + nt.t0 + nt.d) act0.push([c.start + nt.t0, nt]);
           }
-          for (const k of calls.keys()) if (k < k1 - K - 2) calls.delete(k);
+          if (!sp.script) for (const k of calls.keys()) if (k < k1 - K - 2) calls.delete(k);
           if (act0.length) {
             const z = (v.z ??= new Float64Array(4));
             let ae = A0.ae;
@@ -666,11 +688,11 @@ class Mixer extends AudioWorkletProcessor {
             g += dg; gl += dgl; gr += dgr;
           }
         } else if (kind === 9) {
-          if (v.lf !== f) { v.lf = f; v.lg0 = locoGains(f); v.lr = -1; }
+          if (v.lf !== f || v.ls !== q[13]) { v.lf = f; v.ls = q[13]; v.lg0 = locoGains(f, q[13] | 0); v.lr = -1; }
           if (Math.abs(v.lr - r) > 1 || v.ltc !== tc || v.lrh !== rh) {
             v.lr = r; v.ltc = tc; v.lrh = rh;
             const ab = (fr) => 10 ** (-alphaDbPerM(fr, tc, rh) * r / 20), g0 = v.lg0;
-            v.lg = { h: g0.h.map((h, k) => h * ab((k + 1) * f)), l2: g0.l2 * ab(f / 2), l6: g0.l6 * ab(f / 6), fan: g0.fan * LOCO_FU * ab(250) };
+            v.lg = { h: g0.h.map((h, k) => h * ab((k + 1) * f)), l2: g0.l2 * ab(f / g0.d2), d2: g0.d2, l6: g0.l6 * ab(f / 6), fan: g0.fan * LOCO_FU * ab(250) };
           }
           const s = (seed * 2654435761) ^ (e.id * 40503), z = (v.z ??= new Float64Array(4)), lg = v.lg, h = lg.h;
           let ae = A0.ae;
@@ -679,8 +701,8 @@ class Mixer extends AudioWorkletProcessor {
             const s1 = Math.sin(ph), c2 = 2 * Math.cos(ph);
             let y = h[0] * s1, sk = s1, sp0 = 0;
             for (let m = 1; m < h.length; m++) { const sn = c2 * sk - sp0; sp0 = sk; sk = sn; y += h[m] * sn; }
-            const c6 = cyc / 6;
-            y += lg.l2 * Math.sin(TAU * (cyc / 2 - Math.floor(cyc / 2))) + lg.l6 * Math.sin(TAU * (c6 - Math.floor(c6)));
+            const c6 = cyc / 6, cd = cyc / lg.d2;
+            y += lg.l2 * Math.sin(TAU * (cd - Math.floor(cd))) + lg.l6 * Math.sin(TAU * (c6 - Math.floor(c6)));
             y += lg.fan * bq(LOCO_FQ, z, 0, rand(s, Math.floor(ae * SR) | 0) * 2 - 1);
             if (!edge || (we >= on && we < off)) { const gy = g * y; L[i] += gl * gy; R[i] += gr * gy; }
             g += dg; gl += dgl; gr += dgr;

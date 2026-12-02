@@ -26,6 +26,8 @@ import { birdSources } from '../birds.js';
 import { listSloughs } from '../slough.js';
 import { herdsAt } from '../cattle.js';
 import { fowlOf } from '../waterfowl.js';
+import { machinesAround } from '../machinery.js';
+import { baleDrops, BALER } from '../hay.js';
 import { trainsAround, TRAIN_SPEED, LOCO, TRAIN_GAP } from '../trains.js';
 import { GRID_EW } from '../landcover.js';
 import { placeTurbines, rotorCpu, MAX_TURBINES } from '../turbines.js';
@@ -201,6 +203,26 @@ function worldEmitters(p, clock, cam, out, t) {
       if (fo.kids && Math.hypot(b.cx - cam.x, b.cz - cam.z) < b.R + 100) out.push({ id: id + 2, kind: 'bird', t, x: b.cx + 0.8 * b.R, z: b.cz, h: 0.2, db: 55, freq: 14, a: fo.kids, b: day });
     }
   }
+  // machinery (M9, research sound/05 M1-M3; levels are design values, UNVERIFIED): the sprayer, windrower and
+  // baler tractor as farm diesels (six cylinders at ~1,900-2,000 rpm: 95-100 Hz firing; 74-75 dB(A) at 7.5 m) within
+  // 2 km, the baler's bale cycle scripted against its next drop, the ag plane's propeller (110 Hz blade pass, 111 dB(A)
+  // at 4.5 m) within 7 km
+  machinesAround(p, t, cam.x, cam.z, (type, m, f, x) => {
+    if (type === 'baleField') return;
+    const d = Math.hypot(m.x - cam.x, m.z - cam.z), fid = f.id % 1e5, h = (m.y ?? groundYcpu(p, m.x, m.z)) - groundYcpu(p, m.x, m.z);
+    if (type === 'plane') {
+      out.push({ id: 1.8e6 + fid, kind: 'loco', t, x: m.x, z: m.z, vx: x.vx, vz: x.vz, h: Math.max(1, h), db: p.planeLevel + 13.1, freq: 110 * (1 + 0.03 * (x.rpm - 0.5)), a: 2 });
+      return;
+    }
+    if (d > 2000) return;
+    const at = type === 'baler' ? x.tractor : m, lvl = type === 'sprayer' ? 74 : 75;
+    out.push({ id: (type === 'sprayer' ? 1.5e6 : 1.6e6) + fid, kind: 'loco', t, x: at.x, z: at.z, vx: x.vx, vz: x.vz, h: 2.5, db: p.machineLevel + lvl - 75 + 17.5, freq: type === 'sprayer' ? 95 : 100, a: 1 });
+    if (type === 'baler' && !x.g.turn) { // the next drop on this line, or the one just past (its cycle still running)
+      const u = x.g.s - x.g.k * x.pl.L, drops = baleDrops(f, x.pl, x.g.k), into = drops.find((q) => q > u - 6 * BALER.v);
+      const td = into === undefined ? null : t + (into - u) / BALER.v;
+      if (td !== null && td - 14 - t < 20) out.push({ id: 1.7e6 + fid, kind: 'bird', t, x: m.x, z: m.z, h: 1.5, db: p.machineLevel + 8 + 17.5, freq: 15, on: td - 14, off: td + 6, a: 1, b: 1 });
+    }
+  });
   // unseen singers (M5 part 2) by habitat around the listener, perched and still: meadowlarks over grass and on the
   // highway fences, red-winged and yellow-headed blackbirds at the sloughs, killdeer anywhere open (06 B1-B3, B7)
   if (p.birds > 0.5) {

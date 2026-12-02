@@ -87,6 +87,9 @@ CC recording; analysis only, nothing stored). L3's measurements are VERIFIED (me
 - **M9 part 1 built (2026-12-02):** cattle herds call (cow HFC with the measured F0 contour and formants, a calf
   reply), coots give grunt trains, hens on the water quack in series, broods peep. Left for M9: machinery (sprayer,
   baler cycle, aerial applicator) from research sound/05 M1-M3.
+- **M9 part 2 built (2026-12-02):** machinery from research sound/05 M1-M3: sprayer, windrower and baler tractor as
+  farm diesels, the baler's bale cycle scripted against each drop (beeps, net-wrap hiss, gate whine, thump, clunk),
+  the ag plane's propeller with exact Doppler. M9 done; left: hydraulics and PTO tones, the sprayer pump.
 - **S-A4 answered (2026-12-02):** broadband voices need a 3rd-order resonant shape (α·d grows as f², ~20 dB per
   octave skirts): an RBJ low-pass biquad with Q 1.3 (falling to 0.5 past 1.5 km) then a bilinear one-pole, fitted
   per distance, within 0.4-1 dB per octave for bands under 20-30 dB down (one-pole 7.8, two one-poles 5.0). The fit

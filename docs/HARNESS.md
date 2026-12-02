@@ -327,6 +327,32 @@ shared by the picture and the sound. In the bird scheduler (research sound/06):
 Not yet: the formants ride with F0 (fixed harmonic weights at the mean F0), a cow's 9.5 per s AM, the close-contact
 low call, drakes' rasps, sora and sparrows, and Matt's ear.
 
+### Machinery (sound M9, part 2, 2026-12-02)
+
+`machinesAround(p, t, cx, cz, put)` in `machinery.js` is now module-level and pure: the picture draws through its
+callbacks and the sound reads the same places and velocities. `baleDrops(f, pl, k)` in `hay.js` gives a line's drop
+distances from the same per-line hash the static bales use, so the bale cycle is heard as the bale appears. From
+research sound/05 M1-M3 (levels design values, UNVERIFIED):
+
+- **Sprayer, windrower, baler tractor** within 2 km: farm diesels in kind 9 (shape 1: six cylinders at ~1,900-2,000
+  rpm, 95-100 Hz firing), 74-75 dB(A) at 7.5 m. `machineLevel` trims them.
+- **Baler cycle** (bird species 15, a script: one call at the record's on time, 14 s before the drop): monitor beeps,
+  the net-wrap hiss with ticks (4-12 s), the gate whine (14 s), the bale's thump (15.5 s), the gate clunk (17.5 s).
+  The record appears once the cycle starts within 20 s.
+- **Ag plane** within 7 km: the propeller in kind 9 (shape 2, 110 Hz blade pass, 111 dB(A) at 4.5 m, rpm wander
+  of 3%). `planeLevel` trims it.
+
+| Check (headless, M1 Max; only these sources) | Result | Bar |
+| --- | --- | --- |
+| Sprayer pass | LAmax 75.7 at 7.5 m | 74 at 7.5 m |
+| Plane pass | 112.6 dB(A) underneath, 77.6 at 200 m; blade pass 129.8 Hz approaching, 94.1 receding | 111 at 4.5 m; 110 Hz at 55 m/s: 131 / 95 |
+| Baler cycle, 30 s from `t 10040`, `cam -1270, -2201.5` | beeps at +0, hiss 4.5-12, whine 14.3, thump 15.8, clunk 17.8 s | the script, within 0.3 s |
+| Cost, G1 20 s, all sound | 99 voices 406-425 us per quantum | 800 |
+| Determinism | same hash twice (`31cbdcc6`; machines now in range of G1) | equal |
+
+Fixed in passing: on a return pass the drops came out farthest first, so the cycle waited for a drop up to 800 m away
+(`baleDrops` now sorts). Not yet: hydraulics and PTO whine on the windrower, the sprayer's pump, Matt's ear.
+
 ## What is where
 
 | File | Job |
