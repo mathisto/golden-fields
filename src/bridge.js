@@ -183,6 +183,10 @@ export function createBridge(app) {
       app.world.apply(state.params, state.t);
       app.world.follow(cam);
       await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER); // drain the live loop's queries
+      await renderer.resolveTimestampsAsync(THREE.TimestampQuery.COMPUTE);
+      // one frame's compute (per-plant records + culling), timed on its own
+      app.world.follow(cam);
+      const computeMs = (await renderer.resolveTimestampsAsync(THREE.TimestampQuery.COMPUTE)) ?? null;
       const ms = [];
       const frames = opts.frames || 12;
       for (let i = 0; i < frames + 2; i++) {
@@ -195,10 +199,14 @@ export function createBridge(app) {
       const ringsOut = cn.rings.map((r, i) => ({ ring: r.cfg.name, tiles: cn.stats.tiles[i], plants: cn.stats.plants[i], vertsPerPlant: r.drawnVerts ?? r.verts }));
       const plants = ringsOut.reduce((s, r) => s + r.plants, 0) + cn.stats.single;
       const verts = ringsOut.reduce((s, r) => s + r.plants * r.vertsPerPlant, 0) + cn.stats.single * (cn.single.drawnVerts ?? cn.single.verts);
+      const drawn = await cn.readDrawn(renderer);
+      ringsOut.forEach((r, i) => { r.drawn = drawn[i]; });
       return {
         size: [w, h], frames: ms.length, gpuMsMedian: +ms[ms.length >> 1].toFixed(3),
+        computeMs: computeMs != null ? +computeMs.toFixed(3) : null,
         gpuMsMin: +ms[0].toFixed(3), gpuMsMax: +ms[ms.length - 1].toFixed(3),
-        plants, mVerts: +(verts / 1e6).toFixed(2), rings: ringsOut,
+        plants, drawn: drawn.reduce((a, b) => a + b, 0), mVerts: +(verts / 1e6).toFixed(2),
+        mVertsDrawn: +(ringsOut.reduce((t, r) => t + r.drawn * r.vertsPerPlant, 0) / 1e6).toFixed(2), rings: ringsOut,
       };
     });
   }
@@ -247,7 +255,7 @@ export function createBridge(app) {
     state, goldens: GOLDEN, adapter: app.adapterInfo,
     set, camera, time, render, metrics, shot, diff, bench, compileStats, determinism, calibrate,
     photos: photoMetric,
-    status: () => ({ hmr: app.hmr, frame: app.frameStats(), golden: state.golden, t: state.t, cam: { ...state.cam } }),
+    status: () => ({ hmr: app.hmr, frame: app.frameStats(), golden: state.golden, t: state.t, cam: { ...state.cam }, shaderErrors: window.__fieldsShaderErrors || [] }),
     step: (dt = 1 / 60) => app.step(dt),
     help: () => `fields bridge:
   set({param: value})        params: ${Object.keys(state.params).join(', ')}

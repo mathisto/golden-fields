@@ -152,10 +152,11 @@ export function createWorld(params, renderer) {
   function follow(camera) {
     sky.position.copy(camera.position);
     u.camPos.value.copy(camera.position);
+    canola.setCamera(camera);
     canola.setTiles(pickTiles(camera, lastParams));
     // per-plant records for the visible tiles, computed once per plant before the plants are drawn
     const nodes = canola.computeNodes();
-    if (nodes.length && renderer) renderer.compute(nodes);
+    if (renderer && nodes.length) renderer.compute(nodes);
     turbines.follow(camera, lastParams);
   }
 

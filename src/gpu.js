@@ -55,6 +55,29 @@ export async function getGPU() {
   }
 
   const device = renderer.backend.device;
+
+  // Report each WGSL compile error once, with the offending source line. Otherwise a broken pipeline re-errors
+  // every frame and the root cause scrolls out of the console. Read them with fields.status().shaderErrors.
+  const shaderErrors = (window.__fieldsShaderErrors = []);
+  const seen = new Set();
+  const createShaderModule = device.createShaderModule.bind(device);
+  device.createShaderModule = (desc) => {
+    const mod = createShaderModule(desc);
+    mod.getCompilationInfo().then((info) => {
+      for (const m of info.messages) {
+        if (m.type !== 'error') continue;
+        const line = (desc.code || '').split('\n')[m.lineNum - 1] || '';
+        const key = `${m.message}|${line.trim()}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const e = { label: desc.label, line: m.lineNum, message: m.message, source: line.trim().slice(0, 240) };
+        shaderErrors.push(e);
+        if (shaderErrors.length > 20) shaderErrors.shift();
+        console.error('[fields] WGSL error', JSON.stringify(e));
+      }
+    });
+    return mod;
+  };
   const info = adapter.info || {};
   const adapterInfo = {
     vendor: info.vendor, architecture: info.architecture, device: info.device, description: info.description,

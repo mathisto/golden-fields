@@ -13,12 +13,13 @@ memory and need a source before they become numbers in code.
 - Sky: Preetham atmosphere, world-space cumulus and cirrus, cloud shadows, sky haze.
 - Wind turbines: farms as a field on the prevailing-wind grid, rotors yaw into the wind and spin from it.
 - Per-plant compute pass + draws trimmed to the slots in use: mid-field at 0.09 m spacing 13.8 -> 8.1 ms.
+- GPU culling with deterministic compaction and indirect draws: 40k of 61k plants drawn, ~7.9 ms, byte-identical.
 
 ## Next up (rough order, Matt decides)
 
 | Item | What it needs | Notes |
 | --- | --- | --- |
-| Cull faded plants (indirect draw) | compute pass compacts visible plants, writes indirect args (S2) | Plants faded by distance or the road still draw as collapsed geometry; about half the frame is now pixel cost (thin MSAA triangles), the other half vertices |
+| Pixel cost of thin plant geometry | fewer, larger far-ring shapes; coverage handoff to the far canopy earlier; maybe 2x MSAA for plants | The frame is now mostly pixels: 2.0 ms at 1/16 resolution vs 7.9 ms full (mid-field, 0.09 m spacing) |
 | Gold effect tuning (M4) | B1-B4 against the photos; decide the lean sign (S8) | Matt set lean -> gold to -0.81 live; to be confirmed |
 | Ditch grass (M5) | blade function on the same plant plumbing | Verge is painted today |
 

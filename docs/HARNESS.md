@@ -147,8 +147,20 @@ sixteenth of the pixels still took 8.1 ms, so most of it was per-vertex and per-
   and the draw range covers only real slots, so sliders never recompile. With Matt's settings that is 410 of 1190
   vertices per plant.
 
-Result: 13.8 -> 8.1 ms, shots byte-identical. Remaining: faded plants still draw as collapsed geometry (an indirect
-draw with compaction would drop them), and about half the frame is pixel cost from thin MSAA triangles.
+Result: 13.8 -> 8.1 ms, shots byte-identical.
+
+Then GPU culling with indirect draws: per tile, one workgroup ranks its live plants (not faded, not on the road,
+bounding sphere inside the frustum) with a shared-memory prefix sum; one thread turns tile counts into offsets
+and writes the indirect draw args; a scatter pass packs live records in plant order. An atomic-append version
+was tried first and dropped: append order varies between runs, so a few pixels flipped where flower quads tie in
+depth, which breaks byte-identical goldens. The ordered scan keeps the original plant order, so shots are
+byte-identical to the uncompacted version. Mid-field: 40k of 61k plants drawn, 0.07 ms of compute, ~7.9 ms frame.
+At 1/16 of the pixels the same view is 2.0 ms, so the frame is now mostly pixel cost (thin MSAA triangles).
+
+`fields.bench()` reports `drawn` (GPU readback of live plants per ring) and `computeMs`.
+`fields.status().shaderErrors` lists WGSL compile errors once each, with the source line (gpu.js wraps
+`createShaderModule`). If the console fills with "Invalid ComputePipeline ... due to a previous error" after a hot
+reload, reload the page: a broken pipeline from an earlier edit can survive on the persistent device.
 
 ## Gotchas
 

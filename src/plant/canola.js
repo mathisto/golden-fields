@@ -13,10 +13,12 @@
 // Layouts 0/1 (one plant, contact sheet) bypass tiles and use the instance id.
 // Botany starting points: 06-real-prairie.md 2.1. Branch geometry is UNVERIFIED; tuned by eye.
 import * as THREE from 'three/webgpu';
+import { StorageBufferAttribute, IndirectStorageBufferAttribute } from 'three/webgpu';
 import {
   uint, float, vec2, vec3, cos, sin, max, min, clamp, mix, normalize, cross, dot, length, abs, pow, atan,
   select, step, smoothstep, varying, vertexIndex, instanceIndex, cameraPosition, faceDirection, color, Fn, floor,
-  int, attributeArray, storage, vec4, uintBitsToFloat, floatBitsToUint,
+  int, attributeArray, storage, vec4, uintBitsToFloat, floatBitsToUint, If, Loop, uniformArray, uniform,
+  computeKernel, workgroupArray, workgroupBarrier, localId, workgroupId, globalId,
 } from 'three/tsl';
 import { palette } from '../palette.js';
 import { shade } from '../light.js';
@@ -113,22 +115,110 @@ function plantCore(u, groundH, src, id) {
   return { root: vec3(xz.x, rootY, xz.y), Hp, theta, fade, widen, pseed };
 }
 
-// The compute pass for one ring: one thread per plant slot, two vec4 records per plant:
-//   rec0 = (root.xyz, Hp)   rec1 = (theta, fade, widen, pseed bits)
-function createRecordPass(u, groundH, tiles, perTile, capacity) {
+// Culling for one ring, deterministic (golden shots must stay byte-identical, so no atomic append order):
+//   1. rank   one workgroup per tile (workgroup size = plants per tile). Each thread computes its plant; a plant
+//             shows if it is not faded out (distance, road) and its bounding sphere is inside the frustum. A
+//             shared-memory prefix sum gives each live plant its rank within the tile, in plant order. Records go
+//             to a staging slot; the tile's live count goes to tileCount.
+//   2. offsets one thread walks the tile counts in order: tile offsets, the ring's total, and the indirect draw
+//             args for the ring's three meshes (instance count = live plants).
+//   3. scatter one thread per staging slot copies live records to tileOffset + rank: live plants end up packed at
+//             the front in a fixed order, and the indirect draws cover exactly them.
+// Records: rec0 = (root.xyz, Hp)   rec1 = (theta, fade, widen, pseed bits)
+const DEAD = 0xffffffff;
+function createRecordPass(u, groundH, tiles, perTile, capacity, cull, ring) {
+  const P = perTile;
+  const stage0 = attributeArray(capacity, 'vec4');
+  const stage1 = attributeArray(capacity, 'vec4');
+  const rank = attributeArray(capacity, 'uint');
   const rec0 = attributeArray(capacity, 'vec4');
   const rec1 = attributeArray(capacity, 'vec4');
-  const node = Fn(() => {
+  const maxTiles = Math.floor(capacity / P);
+  const tileCount = attributeArray(maxTiles, 'uint');
+  const tileOffset = attributeArray(maxTiles, 'uint');
+  const nTiles = uniform(0, 'uint');
+
+  const rankPass = computeKernel(Fn(() => {
+    const id = globalId.x;
+    const lid = localId.x;
+    const c = plantCore(u, groundH, { tiles, perTile: P }, id);
+    const center = c.root.add(vec3(0, c.Hp.mul(0.5), 0));
+    const radius = c.Hp.mul(0.6).add(u.branchSpread).add(0.3);
+    let inside = c.fade.greaterThan(0);
+    for (let i = 0; i < 6; i++) {
+      const pl = cull.planes.element(i);
+      inside = inside.and(dot(pl.xyz, center).add(pl.w).greaterThan(radius.negate()));
+    }
+    const alive = select(inside, uint(1), uint(0));
+    // inclusive prefix sum over the tile in shared memory (Hillis-Steele)
+    const sh = workgroupArray('uint', P);
+    sh.element(lid).assign(alive);
+    workgroupBarrier();
+    for (let d = 1; d < P; d <<= 1) {
+      const has = lid.greaterThanEqual(uint(d));
+      const v = select(has, sh.element(select(has, lid.sub(uint(d)), uint(0))), uint(0)).toVar();
+      workgroupBarrier();
+      sh.element(lid).addAssign(v);
+      workgroupBarrier();
+    }
+    const incl = sh.element(lid).toVar();
+    stage0.element(id).assign(vec4(c.root, c.Hp));
+    stage1.element(id).assign(vec4(c.theta, c.fade, c.widen, uintBitsToFloat(c.pseed)));
+    rank.element(id).assign(select(inside, incl.sub(uint(1)), uint(DEAD)));
+    If(lid.equal(uint(P - 1)), () => { tileCount.element(workgroupId.x).assign(incl); });
+  })(), [P]);
+
+  const offsetPass = computeKernel(Fn(() => {
+    const run = uint(0).toVar();
+    Loop({ start: uint(0), end: nTiles, type: 'uint', condition: '<' }, ({ i }) => {
+      tileOffset.element(i).assign(run);
+      run.addAssign(tileCount.element(i));
+    });
+    cull.totals.element(uint(ring)).assign(run);
+    for (let k = 0; k < 3; k++) {
+      const o = (ring * 3 + k) * 5;
+      cull.args.element(uint(o)).assign(cull.indexCounts.element(uint(ring * 3 + k)));
+      cull.args.element(uint(o + 1)).assign(run);
+      cull.args.element(uint(o + 2)).assign(uint(0));
+      cull.args.element(uint(o + 3)).assign(uint(0));
+      cull.args.element(uint(o + 4)).assign(uint(0));
+    }
+  })(), [1]);
+  offsetPass.dispatchSize = [1, 1, 1];
+
+  const scatterPass = Fn(() => {
     const id = instanceIndex.toUint();
-    const c = plantCore(u, groundH, { tiles, perTile }, id);
-    rec0.element(id).assign(vec4(c.root, c.Hp));
-    rec1.element(id).assign(vec4(c.theta, c.fade, c.widen, uintBitsToFloat(c.pseed)));
+    const rk = rank.element(id);
+    If(rk.notEqual(uint(DEAD)), () => {
+      const dst = tileOffset.element(id.div(uint(P))).add(rk);
+      rec0.element(dst).assign(stage0.element(id));
+      rec1.element(dst).assign(stage1.element(id));
+    });
   })().compute(capacity);
+
   return {
-    node,
+    nodes: [rankPass, offsetPass, scatterPass],
+    setTiles(n) {
+      nTiles.value = n;
+      rankPass.dispatchSize = [n, 1, 1];
+      scatterPass.count = n * P;
+    },
     rec0: storage(rec0.value, 'vec4', capacity).toReadOnly(),
     rec1: storage(rec1.value, 'vec4', capacity).toReadOnly(),
   };
+}
+
+// Shared culling state for all rings: the camera frustum planes, per-ring live totals (for readback), and one
+// indirect buffer with nine indexed draws (3 rings x stems/florets/pods, 5 u32 each).
+function createCulling(nRings) {
+  const totalsAttr = new StorageBufferAttribute(new Uint32Array(4), 1);
+  const totals = storage(totalsAttr, 'uint', 4);
+  const planes = uniformArray([0, 1, 2, 3, 4, 5].map(() => new THREE.Vector4()), 'vec4');
+  const draws = nRings * 3;
+  const indirect = new IndirectStorageBufferAttribute(draws * 5, 1);
+  const args = storage(indirect, 'uint', draws * 5);
+  const indexCounts = uniformArray(new Array(draws).fill(0), 'uint');
+  return { totals, totalsAttr, planes, indirect, args, indexCounts };
 }
 
 // --- the plant function: shared by all parts of one mesh set ---
@@ -380,15 +470,28 @@ export function createCanola(u, groundH) {
   const tileBufs = RINGS.map(() => attributeArray(MAX_TILES, 'vec4').toReadOnly());
   // per-ring plant records, written by a compute pass each frame (capacity caps the plants per ring)
   const caps = RINGS.map((cfg) => Math.min(MAX_TILES * cfg.perTile, PLANT_CAP));
-  const passes = RINGS.map((cfg, i) => createRecordPass(u, groundH, tileBufs[i], cfg.perTile, caps[i]));
+  const cull = createCulling(RINGS.length);
+  const passes = RINGS.map((cfg, i) => createRecordPass(u, groundH, tileBufs[i], cfg.perTile, caps[i], cull, i));
   const rings = RINGS.map((cfg, i) => createPartSet(u, groundH, cfg, tileBufs[i], passes[i]));
+  // each ring mesh draws indirectly: its instance count is the ring's live-plant counter, written on the GPU
+  rings.forEach((set, r) => set.meshes.forEach((m, k) => m.geometry.setIndirect(cull.indirect, (r * 3 + k) * 20)));
   const active = [];
+  const frustum = new THREE.Frustum();
+  const m4 = new THREE.Matrix4();
   const single = createPartSet(u, groundH, SINGLE, null);
   for (const s of [...rings, single]) for (const m of s.meshes) group.add(m);
 
   const stats = { tiles: [0, 0, 0], plants: [0, 0, 0], single: 0 };
 
   function setCount(set, n) { for (const m of set.meshes) { m.count = n; m.visible = n > 0; } }
+
+  // the rendering camera's frustum, for the per-plant test in the compute pass
+  function setCamera(camera) {
+    camera.updateMatrixWorld();
+    m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(m4, camera.coordinateSystem);
+    frustum.planes.forEach((pl, i) => cull.planes.array[i].set(pl.normal.x, pl.normal.y, pl.normal.z, pl.constant));
+  }
 
   // per-frame: tile lists from tiles.js -> storage buffers and instance counts
   function setTiles(lists) {
@@ -401,8 +504,8 @@ export function createCanola(u, groundH) {
         const attr = tileBufs[i].value;
         attr.array.set(list.data.subarray(0, n * 4));
         attr.needsUpdate = true;
-        passes[i].node.count = n * per;
-        active.push(passes[i].node);
+        passes[i].setTiles(n);
+        active.push(...passes[i].nodes);
       }
       stats.tiles[i] = n;
       stats.plants[i] = n * per;
@@ -410,13 +513,25 @@ export function createCanola(u, groundH) {
     }
   }
 
-  // compute passes to dispatch before the next render (one per ring with plants)
+  // compute passes to dispatch before the next render: rank, offsets and scatter for each ring with tiles (rings
+  // without tiles are invisible, so their stale args are never used)
   function computeNodes() { return active; }
+
+  // how many plants the GPU actually drew last frame, per ring (async readback; for bench and status only)
+  async function readDrawn(renderer) {
+    const buf = await renderer.getArrayBufferAsync(cull.totalsAttr);
+    return Array.from(new Uint32Array(buf)).slice(0, RINGS.length);
+  }
 
   function apply(p) {
     u.floretSlots.value = Math.min(28, Math.max(1, Math.round(p.budsPerRaceme + p.floretsPerRaceme)));
     u.podSlots.value = Math.min(10, Math.max(1, Math.round(p.podsPerRaceme)));
     for (const set of [...rings, single]) set.drawnVerts = set.trim(p);
+    // index counts for the nine indirect draws come from the trimmed draw ranges
+    rings.forEach((set, r) => [0, 1, 2].forEach((k) => {
+      const m = set.meshes[k];
+      cull.indexCounts.array[r * 3 + k] = m ? m.geometry.drawRange.count : 0;
+    }));
     const on = p.plants > 0.5;
     group.visible = on;
     stats.single = p.plantLayout < 0.5 ? 1 : p.plantLayout < 1.5 ? 10 : 0;
@@ -434,5 +549,5 @@ export function createCanola(u, groundH) {
     for (const s of [...rings, single]) for (const m of s.meshes) { m.geometry.dispose(); m.material.dispose(); }
   }
 
-  return { group, apply, setTiles, computeNodes, dispose, stats, rings, single };
+  return { group, apply, setTiles, setCamera, computeNodes, readDrawn, dispose, stats, rings, single };
 }
