@@ -82,14 +82,6 @@ export function createAudio(app) {
     }),
     // play the probe live (Matt's ear, level checks): probe({kind: 'sine', freq: 1000, db: 60}) or probe(null)
     probe: (p = null) => { A.voice?.node.port.postMessage({ probe: p }); return !!A.voice; },
-    // the panel's test tone: 1 kHz at 70 dB SPL, unmistakable at any gain; proves the output device works
-    get testTone() { return !!A.tone; },
-    set testTone(on) {
-      A.tone = on;
-      if (on && A.muted) { A.muted = false; try { localStorage.setItem('fields:mute', '0'); } catch {} }
-      start().then(() => { A.master.gain.setTargetAtTime(level(), A.ctx.currentTime, 0.05); A.voice.node.port.postMessage({ probe: on ? { kind: 'sine', freq: 1000, db: 70 } : null }); })
-        .catch((e) => console.warn('[fields] test tone', e));
-    },
     // once per frame from the loop: what the mixer hears now
     tick() {
       if (!A.voice) return;
