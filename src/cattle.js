@@ -15,6 +15,7 @@ import { shade } from './light.js';
 import { groundYcpu, roadClearCpu } from './road.js';
 import { fieldsOfQuarterMemo, Q, PASTURE, HAY } from './landcover.js';
 import { hash2 } from './noise.js';
+import { listSloughs } from './slough.js';
 
 const U32 = 4294967296;
 const MAXC = 4096;
@@ -177,13 +178,19 @@ export function createCattle(u) {
   mesh.count = 0;
   group.add(mesh);
 
-  const stats = { herds: 0, animals: 0, lying: 0, near: null };
+  const stats = { herds: 0, animals: 0, lying: 0, watering: 0, near: null };
+  const sloughs = []; let sKey = '';
   // the herds near the camera at time t: per animal [x, y, z, scale, heading, phase, walk, graze, lie, coat, seed]
   function herdsAt(p, t, cx, cz) {
     const out = [];
     if ((p.cattle ?? 1) <= 0) return out;
     // the share lying down follows the sun: a few in the morning and evening, about half at midday (lane 1)
     const lieShare = 0.12 + 0.38 * sm(25, 55, p.sunElevation); // 40-60% lying at midday (lane 1)
+    // toward midday a herd gathers at the water in its pasture, if it has a slough (lane 1: shade and water seeking)
+    const toWater = 0.85 * sm(30, 52, p.sunElevation);
+    const kk = [Math.round(cx / 400), Math.round(cz / 400), p.seed, p.sloughs, p.sloughCell, p.sloughDensity, p.road].join('|');
+    if (kk !== sKey) { sKey = kk; listSloughs(p, cx, cz, RANGE + 800, sloughs); }
+    let watering = 0;
     const qi0 = Math.floor((cx - RANGE) / Q), qi1 = Math.floor((cx + RANGE) / Q);
     const qj0 = Math.floor((cz - RANGE) / Q), qj1 = Math.floor((cz + RANGE) / Q);
     let herds = 0;
@@ -204,10 +211,25 @@ export function createCattle(u) {
       const spread = 6 + 4.5 * Math.sqrt(nCows); // grazing neighbors ~4-12 m apart (lane 1)
       const hx = Math.max(0, (x1 - x0) / 2 - spread), hz = Math.max(0, (z1 - z0) / 2 - spread);
       const w1 = TAU / (14400 * (0.8 + 0.4 * r(3))), w2 = TAU / (9000 * (0.8 + 0.4 * r(4)));
-      const cxH = fx + hx * (0.65 * Math.sin(w1 * t + r(5) * TAU) + 0.3 * Math.sin(w2 * 1.7 * t + r(6) * TAU));
-      const czH = fz + hz * (0.65 * Math.sin(w2 * t + r(7) * TAU) + 0.3 * Math.sin(w1 * 1.9 * t + r(8) * TAU));
+      let cxH = fx + hx * (0.65 * Math.sin(w1 * t + r(5) * TAU) + 0.3 * Math.sin(w2 * 1.7 * t + r(6) * TAU));
+      let czH = fz + hz * (0.65 * Math.sin(w2 * t + r(7) * TAU) + 0.3 * Math.sin(w1 * 1.9 * t + r(8) * TAU));
       const vxH = hx * (0.65 * w1 * Math.cos(w1 * t + r(5) * TAU) + 0.3 * 1.7 * w2 * Math.cos(w2 * 1.7 * t + r(6) * TAU));
       const vzH = hz * (0.65 * w2 * Math.cos(w2 * t + r(7) * TAU) + 0.3 * 1.9 * w1 * Math.cos(w1 * 1.9 * t + r(8) * TAU));
+      // water: the slough inside this pasture nearest its middle; the herd's center pulled to its near shore
+      if (toWater > 0.01) {
+        let wb = null, wd = Infinity;
+        for (const b of sloughs) {
+          if (b.cx < x0 || b.cx > x1 || b.cz < z0 || b.cz > z1) continue;
+          const d = Math.hypot(b.cx - fx, b.cz - fz);
+          if (d < wd) { wd = d; wb = b; }
+        }
+        if (wb) {
+          const dx = cxH - wb.cx, dz = czH - wb.cz, l = Math.hypot(dx, dz) || 1, rr = wb.R * wb.aspect + spread * 0.6;
+          const sx = wb.cx + (dx / l) * rr, sz = wb.cz + (dz / l) * rr;
+          cxH += (Math.min(x1, Math.max(x0, sx)) - cxH) * toWater; czH += (Math.min(z1, Math.max(z0, sz)) - czH) * toWater;
+          watering++;
+        }
+      }
       // the herd's breed: mostly one coat with a few others mixed in
       const main = pickCoat(r(9));
       for (let i = 0; i < nCows && out.length < MAXC - 1; i++) {
@@ -247,7 +269,7 @@ export function createCattle(u) {
         }
       }
     }
-    stats.herds = herds;
+    stats.herds = herds; stats.watering = watering;
     return out;
   }
   function pickCoat(v) {

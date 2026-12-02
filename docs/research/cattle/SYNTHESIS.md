@@ -30,8 +30,9 @@ from memory, tagged), `03-integration.md` (where a herd system plugs into our co
 
 **Rejected:** vertex animation textures and skeletons (lane 2: assets, clip cuts), boids and crowd simulation
 (state), lane 2's waypoint day schedule (water at midday, shade, bedding) for now: our time of day is the sun param,
-not t, so a schedule in t would fight it. Next: herds drawn to a slough or a bluff within their pasture (lane 3 lists
-the CPU helpers to add), cattle on the valley's native range (never PASTURE today).
+not t, so a schedule in t would fight it. Since built: toward midday (sun 30-52 deg) a herd's center is drawn to the
+near shore of a slough inside its pasture (85% of the way), so herds gather at water when the sun is high. Next:
+shade at bluffs, cattle on the valley's native range (never PASTURE today).
 
 **Numbers.** CPU follow 0.09 ms; GPU nothing measurable (K1 4.85 ms on, 5.11 off: the animals hide some grass).
 G1 byte-identical (no herd in its frame). Hot add of the system 118 ms.
