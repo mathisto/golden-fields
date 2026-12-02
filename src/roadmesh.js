@@ -95,7 +95,11 @@ function roadSide(u, ground, side) {
     const fh = hash(int(fcell.x).mul(19349663).bitXor(int(fcell.y).mul(83492791)).add(7));
     const dotR = length(fract(fq).sub(0.5));
     const isFlower = step(0.965, fh).mul(float(1).sub(step(0.16, dotR)));
-    const g0 = mix(verge, ditch, wet.mul(0.7).add(0.3)).mul(mix(0.8, 1.15, n));
+    // (smooth mottling, not the asphalt's hashed 25 cm cells, which tiled the ground between the grass tufts; and
+    // darker up close, where the eye looks down past the blades to shaded thatch)
+    const nG = gnoiseNode(int(1721), p.xz.div(0.45)).mul(0.6).add(gnoiseNode(int(1723), p.xz.div(1.7)).mul(0.4));
+    const thatch = mix(float(0.62), float(1), smoothstep(6, 30, dist));
+    const g0 = mix(verge, ditch, wet.mul(0.7).add(0.3)).mul(mix(0.8, 1.15, nG.mul(0.5).add(0.5))).mul(thatch);
     const g1 = mix(g0, flower, isFlower.mul(float(1).sub(smoothstep(15, 40, dist))));
     c = mix(c, g1, grass);
     const lit = addLamps(shade(u, c, N, p), poolLight(u, p, N).add(headLight(u, p)), c); // lamps and headlights at night
