@@ -41,6 +41,9 @@ export async function getGPU() {
 
   const renderer = new WebGPURenderer({
     antialias: true,
+    // an opaque canvas: alpha-to-coverage leaves alpha < 1 on partly covered petal pixels, which a premultiplied
+    // canvas lets the page (and any PNG viewer) show through as white specks
+    alpha: false,
     trackTimestamp: true,
     powerPreference: 'high-performance',
     requiredLimits,

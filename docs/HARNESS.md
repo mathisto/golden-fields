@@ -282,3 +282,9 @@ A fly camera. **Left-drag** to look. **Right- or middle-drag** to pan. **Scroll*
 speed. Speeds scale with height above ground, so zooming out to see the whole field stays quick. Moving or looking
 leaves the golden camera; the URL then carries the free camera. The canvas is always the largest 32:9 rectangle in
 the window, so what is on screen is what shots capture.
+- **Opaque output and fresh-load baselines (2026-12-02).** The canvas was premultiplied (three's default): petal
+  pixels from alpha-to-coverage kept alpha < 1, so the page and any PNG viewer showed white specks through the canola
+  (they looked like a lighting bug at night). The renderer is now `alpha: false` and `shot` writes alpha 255; RGB is
+  unchanged, so the G1 hash moved once (now `c0a4da43...`). A fresh page load is the reference: two fresh loads give
+  identical bytes, but a page that has taken a few hundred hot reloads can drift by a few levels inside the clouds.
+  Reload the page before recording a new golden hash.

@@ -49,7 +49,11 @@ export async function capture(renderer, scene, camera, w, h) {
     for (let y = 0; y < h; y++) tight.set(px.subarray(y * stride, y * stride + row), y * row);
     px = tight;
   }
-  return new Uint8Array(px.buffer, px.byteOffset, row * h);
+  const rgba = new Uint8Array(px.buffer, px.byteOffset, row * h);
+  // the screen is opaque (gpu.js alpha: false); alpha-to-coverage leaves alpha < 1 on petal edges in the target,
+  // which PNG viewers would show as white specks
+  for (let i = 3; i < rgba.length; i += 4) rgba[i] = 255;
+  return rgba;
 }
 
 export async function sha256(bytes) {
