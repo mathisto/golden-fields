@@ -39,7 +39,7 @@ export function sloughCellCpu(p, ci, cj) {
   if (p.rail > 0.5 && Math.abs(cx - p.railX) < R * aspect + 25) return null; // none on the rail line
   return { cx, cz, R, aspect, rot, id: hash2(seed + 99991, ci, cj) % 65521 };
 }
-function edgeCpu(id, th) { return 1 + 0.18 * gnoise(SALT + id, Math.cos(th) * 1.6 + id * 0.31, Math.sin(th) * 1.6); }
+export function edgeCpu(id, th) { return 1 + 0.18 * gnoise(SALT + id, Math.cos(th) * 1.6 + id * 0.31, Math.sin(th) * 1.6); }
 export function listSloughs(p, x, z, range, out) {
   const S = p.sloughCell;
   out.length = 0;

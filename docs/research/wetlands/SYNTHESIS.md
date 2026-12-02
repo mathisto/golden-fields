@@ -1,0 +1,30 @@
+# Wetlands and ditches: synthesis and lead review (2026-12-02)
+
+Lanes: `01-waterfowl.md` (species, numbers, behavior; written from recall, nothing VERIFIED: re-check before tuning),
+`02-wildflowers.md` (July roadside flowers; the mowing schedule VERIFIED from saskatchewan.ca, densities UNVERIFIED),
+`03-integration.md` (where both plug into our code).
+
+## Lead review (this wins over the lanes)
+
+### Waterfowl (built: `src/waterfowl.js`)
+
+- **Who and where.** 45% of sloughs carry birds seen from the road (lane 1: 30-50%). Dabbling ducks, 2-11 per slough,
+  in July's brown eclipse plumage (no green heads: lane 1), circulate slowly (0.05-0.25 m/s) 3-12 m inside the
+  cattail rim, drifting in and out, and tip up to feed a few seconds in every half minute. Coots (0-8) sit further out
+  on open water and dive for 10-30 s at a time (gone from view). On about one occupied slough in six a hen leads a
+  line of 4-9 ducklings (lane 1), each where the hen was a few seconds earlier: follow-the-leader in closed form.
+- **Drawing.** Its own small template (a ringed body riding low, neck, head and bill, tail), not the flat bird
+  template (lane 3: a swimmer drawn with it vanishes edge-on). Rounded normals, a darker back, the coot's white bill.
+  Pixel clamp at 1.2 px with coverage as opacity.
+- **Not yet:** V-wakes behind swimmers (lane 3: a separate transparent mesh), ducks flying low between sloughs,
+  geese, grebes.
+- **Numbers.** 141 birds on 13 sloughs within 1.6 km of G1; CPU 0.25 ms (the slough edge noise, two calls per bird;
+  cache per slough if it grows); GPU nothing measurable; G1 byte-identical. View W1.
+
+### Wildflowers (next)
+
+Lane 2's verified fact sets the layout: Saskatchewan mows a 4 m strip beside the shoulder of Highway 1 from June 7 to
+July 15, and four-lane ditches full width after that. So in July the flowers start 4-8 m out: sweet clover (yellow
+`#E8D44D`, white `#F2F0E2`, 1-1.8 m) in 40-400 m bands on the foreslope and ditch bottom, alfalfa (`#7A5BB5`) in
+patches near field approaches, scattered gaillardia, coneflower and oxeye on the backslope. Lane 3: a new material
+(`ditchflowers.js`) on a sparse grid, not a branch in the ditch grass (6 M grass vertices would pay for it).

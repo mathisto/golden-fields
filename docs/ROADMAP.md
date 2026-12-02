@@ -108,6 +108,7 @@ Stop starting big work near the deadline; leave everything committed with a hand
 | Rays | crepuscular rays in the sky: the air under the cumulus loses its in-scattered light where clouds shade it, so a low sun's glow dims and breaks up under broken cloud (subtle with fair-weather cumulus, as in nature); east-west shelterbelts; view C1 | +0.1 ms when active; G1 unchanged |
 | Cattle | herds on the grazed pastures: a drifting herd of black, red, baldy and Charolais cows grazing heads-down with calves at foot, some lying (more at midday), legs swinging on a walking bout, tails flicking; a row of dots from the highway; view K1 | 0.09 ms CPU; GPU nothing measurable; G1 unchanged |
 | Storms | distant cumulonimbus redrawn as lit billboards: billowed towers on a flat dark base, flanking turrets, a lens anvil streaming downwind, rain streaks, pink at sunset; ready but off by default (`storms`); view S2 | 0.065 ms with a storm in view |
+| Waterfowl | the sloughs come alive: brown July ducks circulating along the cattails and tipping up to feed, coots diving out on the water, a hen leading a line of ducklings; view W1 | 0.25 ms CPU; G1 unchanged |
 | Fixes | template coordinates from `positionGeometry` (a `positionLocal` varying carries world coordinates once `positionNode` is set): car and bale shadows, bale shading, pole normals, turbine haze; the terrain grid follows the camera | golden hash unchanged by the terrain move |
 
 Whole frame (5120x1440, latest): G1 6.2-6.4 ms, pea field 4.3 ms, bale field 4.2 ms, near a bluff 5.6 ms, C1 (rays)

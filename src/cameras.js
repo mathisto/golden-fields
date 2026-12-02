@@ -41,6 +41,7 @@ export const GOLDEN = {
   T1: { label: 'T1 twilight: blue hour at -5 deg, a mauve sky over the canola, beacons coming on', cam: { x: 22, z: 0, h: 1.35, yaw: -90, pitch: -1.5 }, t: 0, set: { plantLayout: 3, road: 1, sunElevation: -5, sunAzimuth: 195 } },
   C1: { label: 'C1 rays: a low sun ahead under broken cumulus, the shaded air dimming its glow', cam: { x: 22, z: 0, h: 1.6, yaw: 15, pitch: 6 }, t: 0, set: { plantLayout: 3, road: 1, sunElevation: 8, sunAzimuth: 195, cloudCover: 0.55 } },
   K1: { label: 'K1 cattle: Angus and baldies grazing a fenced pasture, calves at foot', cam: { x: -256, z: -610, h: 1.7, yaw: 180, pitch: -2 }, t: 100, set: { plantLayout: 3, road: 1, sunElevation: 25 } },
+  W1: { label: 'W1 a slough in the canola: brown July ducks along the cattails, coots out on the water', cam: { x: -500, z: -215, h: 6, yaw: 180, pitch: -7 }, t: 2429, set: { plantLayout: 3, road: 1, sunElevation: 20 } },
   S2: { label: 'S2 storms (off by default): a cumulonimbus 60 km south, anvil streaming downwind, flanking turrets', cam: { x: 22, z: 0, h: 1.6, yaw: 180, pitch: 10 }, t: 600, set: { plantLayout: 3, road: 1, storms: 1, sunElevation: 20, sunAzimuth: 250, cloudCover: 0.2 } },
   S1: { label: 'S1 a poplar shelterbelt across the canola: real trees near, the wall beyond', cam: { x: 1540, z: 250, h: 1.7, yaw: -155, pitch: 3 }, t: 30, set: { plantLayout: 3, road: 1 } },
   F2: { label: 'F2 patch at a grazing angle, car window', cam: { x: 0, z: 14, h: 1.35, yaw: 0, pitch: -2 }, t: 0, set: { plantLayout: 2, road: 0 } },

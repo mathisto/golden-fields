@@ -113,6 +113,7 @@ export const DEFAULTS = {
   moonAzimuth: 160, // deg (as sunAzimuth: 0 north, 90 east) // the sky's turn at t = 0 (17.6 h: a July evening, the galactic center due south)
   shelterbelts: 1, // field shelterbelts on the north-south quarter lines (shelterbelts.js); 0 off, >1 more
   cattle: 1, // herds on the grazed pastures (cattle.js; 0 = none, up to 2 = twice the herds)
+  waterfowl: 1, // ducks, coots and broods on the sloughs (waterfowl.js; 0 = none)
   storms: 0, // EXPERIMENTAL, off: share of 70 km cells that grow a thunderstorm once every 4 h (storms.js)
   mirage: 1, // the hot-road mirage on sunny days (roadmesh.js)
   fences: 1, // pasture fences and the stop signs at grid-road crossings (roadside.js)
