@@ -42,6 +42,8 @@ export function createBridge(app) {
     cam.near = 0.1; cam.far = 20000; cam.updateProjectionMatrix();
     app.world.apply(state.params, state.t);
     app.world.follow(cam);
+    // snapshot what this shot renders, before any await
+    const snap = { t: state.t, golden: state.golden, cam: { ...state.cam }, params: { ...state.params } };
     const t0 = performance.now();
     const px = await capture(renderer, app.world.scene, cam, w, h);
     const captureMs = performance.now() - t0;
@@ -56,7 +58,7 @@ export function createBridge(app) {
     return {
       px, w, h,
       m: {
-        t: state.t, golden: state.golden, cam: { ...state.cam }, params: { ...state.params }, size: [w, h],
+        ...snap, size: [w, h],
         gold: {
           share: +full.share.toFixed(5), lumaMean: +full.goldLumaMean.toFixed(5),
           lowerHalfShare: +lower.share.toFixed(5), lowerHalfLumaMean: +lower.goldLumaMean.toFixed(5),
@@ -84,11 +86,13 @@ export function createBridge(app) {
       state.params[k] = Number(v);
     }
     if (opts.t !== undefined) state.t = Number(opts.t);
+    app.busy = (app.busy || 0) + 1; // the live loop holds still while a shot is in flight
     try {
       return await fn();
     } finally {
       Object.assign(state.params, snap.params); Object.assign(state.cam, snap.cam);
       state.golden = snap.golden; state.t = snap.t;
+      app.busy--;
       app.changed(); // re-sync URL and panel, in case a panel touch mid-shot synced the temporary state
     }
   }

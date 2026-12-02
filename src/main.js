@@ -126,6 +126,7 @@ function renderNow() {
 // Rendering continuously keeps the frame-time readout live; the scene itself only depends on state.
 function loop(ts) {
   if (disposed) return;
+  if (app.busy) { lastTs = ts; raf = requestAnimationFrame(loop); return; } // a shot owns the state right now
   const dt = lastTs ? Math.min((ts - lastTs) / 1000, 0.1) : 0;
   if (dt > 0) frame.fps = frame.fps ? frame.fps * 0.9 + (1 / dt) * 0.1 : 1 / dt;
   lastTs = ts;
