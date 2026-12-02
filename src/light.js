@@ -2,10 +2,10 @@
 // its own lights. Placeholder model for M0/M1: Lambert + ambient, optional translucency, aerial perspective.
 // Sun light is tinted by the atmosphere (warm at low sun) and blocked by the cloud field (cloud shadows); the fog
 // haze is the atmosphere's own in-scattering toward that point, so distant ground melts into the actual horizon.
-import { max, abs, dot, mix, cameraPosition, vec3, normalize } from 'three/tsl';
+import { max, abs, dot, mix, cameraPosition, vec3, normalize, float } from 'three/tsl';
 import { displayKnee } from './atmosphere.js';
 
-export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null, transmit = 0 } = {}) {
+export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null, transmit = 0, hemi = 0 } = {}) {
   const ndl = dot(N, u.sunDir);
   // translucent surfaces (petals) also catch light from behind
   const lambert = max(ndl, 0).add(max(ndl.negate(), 0).mul(translucent));
@@ -23,7 +23,10 @@ export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null, tr
   if (sunMul) sun = sun.mul(sunMul); // extra direct-sun occlusion a caller knows about (bluff shadows on plants)
   // moonlight: a second, weak, shadowless light (0 when the moon is new or down)
   const moon = max(dot(N, u.moonDir), 0).add(max(dot(N, u.moonDir).negate(), 0).mul(translucent)).mul(u.moonLight);
-  const lit = mix(vec3(u.nightFade), sun.add(moon).add(u.skyTint.mul(u.ambientGain)), u.lighting);
+  // hemi (opt-in): the sky lights from above and the ground bounces less from below, so a crown's top and underside
+  // differ and a trunk's sides are not as bright as a sky-facing surface (trees; trees-near SYNTHESIS)
+  const amb = hemi ? u.skyTint.mul(u.ambientGain).mul(mix(float(1), mix(float(0.4), float(1.15), N.y.mul(0.5).add(0.5)), hemi)) : u.skyTint.mul(u.ambientGain);
+  const lit = mix(vec3(u.nightFade), sun.add(moon).add(amb), u.lighting);
   const c = base.mul(lit).mul(u.exposure);
   // aerial perspective from the same atmosphere that draws the sky: distant ground melts into the real horizon
   const ap = u.atmo.aerial(worldPos, cameraPosition);

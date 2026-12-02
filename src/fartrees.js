@@ -142,7 +142,7 @@ export function createFarTrees(u) {
       const isTrunk = trunk.mul(float(1).sub(crown));
       const base = mix(leaf.mul(vari).mul(ao).mul(1.2), bark, isTrunk);
       // coverage goes to alpha to coverage (MSAA): soft, stable edges without TAA
-      return vec4(shade(u, base, N, positionWorld, { translucent: float(0.35).mul(float(1).sub(isTrunk)), transmit: u.leafGlow.mul(0.6).mul(float(1).sub(isTrunk)) }), alpha);
+      return vec4(shade(u, base, N, positionWorld, { translucent: float(0.35).mul(float(1).sub(isTrunk)), transmit: u.leafGlow.mul(0.6).mul(float(1).sub(isTrunk)), hemi: 0.7 }), alpha);
     })();
   }
   const geo = new THREE.BufferGeometry();

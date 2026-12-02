@@ -194,7 +194,7 @@ export function createTrees(u) {
       const chalk = mix(cBark, cBark.mul(vec3(0.9, 1.0, 0.86)), tintN.mul(0.6));
       const rough = smoothstep(1.6, 0.0, vAlong).mul(vTrunk);
       const c = mix(chalk.mul(float(1).sub(marks)), vec3(0.32, 0.31, 0.28), rough.mul(0.65)).mul(mix(0.7, 1.0, vTrunk));
-      return shade(u, c, normalize(vN).mul(faceDirection), vPos);
+      return shade(u, c, normalize(vN).mul(faceDirection), vPos, { hemi: 1 });
     })();
   }
   const wood = new THREE.Mesh(templateGeometry(AXES * (SEG + 1) * 2, stripIndex(AXES, SEG)), woodMat);
@@ -319,7 +319,7 @@ export function createTrees(u) {
       const c0 = mix(cLeaf, cLeafUnder.mul(1.15), vUnder.mul(0.75)).mul(vAO).mul(L.shade); // leaf to leaf
       // the tilt fades with the leaves themselves (sub-pixel leaves must not sparkle)
       const tilt = L.tilt.mul(1.1).mul(float(1).sub(smoothstep(0.2 / LG, 0.5 / LG, fw)));
-      return vec4(shade(u, c0, normalize(normalize(vN).mul(faceDirection).add(tilt)), vPos, { translucent: 0.45, sunMul: vSunT, transmit: u.leafGlow }), alpha);
+      return vec4(shade(u, c0, normalize(normalize(vN).mul(faceDirection).add(tilt)), vPos, { translucent: 0.45, sunMul: vSunT, transmit: u.leafGlow, hemi: 1 }), alpha);
     })();
     leafMat.alphaTest = 0;
     leafMat.alphaToCoverage = true;
