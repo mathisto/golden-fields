@@ -12,7 +12,7 @@ import {
 import { palette } from '../palette.js';
 import { shade } from '../light.js';
 import { windAt } from '../wind.js';
-import { roadD } from '../road.js';
+import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
 
 const NR = 96; // rings, log-spaced
@@ -79,7 +79,7 @@ export function createCanopy(u, groundH) {
     return shade(u, mix(gap, gold, sel).mul(sheen), N, p);
   })();
   // no canopy over the road and its ditch
-  mat.opacityNode = Fn(() => float(1).sub(u.road.mul(float(1).sub(step(u.fieldEdge, abs(roadD(u, positionWorld.xz))))))
+  mat.opacityNode = Fn(() => float(1).sub(u.road.mul(float(1).sub(step(u.fieldEdge, roadClear(u, positionWorld.xz)))))
     .mul(step(0, bluffSD(u, positionWorld.xz))))(); // and none inside bluffs
   mat.alphaTest = 0.5;
   const mesh = new THREE.Mesh(annulus(), mat);

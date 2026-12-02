@@ -11,7 +11,7 @@
 import { Fn, float, int, uint, vec2, cos, sin, atan, length, min, abs, mix, pow, select, floor, sqrt } from 'three/tsl';
 import { hash2, gnoise } from './noise.js';
 import { hash2Node, gnoiseNode } from './noise-gpu.js';
-import { roadDcpu, roadD } from './road.js';
+import { roadDcpu, roadD, roadClearCpu } from './road.js';
 
 const SALT = 31337;
 const U32 = 4294967296;
@@ -28,7 +28,7 @@ export function bluffCellCpu(p, ci, cj) {
   const R = p.bluffRMin + (p.bluffRMax - p.bluffRMin) * Math.pow(r(4), 1.6);
   const aspect = 1 + r(5) * (p.bluffElong - 1);
   const rot = r(6) < 0.5 ? Math.round(r(7)) * Math.PI * 0.5 + (r(8) - 0.5) * 0.25 : r(7) * Math.PI;
-  if (p.road > 0.5 && Math.abs(roadDcpu(p, cx, cz)) < R * aspect + p.fieldEdge + 12) return null;
+  if (p.road > 0.5 && roadClearCpu(p, cx, cz) < R * aspect + p.fieldEdge + 12) return null;
   const H = p.treeHeightMin + (p.treeHeightMax - p.treeHeightMin) * r(9);
   return { ci, cj, cx, cz, R, aspect, rot, H, id: hash2(seed + 99991, ci, cj) % 65521 };
 }
@@ -70,7 +70,7 @@ export function listBluffs(p, x, z, range, out) {
 }
 
 // ---------- GPU twin ----------
-const cellFn = Fn(({ xz, ci, cj, seed, S, density, rMin, rMax, elong, hillWl, road, roadX, curve, curveLen, edgeMin }) => {
+const cellFn = Fn(({ xz, ci, cj, seed, S, density, rMin, rMax, elong, hillWl, road, roadX, curve, curveLen, edgeMin, off }) => {
   const s2 = seed.add(SALT);
   const r = (k) => float(hash2Node(s2.add(k * 7919), ci, cj)).mul(1 / U32);
   const moist = gnoiseNode(seed, vec2(float(ci).add(0.5).mul(S), float(cj).add(0.5).mul(S)).div(hillWl));
@@ -81,7 +81,7 @@ const cellFn = Fn(({ xz, ci, cj, seed, S, density, rMin, rMax, elong, hillWl, ro
   const aspect = float(1).add(r(5).mul(elong.sub(1)));
   const rot = select(r(6).lessThan(0.5), floor(r(7).add(0.5)).mul(Math.PI * 0.5).add(r(8).sub(0.5).mul(0.25)), r(7).mul(Math.PI));
   const id = hash2Node(s2.add(99991), ci, cj).mod(uint(65521));
-  const dRoad = abs(roadD({ roadX, roadCurve: curve, roadCurveLen: curveLen }, vec2(cx, cz)));
+  const dRoad = abs(roadD({ roadX, roadCurve: curve, roadCurveLen: curveLen }, vec2(cx, cz))).sub(off).max(0);
   const present = r(1).lessThan(prob).and(road.lessThan(0.5).or(dRoad.greaterThanEqual(R.mul(aspect).add(edgeMin))));
   const d0 = xz.sub(vec2(cx, cz));
   const c = cos(rot.negate()), sn = sin(rot.negate());
@@ -95,22 +95,22 @@ const cellFn = Fn(({ xz, ci, cj, seed, S, density, rMin, rMax, elong, hillWl, ro
 }, {
   xz: 'vec2', ci: 'int', cj: 'int', seed: 'int', S: 'float', density: 'float', rMin: 'float', rMax: 'float',
   elong: 'float', hillWl: 'float', road: 'float', roadX: 'float', curve: 'float', curveLen: 'float', edgeMin: 'float',
-  return: 'float',
+  off: 'float', return: 'float',
 });
 function max2(a, b) { return select(a.greaterThan(b), a, float(b)); }
 
-const sdFn = Fn(({ xz, seed, S, density, rMin, rMax, elong, hillWl, road, roadX, curve, curveLen, edgeMin, on }) => {
+const sdFn = Fn(({ xz, seed, S, density, rMin, rMax, elong, hillWl, road, roadX, curve, curveLen, edgeMin, on, off }) => {
   const ci0 = int(floor(xz.x.div(S).sub(0.5)));
   const cj0 = int(floor(xz.y.div(S).sub(0.5)));
   let best = float(1e9);
   for (let di = 0; di < 2; di++) for (let dj = 0; dj < 2; dj++) {
     best = min(best, cellFn({ xz, ci: ci0.add(di), cj: cj0.add(dj), seed, S, density, rMin, rMax, elong, hillWl, road,
-      roadX, curve, curveLen, edgeMin }));
+      roadX, curve, curveLen, edgeMin, off }));
   }
   return select(on.greaterThan(0.5), best, float(1e9));
 }, {
   xz: 'vec2', seed: 'int', S: 'float', density: 'float', rMin: 'float', rMax: 'float', elong: 'float', hillWl: 'float',
-  road: 'float', roadX: 'float', curve: 'float', curveLen: 'float', edgeMin: 'float', on: 'float', return: 'float',
+  road: 'float', roadX: 'float', curve: 'float', curveLen: 'float', edgeMin: 'float', on: 'float', off: 'float', return: 'float',
 });
 
 // signed distance to the nearest bluff edge (m, negative inside), as a node
@@ -118,7 +118,7 @@ export function bluffSD(u, xz) {
   return sdFn({
     xz: vec2(xz), seed: int(u.seed), S: u.bluffCell, density: u.bluffDensity, rMin: u.bluffRMin, rMax: u.bluffRMax,
     elong: u.bluffElong, hillWl: u.hillWavelength, road: u.road, roadX: u.roadX, curve: u.roadCurve,
-    curveLen: u.roadCurveLen, edgeMin: u.fieldEdge.add(12), on: u.bluffs,
+    curveLen: u.roadCurveLen, edgeMin: u.fieldEdge.add(12), on: u.bluffs, off: u.roadOff,
   });
 }
 

@@ -16,7 +16,7 @@ import {
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { unitHeight } from './noise.js';
-import { groundYcpu, roadDcpu } from './road.js';
+import { groundYcpu, roadDcpu, roadClearCpu } from './road.js';
 import { windClock, windProfileCpu } from './wind.js';
 
 export const MAX_TURBINES = 256;
@@ -126,7 +126,7 @@ export function placeTurbines(p, cx, cz, out) {
     // farm mask: big patches of turbines, open prairie between
     const m = unitHeight(p.seed + 4040, p.farmScale, x, z) * 0.5 + 0.5;
     if (m < 1 - p.farmCover) continue;
-    if (p.road > 0.5 && Math.abs(roadDcpu(p, x, z)) < Math.max(80, D)) continue;
+    if (p.road > 0.5 && roadClearCpu(p, x, z) < Math.max(80, D)) continue;
     if (n >= MAX_TURBINES) break;
     const o = n * 4;
     out[o] = x; out[o + 1] = groundYcpu(p, x, z); out[o + 2] = z;

@@ -28,18 +28,23 @@ export function createDitchGrass(u, groundH) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const inst = instanceIndex;
   const ia = inst.mod(uint(NA)), ix = inst.div(uint(NA));
-  const side = select(ix.lessThan(uint(NX)), float(-1), float(1));
+  // four verges: 0/1 outer left/right, 2/3 the median sides of the left/right carriageway (divided highway only)
+  const vg = ix.div(uint(NX));
+  const side = select(vg.mod(uint(2)).equal(uint(0)), float(-1), float(1));
+  const innerV = vg.greaterThanEqual(uint(2));
   const k = ix.mod(uint(NX));
   // world-stable cell id along the road
   const cz = int(floor(u.grassZ0.div(CELL).add(0.5))).add(int(ia)); // round: z0 is a multiple of CELL
   const hk = (salt) => hash(uint(cz).mul(73856093).bitXor(uint(ix).mul(19349663)).bitXor(uint(int(u.seed).add(salt)).mul(83492791)));
   const z = float(cz).add(hk(1)).mul(CELL);
   const dAbs = float(XS.gravelEnd + 0.3).add(float(k).add(hk(2)).mul(CELL));
-  const xz = vec2(roadCenterX(u, z).add(side.mul(dAbs)), z);
+  const lateral = select(innerV, u.roadOff.sub(dAbs), u.roadOff.add(dAbs));
+  const xz = vec2(roadCenterX(u, z).add(side.mul(lateral)), z);
   const g = groundH(xz);
   const root = vec3(xz.x, g, xz.y);
   // verge only: up to a ragged line just under the canola edge
-  const inVerge = dAbs.lessThan(u.fieldEdge.add(hk(3).sub(0.3).mul(0.8))).and(u.road.greaterThan(0.5)).and(u.ditchGrass.greaterThan(0.5));
+  const inVerge = select(innerV, lateral.greaterThan(0.2), dAbs.lessThan(u.fieldEdge.add(hk(3).sub(0.3).mul(0.8))))
+    .and(u.road.greaterThan(0.5)).and(u.ditchGrass.greaterThan(0.5));
   // distance thinning (all, 1/2, 1/4, 1/8 at 15, 30, 50 m), survivors widen
   const dist = length(xz.sub(u.camPos.xz));
   const keep = select(dist.lessThan(15), float(1), select(dist.lessThan(30), float(0.5), select(dist.lessThan(50), float(0.25), float(0.125))));
@@ -99,7 +104,7 @@ export function createDitchGrass(u, groundH) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'ditch-grass';
   mesh.frustumCulled = false;
-  mesh.count = NA * NX * 2;
+  mesh.count = NA * NX * 4;
 
   function follow(camera) {
     u.grassZ0.value = Math.floor(camera.position.z / CELL) * CELL - (NA / 2) * CELL;

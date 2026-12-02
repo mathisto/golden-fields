@@ -24,7 +24,7 @@ import { palette } from '../palette.js';
 import { shade } from '../light.js';
 import { windAt } from '../wind.js';
 import { TILE, MAX_TILES } from './tiles.js';
-import { roadD } from '../road.js';
+import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
 
 const AXES = 7; // main + up to 6 side racemes
@@ -96,7 +96,7 @@ function plantCore(u, groundH, src, id) {
     fade = clamp(dmax.sub(d).div(dmax.mul(0.15)), 0, 1);
     // no crop on the road or in the ditch; a slightly ragged field edge
     const edge = u.fieldEdge.add(r(104).sub(0.5).mul(0.8));
-    fade = fade.mul(float(1).sub(u.roadMask.mul(float(1).sub(step(edge, abs(roadD(u, xz)))))));
+    fade = fade.mul(float(1).sub(u.roadMask.mul(float(1).sub(step(edge, roadClear(u, xz))))));
     // no crop under aspen bluffs (the bluff field); a ragged skirt of bare ground at the edge
     fade = fade.mul(step(u.bluffSkirt.add(r(105).mul(1.5)), bluffSD(u, xz)));
     // survivors widen so canopy coverage holds: density /4 at R0, /16 at R1 -> size x2, x4

@@ -89,19 +89,18 @@ Stop starting big work near the deadline; leave everything committed with a hand
 | B wind | one wind: a clock (integrated travel, no teleporting gusts), height profile and veer, four Kaimal gust bands; turbines read hub wind (6.7 m/s, 6.8 rpm), trees sample at 0.7 H, clouds drift at the cloud-level wind | canola compute 0.13 ms |
 | C sky | Hillaire LUT atmosphere and aerial perspective (replaces Preetham and fog); volumetric cumulus at half resolution; cloud shadows from the same weather map | near-bluff view 8.8 -> 5.3 ms; clouds 2.3 ms in a sky-heavy view |
 | F ditch grass | Tsushima blades in tufts on the verge, one wind | 0.46 ms at G1 |
-| D cars | traffic field (no overlaps, any t), 8 kinds incl. semis and B-trains, wheels, shadows, clearcoat and glints | 0.3 ms |
+| D cars | traffic field (no overlaps, any t), 8 kinds incl. semis and B-trains, wheels, shadows, clearcoat and glints; the four-lane divided highway with a grass median and a passing lane | 0.3 ms |
 
 Whole frame: G1 (car window) 4.7 ms, near a bluff 5.6 ms, sky-heavy 4.7 ms. Golden shots byte-identical on repeat
 (`fields.determinism`) after every system.
 
 **Open AUTO decisions worth Matt's eye** (all in `docs/DECISIONS.md`): `skyGain` 3 (sky tuned to the photos'
 horizon brightness), cloud drift at the physical wind (his live `cloudSpeed` 31 was ~4x; use `cloudWindScale`),
-gust bands stretched 4:1 along the wind (the far canopy now shows streaks, not blobs), traffic on a two-lane road
-while real Highway 1 is four-lane divided, `lighting` 0.67 limits cloud-shadow contrast.
+gust bands stretched 4:1 along the wind (the far canopy now shows streaks, not blobs), the divided highway's 30 m median (UNVERIFIED width), `lighting` 0.67 limits cloud-shadow contrast.
 
 **Note on Matt's live session:** his saved URL still carries old params (`sunElevation` 0.3, `cloudScale` 1100,
 `bluffValue` 0.38). New params take their defaults; "reset params" in the panel shows the run's defaults.
 
-**Next, in order:** the divided highway (median, two lanes each way; it also gives passing for free), canola pixel
+**Next, in order:** canola pixel
 cost (E), trees T4 near tier and T5 light (crown normals, gust silvering, bluff shadows), cloud lighting at low sun
 and the grade layer, then the backlog (sloughs, parcels, power poles, grain bins).

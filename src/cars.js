@@ -1,5 +1,5 @@
 // Cars on Highway 1 (track D, docs/research/cars/SYNTHESIS.md). Traffic is a field, not agents: every vehicle is a
-// pure function of (seed, t). Per direction, one lane = one stream whose vehicles all follow time-shifted copies of
+// pure function of (seed, t). Per lane, one stream whose vehicles all follow time-shifted copies of
 // one trajectory (constant lane speed), so they can never overlap (research lane 3). Slots of SLOT seconds hold
 // 0-3 vehicles at hashed headways; the slots near the camera are found by inverting position -> entry time.
 // Vehicles are chains of bodies (a semi is a tractor plus a trailer; a B-train two hoppers; a pickup may tow an RV).
@@ -14,7 +14,7 @@ import {
 } from 'three/tsl';
 import { shade } from './light.js';
 import { hash2 } from './noise.js';
-import { roadCenterXcpu, groundYcpu } from './road.js';
+import { roadCenterXcpu, groundYcpu, roadOffCpu } from './road.js';
 
 const MAXB = 256, MAXW = 1536;
 const SLOT = 9; // s
@@ -63,14 +63,18 @@ const U32 = 4294967296;
 const rnd = (seed, a, b, k) => hash2(seed + k * 7919, a, b) / U32;
 
 // ---------- CPU: the traffic field ----------
-// direction d: 0 drives toward +z in the right lane (x - LANE), 1 toward -z (x + LANE)
-function laneSpeed(p, d) { return (p.trafficSpeed / 3.6) * (d === 0 ? 1 : 0.965); }
+// direction d: 0 drives toward +z (carriageway at -off), 1 toward -z (+off). lane 0 is the right lane (everything,
+// a little under the limit: trucks set its pace), lane 1 the passing lane of a divided highway (light vehicles, a
+// little over): the fast stream overtakes the slow one by relative motion, with no lane changes and no overlaps.
+function laneSpeed(p, d, lane) { return (p.trafficSpeed / 3.6) * (lane === 0 ? 0.95 : 1.06) * (d === 0 ? 1 : 0.985); }
 
-function slotVehicles(p, d, k) {
-  const seed = p.seed * 31 + 9001 + d * 104729;
-  const r = (j) => rnd(seed, k, d, j);
+function slotVehicles(p, d, lane, k) {
+  const seed = p.seed * 31 + 9001 + d * 104729 + lane * 15485863;
+  const r = (j) => rnd(seed, k, d * 2 + lane, j);
   const u = r(1);
-  const busy = p.trafficDensity; // fraction of slots holding anything
+  const divided = p.roadDivided > 0.5;
+  // fraction of slots holding anything: ~70% of the flow keeps right on a divided highway
+  const busy = p.trafficDensity * (divided ? (lane === 0 ? 0.75 : 0.35) : 1);
   if (u >= busy) return [];
   const m = u < busy * 0.62 ? 1 : u < busy * 0.9 ? 2 : 3;
   const head = [0];
@@ -82,7 +86,8 @@ function slotVehicles(p, d, k) {
     const kr = r(20 + j);
     let kind = KINDS.length - 1;
     for (let i = 0; i < KCUM.length; i++) if (kr < KCUM[i]) { kind = i; break; }
-    out.push({ tk: k * SLOT + start + head[j], kind, id: (k * 4 + j) * 2 + d, seed: hash2(seed + 77, k, j) });
+    if (lane === 1 && kind > 4) kind = Math.floor(r(30 + j) * 5); // the passing lane: light vehicles only
+    out.push({ tk: k * SLOT + start + head[j], kind, id: ((k * 4 + j) * 2 + d) * 2 + lane, seed: hash2(seed + 77, k, j), lane });
   }
   return out;
 }
@@ -90,16 +95,16 @@ function slotVehicles(p, d, k) {
 export function trafficAt(p, t, camX, camZ, R) {
   const vehicles = [];
   if (p.traffic < 0.5 || p.road < 0.5) return vehicles;
-  for (let d = 0; d < 2; d++) {
-    const W = laneSpeed(p, d);
-    const z0 = d === 0 ? 0 : 20000; // stream origins: z = +-(t - tk) W -/+ offset
+  for (let d = 0; d < 2; d++) for (let lane = 0; lane < (p.roadDivided > 0.5 ? 2 : 1); lane++) {
+    const W = laneSpeed(p, d, lane);
+    const z0 = (d === 0 ? 0 : 20000) + lane * 7000; // stream origins: z = +-(t - tk) W -/+ offset
     const zOf = (tk) => (d === 0 ? (t - tk) * W - z0 : z0 - (t - tk) * W);
     // entry-time window that puts a vehicle within [camZ - R, camZ + R]
     const tkA = d === 0 ? t - (camZ + R + z0) / W : t - (z0 - (camZ - R)) / W;
     const tkB = d === 0 ? t - (camZ - R + z0) / W : t - (z0 - (camZ + R)) / W;
     const k0 = Math.floor(Math.min(tkA, tkB) / SLOT) - 1, k1 = Math.floor(Math.max(tkA, tkB) / SLOT) + 1;
     for (let k = k0; k <= k1; k++) {
-      for (const v of slotVehicles(p, d, k)) {
+      for (const v of slotVehicles(p, d, lane, k)) {
         const z = zOf(v.tk);
         if (Math.abs(z - camZ) > R) continue;
         vehicles.push({ ...v, d, z, s: (t - v.tk) * W, speed: W });
@@ -274,6 +279,7 @@ export function createCars(u) {
     if (!group.visible) return;
     const cam = camera.position;
     const list = trafficAt(p, t, cam.x, cam.z, p.trafficRange);
+    const off = roadOffCpu(p);
     const A0 = b0.value.array, A1 = b1.value.array, A2 = b2.value.array, Q0 = w0.value.array, Q1 = w1.value.array;
     let nb = 0, nw = 0;
     for (const v of list) {
@@ -292,7 +298,7 @@ export function createCars(u) {
         const Lb = P[0] * sz;
         const zc = v.z - dir * (back + Lb / 2);
         const slope = (p.roadCurve * 2 * Math.PI / p.roadCurveLen) * Math.cos(2 * Math.PI * zc / p.roadCurveLen);
-        const x = roadCenterXcpu(p, zc) - dir * LANE;
+        const x = roadCenterXcpu(p, zc) - dir * (off + (v.lane === 0 ? LANE : -LANE));
         const yaw = Math.atan2(slope * dir, dir);
         const y = groundYcpu(p, x, zc);
         A0[nb * 4] = x; A0[nb * 4 + 1] = y; A0[nb * 4 + 2] = zc; A0[nb * 4 + 3] = yaw;

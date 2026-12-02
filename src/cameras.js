@@ -8,12 +8,13 @@ import { groundYcpu } from './road.js';
 
 export const GOLDEN = {
   // Road views: the road runs along z through x = 0, traffic toward -z keeps right, so the passenger window
-  // (the photos' viewpoint) looks toward +x, which is yaw -90.
-  G1: { label: 'G1 car window: ditch, then canola 20 m to the horizon', cam: { x: 2.3, z: 0, h: 1.35, yaw: -90, pitch: -1.5 }, t: 0, set: { plantLayout: 3, road: 1 } },
-  G2: { label: 'G2 far band 500 m-2 km, near-horizontal', cam: { x: 2.3, z: 0, h: 1.35, yaw: -70, pitch: -0.3 }, t: 0, set: { plantLayout: 3, road: 1 } },
-  G3: { label: 'G3 ditch edge, 2 m from the canola, looking down ~38 deg', cam: { x: 17, z: 0, h: 1.7, yaw: -90, pitch: -38 }, t: 0, set: { plantLayout: 3, road: 1 } },
-  G4: { label: 'G4 just inside the field edge, eye 1.7 m', cam: { x: 22, z: -10, h: 1.7, yaw: -70, pitch: -15 }, t: 0, set: { plantLayout: 3, road: 1 } },
-  G6: { label: 'G6 along the road from the gravel shoulder: ditch, shoulder, edge line', cam: { x: 5.6, z: 0, h: 1.7, yaw: 0, pitch: -5 }, t: 0, set: { plantLayout: 3, road: 1 } },
+  // (the photos' viewpoint) looks toward +x, which is yaw -90. Since the divided highway (median 30 m) the -z
+  // carriageway is centered at x = +19.7, so the road views sit 19.7 m further out than their two-lane originals.
+  G1: { label: 'G1 car window: ditch, then canola 20 m to the horizon', cam: { x: 22.0, z: 0, h: 1.35, yaw: -90, pitch: -1.5 }, t: 0, set: { plantLayout: 3, road: 1 } },
+  G2: { label: 'G2 far band 500 m-2 km, near-horizontal', cam: { x: 22.0, z: 0, h: 1.35, yaw: -70, pitch: -0.3 }, t: 0, set: { plantLayout: 3, road: 1 } },
+  G3: { label: 'G3 ditch edge, 2 m from the canola, looking down ~38 deg', cam: { x: 36.7, z: 0, h: 1.7, yaw: -90, pitch: -38 }, t: 0, set: { plantLayout: 3, road: 1 } },
+  G4: { label: 'G4 just inside the field edge, eye 1.7 m', cam: { x: 41.7, z: -10, h: 1.7, yaw: -70, pitch: -15 }, t: 0, set: { plantLayout: 3, road: 1 } },
+  G6: { label: 'G6 along the road from the gravel shoulder: ditch, shoulder, edge line', cam: { x: 25.3, z: 0, h: 1.7, yaw: 0, pitch: -5 }, t: 0, set: { plantLayout: 3, road: 1 } },
   P1: { label: 'P1 one plant, side on', cam: { x: 0, z: 2.6, h: 0.62, yaw: 0, pitch: 0 }, t: 0, set: { plantLayout: 0, road: 0 } },
   P2: { label: 'P2 contact sheet, 10 plants', cam: { x: 0, z: 5.2, h: 0.62, yaw: 0, pitch: 0 }, t: 0, set: { plantLayout: 1, road: 0 } },
   P3: { label: 'P3 one plant from above, 1.7 m eye', cam: { x: 0, z: 0.9, h: 1.7, yaw: 0, pitch: -45 }, t: 0, set: { plantLayout: 0, road: 0 } },

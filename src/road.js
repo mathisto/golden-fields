@@ -3,6 +3,10 @@
 //   roadCenterX(z)  centerline, straight with an optional gentle curve (prairie roads run on the survey grid;
 //                   they curve where they drop into valleys)
 //   roadD(x, z)     signed distance from the centerline (m)
+//   divided         Highway 1 is four-lane divided (cars research lane 1): two carriageways, each exactly the
+//                   two-lane cross-section below, centered at +-off from the centerline across a depressed median.
+//                   roadDist = distance to the nearer carriageway center (the profile and the paint);
+//                   roadClear = distance beyond the road zone, 0 inside the median (what plants keep out of)
 //   groundY(x, z)   terrain with the road prism cut in: embankment, foreslope, ditch, backslope
 // Cross-section (06-real-prairie.md 5.2, 7): 3.7 m lanes, paved shoulder, gravel shoulder 0.8-1.0 m above the
 // field, then the ditch; canola starts at fieldEdge. Ditch slopes and marking colors are UNVERIFIED (5.2, 5.3).
@@ -18,6 +22,9 @@ export const XS = {
 };
 
 // ---------- CPU twin ----------
+// carriageway offset from the centerline: half the median (between inner pavement edges) plus the paved half-width
+export function roadOffCpu(p) { return p.roadDivided > 0.5 ? p.roadMedian / 2 + XS.pavedEnd : 0; }
+export function roadClearCpu(p, x, z) { return Math.max(Math.abs(roadDcpu(p, x, z)) - roadOffCpu(p), 0); }
 export function roadCenterXcpu(p, z) {
   return p.roadX + p.roadCurve * Math.sin((2 * Math.PI * z) / p.roadCurveLen);
 }
@@ -32,10 +39,17 @@ function profileCpu(p, ad) {
   const back = -p.ditchDepth * (1 - s(XS.ditchEnd, XS.backTop, ad));
   return ad < XS.ditchStart ? fore : back;
 }
+// inside a median the two carriageways' foreslopes meet in one swale: beyond the gravel, the distance is stretched
+// so the ditch bottom (11.5 m) lands on the median's center
+function medianRemapCpu(ad, inner, off) {
+  if (!inner || ad <= XS.gravelEnd) return ad;
+  return XS.gravelEnd + ((ad - XS.gravelEnd) * (11.5 - XS.gravelEnd)) / Math.max(off - XS.gravelEnd, 1);
+}
 export function groundYcpu(p, x, z) {
   const terr = unitHeight(p.seed, p.hillWavelength, x, z) * p.hillAmp;
   if (p.road < 0.5) return terr;
-  const ad = Math.abs(roadDcpu(p, x, z));
+  const off = roadOffCpu(p), ra = Math.abs(roadDcpu(p, x, z));
+  const ad = medianRemapCpu(Math.abs(ra - off), ra < off, off);
   if (ad >= XS.blendEnd) return terr;
   const cx = roadCenterXcpu(p, z);
   const base = unitHeight(p.seed, p.hillWavelength, cx, z) * p.hillAmp;
@@ -55,9 +69,15 @@ const signedD = Fn(({ xz, roadX, curve, curveLen }) => {
   return xz.x.sub(centerX({ z: xz.y, roadX, curve, curveLen })).mul(cos(atan(slope)));
 }, { xz: 'vec2', roadX: 'float', curve: 'float', curveLen: 'float', return: 'float' });
 
-const ground = Fn(({ xz, seed, wavelength, amp, road, roadX, curve, curveLen, embank, ditch }) => {
+// inside a median: one swale (see medianRemapCpu)
+function medianRemap(ad, ra, off) {
+  const st = float(XS.gravelEnd).add(ad.sub(XS.gravelEnd).mul(11.5 - XS.gravelEnd).div(off.sub(XS.gravelEnd).max(1)));
+  return select(ra.lessThan(off).and(ad.greaterThan(XS.gravelEnd)), st, ad);
+}
+const ground = Fn(({ xz, seed, wavelength, amp, road, roadX, curve, curveLen, embank, ditch, off }) => {
   const terr = unitHeightNode(seed, wavelength, xz).mul(amp);
-  const ad = abs(signedD({ xz, roadX, curve, curveLen }));
+  const ra = abs(signedD({ xz, roadX, curve, curveLen }));
+  const ad = medianRemap(abs(ra.sub(off)), ra, off);
   const cx = centerX({ z: xz.y, roadX, curve, curveLen });
   const base = unitHeightNode(seed, wavelength, vec2(cx, xz.y)).mul(amp);
   const fore = mix(embank, ditch.negate(), smoothstep(XS.gravelEnd, XS.ditchStart, ad));
@@ -68,7 +88,7 @@ const ground = Fn(({ xz, seed, wavelength, amp, road, roadX, curve, curveLen, em
   return select(road.greaterThan(0.5), roadY, terr);
 }, {
   xz: 'vec2', seed: 'int', wavelength: 'float', amp: 'float', road: 'float', roadX: 'float', curve: 'float',
-  curveLen: 'float', embank: 'float', ditch: 'float', return: 'float',
+  curveLen: 'float', embank: 'float', ditch: 'float', off: 'float', return: 'float',
 });
 
 export function roadCenterX(u, z) {
@@ -77,11 +97,20 @@ export function roadCenterX(u, z) {
 export function roadD(u, xz) {
   return signedD({ xz: vec2(xz), roadX: u.roadX, curve: u.roadCurve, curveLen: u.roadCurveLen });
 }
+// distance to the nearer carriageway center (= |roadD| when undivided)
+export function roadDist(u, xz) { return abs(abs(roadD(u, xz)).sub(u.roadOff)); }
+// the distance the cross-section profile uses (the median remapped to one swale)
+export function roadProfileDist(u, xz) {
+  const ra = abs(roadD(u, xz));
+  return medianRemap(abs(ra.sub(u.roadOff)), ra, u.roadOff);
+}
+// distance beyond the road zone; 0 inside the median, so nothing grows there
+export function roadClear(u, xz) { return abs(roadD(u, xz)).sub(u.roadOff).max(0); }
 // the composite ground: terrain with the road prism cut in (terrainH is kept for the signature; the function
 // evaluates the terrain itself)
 export function makeGround(u) {
   return (xz) => ground({
     xz: vec2(xz), seed: int(u.seed), wavelength: u.hillWavelength, amp: u.hillAmp, road: u.road, roadX: u.roadX,
-    curve: u.roadCurve, curveLen: u.roadCurveLen, embank: u.roadEmbank, ditch: u.ditchDepth,
+    curve: u.roadCurve, curveLen: u.roadCurveLen, embank: u.roadEmbank, ditch: u.ditchDepth, off: u.roadOff,
   });
 }

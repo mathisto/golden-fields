@@ -82,6 +82,8 @@ export const DEFAULTS = {
   roadEmbank: 0.8, // m, shoulder above the field (grid roads: 0.8-1.0)
   ditchDepth: 0.6, // m, ditch bottom below the field
   fieldEdge: 19, // m from the centerline where the canola starts
+  roadDivided: 1, // Highway 1 is four-lane divided in SK and MB (cars research lane 1)
+  roadMedian: 30, // m between the inner pavement edges (UNVERIFIED; a wide depressed grass median)
   ditchGrass: 1, // grass blades on the verge (M5)
   traffic: 1, // cars on the highway (track D)
   trafficDensity: 0.3, // fraction of 9 s slots holding a vehicle cluster (~180 veh/h per direction)

@@ -7,7 +7,7 @@ import {
 } from 'three/tsl';
 import { palette } from './palette.js';
 import { shade } from './light.js';
-import { roadCenterX, roadD, XS } from './road.js';
+import { roadCenterX, roadD, roadProfileDist, XS } from './road.js';
 
 // cross-section offsets (m from the centerline), dense where the surface changes
 const HALF = [0, 1.2, 2.4, 3.5, 3.62, 3.78, 3.9, 4.7, 5.6, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5, 13.6, 14.7, 15.8, 17,
@@ -36,11 +36,14 @@ function strip() {
   return g;
 }
 
-export function createRoad(u, ground) {
+// Two strips, one per carriageway (side -1, +1), each centered at side * roadOff; the half toward the median stops
+// at the centerline. Undivided (roadOff 0) the two halves simply meet at the centerline.
+function roadSide(u, ground, side) {
   const mat = new THREE.MeshBasicNodeMaterial();
-  const off = positionLocal.x;
+  const raw = u.roadOff.mul(side).add(positionLocal.x);
+  const lateral = select(raw.mul(side).lessThan(0), float(0), raw);
   const z = floor(cameraPosition.z).add(positionLocal.z); // strip z is in meters, packed toward the camera
-  const x = roadCenterX(u, z).add(off);
+  const x = roadCenterX(u, z).add(lateral);
   const xz = vec2(x, z);
   mat.positionNode = vec3(x, ground(xz), z);
 
@@ -57,7 +60,9 @@ export function createRoad(u, ground) {
     const N0 = normalize(cross(dFdx(p), dFdy(p)));
     const N = select(N0.y.lessThan(0), N0.negate(), N0);
     const d = roadD(u, p.xz);
-    const ad = abs(d);
+    const ad = roadProfileDist(u, p.xz); // from the nearer carriageway's center (median: one swale)
+    const divided = step(0.5, u.roadOff);
+    const inner = step(abs(d), u.roadOff); // the median side of a carriageway
     const dist = length(cameraPosition.sub(p));
     const aa = max(dist.mul(0.0015), 0.01); // line edge softness grows with distance
     const band = (a, b) => smoothstep(a.sub(aa), a.add(aa), ad).mul(float(1).sub(smoothstep(b.sub(aa), b.add(aa), ad)));
@@ -69,11 +74,12 @@ export function createRoad(u, ground) {
     const nB = hash(int(cellB.x).mul(83492791).bitXor(int(cellB.y).mul(19349663)));
     const n = mix(nA.mul(0.6).add(nB.mul(0.4)), float(0.5), smoothstep(8, 40, dist));
     let c = asphalt.mul(mix(0.92, 1.06, n));
-    // yellow dashed centerline (3 m dash, 9 m gap: US analogue, Canada UNVERIFIED)
+    // dashed centerline (3 m dash, 9 m gap): yellow between opposing lanes, white between the lanes of a
+    // carriageway (Canadian convention UNVERIFIED)
     const dash = step(fract(p.z.div(12)), 0.25);
-    c = mix(c, yellow, band(float(-0.06), float(0.06)).mul(dash));
-    // white edge line
-    c = mix(c, white, band(float(XS.laneEdge - XS.edgeLine), float(XS.laneEdge)));
+    c = mix(c, mix(yellow, white, divided), band(float(-0.06), float(0.06)).mul(dash));
+    // edge lines: white on the right of travel, yellow along the median
+    c = mix(c, mix(white, yellow, divided.mul(inner)), band(float(XS.laneEdge - XS.edgeLine), float(XS.laneEdge)));
     // gravel shoulder
     const gr = smoothstep(XS.pavedEnd - 0.15, XS.pavedEnd + 0.15, ad);
     c = mix(c, gravel.mul(mix(0.85, 1.12, n)), gr);
@@ -93,8 +99,14 @@ export function createRoad(u, ground) {
   })();
   const mesh = new THREE.Mesh(strip(), mat);
   mesh.frustumCulled = false;
+  return mesh;
+}
 
+export function createRoad(u, ground) {
+  const mesh = new THREE.Group();
+  const sides = [roadSide(u, ground, -1), roadSide(u, ground, 1)];
+  mesh.add(...sides);
   function apply(p) { mesh.visible = p.road > 0.5; }
-  function dispose() { mesh.geometry.dispose(); mat.dispose(); }
+  function dispose() { for (const m of sides) { m.geometry.dispose(); m.material.dispose(); } }
   return { mesh, apply, dispose };
 }

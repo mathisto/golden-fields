@@ -11,7 +11,7 @@ import { palette } from './palette.js';
 import { createCanola } from './plant/canola.js';
 import { createCanopy } from './plant/canopy.js';
 import { pickTiles } from './plant/tiles.js';
-import { makeGround, roadD } from './road.js';
+import { makeGround, roadD, roadClear, roadOffCpu } from './road.js';
 import { createRoad } from './roadmesh.js';
 import { createSky } from './sky.js';
 import { createAtmosphere, sunTintCpu } from './atmosphere.js';
@@ -58,6 +58,7 @@ export function createWorld(params, renderer) {
   u.roadMask = uniform(1);
   u.floretSlots = uniform(24);
   u.camPos = uniform(new THREE.Vector3()); // the camera about to render, for compute passes
+  u.roadOff = uniform(0); // m, carriageway offset (0 = undivided)
   u.grassZ0 = uniform(0); // m, first ditch-grass row along the road (camera-following, grid-snapped)
   u.podSlots = uniform(8);
   u.rotorAngle = uniform(0);
@@ -80,7 +81,7 @@ export function createWorld(params, renderer) {
   const Hterr = (xz) => unitHeightNode(seedI, u.hillWavelength, xz).mul(u.hillAmp);
   const H = makeGround(u, Hterr); // terrain with the road prism cut in
   // the coarse (10 m) terrain sinks 2 m under the road strip, which draws the road zone at full resolution
-  const Hmesh = (xz) => H(xz).sub(u.road.mul(2).mul(float(1).sub(smoothstep(22, 24.5, abs(roadD(u, xz))))));
+  const Hmesh = (xz) => H(xz).sub(u.road.mul(2).mul(float(1).sub(smoothstep(22, 24.5, roadClear(u, xz)))));
   const pxz = positionLocal.xz;
   mat.positionNode = vec3(pxz.x, Hmesh(pxz), pxz.y);
   const e = 1.0;
@@ -147,6 +148,7 @@ export function createWorld(params, renderer) {
     u.time.value = t;
     const el = (p.sunElevation * Math.PI) / 180, az = (p.sunAzimuth * Math.PI) / 180;
     u.sunDir.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
+    u.roadOff.value = roadOffCpu(p);
     const wd = (p.windDir * Math.PI) / 180;
     u.windVec.value.set(Math.sin(wd), Math.cos(wd));
     const clock = windClock(p, t);

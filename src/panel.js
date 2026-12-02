@@ -68,6 +68,8 @@ export function createPanel(app) {
   add(road, 'road', 0, 1, 1).name('show road');
   add(road, 'roadCurve', 0, 300, 1).name('curve amplitude (m)');
   add(road, 'roadCurveLen', 200, 6000, 10).name('curve wavelength (m)');
+  road.add(p, 'roadDivided', { 'two-lane': 0, 'four-lane divided': 1 }).name('highway').onChange(on);
+  add(road, 'roadMedian', 6, 60, 0.5).name('median (m)');
   road.add(p, 'ditchGrass', { off: 0, on: 1 }).name('ditch grass').onChange(on);
   add(road, 'grassHeight', 0.1, 1.5, 0.01).name('grass height (m)');
   road.add(p, 'traffic', { off: 0, on: 1 }).name('traffic').onChange(on);
