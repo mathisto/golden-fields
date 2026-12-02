@@ -120,9 +120,10 @@ function shotsPlugin() {
           const meta = JSON.parse(buf.subarray(4, 4 + jlen).toString('utf8'));
           const [width, height] = meta.size;
           const rgba = buf.subarray(4 + jlen);
-          if (rgba.length !== width * height * 4) throw new Error(`expected ${width * height * 4} bytes, got ${rgba.length}`);
+          const ch = meta.channels ?? 4; // the page sends RGB (alpha is always 255)
+          if (rgba.length !== width * height * ch) throw new Error(`expected ${width * height * ch} bytes, got ${rgba.length}`);
           const t0 = performance.now();
-          const png = PNG.sync.write({ width, height, data: rgba }, { deflateLevel: 1, filterType: 1 });
+          const png = PNG.sync.write({ width, height, data: rgba }, { deflateLevel: 1, filterType: 1, colorType: ch === 3 ? 2 : 6, inputColorType: ch === 3 ? 2 : 6, inputHasAlpha: ch === 4 });
           const encodeMs = +(performance.now() - t0).toFixed(1);
           mkdirSync(SHOTS, { recursive: true });
           const pngPath = resolve(SHOTS, `${name}.png`);
