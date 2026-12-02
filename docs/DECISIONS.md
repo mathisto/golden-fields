@@ -95,6 +95,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Stop sign (our own stroke letters) and three delineators (white, amber reflector) on each side road where a grid road meets Highway 1, none in the road coulee or the valley; no continuous highway delineators (no Saskatchewan evidence) | `roadside.js` | — |
 | 2026-12-02 | Cloud skylight split by height: tops take mostly the zenith, bases mostly the horizon ring (was one blend for the whole cloud); subtle at Matt's sunset (the sun's multiple-scattering term dominates there; purple-gray sunset bodies would need that term retuned, left for Matt) | `clouds.js` skyAmbientSplit | use `skyAmbient` in the march |
 | 2026-12-02 | Water mirrors the cloud deck: the reflected ray meets the slab's lower third and reads the weather map there (no march), colored by the cloud base's light; lakes and sloughs | `clouds.js` reflect, `lakes.js`, `slough.js` | drop the `cl` mix |
+| 2026-12-02 | Distant thunderstorms built but OFF by default (`storms` 0): from downwind they read as a mushroom and at sunset as a flat panel; see docs/research/storms/SYNTHESIS.md item 5 for what they need | `storms.js`, `clouds.js` stormMarch | set `storms` 0.6 to look |
 
 ## Open (needs Matt eventually, not blocking)
 

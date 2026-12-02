@@ -99,6 +99,7 @@ export const DEFAULTS = {
   milkyWayGain: 0.035,
   starFade: 30, // how fast the stars give way to a brightening sky
   siderealHours: 17.6, // the sky's turn at t = 0 (17.6 h: a July evening, the galactic center due south)
+  storms: 0, // EXPERIMENTAL, off: share of 70 km cells that grow a thunderstorm once every 4 h (storms.js)
   fences: 1, // pasture fences and the stop signs at grid-road crossings (roadside.js)
   nightLights: 1, // beacons, yard lights and town lights after sunset (nightlights.js)
   dust: 1, // dust plumes behind vehicles on the gravel grid roads (dust.js)

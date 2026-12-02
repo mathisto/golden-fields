@@ -11,7 +11,7 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, vec3, vec4, ivec2, ivec3, int, uint, exp, sqrt, max, min, clamp, dot, mix, pow, fract, floor,
   smoothstep, select, texture, texture3D, textureStore, instanceIndex, Loop, If, Break, screenCoordinate, hash, length,
-  uniform, normalize, screenUV,
+  uniform, normalize, screenUV, step,
 } from 'three/tsl';
 import { fbmNode } from './noise-gpu.js';
 
@@ -225,6 +225,124 @@ export function createClouds(u) {
     return out;
   }
 
+  // ---------- distant thunderstorms (storms.js places them; two at most) ----------
+  for (let k = 0; k < 2; k++) {
+    u[`stormA${k}`] ??= uniform(new THREE.Vector4()); // x, z, top (m), stage 0..1
+    u[`stormB${k}`] ??= uniform(new THREE.Vector4()); // anvil direction x, z, tower radius (m), on
+    u[`stormF${k}`] ??= uniform(new THREE.Vector4()); // lightning: x, y, z, intensity
+  }
+  u.stormSunTint ??= uniform(new THREE.Color(1, 1, 1));
+  const STORM_BASE = 1500;
+  // density of storm k at P (world, h = height above the curved ground): tower, anvil, rain curtain
+  function stormDensity(A, B, P, h) {
+    const q = P.xz.sub(A.xy);
+    const top = A.z, stage = A.w;
+    const hf = h.sub(STORM_BASE).div(top.sub(STORM_BASE));
+    const ad = vec2(B.x, B.y), along = dot(q, ad), across = dot(q, vec2(ad.y.negate(), ad.x));
+    // the tower: a broad mass of towering cumulus, widest in its middle, its outline broken into cauliflower lumps
+    const big = texture3D(noise, vec3(q.x, h.mul(0.7), q.y).div(NOISE_TILE * 4.5), 0).r;
+    const prof = mix(float(0.85), float(1.1), smoothstep(0.0, 0.5, hf)).mul(mix(float(1), float(0.75), smoothstep(0.6, 0.9, hf)));
+    const rT = B.z.mul(prof).mul(stage.mul(0.4).add(0.6)).mul(mix(0.65, 1.25, big));
+    // a domed top: the radius shrinks like a half-ellipse over the top 45% of each tower's height
+    const capR = (ht) => sqrt(max(float(1).sub(max(hf.sub(ht * 0.55), 0).div(ht * 0.45).pow(2)), 0));
+    // the main updraft climbs into the anvil (narrowing a little); only the flanking towers end in domes
+    const tower0 = float(1).sub(length(q).div(rT.max(1))).mul(smoothstep(-0.02, 0.03, hf)).mul(smoothstep(0.97, 0.9, hf));
+    // the flanking line: smaller towers stepping down on the upwind side (new cells feeding the storm)
+    const flank = (k, s2, ht) => {
+      const c = ad.mul(B.z.mul(-1.15 * k)).add(vec2(ad.y.negate(), ad.x).mul(B.z.mul(0.35 * (k % 2 ? 1 : -1))));
+      const r = B.z.mul(s2).mul(mix(0.7, 1.2, big)).mul(capR(ht));
+      return float(1).sub(length(q.sub(c)).div(r.max(1))).mul(smoothstep(-0.02, 0.03, hf));
+    };
+    const tower = max(tower0, max(flank(1, 0.7, 0.62), flank(2, 0.5, 0.42)));
+    // the overshooting top: a dome above the updraft, poking through the anvil
+    const dome = float(1).sub(length(vec3(q.x, h.sub(top.mul(0.97)).mul(2.5), q.y)).div(B.z.mul(0.45))).mul(stage);
+    // the anvil: a thin flat-topped sheet streaming downwind, ~1.5 km thick, fraying at its far end
+    const aL = B.z.mul(float(1).add(stage.mul(3)));
+    const ax = along.sub(aL.mul(0.55)).div(aL), ay = across.div(aL.mul(0.45).add(B.z.mul(0.5)));
+    const wedge = float(1).sub(sqrt(ax.mul(ax).add(ay.mul(ay))));
+    const anvil = wedge.mul(smoothstep(0.84, 0.89, hf)).mul(smoothstep(0.985, 0.955, hf)).mul(stage);
+    // (noise coarser than the march step: finer detail would sparkle from pixel to pixel at these step lengths)
+    const n = texture3D(noise, vec3(q.x, h, q.y).div(NOISE_TILE * 6), 0).r;
+    const nf = texture3D(noise, vec3(q.x, h.mul(1.3), q.y).div(NOISE_TILE * 3).add(0.21), 0).r;
+    const shape = max(max(tower.mul(3.0), anvil.mul(5.0)), dome.mul(3.0));
+    const cloud = clamp(shape.sub(float(1).sub(n).mul(0.6)).sub(float(1).sub(nf).mul(0.15)).mul(2), 0, 1);
+    // rain below the base, under the tower's downwind side: a gray curtain
+    const rain = float(1).sub(length(q.sub(ad.mul(rT.mul(0.3)))).div(rT.mul(0.75))).max(0)
+      .mul(smoothstep(STORM_BASE, STORM_BASE * 0.6, h)).mul(nf.mul(0.6).add(0.4)).mul(0.25).mul(stage);
+    return max(cloud, rain);
+  }
+  // march storm k along a view ray inside its bounding cylinder; returns (light, transmittance)
+  function stormMarch(A, B, F, dir, camPos, sunCol, amb) {
+    const out = vec4(0, 0, 0, 1).toVar();
+    If(B.w.greaterThan(0.5).and(dir.y.greaterThan(-0.02)), () => {
+      const Rb = B.z.mul(float(1).add(A.w.mul(3))).mul(1.6).add(B.z.mul(2.6));
+      const o = camPos.xz.sub(A.xy), d2 = dir.xz;
+      const a = max(dot(d2, d2), 1e-6), b = dot(o, d2), c = dot(o, o).sub(Rb.mul(Rb));
+      const disc = b.mul(b).sub(a.mul(c));
+      If(disc.greaterThan(0), () => {
+        const sq = sqrt(disc);
+        const t0 = max(b.negate().sub(sq).div(a), 0), t1 = b.negate().add(sq).div(a);
+        If(t1.greaterThan(t0), () => {
+          // two stages: a coarse search (no jitter) for where the ray first meets cloud, then a fine march from just
+          // before it (a storm turns opaque within ~100 m, so the light comes from a thin skin; long jittered steps
+          // landed every pixel at a different depth and sparkled)
+          const NC = 40, NF = 32;
+          const dtc = t1.sub(t0).div(NC);
+          const tEnter = float(-1).toVar();
+          Loop({ start: int(0), end: int(NC), type: 'int' }, ({ i }) => {
+            const t = t0.add(float(i).add(0.5).mul(dtc));
+            const h = heightAt(camPos.y, dir.y, t);
+            const P = camPos.add(dir.mul(t));
+            If(stormDensity(A, B, vec3(P.x, h, P.z), h).greaterThan(0.02), () => { tEnter.assign(max(t.sub(dtc), t0)); Break(); });
+          });
+          const sc = screenCoordinate;
+          const jit = hash(uint(sc.x).add(uint(sc.y).mul(8191)).add(uint(777)));
+          const cosT = dot(dir, u.sunDir);
+          const phase = mix(hg(-0.25, cosT), hg(0.7, cosT), 0.6).mul(4 * PI);
+          const T = float(1).toVar(), L = vec3(0).toVar(), tHit = float(-1).toVar();
+          const sigma = float(0.02);
+          If(tEnter.greaterThanEqual(0), () => {
+            const dt = dtc.mul(0.25);
+            Loop({ start: int(0), end: int(NF), type: 'int' }, ({ i }) => {
+              const t = tEnter.add(float(i).add(jit).mul(dt));
+              const P = camPos.add(dir.mul(t));
+              const h = heightAt(camPos.y, dir.y, t);
+              If(h.greaterThan(0).and(h.lessThan(A.z.add(600))), () => {
+                const Pw = vec3(P.x, h, P.z);
+                const d = stormDensity(A, B, Pw, h);
+                If(d.greaterThan(0.002), () => {
+                  If(tHit.lessThan(0), () => { tHit.assign(t); });
+                  // light: two taps toward the sun (light scatters deep into a storm: a low extinction that way),
+                  // and the sky's light by height (dark base, bright top)
+                  const tau = stormDensity(A, B, Pw.add(u.sunDir.mul(600)), h.add(u.sunDir.y.mul(600))).mul(600)
+                    .add(stormDensity(A, B, Pw.add(u.sunDir.mul(2200)), h.add(u.sunDir.y.mul(2200))).mul(1600)).mul(0.004);
+                  const hf = clamp(h.sub(STORM_BASE).div(A.z.sub(STORM_BASE)), 0, 1);
+                  const X = sunCol.mul(phase.mul(exp(tau.negate())).mul(0.25).add(exp(tau.mul(-0.3)).mul(0.3)))
+                    .add(mix(amb.low.mul(0.2), amb.top.mul(0.8), hf).mul(0.6));
+                  // lightning: the cloud glows around the flash point
+                  const fd = length(Pw.sub(F.xyz));
+                  const glow = F.w.mul(exp(fd.mul(fd).div(-1.2e7))).mul(40);
+                  const Xl = X.add(vec3(0.75, 0.8, 1.0).mul(glow));
+                  const st = d.mul(sigma);
+                  const Ts = exp(st.mul(dt).negate());
+                  L.addAssign(Xl.mul(float(1).sub(Ts)).mul(T));
+                  T.mulAssign(Ts);
+                });
+              });
+              If(T.lessThan(0.01), () => { Break(); });
+            });
+          });
+          // the air in front: tens of kilometers of haze (the aerial table stops at 40 km)
+          const tA = min(select(tHit.greaterThan(0), tHit, t0), 39000);
+          const ap = u.atmo.aerial(camPos.add(dir.mul(tA)), camPos);
+          const far = exp(max(tHit.sub(39000), 0).div(-250000)); // beyond the table: a little more haze
+          out.assign(vec4(L.mul(ap.T).mul(far).add(ap.L.mul(u.skyGain).mul(float(1).sub(T))), mix(float(1), T, far)));
+        });
+      });
+    });
+    return out;
+  }
+
   // ground shadow at a surface point (1 = full sun): the sun ray through the slab, 3 taps of the same field
   // a pure expression (no variables), so any material can call it, inside a Fn or not. A cloud's shadow is its
   // footprint: one tap of the dome map, projected along the sun to the lower third of the slab, with an optical
@@ -255,7 +373,13 @@ export function createClouds(u) {
     // horizon in the view direction painted every cloud near a setting sun orange-brown)
     const sp = skyAmbientSplit(u);
     const amb = { top: sp.top.mul(u.skyGain), low: sp.low.mul(u.skyGain) };
-    return march(dir, u.cloudCamPos, u.cloudSunTint.mul(2.9), amb);
+    const slab = march(dir, u.cloudCamPos, u.cloudSunTint.mul(2.9), amb);
+    // distant storms behind the slab (the far one first)
+    const sSun = u.stormSunTint.mul(2.9);
+    const s1 = stormMarch(u.stormA1, u.stormB1, u.stormF1, dir, u.cloudCamPos, sSun, amb);
+    const s0 = stormMarch(u.stormA0, u.stormB0, u.stormF0, dir, u.cloudCamPos, sSun, amb);
+    const st = vec4(s0.rgb.add(s0.a.mul(s1.rgb)), s0.a.mul(s1.a));
+    return vec4(slab.rgb.add(slab.a.mul(st.rgb)), slab.a.mul(st.a));
   })();
   const quad = new THREE.QuadMesh(qMat);
   const blank = new THREE.DataTexture(new Uint16Array([0, 0, 0, 15360]), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);

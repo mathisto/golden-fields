@@ -1,0 +1,32 @@
+# Distant thunderstorms, synthesis
+
+Sources: `01-prairie-storms.md` (what July storms look like from afar), `02-rendering-storms.md` (rendering),
+`03-lightning.md` (lightning). Written 2026-12-02. The lead review at the top wins.
+
+Caveat: storm geometry beyond the climatology (lightning days, cell lifetimes, flash timing: OPENED) is UNVERIFIED;
+the rendering lane opened no slide decks.
+
+## Lead review (the decisions)
+
+1. **What**: one or two cumulonimbus 30-190 km off: a broad tower to 11-13 km, a flanking line of smaller towers
+   upwind, a thin flat anvil streaming downwind, an overshooting dome, a rain curtain under the downwind side
+   (lane 1). Storm cells live ~90 min (supercells 2-4 h), drift toward the east-northeast (lane 1, UNVERIFIED).
+2. **How**: a field of storm cells on a 70 km grid with lifecycles (a pure function of time); the CPU passes the two
+   nearest to the half-resolution cloud pass, which marches an analytic density inside each storm's bounding
+   cylinder, behind the low cumulus slab (lane 2). Two stages: a coarse search for the cloud's skin, then a fine
+   march from there (long jittered steps sparkled).
+3. **Light**: the sun's transmittance at ~9 km (the anvil stays lit after the ground goes dark), a low extinction
+   toward the sun (light scatters deep into a storm), sky light by height, aerial perspective to 40 km plus a
+   gentle fade beyond (lane 2).
+4. **Lightning** (lane 3): a hashed flash schedule per storm (0.2 s bins), 3-4 return strokes ~50-90 ms apart with
+   fast decay, glowing inside the cloud at a hashed point (in-cloud flashes dominate at 50 N).
+5. **Status: EXPERIMENTAL, off by default** (`storms` 0). By day from the side it reads as a storm; from downwind
+   it reads as a mushroom, and at sunset as a flat salmon panel with hard edges. Needed before it is on by default:
+   real shape variety (several turrets, not one cylinder), a much finer march near the skin (or an impostor rendered
+   once and reused, since a storm barely changes in seconds), proper sunset lighting of the anvil vs a dark base,
+   and lightning checked on screen (not yet looked at).
+
+## Open questions
+
+- Storm motion and base/top heights for southern Saskatchewan (lane 1: an image-only PDF to OCR).
+- Whether to render storms as a cached impostor (lane 2).

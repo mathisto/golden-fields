@@ -34,6 +34,7 @@ import { createDust } from './dust.js';
 import { createNightLights } from './nightlights.js';
 import { createRoadside } from './roadside.js';
 import { celestialFrame } from './stars.js';
+import { stormsFollow } from './storms.js';
 import { valleyCoverAt, yardAt, fieldMemoFrame } from './landcover.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { shade } from './light.js';
@@ -295,6 +296,7 @@ export function createWorld(params, renderer) {
   }
 
   // Called right before every render with the camera about to render (live view, shot, bench).
+  let stormList = [];
   function follow(camera) {
     sky.position.copy(camera.position);
     if (renderer) u.atmo.update(renderer, lastParams, camera.position.y);
@@ -324,6 +326,7 @@ export function createWorld(params, renderer) {
     machines.follow(camera, lastParams, lastT);
     dust.follow(camera, lastParams, lastT, u.windVec.value);
     nightLights.follow(camera, lastParams);
+    stormList = stormsFollow(u, lastParams, lastT, camera);
     roadside.follow(camera, lastParams);
     trees.follow(camera, lastParams, bluffs.list);
   }
@@ -337,5 +340,5 @@ export function createWorld(params, renderer) {
   // calls it: the live loop (main.js) and shots and benches (shot.js)
   scene.userData.prerender = (r, cam, w, h) => u.clouds.prerender(r, cam, w, h);
 
-  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind, clouds: u.clouds, cars, sloughs, yards, hay, trains, birds, machines, dust, nightLights, roadside };
+  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind, clouds: u.clouds, cars, sloughs, yards, hay, trains, birds, machines, dust, nightLights, roadside, storms: () => stormList };
 }
