@@ -38,7 +38,7 @@ const GOLDEN_ANGLE = 2.399963;
 export const MAX_TREES = 4096;
 // real leaves for the nearest trees (trees-near SYNTHESIS, deferred item 7): NEAR trees within NEAR_R m, LPC leaves
 // on each of their cards; the cards hand over to them between NEAR_R - 4 and NEAR_R
-const NEAR = 12, LPC = 40, NEAR_R = 16;
+const NEAR = 12, LPC = 56, NEAR_R = 16;
 
 function mix32(x) {
   let h = x.bitXor(x.shiftRight(uint(16))).mul(uint(0x7feb352d));
