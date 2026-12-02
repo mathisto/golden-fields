@@ -84,6 +84,9 @@ CC recording; analysis only, nothing stored). L3's measurements are VERIFIED (me
   area integral, `beeLevel` to tune), crickets on Dolbear's rate at dusk and night in grass, grasshopper
   stridulation by day, a mosquito orbiting the listener at dusk near sloughs. No class x sector beds: point voices
   near the listener cover what is audible. Deferred: crepitation, a mosquito cloud bed.
+- **M9 part 1 built (2026-12-02):** cattle herds call (cow HFC with the measured F0 contour and formants, a calf
+  reply), coots give grunt trains, hens on the water quack in series, broods peep. Left for M9: machinery (sprayer,
+  baler cycle, aerial applicator) from research sound/05 M1-M3.
 - **S-A4 answered (2026-12-02):** broadband voices need a 3rd-order resonant shape (α·d grows as f², ~20 dB per
   octave skirts): an RBJ low-pass biquad with Q 1.3 (falling to 0.5 past 1.5 km) then a bilinear one-pole, fitted
   per distance, within 0.4-1 dB per octave for bands under 20-30 dB down (one-pole 7.8, two one-poles 5.0). The fit

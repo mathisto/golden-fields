@@ -61,6 +61,15 @@ function fowlGeometry() {
   return g;
 }
 
+// who is on slough b: null, or its hash r and counts of dabbling ducks, coots and a brood's ducklings (0: no brood).
+// Ducks and coots only on open water with room (wet-lows SYNTHESIS). Shared with the sound (audio/scene.js)
+export function fowlOf(p, b) {
+  if (b.state !== 0 || (p.waterfowl ?? 1) <= 0) return null;
+  const r = (k) => h01(b.id, k, 6101 + (p.seed | 0));
+  if (r(1) > FOWL.occupied * (p.waterfowl ?? 1) || b.R - (p.sloughReed ?? 5) < 6) return null;
+  return { r, ducks: 2 + Math.floor(r(2) * 10), coots: Math.floor(r(3) * r(3) * 9), kids: r(4) < FOWL.brood ? 4 + Math.floor(r(8) * 6) : 0 };
+}
+
 export function createWaterfowl(u) {
   const group = new THREE.Group();
   const arrs = [0, 1].map(() => attributeArray(MAXW, 'vec4'));
@@ -143,15 +152,14 @@ export function createWaterfowl(u) {
       n++;
     };
     for (const b of sloughs) {
-      if (b.state !== 0) continue; // ducks and coots on open water only (wet-lows SYNTHESIS)
-      const r = (k) => h01(b.id, k, 6101 + (p.seed | 0));
-      if (r(1) > FOWL.occupied * (p.waterfowl ?? 1)) continue;
-      if (b.R - (p.sloughReed ?? 5) < 6) continue; // too little open water
+      const fo = fowlOf(p, b);
+      if (!fo) continue;
+      const r = fo.r;
       occ++;
       const yW = groundYcpu(p, b.cx, b.cz) + 0.15;
       const circ = TAU * b.R * Math.sqrt((1 + b.aspect * b.aspect) / 2); // the rim's length, about
       // dabbling ducks near the rim: each circulates (0.05-0.25 m/s), drifting in and out a few meters
-      const nDucks = 2 + Math.floor(r(2) * 10);
+      const nDucks = fo.ducks;
       for (let i = 0; i < nDucks; i++) {
         const a = (k) => h01(b.id * 97 + i, k, 313);
         const dir = a(1) < 0.5 ? 1 : -1, v = 0.05 + 0.2 * a(2);
@@ -165,7 +173,7 @@ export function createWaterfowl(u) {
         put(x, z, 0.95 + 0.15 * a(10), heading, Math.min(1, tip * 1.4), 0, 0.5 * Math.sin(t * 0.7 + a(11) * TAU), yW);
       }
       // coots out on the open water, diving now and then (gone 10-30 s)
-      const nCoots = Math.floor(r(3) * r(3) * 9);
+      const nCoots = fo.coots;
       for (let i = 0; i < nCoots; i++) {
         const a = (k) => h01(b.id * 131 + i, k, 727);
         const period = 60 + 60 * a(1), cyc = (t / period + a(2)) % 1;
@@ -176,14 +184,14 @@ export function createWaterfowl(u) {
         put(x, z, 0.75, a(7) * TAU + 0.6 * Math.sin(t * 0.04 + a(8) * TAU), 0, 1, 0.4 * Math.sin(t * 0.9 + a(9) * TAU), yW);
       }
       // a brood: the hen along the rim, the ducklings on her path a few seconds behind, one after another
-      if (r(4) < FOWL.brood) {
+      if (fo.kids) {
         broods++;
         const dir = r(5) < 0.5 ? 1 : -1, v = 0.18, w = (dir * v * TAU) / circ, th0 = r(6) * TAU;
         const inset = 4 + 2 * Math.sin(t * 0.013 + r(7) * TAU);
         const at = (tt) => onWater(b, p, th0 + w * tt, inset);
         const [hx, hz] = at(t), [hx2, hz2] = at(t + 1);
         put(hx, hz, 1, Math.atan2(hx2 - hx, hz2 - hz), 0, 0, 0.4 * Math.sin(t * 0.8), yW);
-        const nKids = 4 + Math.floor(r(8) * 6);
+        const nKids = fo.kids;
         for (let k = 0; k < nKids; k++) {
           const lag = (1.0 + 0.9 * k) / v; // ~1 m apart in a line
           const [dx, dz] = at(t - lag), [dx2, dz2] = at(t - lag + 1);

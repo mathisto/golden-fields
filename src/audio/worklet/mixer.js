@@ -222,6 +222,14 @@ const check = (r, t = 0, k = 1) => {
 // a meadowlark gurgle cluster (B1): three simultaneous sweeps at fixed ratios, gains 1, 0.6, 0.3
 const LARK_W = [1, 0.2, 0.08], cluster = (t, d, f0, f1, g, q = [0.8, 0.68]) =>
   [tone(t, [[0, f0], [d, f1]], [1], g), tone(t, [[0, f0 * q[0]], [d, f1 * q[0]]], [1], 0.6 * g), tone(t, [[0, f0 * q[1]], [d, f1 * q[1]]], [1], 0.3 * g)];
+// voiced calls (K4): harmonic weights of a glottal source (k^-tilt) through parallel formants (bandwidth bw(i, F)),
+// fixed at the call's mean F0. ponytail: the formants ride with F0 instead of standing still; per-sample formant
+// filters if a cow's rise sounds wrong
+const formantH = (f0, F, n, tilt, bw) => Array.from({ length: n }, (_, j) => (j + 1) ** -tilt * F.reduce((t, Fi, i) => t + res((j + 1) * f0, Fi, Fi / bw(i, Fi)), 0));
+const COW_H = formantH(153, [228, 645, 1073, 1478, 1889, 2319, 2743, 3181], 22, 1.2, (i) => (i < 3 ? 100 : 200));
+const CALF_H = formantH(143, [392, 1162, 1939, 2722, 3499, 4280, 5050, 5813], 24, 1.2, (i) => (i < 3 ? 100 : 200));
+const COOT_H = formantH(550, [600, 1400, 2900], 7, 0.5, (i, Fi) => Fi / 4);
+const quack = (t, p, g) => tone(t, [[0, 230 * p], [0.22, 212 * p]], QUACK_H, g, { att: 0.01, rel: 0.04 });
 const BIRDS = [
   { // 0 Swainson's hawk scream (B4, MEASURED XC364809): 1.5-1.8 s, partial 2 strongest, a 3.7 Hz waver; one per
     // ~2.5 min (UNVERIFIED), twice as often over the mowing
@@ -257,7 +265,7 @@ const BIRDS = [
     // sagging 8%, its harmonics shaped by a formant at 1.6 kHz (and 3.2 kHz, -12 dB)
     S: 6, fa: 1600, dur: 1.2, call(r) {
       const n = 2 + Math.floor(3 * r(1)), p = 1 + 0.08 * (r(2) - 0.5), out = [];
-      for (let i = 0; i < n; i++) out.push(tone(0.3 * i, [[0, 230 * p], [0.22, 212 * p]], QUACK_H, 10 ** (-1.5 * i / 20), { att: 0.01, rel: 0.04 }));
+      for (let i = 0; i < n; i++) out.push(quack(0.3 * i, p, 10 ** (-1.5 * i / 20)));
       return out;
     } },
   // unseen singers (M5 part 2): perched, one per territory. rt(i) is the singer's current song type (types: its
@@ -322,6 +330,36 @@ const BIRDS = [
     } },
   { // 10 grasshopper stridulation (B17): 2-6 s phrases of 7-11 kHz band noise striated 45 per s
     S: 8, fa: 8700, dur: 6, band: [8700, 2], call: (r) => [noise(0, 2 + 4 * r(1), 1, 0.05, 0.1, 45)] },
+  // M9 on the ground and the water (06 B13, B14, B19)
+  { // 11 a cattle herd: a cow's loud call (HFC, 1.2 s, F0 94 -> 199 at 74% -> 145 Hz, Padilla de la Torre 2015)
+    // once per ~4 min, and 60% of the time her calf answering 1-3 s later (1.4 s, 130 -> 153 at 65% -> 130 Hz, -10 dB)
+    S: 240, fa: 400, dur: 6, call(r) {
+      const p = 1 + 0.1 * (r(1) - 0.5), out = [tone(0, [[0, 94 * p], [0.3, 125 * p], [0.6, 165 * p], [0.89, 199 * p], [1.05, 170 * p], [1.2, 145 * p]], COW_H, 1, { att: 0.08, rel: 0.15, vib: 0.03, vr: 2.1 })];
+      if (r(2) < 0.6) { const q = 1 + 0.1 * (r(3) - 0.5); out.push(tone(2.2 + 2 * r(4), [[0, 130 * q], [0.91, 153 * q], [1.4, 130 * q]], CALF_H, 0.32, { att: 0.08, rel: 0.15, vib: 0.03, vr: 1.2 })); }
+      return out;
+    } },
+  { // 12 American coot (B13): a train of 4-10 grunts (0.15 s, 0.33 s apart) rising 430 -> 730 Hz across it and
+    // building over ~2 s, ended by a louder 0.8 s note; each coot every ~35 s (count = coots)
+    S: 35, fa: 1000, dur: 4.4, call(r) {
+      const n = 4 + Math.floor(7 * r(1)), out = [];
+      let t = 0;
+      for (let i = 0; i < n; i++) {
+        const f = 430 + 300 * i / (n - 1);
+        out.push(tone(t, [[0, f], [0.15, f * 1.15]], COOT_H, 0.4 + 0.6 * Math.min(1, t / 2), { att: 0.01, rel: 0.04 }));
+        t += 0.3 + 0.06 * r(10 + i);
+      }
+      if (r(2) < 0.5) out.push(tone(t, [[0, 730], [0.8, 650]], COOT_H, 1.2, { att: 0.02, rel: 0.1 }));
+      return out;
+    } },
+  { // 13 mallard hen on the water (B14): a decrescendo series of 4-8 quacks 0.3 s apart, each 1.5 dB softer; each hen
+    // every ~40 s (count = ducks)
+    S: 40, fa: 1600, dur: 2.6, call(r) {
+      const n = 4 + Math.floor(5 * r(1)), p = 1 + 0.08 * (r(2) - 0.5), out = [];
+      for (let i = 0; i < n; i++) out.push(quack((0.27 + 0.06 * r(10 + i)) * i, p, 10 ** (-1.5 * i / 20)));
+      return out;
+    } },
+  { // 14 ducklings (B14): each peeps every ~1.2 s (count = brood), a flat 3.75 kHz or a falling 3.0 -> 2.0 kHz whistle
+    S: 1.2, fa: 3500, dur: 0.2, call: (r) => [r(1) < 0.5 ? tone(0, [[0, 3750], [0.17, 3750]], [1, 0.1], 1, { att: 0.01, rel: 0.03 }) : tone(0, [[0, 3000], [0.2, 2000]], [1, 0.1], 1, { att: 0.01, rel: 0.03 })] },
 ];
 for (const b of BIRDS) if (b.band) { b.bq = bandpass(b.band[0], b.band[1]); let m = 0; for (let k = 1; k < 2048; k++) m += power(b.bq, (k / 2048) * (SR / 2)); b.bu = 1 / Math.sqrt(m / 2048 / 3); }
 

@@ -24,6 +24,8 @@ import { listBluffs } from '../bluff.js';
 import { vehicleSources } from '../cars.js';
 import { birdSources } from '../birds.js';
 import { listSloughs } from '../slough.js';
+import { herdsAt } from '../cattle.js';
+import { fowlOf } from '../waterfowl.js';
 import { trainsAround, TRAIN_SPEED, LOCO, TRAIN_GAP } from '../trains.js';
 import { GRID_EW } from '../landcover.js';
 import { placeTurbines, rotorCpu, MAX_TURBINES } from '../turbines.js';
@@ -182,6 +184,21 @@ function worldEmitters(p, clock, cam, out, t) {
       const th = 1.3 * t, rr = 1.5 + Math.sin(0.7 * t), dr = 0.7 * Math.cos(0.7 * t);
       out.push({ id: 16.765e6, kind: 'buzz', t, x: cam.x + rr * Math.cos(th), z: cam.z + rr * Math.sin(th), h: 1.4,
         vx: dr * Math.cos(th) - 1.3 * rr * Math.sin(th), vz: dr * Math.sin(th) + 1.3 * rr * Math.cos(th), db: 22, freq: 380 * (1 + 0.025 * (T - 23)), a: 1 });
+    }
+  }
+  // cattle and waterfowl (M9, research sound/06 B13, B14, B19): a voice per herd within 1.5 km (its calls scheduled
+  // in the mixer, rarer at midday and at night) and per occupied slough within 800 m: its hens, its coots, its brood
+  {
+    const e = p.sunElevation;
+    if ((p.cattle ?? 1) > 0) for (const h of herdsAt(p, t, cam.x, cam.z, true).herds)
+      if (Math.hypot(h.x - cam.x, h.z - cam.z) < 1500) out.push({ id: 1e6 + (h.id % 1e5), kind: 'bird', t, x: h.x, z: h.z, vx: h.vx, vz: h.vz, h: 1.3, db: 100, freq: 11, a: 1, b: e < 0 ? 0.3 : e < 15 ? 1 : 0.5 });
+    if (p.sloughs > 0.5) for (const b of listSloughs(p, cam.x, cam.z, 800, sloughs)) {
+      const fo = fowlOf(p, b);
+      if (!fo) continue;
+      const id = 1.2e6 + b.id * 4, day = e > -3 ? 1 : 0.3;
+      out.push({ id, kind: 'bird', t, x: b.cx, z: b.cz + 0.5 * b.R, h: 0.3, db: 98, freq: 13, a: fo.ducks, b: 0.7 * day });
+      if (fo.coots) out.push({ id: id + 1, kind: 'bird', t, x: b.cx, z: b.cz, h: 0.3, db: 88, freq: 12, a: fo.coots, b: 0.8 });
+      if (fo.kids && Math.hypot(b.cx - cam.x, b.cz - cam.z) < b.R + 100) out.push({ id: id + 2, kind: 'bird', t, x: b.cx + 0.8 * b.R, z: b.cz, h: 0.2, db: 55, freq: 14, a: fo.kids, b: day });
     }
   }
   // unseen singers (M5 part 2) by habitat around the listener, perched and still: meadowlarks over grass and on the

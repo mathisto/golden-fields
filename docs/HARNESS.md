@@ -304,6 +304,29 @@ ids. It now leaves 256.
 Not yet: crepitation (needs flight records), a dusk mosquito cloud bed, cricket season (the fall field cricket is a
 late-July and August sound; we sing it all July), and Matt's ear.
 
+### Cattle and waterfowl (sound M9, part 1, 2026-12-02)
+
+`herdsAt(p, t, cx, cz, herdsOnly)` in `cattle.js` and `fowlOf(p, b)` in `waterfowl.js` are now module-level and pure,
+shared by the picture and the sound. In the bird scheduler (research sound/06):
+
+- **Cattle herd** (species 11, B19): one voice per herd within 1.5 km, at the herd's center. A cow's loud call
+  (HFC: 1.2 s, F0 94 -> 199 at 74% -> 145 Hz, the measured formants) about every 4 min, answered by her calf
+  (130 -> 153 -> 130 Hz, -10 dB) 60% of the time. 100 dB at 1 m; activity 1 below 15 deg sun, 0.5 at midday, 0.3 at night.
+- **Coots** (12, B13): grunt trains of 4-10 notes rising 430 -> 730 Hz across the train, building over ~2 s, half
+  ended by a 0.8 s note; slot 35 s over the coot count; 88 dB.
+- **Mallard hens on the water** (13, B14): decrescendo series of 4-8 quacks; slot 40 s over the duck count; 98 dB.
+- **Ducklings** (14): peeps every ~1.2 s per duckling within 100 m of the brood's slough; 55 dB.
+
+| Check (headless, M1 Max; only these sources) | Result | Bar |
+| --- | --- | --- |
+| 90 s by the herd at evening (`cam -254, -560`, sun 8) | one cow call: F0 100 -> 198 Hz over 0.9 s, then falling, 1.2 s | 06 B19: 94 -> 199 -> 145 +-10%, 1.0-1.5 s |
+| 60 s at the slough (`cam 760, -97`, sun 8) | coot trains: notes 0.12-0.13 s, period 0.31 s, a 0.76 s closing note; hen quack series | 06 B13: 0.12-0.2 s, 0.28-0.38 s |
+| Cost, G1 20 s, all sound | 98 voices 397-410 us per quantum | 800 |
+| Determinism | same hash twice (`90f7116b`; no new call inside G1's first 20 s) | equal |
+
+Not yet: the formants ride with F0 (fixed harmonic weights at the mean F0), a cow's 9.5 per s AM, the close-contact
+low call, drakes' rasps, sora and sparrows, and Matt's ear.
+
 ## What is where
 
 | File | Job |
