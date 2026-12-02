@@ -53,6 +53,14 @@ export const DEFAULTS = {
   bendGain: 0.03, // tip lean per (m/s)^2; canola is stiff
   flutter: 0.04, // per-plant oscillation
   // far canopy (R2 first cut)
+  // road (a field: ground, plants and canopy all sample src/road.js)
+  road: 1, // 0 hides the road and its ditch
+  roadX: 0, // m, centerline x at z = 0
+  roadCurve: 30, // m, amplitude of a gentle curve (0 = dead straight, like most prairie roads)
+  roadCurveLen: 1600, // m, wavelength of the curve
+  roadEmbank: 0.8, // m, shoulder above the field (grid roads: 0.8-1.0)
+  ditchDepth: 0.6, // m, ditch bottom below the field
+  fieldEdge: 19, // m from the centerline where the canola starts
   // LOD rings around the camera (layout 3): full density to R0, 1/4 to R1, 1/16 to R2, then the far canopy
   lodR0: 12, // m
   lodR1: 30,

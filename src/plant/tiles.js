@@ -2,6 +2,7 @@
 // Each render, for the camera doing the rendering, list the plant tiles that intersect its view frustum, sorted
 // into rings by their nearest distance to the camera. The GPU then draws only those tiles (see canola.js).
 import * as THREE from 'three/webgpu';
+import { roadDcpu } from '../road.js';
 
 export const TILE = 16; // plant cells per tile side (a power of 2, for the Bayer prefix order)
 export const MAX_TILES = 4096; // per ring
@@ -41,6 +42,12 @@ export function pickTiles(camera, p) {
       if (!patch) {
         if (dn >= R[2]) continue;
         ring = dn < R[0] ? 0 : dn < R[1] ? 1 : 2;
+      }
+      if (!patch && p.road > 0.5) {
+        // skip tiles that lie wholly inside the road zone (every plant there is masked anyway)
+        const m = Math.max(Math.abs(roadDcpu(p, wx0, wz0)), Math.abs(roadDcpu(p, wx1, wz0)),
+          Math.abs(roadDcpu(p, wx0, wz1)), Math.abs(roadDcpu(p, wx1, wz1)));
+        if (m < p.fieldEdge - 0.6) continue; // |d| peaks at a corner, so every plant in the tile is masked
       }
       box.min.set(wx0 - pad, yMin, wz0 - pad);
       box.max.set(wx1 + pad, yMax, wz1 + pad);

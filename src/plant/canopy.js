@@ -6,12 +6,13 @@
 //             (spike S8), so tiltEffect is a signed slider
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, int, uint, mix, clamp, dot, normalize, abs, pow, max, length, smoothstep, floor, hash, cos, sin,
+  float, vec2, vec3, int, uint, mix, step, clamp, dot, normalize, abs, pow, max, length, smoothstep, floor, hash, cos, sin,
   cameraPosition, positionLocal, positionWorld, varying, color, Fn,
 } from 'three/tsl';
 import { palette } from '../palette.js';
 import { shade } from '../light.js';
 import { windAt } from '../wind.js';
+import { roadD } from '../road.js';
 
 const NR = 96; // rings, log-spaced
 const NA = 384; // segments around
@@ -73,6 +74,9 @@ export function createCanopy(u, groundH) {
     const sheen = float(1).add(lean.mul(u.tiltSheen));
     return shade(u, mix(gap, gold, sel).mul(sheen), N, p);
   })();
+  // no canopy over the road and its ditch
+  mat.opacityNode = Fn(() => float(1).sub(u.road.mul(float(1).sub(step(u.fieldEdge, abs(roadD(u, positionWorld.xz)))))))();
+  mat.alphaTest = 0.5;
   const mesh = new THREE.Mesh(annulus(), mat);
   mesh.frustumCulled = false;
 

@@ -4,22 +4,25 @@
 // Each golden fixes camera and time, plus `set` for the params that define the view (which plants are shown);
 // every other param comes from state, so it can be A/B'd at a fixed view.
 // P1/P2/F1 are M1 plant views: one plant, the 10-plant contact sheet, and the patch from its edge.
-import { unitHeight } from './noise.js';
+import { groundYcpu } from './road.js';
 
 export const GOLDEN = {
-  G1: { label: 'G1 road shoulder, band 50-300 m, grazing', cam: { x: 0, z: 0, h: 1.35, yaw: 90, pitch: -1.5 }, t: 0 },
-  G2: { label: 'G2 far band 500 m-2 km, near-horizontal', cam: { x: 0, z: 0, h: 1.35, yaw: 0, pitch: -0.3 }, t: 0 },
-  G3: { label: 'G3 ditch edge, looking down ~38 deg', cam: { x: 40, z: 0, h: 1.7, yaw: 0, pitch: -38 }, t: 0 },
-  G4: { label: 'G4 inside field edge, eye 1.7 m', cam: { x: 40, z: -12, h: 1.7, yaw: 20, pitch: -15 }, t: 0 },
-  P1: { label: 'P1 one plant, side on', cam: { x: 0, z: 2.6, h: 0.62, yaw: 0, pitch: 0 }, t: 0, set: { plantLayout: 0 } },
-  P2: { label: 'P2 contact sheet, 10 plants', cam: { x: 0, z: 5.2, h: 0.62, yaw: 0, pitch: 0 }, t: 0, set: { plantLayout: 1 } },
-  P3: { label: 'P3 one plant from above, 1.7 m eye', cam: { x: 0, z: 0.9, h: 1.7, yaw: 0, pitch: -45 }, t: 0, set: { plantLayout: 0 } },
-  F1: { label: 'F1 patch from its edge, eye 1.5 m', cam: { x: 0, z: 9.5, h: 1.5, yaw: 0, pitch: -12 }, t: 0, set: { plantLayout: 2 } },
-  F2: { label: 'F2 patch at a grazing angle, car window', cam: { x: 0, z: 14, h: 1.35, yaw: 0, pitch: -2 }, t: 0, set: { plantLayout: 2 } },
+  // Road views: the road runs along z through x = 0, traffic toward -z keeps right, so the passenger window
+  // (the photos' viewpoint) looks toward +x, which is yaw -90.
+  G1: { label: 'G1 car window: ditch, then canola 20 m to the horizon', cam: { x: 2.3, z: 0, h: 1.35, yaw: -90, pitch: -1.5 }, t: 0, set: { plantLayout: 3, road: 1 } },
+  G2: { label: 'G2 far band 500 m-2 km, near-horizontal', cam: { x: 2.3, z: 0, h: 1.35, yaw: -70, pitch: -0.3 }, t: 0, set: { plantLayout: 3, road: 1 } },
+  G3: { label: 'G3 ditch edge, 2 m from the canola, looking down ~38 deg', cam: { x: 17, z: 0, h: 1.7, yaw: -90, pitch: -38 }, t: 0, set: { plantLayout: 3, road: 1 } },
+  G4: { label: 'G4 just inside the field edge, eye 1.7 m', cam: { x: 22, z: -10, h: 1.7, yaw: -70, pitch: -15 }, t: 0, set: { plantLayout: 3, road: 1 } },
+  G6: { label: 'G6 along the road from the gravel shoulder: ditch, shoulder, edge line', cam: { x: 5.6, z: 0, h: 1.7, yaw: 0, pitch: -5 }, t: 0, set: { plantLayout: 3, road: 1 } },
+  P1: { label: 'P1 one plant, side on', cam: { x: 0, z: 2.6, h: 0.62, yaw: 0, pitch: 0 }, t: 0, set: { plantLayout: 0, road: 0 } },
+  P2: { label: 'P2 contact sheet, 10 plants', cam: { x: 0, z: 5.2, h: 0.62, yaw: 0, pitch: 0 }, t: 0, set: { plantLayout: 1, road: 0 } },
+  P3: { label: 'P3 one plant from above, 1.7 m eye', cam: { x: 0, z: 0.9, h: 1.7, yaw: 0, pitch: -45 }, t: 0, set: { plantLayout: 0, road: 0 } },
+  F1: { label: 'F1 patch from its edge, eye 1.5 m', cam: { x: 0, z: 9.5, h: 1.5, yaw: 0, pitch: -12 }, t: 0, set: { plantLayout: 2, road: 0 } },
+  F2: { label: 'F2 patch at a grazing angle, car window', cam: { x: 0, z: 14, h: 1.35, yaw: 0, pitch: -2 }, t: 0, set: { plantLayout: 2, road: 0 } },
 };
 
 export function groundY(params, x, z) {
-  return unitHeight(params.seed, params.hillWavelength, x, z) * params.hillAmp;
+  return groundYcpu(params, x, z);
 }
 
 export function applyCamera(camera, cam, params, aspect) {

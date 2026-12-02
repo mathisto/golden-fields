@@ -11,6 +11,8 @@ import { palette } from './palette.js';
 import { createCanola } from './plant/canola.js';
 import { createCanopy } from './plant/canopy.js';
 import { pickTiles } from './plant/tiles.js';
+import { makeGround, roadD } from './road.js';
+import { createRoad } from './roadmesh.js';
 
 const SIZE = 8000; // m
 const SEGS = 800; // 10 m quads
@@ -37,6 +39,7 @@ export function createWorld(params) {
   u.plantCount = uniform(1);
   u.plantCols = uniform(1);
   u.fadeR0 = uniform(12);
+  u.roadMask = uniform(1);
   u.fadeR1 = uniform(30);
   u.fadeR2 = uniform(60);
 
@@ -49,9 +52,12 @@ export function createWorld(params) {
   const mat = new THREE.MeshBasicNodeMaterial();
   // height and normal from the GPU height field, per vertex (central differences, 1 m)
   const seedI = int(u.seed);
-  const H = (xz) => unitHeightNode(seedI, u.hillWavelength, xz).mul(u.hillAmp);
+  const Hterr = (xz) => unitHeightNode(seedI, u.hillWavelength, xz).mul(u.hillAmp);
+  const H = makeGround(u, Hterr); // terrain with the road prism cut in
+  // the coarse (10 m) terrain sinks 2 m under the road strip, which draws the road zone at full resolution
+  const Hmesh = (xz) => H(xz).sub(u.road.mul(2).mul(float(1).sub(smoothstep(22, 24.5, abs(roadD(u, xz))))));
   const pxz = positionLocal.xz;
-  mat.positionNode = vec3(pxz.x, H(pxz), pxz.y);
+  mat.positionNode = vec3(pxz.x, Hmesh(pxz), pxz.y);
   const e = 1.0;
   const dhdx = H(pxz.add(vec2(e, 0))).sub(H(pxz.sub(vec2(e, 0)))).div(2 * e);
   const dhdz = H(pxz.add(vec2(0, e))).sub(H(pxz.sub(vec2(0, e)))).div(2 * e);
@@ -88,6 +94,8 @@ export function createWorld(params) {
   scene.add(canola.group);
   const canopy = createCanopy(u, H);
   scene.add(canopy.mesh);
+  const road = createRoad(u, H);
+  scene.add(road.mesh);
 
   // --- sky dome, follows the camera ---
   const skyMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false });
@@ -111,6 +119,7 @@ export function createWorld(params) {
     u.windVec.value.set(Math.sin(wd), Math.cos(wd));
     canola.apply(p);
     canopy.apply(p);
+    road.apply(p);
   }
 
   // Called right before every render with the camera about to render (live view, shot, bench).
@@ -120,7 +129,7 @@ export function createWorld(params) {
   }
 
   function dispose() {
-    mat.dispose(); sky.geometry.dispose(); skyMat.dispose(); canola.dispose(); canopy.dispose();
+    mat.dispose(); sky.geometry.dispose(); skyMat.dispose(); canola.dispose(); canopy.dispose(); road.dispose();
   }
 
   return { scene, apply, follow, dispose, canola };

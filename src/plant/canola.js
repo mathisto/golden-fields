@@ -22,6 +22,7 @@ import { palette } from '../palette.js';
 import { shade } from '../light.js';
 import { windAt } from '../wind.js';
 import { TILE, MAX_TILES } from './tiles.js';
+import { roadD } from '../road.js';
 
 const AXES = 7; // main + up to 6 side racemes
 const GOLDEN_ANGLE = 2.399963;
@@ -87,6 +88,9 @@ function plantOf(u, groundH, src) {
     const dmax = reach.mul(mix(0.8, 1.0, r(103)));
     const d = length(xz.sub(cameraPosition.xz));
     fade = clamp(dmax.sub(d).div(dmax.mul(0.15)), 0, 1);
+    // no crop on the road or in the ditch; a slightly ragged field edge
+    const edge = u.fieldEdge.add(r(104).sub(0.5).mul(0.8));
+    fade = fade.mul(float(1).sub(u.roadMask.mul(float(1).sub(step(edge, abs(roadD(u, xz)))))));
     // survivors widen so canopy coverage holds: density /4 at R0, /16 at R1 -> size x2, x4
     widen = float(1).add(smoothstep(u.fadeR0.mul(0.8), u.fadeR0, d)).add(smoothstep(u.fadeR1.mul(0.8), u.fadeR1, d).mul(2));
   } else {
@@ -358,6 +362,7 @@ export function createCanola(u, groundH) {
     u.fadeR0.value = patch ? 1e6 : p.lodR0;
     u.fadeR1.value = patch ? 1e6 : p.lodR1;
     u.fadeR2.value = patch ? 1e6 : p.lodR2;
+    u.roadMask.value = p.road > 0.5 && p.plantLayout > 2.5 ? 1 : 0;
   }
 
   function dispose() {

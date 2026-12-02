@@ -64,6 +64,15 @@ export function createPanel(app) {
   add(plant, 'podsPerRaceme', 0, 10, 1).name('pods / raceme');
   add(plant, 'podLength', 0, 0.12, 0.002).name('pod length (m)');
 
+  const road = gui.addFolder('Road');
+  add(road, 'road', 0, 1, 1).name('show road');
+  add(road, 'roadCurve', 0, 300, 1).name('curve amplitude (m)');
+  add(road, 'roadCurveLen', 200, 6000, 10).name('curve wavelength (m)');
+  add(road, 'roadX', -500, 500, 1).name('offset x (m)');
+  add(road, 'roadEmbank', 0, 2.5, 0.05).name('shoulder height (m)');
+  add(road, 'ditchDepth', 0, 2.5, 0.05).name('ditch depth (m)');
+  add(road, 'fieldEdge', 12, 40, 0.5).name('canola starts at (m)');
+
   const wind = gui.addFolder('Wind');
   add(wind, 'windSpeed', 0, 15, 0.1).name('speed (m/s)');
   add(wind, 'windDir', 0, 360, 1).name('toward (deg)');
