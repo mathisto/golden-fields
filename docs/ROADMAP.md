@@ -85,13 +85,13 @@ Stop starting big work near the deadline; leave everything committed with a hand
 
 | Track | What | Cost / result |
 | --- | --- | --- |
-| A trees | T2 bluff field and crown shell (canola and canopy keep out); T3 real aspens in the edge band within 350 m, the shell steps back and keeps a shrub skirt | trees 0.5 ms near a bluff; bluff/sky value 0.17 (photo 0.10) |
+| A trees | T2 bluff field and crown shell (canola and canopy keep out); T3 real aspens in the edge band within 350 m, the shell steps back and keeps a shrub skirt; T5 gust silvering and bluff shadows on the canola | trees 0.5 ms near a bluff; bluff/sky value 0.17 (photo 0.10) |
 | B wind | one wind: a clock (integrated travel, no teleporting gusts), height profile and veer, four Kaimal gust bands; turbines read hub wind (6.7 m/s, 6.8 rpm), trees sample at 0.7 H, clouds drift at the cloud-level wind | canola compute 0.13 ms |
 | C sky | Hillaire LUT atmosphere and aerial perspective (replaces Preetham and fog); volumetric cumulus at half resolution; cloud shadows from the same weather map | near-bluff view 8.8 -> 5.3 ms; clouds 2.3 ms in a sky-heavy view |
 | F ditch grass | Tsushima blades in tufts on the verge, one wind | 0.46 ms at G1 |
 | D cars | traffic field (no overlaps, any t), 8 kinds incl. semis and B-trains, wheels, shadows, clearcoat and glints; the four-lane divided highway with a grass median and a passing lane | 0.3 ms |
 
-Whole frame: G1 (car window) 4.7 ms, near a bluff 5.6 ms, sky-heavy 4.7 ms. Golden shots byte-identical on repeat
+Whole frame: G1 (car window) 4.7 ms, divided highway from 12 m 3.7 ms, near a bluff 5.6 ms, sky-heavy 4.7 ms. Golden shots byte-identical on repeat
 (`fields.determinism`) after every system.
 
 **Open AUTO decisions worth Matt's eye** (all in `docs/DECISIONS.md`): `skyGain` 3 (sky tuned to the photos'
@@ -100,6 +100,10 @@ gust bands stretched 4:1 along the wind (the far canopy now shows streaks, not b
 
 **Note on Matt's live session:** his saved URL still carries old params (`sunElevation` 0.3, `cloudScale` 1100,
 `bluffValue` 0.38). New params take their defaults; "reset params" in the panel shows the run's defaults.
+
+**Loop:** hot reload ~1.1 s (compile 0.82 s, 602 KB WGSL over 25 materials; the aspen vertex shaders are 117 KB,
+mostly the inlined four-band wind). Making `windAt` an Fn layout with its uniforms passed as parameters is the next
+cut if it grows. The far canopy now closes in under a flying camera (no more bare disk).
 
 **Next, in order:** canola pixel
 cost (E), trees T4 near tier and T5 light (crown normals, gust silvering, bluff shadows), cloud lighting at low sun
