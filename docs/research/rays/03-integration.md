@@ -1,6 +1,6 @@
 # Crepuscular rays: where they plug into the code we have
 
-Status: code study, 2026-12-02. Read-only; nothing was edited or run. Line numbers are from the tree at commit 179ab93.
+Status: code study, 2026-12-02. Read-only; nothing was edited or run. Line numbers are from the tree at commit 25c2013.
 
 ## 1. How the existing pieces work
 

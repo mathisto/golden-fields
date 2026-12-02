@@ -1,6 +1,6 @@
 # Cattle: integration study (lane 3)
 
-Read-only study of how a new `src/cattle.js` plugs into the engine. Line numbers are from the tree at commit e8e19c4.
+Read-only study of how a new `src/cattle.js` plugs into the engine. Line numbers are from the tree at commit cdd35ee.
 Nothing here edits source. Herd behavior, anatomy and breed colors belong to other lanes; this one is plumbing.
 
 ## 1. What birds.js and machinery.js do (and what to copy)

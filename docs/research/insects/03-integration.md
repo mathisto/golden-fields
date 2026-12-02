@@ -1,6 +1,6 @@
 # Insects: integration study (lane 3)
 
-Scope: cabbage whites and sulphurs, honey bees over blooming canola and the ditch, dragonflies at open sloughs, all within ~40 m of the camera, as a stateless field ("fields, not agents"). Line numbers are from the tree at 2114417. No source was edited.
+Scope: cabbage whites and sulphurs, honey bees over blooming canola and the ditch, dragonflies at open sloughs, all within ~40 m of the camera, as a stateless field ("fields, not agents"). Line numbers are from the tree at bb00122. No source was edited.
 
 ## Verdict in one paragraph
 

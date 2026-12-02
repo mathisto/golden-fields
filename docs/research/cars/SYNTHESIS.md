@@ -14,11 +14,11 @@ This review wins over v1 below where they differ.
 
 ### Already fixed (committed)
 
-- **See-through rigs** (6b1ad53): the tractor's deck behind the sleeper was a 3.7 m slab running 0.9 m into the
+- **See-through rigs** (ff7165d): the tractor's deck behind the sleeper was a 3.7 m slab running 0.9 m into the
   trailer, and the trailer nose tapered around it. Deck lowered to frame height, box bodies keep square ends.
-- **Smog** (9ff6e1d): it was the grid-road dust, about 3x too dense and 70 s long. Density 22 to 7, 55 s, faster coarse
+- **Smog** (3fa6b85): it was the grid-road dust, about 3x too dense and 70 s long. Density 22 to 7, 55 s, faster coarse
   settling, `dust` is a 0-1 dryness slider. No visible exhaust on any vehicle (DPF-era fleet, constant speeds).
-- **Un-hazed reflections** (7336858): sky mirror and sun glint now go through `shade()` (`spec` option) before the
+- **Un-hazed reflections** (6a4dd10): sky mirror and sun glint now go through `shade()` (`spec` option) before the
   haze and the knee, so a car 3 km off no longer glints at full strength.
 
 ### Decisions
