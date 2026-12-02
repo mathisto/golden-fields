@@ -103,5 +103,47 @@ export function tractor() {
   return B;
 }
 
+// Super B grain hoppers (Lode-King / Doepker / Wilson; 05 section 4.8, 08): lead 8.6 m with a tridem and a rear
+// deck carrying its own fifth wheel, pup 9.2 m with a tandem; 2.59 m wide, sidewalls to 3.36 m under a 0.3 m roll
+// tarp (top 3.66 m), two V hoppers per trailer down to 0.56 m with gates. d is meters back from the trailer's nose.
+export const HOPPER = { fifth: 7.75, pin: 0.4, leadAxles: [4.8, 6.1, 7.4], pupAxles: [5.8, 7.1] };
+export function hopper(lead = true) {
+  const B = new Builder(), L = lead ? 8.6 : 9.2, Z = (d) => L / 2 - d, hw = 1.295;
+  const body = lead ? 7.2 : L, cones = lead ? [2.1, 3.9] : [1.9, 4.0];
+  // the box: sidewalls from the bottom rail to the top rail, rounded front and rear lower corners
+  sheet(B, [[Z(0), 1.5, true], [Z(0.25), 1.25, true], [Z(body - 0.25), 1.25, true], [Z(body), 1.5, true], [Z(body), 3.36], [Z(0), 3.36]].map(([z, y, s]) => [z, y, s]),
+    hw, { b: 0.06, mat: MAT.galv });
+  // top and bottom rails, side posts
+  for (const y of [3.33, 1.3]) box(B, [0, y, Z(body / 2)], [hw + 0.015, 0.05, body / 2 - 0.05], { b: 0.01, mat: MAT.alu });
+  for (let d = 0.9; d < body - 0.5; d += 1.2) for (const sx of [-1, 1]) box(B, [sx * (hw + 0.01), 2.3, Z(d)], [0.012, 1.0, 0.04], { b: 0, mat: MAT.alu });
+  // roll tarp hood
+  box(B, [0, 3.5, Z(body / 2)], [1.08, 0.16, body / 2 - 0.12], { b: 0.14, mat: MAT.tarp });
+  // V hoppers and their gates
+  for (const c of cones) {
+    sheet(B, [[Z(c - 0.95), 1.26], [Z(c + 0.95), 1.26], [Z(c + 0.28), 0.66], [Z(c - 0.28), 0.66]], 1.05, { b: 0.04, mat: MAT.galv });
+    box(B, [0, 0.6, Z(c)], [0.55, 0.06, 0.3], { b: 0.01, mat: MAT.under });
+  }
+  // frame under the box between and behind the hoppers, landing gear behind the kingpin
+  for (const sx of [-1, 1]) box(B, [sx * 0.45, 1.12, Z(L / 2)], [0.05, 0.12, L / 2 - 0.1], { b: 0.01, mat: MAT.under });
+  for (const sx of [-1, 1]) {
+    box(B, [sx * 0.9, 0.72, Z(1.05)], [0.07, 0.47, 0.07], { b: 0.01, mat: MAT.galv });
+    box(B, [sx * 0.9, 0.27, Z(1.05)], [0.14, 0.03, 0.14], { b: 0.01, mat: MAT.under });
+  }
+  // ladder on the front wall, tail lamps, mud flaps; the lead's deck and fifth wheel over the tridem
+  for (const sx of [-0.25, 0.25]) box(B, [sx, 2.3, Z(-0.03)], [0.02, 1.0, 0.02], { b: 0, mat: MAT.alu });
+  for (let y = 1.5; y < 3.3; y += 0.3) box(B, [0, y, Z(-0.03)], [0.25, 0.012, 0.012], { b: 0, mat: MAT.alu });
+  const axles = lead ? HOPPER.leadAxles : HOPPER.pupAxles, rear = axles[axles.length - 1];
+  for (const sx of [-1, 1]) box(B, [sx * 0.95, 0.62, Z(rear + 0.75)], [0.3, 0.3, 0.01], { b: 0, mat: MAT.rubber });
+  if (lead) {
+    box(B, [0, 1.25, Z((body + L) / 2)], [hw - 0.1, 0.08, (L - body) / 2], { b: 0.02, mat: MAT.under });
+    box(B, [0, 1.36, Z(HOPPER.fifth)], [0.7, 0.05, 0.4], { b: 0.02, mat: MAT.under });
+  } else {
+    box(B, [0, 0.5, Z(L - 0.2)], [hw - 0.15, 0.06, 0.06], { b: 0.01, mat: MAT.trim });
+    for (const x of [-0.95, 0.95]) box(B, [x, 1.4, Z(L) - 0.03], [0.17, 0.07, 0.03], { b: 0.01, mat: MAT.tail });
+    for (const x of [-0.2, 0, 0.2]) box(B, [x, 3.25, Z(L) - 0.06], [0.04, 0.025, 0.02], { b: 0.005, mat: MAT.tail });
+  }
+  return B;
+}
+
 // archetype -> generator (ARCH ids from cars.js); the kit covers only these, the old tube draws the rest
-export const KITS = { 5: () => tractor(), 6: () => van53() };
+export const KITS = { 5: () => tractor(), 6: () => van53(), 7: () => hopper(true), 9: () => hopper(false) };

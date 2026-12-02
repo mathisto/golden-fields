@@ -12,7 +12,7 @@ import {
   normalize, cross, dot, length, dFdx, dFdy, reflect, attributeArray, storage, instanceIndex, positionLocal, positionGeometry,
   positionWorld, cameraPosition, varying, color, Fn, exp, uv, uniform, attribute,
 } from 'three/tsl';
-import { KITS, TRACTOR } from './cars/kits.js';
+import { KITS, TRACTOR, HOPPER } from './cars/kits.js';
 import { MAT } from './cars/mesh.js';
 import { shade } from './light.js';
 import { hash2 } from './noise.js';
@@ -28,7 +28,7 @@ const LANE = 1.85; // m, lane center from the centerline (3.7 m lanes)
 //   belt/H, clearance, wheelR, n, glass, noseH/H]
 //   rearH: height of the rear deck as a fraction of H (1 = boxy van/SUV/trailer); glass 0 = no windows
 export const ARCH = {
-  sedan: 0, crossover: 1, pickup: 2, minivan: 3, van: 4, tractor: 5, trailer: 6, hopper: 7, rv: 8,
+  sedan: 0, crossover: 1, pickup: 2, minivan: 3, van: 4, tractor: 5, trailer: 6, hopper: 7, rv: 8, pup: 9,
 };
 const PRESET = [
   [4.80, 1.82, 1.43, 0.58, 0.19, 0.22, 0.30, 0.10, 0.12, 0.70, 0.62, 0.14, 0.32, 5.0, 1, 0.55], // sedan
@@ -38,8 +38,9 @@ const PRESET = [
   [6.70, 2.07, 2.80, 0.56, 0.16, 0.13, 0.80, 0.08, 0.02, 1.00, 0.42, 0.20, 0.36, 7.0, 1, 0.38], // cargo van
   [8.60, 2.44, 4.05, 0.70, 0.158, 0.23, 0.33, 0.08, 0.02, 0.33, 0.45, 0.45, 0.52, 6.0, 1, 0.42], // tractor (sleeper; drawn by the kit, src/cars/kits.js)
   [16.15, 2.60, 4.11, 0.80, 0.03, 0.00, 1.00, 0.00, 0.00, 1.00, 0.30, 1.05, 0.50, 9.0, 0, 1.00], // 53 ft van
-  [11.0, 2.55, 3.60, 0.80, 0.03, 0.00, 1.00, 0.00, 0.00, 1.00, 0.30, 0.95, 0.50, 7.0, 0, 1.00], // grain hopper
+  [8.60, 2.59, 3.66, 0.80, 0.03, 0.00, 1.00, 0.00, 0.00, 1.00, 0.30, 0.95, 0.50, 7.0, 0, 1.00], // Super B lead hopper (kit)
   [8.00, 2.44, 3.20, 0.60, 0.20, 0.00, 1.00, 0.02, 0.00, 1.00, 0.35, 0.40, 0.33, 7.0, 1, 0.80], // travel trailer
+  [9.20, 2.59, 3.66, 0.80, 0.03, 0.00, 1.00, 0.00, 0.00, 1.00, 0.30, 0.95, 0.50, 7.0, 0, 1.00], // Super B pup hopper (kit)
 ];
 // vehicle kinds: chains of bodies, weights from the July Highway 1 mix (research lane 1: trucks ~35% at the
 // Manitoba border counts, ~2:1 single 53 ft vans to B-trains; light vehicles ~55% cars, 45% pickups/SUVs/vans)
@@ -50,15 +51,16 @@ const KINDS = [
   { w: 0.04, chain: [ARCH.minivan] },
   { w: 0.03, chain: [ARCH.van] },
   { w: 0.26, chain: [ARCH.tractor, ARCH.trailer] },
-  { w: 0.12, chain: [ARCH.tractor, ARCH.hopper, ARCH.hopper] },
+  { w: 0.12, chain: [ARCH.tractor, ARCH.hopper, ARCH.pup] },
   { w: 0.04, chain: [ARCH.pickup, ARCH.rv] },
 ];
 // chains hang from hitches: the next body's front is this tractor's fifth wheel less the trailer's kingpin distance
 // (08-truck-anatomy; replaces a fixed 0.9 m overlap that put the sleeper inside the trailer)
-const PIN = { [ARCH.trailer]: 0.91, [ARCH.hopper]: 0.9 };
+const PIN = { [ARCH.trailer]: 0.91, [ARCH.hopper]: 0.9, [ARCH.pup]: HOPPER.pin };
 function nextFront(a, next, Lb, sz = 1) {
   if (next === undefined) return Lb;
   if (a === ARCH.tractor) return TRACTOR.fifth * sz - (PIN[next] ?? 0.9);
+  if (a === ARCH.hopper) return HOPPER.fifth - (PIN[next] ?? 0.9); // the lead's own fifth wheel, over its deck
   return Lb + (next === ARCH.rv ? 1.4 : -0.9);
 }
 const chainLen = (chain) => chain.reduce((acc, c, i) => acc + nextFront(c, chain[i + 1], PRESET[c][0]), 0);
@@ -515,13 +517,13 @@ export function createCars(u) {
         A1[nb * 4] = a; A1[nb * 4 + 1] = sz; A1[nb * 4 + 2] = (ci === 0 ? 1 : 0) + (ci === chain.length - 1 ? 2 : 0); A1[nb * 4 + 3] = 0;
         if (ci === 0) heads.push([x + Math.sin(yaw) * Lb / 2, y, zc + Math.cos(yaw) * Lb / 2, Math.sin(yaw), Math.cos(yaw)]);
         const col = a === ARCH.trailer ? TRAILER_PAINT[Math.floor(pr(20) * TRAILER_PAINT.length)]
-          : a === ARCH.hopper ? [0.62, 0.63, 0.62] : a === ARCH.rv ? [0.86, 0.85, 0.82] : pc;
+          : a === ARCH.hopper || a === ARCH.pup ? [0.62, 0.63, 0.62] : a === ARCH.rv ? [0.86, 0.85, 0.82] : pc;
         A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = a >= ARCH.trailer ? dirt * 0.5 : dirt;
         nb++;
         // wheels: axles at the front overhang and the wheelbase (trucks: tandems)
         const wr = P[12] * sz, fo = P[4] * Lb, wb = P[3] * Lb;
         const axles = a === ARCH.tractor ? TRACTOR.axles.map((d) => d * sz) : a === ARCH.trailer ? [Lb - 3.82, Lb - 2.58]
-          : a === ARCH.hopper ? [Lb - 2.6, Lb - 1.3] : a === ARCH.rv ? [Lb * 0.58] : [fo, fo + wb];
+          : a === ARCH.hopper ? HOPPER.leadAxles : a === ARCH.pup ? HOPPER.pupAxles : a === ARCH.rv ? [Lb * 0.58] : [fo, fo + wb];
         const wwid = a >= ARCH.tractor ? 0.55 : 0.24;
         const half = P[1] * sz / 2 - wwid / 2 - 0.02;
         const spin = (v.s - back) / wr;
@@ -563,7 +565,7 @@ export function createCars(u) {
         A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = dirt;
         nb++;
         const wr = P[12] * sz, fo = P[4] * Lb, wb = P[3] * Lb;
-        const axles = a === ARCH.tractor ? TRACTOR.axles.map((d) => d * sz) : a === ARCH.hopper ? [Lb - 2.6, Lb - 1.3] : [fo, fo + wb];
+        const axles = a === ARCH.tractor ? TRACTOR.axles.map((d) => d * sz) : a === ARCH.hopper ? HOPPER.leadAxles : [fo, fo + wb];
         const wwid = a >= ARCH.tractor ? 0.55 : 0.24;
         const half = P[1] * sz / 2 - wwid / 2 - 0.02;
         const spin = (v.s - back) / wr;
