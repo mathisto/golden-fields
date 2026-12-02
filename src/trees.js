@@ -186,7 +186,8 @@ function cardOf(u, T, q) {
   const dS = u.sunDir.div(rad3);
   const qa = dot(dS, dS), qb = dot(toC, dS), qc = dot(toC, toC).sub(1);
   const tExit = max(qb.negate().add(sqrt(max(qb.mul(qb).sub(qa.mul(qc)), 0))).div(qa), 0);
-  const fleck = step(0.88, rc(17)).mul(0.6);
+  // (sunflecks only near: beyond ~40-80 m a card is a soft disc, and a lit one read as a bright scale on the crown)
+  const fleck = step(0.88, rc(17)).mul(0.6).mul(smoothstep(80, 40, camD));
   const sunT = mix(exp(tExit.mul(u.crownDensity).negate()), float(1), fleck).max(0.08);
   // T5 gust silvering: in a gust, aspen leaves flip to their pale undersides and the flash runs across the crown
   // with the wind. The tree's gust (shared wind field) plus a ripple along the wind decides what share flips.
@@ -302,6 +303,7 @@ export function createTrees(u) {
     leafMat.positionNode = pos;
     const { toC, depth, n, ao, sunT, flip } = card;
     const vN = varying(n);
+    const vNc = varying(normalize(toC)); // the crown's own normal here (blob mode shades by it)
     const vNg = varying(nb); // the card's own (leaned) plane, for the edge-on fade
     const vPos = varying(pos);
     const vUV = varying(vec2(cx, cy));
@@ -356,14 +358,20 @@ export function createTrees(u) {
       const card = smoothstep(rag.add(fw), rag.sub(fw), length(vUV));
       const m = L.m.mul(card);
       // far away the leaves are sub-pixel: one soft opaque blob (a translucent one dithered as a gray ghost)
-      const blob = smoothstep(0.95, 0.75, length(vUV));
+      // (lobed by the card's own ragged outline: perfect discs overlapped as fish scales on a bluff at 250 m)
+      const blob = smoothstep(0.95, 0.75, length(vUV).div(rag));
+      const bw = smoothstep(0.3 / LG, 0.6 / LG, fw);
       const facing = abs(dot(normalize(vNg), normalize(cameraPosition.sub(vPos))));
-      const alpha = mix(m, max(blob, m), smoothstep(0.3 / LG, 0.6 / LG, fw)).mul(smoothstep(0.1, 0.16, facing)).mul(vNearFade); // narrow: a wide fade dithered whole cards into gray ghosts
+      const alpha = mix(m, max(blob, m), bw).mul(smoothstep(0.1, 0.16, facing)).mul(vNearFade); // narrow: a wide fade dithered whole cards into gray ghosts
       If(alpha.lessThan(0.02), () => { Discard(); });
-      const c0 = mix(cLeaf, cLeafUnder.mul(1.15), vUnder.mul(0.75)).mul(vAO).mul(L.shade); // leaf to leaf
+      // (a gust's flip is per card; as blobs, a whole flipped disc read as a pale scale, where a real crown's flipped
+      // leaves average out: weaker there)
+      const c0 = mix(cLeaf, cLeafUnder.mul(1.15), vUnder.mul(mix(float(0.75), float(0.3), bw))).mul(vAO).mul(L.shade); // leaf to leaf
       // the tilt fades with the leaves themselves (sub-pixel leaves must not sparkle)
       const tilt = L.tilt.mul(1.1).mul(float(1).sub(smoothstep(0.2 / LG, 0.5 / LG, fw)));
-      return vec4(shade(u, c0, normalize(normalize(vN).mul(faceDirection).add(tilt)), vPos, { translucent: 0.45, sunMul: vSunT, transmit: u.leafGlow, hemi: 1 }), alpha);
+      // as blobs, the cards shade by the crown's normal more than their own: each disc lit its own way read as scales
+      const nB = normalize(mix(normalize(vN).mul(faceDirection), normalize(vNc), bw.mul(0.6)));
+      return vec4(shade(u, c0, normalize(nB.add(tilt)), vPos, { translucent: 0.45, sunMul: vSunT, transmit: u.leafGlow, hemi: 1 }), alpha);
     })();
     leafMat.alphaTest = 0;
     leafMat.alphaToCoverage = true;
