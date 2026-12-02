@@ -277,7 +277,36 @@ function worldEmitters(p, clock, cam, out, t) {
       if (b.state <= 1 && h01(b.id, 11, 405) < 0.5) sing(20, b.id, b.cx - 0.5 * b.R, b.cz + 0.3 * b.R, 0.2);
     }
   }
+  // night voices (research sound/07), unseen. A displaying male nighthawk per hashed 2 km cell (~1 per 4 km2,
+  // UNVERIFIED): peents from the bird looping 150-350 m around its nest at 30-70 m AGL and 8-11 m/s, booms at the bottom
+  // of its dives over the nest (4 m). A coyote group in 4 of 5 hashed 3 km cells, yip-howling from its den
+  if (p.birds > 0.5) {
+    const [ap, ab, ac] = nightActivity(p, clock.U * windProfileCpu(p, 10));
+    if (ap + ab > 0) for (let i = Math.floor((cam.x - 1400) / 2000); i <= Math.floor((cam.x + 1400) / 2000); i++) for (let j = Math.floor((cam.z - 1400) / 2000); j <= Math.floor((cam.z + 1400) / 2000); j++) {
+      const r = (k) => h01(i, j, p.seed * 7919 + 700 + k), cx = (i + r(1)) * 2000, cz = (j + r(2)) * 2000, key = ((Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 0) % 2e5;
+      const R = 150 + 200 * r(3), w = ((8 + 3 * r(4)) / R) * (r(5) < 0.5 ? 1 : -1), th = w * t + TAU * r(6), x = cx + R * Math.cos(th), z = cz + R * Math.sin(th);
+      if (ap > 0 && Math.hypot(x - cam.x, z - cam.z) < 600) out.push({ id: 15e6 + key, kind: 'bird', t, x, z, vx: -R * w * Math.sin(th), vz: R * w * Math.cos(th), h: 30 + 40 * r(7), db: BIRD_DB[23] + p.birdLevel, freq: 23, a: 1, b: ap });
+      if (ab > 0 && Math.hypot(cx - cam.x, cz - cam.z) < 800) out.push({ id: 15.2e6 + key, kind: 'bird', t, x: cx, z: cz, h: 4, db: BIRD_DB[24] + p.birdLevel, freq: 24, a: 1, b: ab });
+    }
+    if (ac > 0) for (let i = Math.floor((cam.x - 3000) / 3000); i <= Math.floor((cam.x + 3000) / 3000); i++) for (let j = Math.floor((cam.z - 3000) / 3000); j <= Math.floor((cam.z + 3000) / 3000); j++) {
+      const r = (k) => h01(i, j, p.seed * 7919 + 800 + k), x = (i + r(1)) * 3000, z = (j + r(2)) * 3000;
+      if (r(3) >= 0.8 || Math.hypot(x - cam.x, z - cam.z) > 3000) continue;
+      out.push({ id: 15.4e6 + ((Math.imul(i, 83492791) ^ Math.imul(j, 2971215073)) >>> 0) % 2e5, kind: 'bird', t, x, z, h: 0.6, db: BIRD_DB[25] + p.birdLevel, freq: 25, a: 1, b: ac });
+    }
+  }
   return out.sort((m, n) => m.id - n.id);
+}
+// night activity (07, design shapes from VERIFIED peaks): nighthawk peents and booms by sun elevation, evening and
+// morning apart, times 0.8 for July; a coyote group's chance of a bout per 20 min slot (~1.2 a night: dusk and pre-dawn
+// peaks, a deep-night floor, none by day), none in wind over ~5 m/s at 10 m
+const pw = (x, k) => { if (x <= k[0]) return k[1]; for (let i = 2; i < k.length; i += 2) if (x <= k[i]) return k[i - 1] + ((k[i + 1] - k[i - 1]) * (x - k[i - 2])) / (k[i] - k[i - 2]); return k[k.length - 1]; };
+const NH = {
+  pm: [[-13, 0.2, -11, 0.6, -9, 0.6, -7, 1, -1, 1, 1, 0.3, 9, 0.3, 11, 0.02], [-13, 0.25, -11, 0.6, -9, 0.6, -7, 1, -1, 1, 1, 0.1, 9, 0.1, 11, 0], [-12, 0.02, -10, 0.1, 0, 0.1, 2, 0]],
+  am: [[-15, 0.2, -13, 0.6, -9, 0.6, -7, 1, -1, 1, 1, 0.3, 6, 0.05, 8, 0.02], [-15, 0.25, -13, 1, -9, 1, -7, 0.5, -1, 0.5, 1, 0.1, 6, 0], [-14, 0.02, -12, 0.09, 0, 0.09, 2, 0]],
+};
+function nightActivity(p, U10) {
+  const e = p.sunElevation, k = NH[((p.sunAzimuth % 360) + 360) % 360 < 180 ? 'am' : 'pm'];
+  return [0.8 * pw(e, k[0]), 0.8 * pw(e, k[1]), pw(e, k[2]) * sm(5.5, 4.5, U10)];
 }
 const TAU = 2 * Math.PI, sloughs = [];
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -288,6 +317,7 @@ function h01(a, b, c) {
 }
 const BIRD_R = [1500, 250, 1000, 1500, 1500], BIRD_DB = [98, 78, 78, 95, 98, 86, 83, 88, 92];
 BIRD_DB[16] = 78; BIRD_DB[17] = 74; BIRD_DB[18] = 74; BIRD_DB[19] = 80; BIRD_DB[20] = 85; // 06 B8-B12, all UNVERIFIED
+BIRD_DB[23] = 86; BIRD_DB[24] = 88; BIRD_DB[25] = 93; // 07 N1, N2 (UNVERIFIED), C1 (one abstract)
 // call rate by the sun (06 Part C, design values): hawks and gulls by day; blackbirds full from dawn to midmorning,
 // a third at midday, half in the evening; ducks most at dawn and dusk; swallows chip all day
 function birdActivity(p) {

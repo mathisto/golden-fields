@@ -172,10 +172,12 @@ probe that stripped all shading from the canola flowers and stems bought only 0.
 per-vertex cloud shadows or aerial perspective for plants are not worth it: the near canola is geometry and coverage
 bound (alpha to coverage on MSAA), which is where Track E should look next.
 
-**Next, in order (refreshed late 2026-12-02):** sound M10 (night and polish: crossing bells only with drawn
-signals, sora, sparrows, horned lark, crepitation; Matt's ear on M4-M9, every level has a slider); the car fleet's
-remaining kits (Turnpike doubles, long-hood Peterbilt 389, tankers, pot truck, straight grain truck, dump); Track E
-needs the 5070 Ti. Then the list below.
+**Next, in order (refreshed at night 2026-12-02):** done since the last refresh: sound M10 with the grassland singers,
+crepitation, rail level crossings with lights, gates and bells, the night voices (nighthawk, coyotes), and the whole
+car fleet (Turnpike doubles, long-hood, tankers, pot, grain truck, end and bottom dumps). Left: sound A2 (a live
+5-minute drive) and A14 (Matt's ear on M4-M10, every level has a slider); the cars' photo checks (need
+`reference/drive/`); grid-road gravel vanishing on coulee walls (`plant/canopy.js` mixes the valley cover after the
+gravel); Track E needs the 5070 Ti. Then the list below.
 
 **Earlier list (2026-12-02 morning):**
 1. Matt's verdict on the trees (near leaves, bluff walk-up, far crowns, glow, and the morning's fixes: cards leaning

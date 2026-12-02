@@ -407,6 +407,25 @@ G1 all sound 416-432 us per quantum, same hash twice (`003f4b08` with crepitatio
 Not yet: A2 (a live 5-minute drive with `playbackStats`: needs a playing page) and A14 (Matt's ear at the goldens,
 headphones and speakers; the HDR top and release are his to tune).
 
+### Night voices (sound/07, 2026-12-02)
+
+Nighthawks and coyotes as bird-scheduler species, unseen (ids 15e6 peent, 15.2e6 boom, 15.4e6 coyote, each + a cell
+key below 2e5). A displaying male nighthawk per hashed 2 km cell (~1 per 4 km2): peents from the bird looping 150-350 m
+around its nest at 30-70 m and 8-11 m/s (Doppler from its velocity), booms over the nest at 4 m. A coyote group in 4
+of 5 hashed 3 km cells, yip-howling from its den. Activity by sun elevation, evening and morning apart (07's tables,
+peents and booms x 0.8 for July); a coyote group has a 9-10% chance of a bout per 20 min slot at dusk and before dawn,
+2% in deep night, none by day or in wind over ~5 m/s at 10 m (so none at G1's default wind). The scheduler gained
+`jit` (seconds of jitter on regular slots) and `off` (the silent share of bouts).
+
+| Solo at 1 m (`listen`, `bed: false`) | Result | 07 bar |
+| --- | --- | --- |
+| 23 peent, 60 s | 0.205-0.275 s; gaps median 2.23, p10 1.94 s; 88-89% of the energy in 3.2-5.3 kHz; envelope 224-226 Hz; peak track 3.8 -> 4.7 -> 3.8 kHz | 0.18-0.33 s; 1.8-2.6, p10 > 1.4; 90%; 225 +-25; falls >= 0.5 kHz |
+| 24 boom, 150 s | 0.44-0.68 s with the swell; 90% on the 300-520 Hz ridge; overtones 0.9-2.2 kHz -17 dB; envelope 109-123 Hz; dives 32-36 s apart | 0.40-0.65; >= 60%; -12 to -30; 100-130; 25-60 s |
+| 25 coyote bout (`a: 17` for a 70 s slot) | ~38 s; 81-94% of each second in 500-1600 Hz; envelope 6.7 Hz (yip trains) and 1.4 Hz (phrases); lead and second howl, yip arcs, a tail | 25-65 s; 70%; 6-10 and 1.2-2 Hz |
+
+Cost solo: 7 us per quantum (peent, boom), 16 during a coyote bout. Not yet: a second group answering (07 C2, 40% of
+bouts), the moon, cloud-day peents, Matt's ear.
+
 ## What is where
 
 | File | Job |

@@ -236,6 +236,13 @@ const COW_H = formantH(153, [228, 645, 1073, 1478, 1889, 2319, 2743, 3181], 22, 
 const CALF_H = formantH(143, [392, 1162, 1939, 2722, 3499, 4280, 5050, 5813], 24, 1.2, (i) => (i < 3 ? 100 : 200));
 const COOT_H = formantH(550, [600, 1400, 2900], 7, 0.5, (i, Fi) => Fi / 4);
 const quack = (t, p, g) => tone(t, [[0, 230 * p], [0.22, 212 * p]], QUACK_H, g, { att: 0.01, rel: 0.04 });
+// coyote voices (07 C1-C2): a howl's F0 jumps 400 -> 950 Hz in 0.22 s, creeps to its 1090 Hz peak, slides to 970 and
+// drops to 590 in the last 0.08 s (scaled per animal); h2 -12, h3 -22, h4 -30 dB. A yip arcs 600 -> 1300 -> 700 Hz
+// with a quarter of its power as noise (h2 to 2.8 kHz); a tail howl falls 700 -> 450 Hz
+const HOWL_H = [1, 0.25, 0.08, 0.03], YIP_H = [1, 0.35, 0.1], HOWL_O = { att: 0.04, rel: 0.08, vib: 0.008, vr: 5 };
+const howl = (t, s, D, g) => tone(t, [[0, 400 * s], [0.22, 950 * s], [0.22 + 0.3 * (D - 0.3), 1090 * s], [D - 0.08, 970 * s], [D, 590 * s]], HOWL_H, g, HOWL_O);
+const tail = (t, s, D, g) => tone(t, [[0, 500 * s], [0.15, 700 * s], [D - 0.1, 560 * s], [D, 450 * s]], HOWL_H, 0.8 * g, HOWL_O);
+const yip = (t, s, d, g) => [tone(t, [[0, 600 * s], [0.45 * d, 1300 * s], [d, 700 * s]], YIP_H, g, { att: 0.01, rel: 0.03 }), noise(t, d, 0.58 * g, 0.01, 0.03)];
 const BIRDS = [
   { // 0 Swainson's hawk scream (B4, MEASURED XC364809): 1.5-1.8 s, partial 2 strongest, a 3.7 Hz waver; one per
     // ~2.5 min (UNVERIFIED), twice as often over the mowing
@@ -456,6 +463,56 @@ const BIRDS = [
         for (const [f, d, g] of [[521, 0.8, 1], [732, 0.6, 0.7], [934, 0.45, 0.5]]) out.push(tone(t, [[0, f], [d, f]], [1], g, { att: 0.002, rel: d - 0.002 }));
         out.push(noise(t, 0.01, 0.3, 0.0005, 0.009));
       }
+      return out;
+    } },
+  // night voices (research sound/07); reg slots with jit seconds of jitter, bouts of `bout` slots `off` of them silent
+  { // 23 common nighthawk "peent" (N1, MEASURED): a 225 per s buzz (the comb of its harmonics) under one formant (two
+    // resonators at Q 2: a -3 dB width of 1.4 kHz with steep skirts, so ~90% of the energy stays in 3.2-5.3 kHz as
+    // measured) rising 3.4 -> 4.7 kHz in 45 ms and falling (log) to 3.7 kHz by the end; 0.25 s +-15%, a -10 dB onset
+    // click. The formant moves in 18 ms steps of phase-locked notes crossfaded end to end. Runs of calls 1.5-3.1 s
+    // apart, broken for 10-60 s (bouts of 12 slots, 40% silent)
+    S: 2.3, reg: true, jit: 0.8, bout: 12, off: 0.4, fa: 4300, dur: 0.35, band: [4500, 0.7], call(r, rt) {
+      const f0 = 225 * (0.95 + 0.1 * rt(1)), T = 4 / f0, n = Math.max(3, Math.round((0.25 * (0.85 + 0.3 * r(1))) / T) - 1), d = (n + 1) * T;
+      const q = 1 + 0.06 * (r(2) - 0.5), g = 10 ** ((r(3) - 0.5) * 0.15), fc = (t) => q * (t < 0.045 ? 3400 + 1300 * t / 0.045 : 4700 * (37 / 47) ** ((t - 0.045) / (d - 0.045)));
+      const out = [noise(0, 0.005, 0.32 * g)];
+      for (let i = 0; i < n; i++) {
+        const h = Array.from({ length: 24 }, (_, j) => res((j + 1) * f0, fc((i + 1) * T), 2) ** 2);
+        out.push(tone(i * T, [[0, f0], [2 * T, f0]], h, g, { att: i ? T : 0.01, rel: T }));
+      }
+      return out;
+    } },
+  { // 24 common nighthawk wing boom (N2, MEASURED 3 booms): a 60 ms swell of low noise (-18 dB), then a 0.4-0.65 s
+    // tone falling 0-15% from ~420 Hz, partials [1, .25, .18, .1], the fundamental amplitude-modulated at 115 Hz
+    // (depth 0.5 as phase-locked sidebands); a dive every 25-49 s in ~10 min displays with rests (all timing UNVERIFIED)
+    S: 37, reg: true, jit: 12, bout: 16, off: 0.5, fa: 450, dur: 0.75, band: [800, 0.5], call(r, rt) {
+      const f0 = 420 * (0.85 + 0.25 * rt(1)) * (1 + 0.04 * (r(1) - 0.5)), f1 = f0 * (1 - 0.15 * r(2)), d = 0.4 + 0.25 * r(3), m = 115 * (0.92 + 0.16 * r(4));
+      const o = { att: 0.015, rel: 0.06 }, k = (dm) => [[0, f0 + dm], [d, f1 + dm]];
+      return [noise(0, 0.075, 0.126, 0.06, 0.015), tone(0.06, k(0), [1], 1, o), tone(0.06, k(m), [1], 0.25, o), tone(0.06, k(-m), [1], 0.25, o),
+        tone(0.06, k(0), [0, 0.25, 0.18, 0.1], 0.229, o)];
+    } },
+  { // 25 a coyote group's yip-howl (C1-C2: contours VERIFIED and MEASURED, timing UNVERIFIED), 2-6 animals summed at
+    // one centroid, each its own pitch and 1.5 dB softer down the line: a lead howl, a second 1.5-3 s later, then from
+    // 4-8 s the yippers' phrases (2-4 yips 1/7-1/9 s apart, 1.5 phrases per s, 1-4 s trains between 1.5-5 s pauses) under
+    // the lead's repeated howls for 15-35 s, and a tail of 1-3 falling howls. One bout per 20 min slot at most
+    S: 1200, fa: 1000, dur: 65, band: [1200, 1.2], call(r) {
+      let c = 100;
+      const u = () => r(c++), n = 2 + Math.floor(5 * u()), sc = Array.from({ length: n }, (_, i) => (i ? 0.7 + 0.5 * u() : 0.85 + 0.3 * u()));
+      const gn = (i) => 10 ** (-1.5 * i / 20), y0 = 4 + 4 * u(), y1 = y0 + 15 + 20 * u(), ny = Math.min(n - 1, 1 + Math.floor(4 * u()));
+      const out = [howl(0, sc[0], 2 + u(), 1), howl(1.5 + 1.5 * u(), sc[1], 1.2 + 2 * u(), gn(1))];
+      for (let a = 0; a < n; a++) {
+        if (a === 0 || a > ny) { // howlers through the core
+          for (let t = y0 + 3 * u(); t < y1;) { const D = 1.2 + 2 * u(); out.push(howl(t, sc[a] * (0.95 + 0.1 * u()), D, gn(a))); t += D + 1.5 + 3 * u(); }
+          continue;
+        }
+        const s = 0.8 + 0.45 * u(), rate = 7 + 2 * u();
+        for (let t = y0 + 2 * u(); t < y1;) {
+          for (const te = Math.min(t + 1 + 3 * u(), y1); t < te; t += (0.85 + 0.3 * u()) / 1.5) {
+            for (let j = 0, k = 2 + Math.floor(3 * u()); j < k; j++) out.push(...yip(t + j / rate, s * (0.95 + 0.1 * u()), 0.1 + 0.04 * u(), gn(a)));
+          }
+          t += 1.5 + 3.5 * u();
+        }
+      }
+      for (let i = 0, t = y1 + 0.5, nt = 1 + Math.floor(3 * u()); i < nt; i++) { const D = 1.2 + 1.3 * u(); out.push(tail(t, sc[i % n], D, gn(i % n))); t += 0.4 * D + 1.5 * u(); }
       return out;
     } },
 ];
@@ -744,8 +801,8 @@ class Mixer extends AudioWorkletProcessor {
               const rk = (i) => rand(s ^ Math.imul(k, 0x2c1b3c6d), i), rs = (i) => rand(s ^ 0x5bd1e995, i);
               let rt = rk;
               if (sp.types) { const [a, b] = sp.types, ty = Math.floor(rs(100 + Math.floor(k / 4)) * (a + Math.floor(rs(1) * (b - a + 1)))); rt = (i) => rs(1000 + ty * 97 + i); }
-              const sung = rk(0) < act && !(sp.bout && rs(500 + Math.floor(k / sp.bout)) < 0.25);
-              c = sung ? { start: sp.reg ? (k + rs(7)) * slot + 0.02 * rk(999) : k * slot + rk(999) * Math.max(slot - sp.dur, slot * 0.999), notes: sp.call(rk, rt) } : null;
+              const sung = rk(0) < act && !(sp.bout && rs(500 + Math.floor(k / sp.bout)) < (sp.off ?? 0.25));
+              c = sung ? { start: sp.reg ? (k + rs(7)) * slot + (sp.jit ?? 0.02) * rk(999) : k * slot + rk(999) * Math.max(slot - sp.dur, slot * 0.999), notes: sp.call(rk, rt) } : null;
               calls.set(k, c);
             }
             if (c) for (const nt of c.notes) if (A1.we >= c.start + nt.t0 && A0.we < c.start + nt.t0 + nt.d) act0.push([c.start + nt.t0, nt]);

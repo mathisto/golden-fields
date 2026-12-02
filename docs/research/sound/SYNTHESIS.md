@@ -95,7 +95,9 @@ CC recording; analysis only, nothing stored). L3's measurements are VERIFIED (me
 - **M10 built (2026-12-02):** the HDR window (live; -12 dBFS fast-RMS top, 6 dB/s release, soft knee), night
   stability through dusk and growing with distance, field work stopping at dark, and the spherical head model on the
   headphone toggle. A13 passes (calm-night floor 24.5 dB(A), the highway audible at 1-2 km). Open: A2 on a live
-  drive, A14 (Matt's ear), nighthawk and coyotes.
+  drive, A14 (Matt's ear). Night voices built from research sound/07 (2026-12-02): the nighthawk's peent (a 225 per s
+  buzz under a moving formant) and wing boom (a 115 Hz-modulated ~420 Hz tone) and a coyote group's yip-howl bout, as
+  bird-scheduler species 23-25, unseen and hashed, with night activity by sun elevation; solo checks in HARNESS.
 - **M5 part 3 built (2026-12-02):** horned lark, Savannah, clay-colored and vesper sparrows, sora (06 B8-B12), by habitat;
   grasshopper crepitation (B17).
 - **S-A4 answered (2026-12-02):** broadband voices need a 3rd-order resonant shape (α·d grows as f², ~20 dB per
