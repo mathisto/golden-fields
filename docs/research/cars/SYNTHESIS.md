@@ -79,15 +79,15 @@ if the vehicle count rises.
 Phase 5, night, done: kits record their lamps (`lamp()` in `src/cars/mesh.js`: heads, tails, the red ID and corner
 rows, amber front clearance lamps, amber and red side markers on vans, flatbeds and hoppers), and every record gets
 its own glow sprite; heads emit in the body shader too; red tape and straps are no longer lamps. Tape
-retroreflection toward the 12 nearest vehicles' headlights is in the shader but UNVERIFIED on screen: the lobe is
-about a degree wide, so only an eye beside a headlight sees it, and no harness view puts the camera there yet.
+retroreflection toward the 12 nearest vehicles' headlights (a lobe about a degree wide) is verified from the
+`fields.ride` driver's seat: the underride-bar tape of a van 63 m ahead returns the follower's low beams, white and red.
+Rear tape (bar and upper corners, FMVSS 108) added. Phase 4 (lane 7) done: measured paint albedos, a metallic broad
+lobe, geometric specular AA, panel seams, graded cabin glass.
 
 Left, in order:
-1. Phase 4, lane 7 shading (SAA, glass interior, albedo fixes).
-2. A chase or driver camera to see the tape return (and the reason to have one).
-3. Minivan, cargo van and Super B from drawings (lane 11 section 8 lists the sources we could not open).
-4. Photo checks from `reference/drive/` (cab gap, mix, skirt share): blocked until the photos are on hopper.
-5. Tanker, livestock pot, long-hood conventional, straight grain truck (lane 5 section 2, "later").
+1. Minivan, cargo van and Super B from drawings (lane 11 section 8 lists the sources we could not open).
+2. Photo checks from `reference/drive/` (cab gap, mix, skirt share): blocked until the photos are on hopper.
+3. Tanker, livestock pot, long-hood conventional, straight grain truck (lane 5 section 2, "later").
 
 ### Phases (sequencing, not durations)
 
