@@ -93,6 +93,7 @@ Stop starting big work near the deadline; leave everything committed with a hand
 | Land cover | a July crop patchwork on the survey grid (canola, wheat, durum, lentils, peas, flax, pasture and hay), sloughs with reeds and open water, farmyards (shelterbelts, bins, quonset, house, shed), gravel grid roads on the section lines, a power line along the highway | G2 5.6 ms |
 | Near crops | cereal heads (wheat, durum, flax) within 30 m; pea and lentil leaf tufts within 26 m (SDF leaflets, alpha-to-coverage); hay: forage fields grazed, standing, in windrows or baled, windrow ribbons within 150 m, net-wrapped round bales with shadows to 4 km | pea field 4.3 ms; bale view 4.2 ms |
 | Field detail | sprayer wheel tracks in canola (plants and far canopy); flax blooms blue in the morning (azimuth stands in for the clock); soft, patchy cirrus | G1 5.8 ms |
+| Valley country | a Qu'Appelle-like valley north of the hero quarters (120 m deep, 2 km wide), side coulees, lakes on the floor, aspen woods on the north-facing walls and native grass on the south-facing ones, Highway 1 descending in a 5.5% road coulee; yards, sloughs, bluffs and turbines keep out; views V1 (the descent) and V2 (the lake) | valley views 5.9-6.0 ms; G1 unchanged at 5.9 ms |
 | Fixes | template coordinates from `positionGeometry` (a `positionLocal` varying carries world coordinates once `positionNode` is set): car and bale shadows, bale shading, pole normals, turbine haze; the terrain grid follows the camera | golden hash unchanged by the terrain move |
 
 Whole frame: G1 (car window) 5.8 ms, pea field 4.3 ms, bale field 4.2 ms, near a bluff 5.6 ms, sky-heavy 4.7 ms: all
@@ -108,17 +109,15 @@ reloads), clouds lit at their own height.
 **Note on Matt's live session:** his saved URL still carries old params (`sunElevation` 0.3, `cloudScale` 1100,
 `bluffValue` 0.38). New params take their defaults; "reset params" in the panel shows the run's defaults.
 
-**Loop:** an edit inside one system reloads in ~90-170 ms (`src/hot.js` keeps every other system and its pipelines).
+**Loop:** an edit inside one system reloads in ~110-170 ms (`src/hot.js` keeps every other system and its pipelines).
 An edit to shared shading that changes the WGSL (`light.js`, `wind.js`, `atmosphere.js`) rebuilds every material:
-0.55-0.62 s away from canola, ~1.45 s at G1, where the nine canola plant materials add their pipelines. Measured per
+~0.6 s away from canola, ~1.7 s at G1 (the canola plant pipelines, and since the valley, a bigger ground function in
+every vertex shader). Measured per
 pipeline (`docs/HARNESS.md`, "Shared-module reloads"): the driver compiles pipelines about one at a time, so the
 cost is total shader volume; JS node builds are ~120-250 ms and yields cost nothing. Next cuts: fewer canola plant
 pipelines (the near/mid/far rings share code), smaller fragments.
 
-**In progress:** valley country (Matt's reference 3, Qu'Appelle-like): research fan in `docs/research/valleys/`, then a
-valley field in the ground twins north of the hero quarters, the highway descending and climbing out, aspen on the
-north-facing walls, lakes on the floor.
-
-**Next, in order:** cloud bodies at sunset (purple-gray tops with lit undersides, as in Matt's reference; needs the
+**Next, in order:** real trees in the valley woods near the camera (the crown layer reads as a smooth mass within
+~150 m), the diagonal road descent if Matt wants curves, cloud bodies at sunset (purple-gray tops with lit undersides, as in Matt's reference; needs the
 sun below the cloud base), the canola plant pipelines for the G1 reload, soybeans for a Manitoba stretch, the grade
 layer.
