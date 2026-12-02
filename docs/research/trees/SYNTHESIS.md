@@ -424,3 +424,18 @@ Only the ones whose answers change the plan.
 5. **July only, or autumn too?** Aspen gold in September is a very different palette and would add a second set of colors and a leaf-drop state. If July only, `palette` gets one set.
 6. **Should we fetch the large GDC and SIGGRAPH decks?** Serious Sam 4 (layer stack, far forest splatting), Horizon placement, Far Cry 5 SIGGRAPH notes and the Frostbite terrain deck are over the fetch limit ([L1] method note); they could supply tier ranges and placement numbers. Downloads need your yes. Our recommendation: Serious Sam 4 only, before T7. The plan does not depend on any of them.
 7. **How hard should the 1.0 ms tree share bind?** If you would rather accept a lower frame rate in tree-heavy views than cut near detail, say so; if 120 fps in every view is the rule, the near tier is the first thing to shrink.
+
+## Addendum (2026-12-02): field shelterbelts (T6)
+
+Sources: `04-composition-drawing.md` item 10 (MHS: field belts north-south against the westerly wind) and
+`06-shelterbelts.md` (AAFC/PFRA tables, Alberta guide, Saskatchewan removal studies). Lead review:
+
+1. Field belts are single rows on the north-south quarter lines (primary belts; east-west secondary belts deferred),
+   on about one line in six (AUTO: ~30% of belts were removed 2008-2016 in a Saskatchewan study, SNIPPET, and the
+   free-seedling program ended in 2013, so what remains is old and gappy); some run a full quarter, some part of one.
+2. Species per belt: caragana hedges (4.5-5 m), green ash / elm / maple (12-15 m), poplar (18-25 m), white spruce
+   (16-20 m) (AAFC Table 1, OPENED); none on grid roads, near the highway, in the valley, on the rail line or through
+   a yard (yards keep their own multi-row belts).
+3. Drawn as an instanced wall per belt (no tree geometry): lumpy rounded crown, ragged sides, gaps, tapered ends,
+   leaf-cluster mottling; the ground profile comes from the CPU. Reads well from the road (100 m to 9 km); close up
+   it is a smooth wall (real trees along belts near the camera, as for the bluffs, are the next step).

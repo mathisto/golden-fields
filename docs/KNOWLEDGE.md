@@ -19,6 +19,7 @@ Everything we have learned, so no research is done twice. Each topic folder hold
 | Grid-road traffic and dust plumes | `docs/research/dust/` | built: pickups and grain trucks on the gravel grid roads, stateless capsule-segment plumes with forward-scattering light; plume tuning against photos open |
 | The prairie night | `docs/research/night/` | built: the ground goes dark, turbine beacons, yard and town lights, stars and the Milky Way turning with the sky; moon, twilight sky brightness, aurora and light domes open |
 | Fences and roadside furniture | `docs/research/roadside/` | built: pasture fences (barbed and electric), stop signs and delineators at grid-road crossings; continuous delineators, guide signs, guardrails open |
+| Field shelterbelts | `docs/research/trees/06-shelterbelts.md` + trees SYNTHESIS addendum | built: walls on quarter lines; trees near the camera and east-west belts open |
 | Distant thunderstorms | `docs/research/storms/` | experimental, off: analytic storms in the cloud pass with lightning; shape and sunset lighting not yet convincing |
 
 Other records:
