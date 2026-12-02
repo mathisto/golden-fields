@@ -229,9 +229,15 @@ export function createTrees(u) {
     const vUV = varying(vec2(cx, cy));
     const vAO = varying(mix(float(1), smoothstep(0.1, 1.0, depth).mul(0.7).add(0.3), u.crownAO));
     const vCard = varying(float(q.mod(uint(9973))));
-    const vUnder = varying(clamp(abs(quake).mul(0.8), 0, 1)); // a quaking leaf shows its pale underside
+    // T5 gust silvering: in a gust, aspen leaves flip to their pale undersides and the flash runs across the crown
+    // with the wind. The tree's gust (shared wind field) plus a ripple along the wind decides what share flips.
+    const wd2 = vec2(u.windVec.x, u.windVec.y);
+    const ripple = sin(dot(local.xz, wd2).mul(0.6).sub(u.time.mul(3.2)).add(rc(16).mul(0.8))).mul(0.18);
+    const gustHere = T.w.gust.add(ripple);
+    const flip = step(rc(15), smoothstep(1.0, 1.45, gustHere).mul(u.leafSilver));
+    const vUnder = varying(max(clamp(abs(quake).mul(0.8), 0, 1), flip)); // a quaking or flipped leaf shows its pale underside
     leafMat.colorNode = Fn(() => {
-      const c0 = mix(cLeaf, cLeafUnder, vUnder.mul(0.6)).mul(vAO);
+      const c0 = mix(cLeaf, cLeafUnder.mul(1.15), vUnder.mul(0.75)).mul(vAO);
       return shade(u, c0, normalize(vN).mul(faceDirection), vPos, { translucent: 0.45 });
     })();
     // a cluster of round leaves on the card: ~9 disks at hashed spots

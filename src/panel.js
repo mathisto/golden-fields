@@ -98,6 +98,7 @@ export function createPanel(app) {
   add(tr, 'treeSwayHz', 0, 2, 0.01).name('sway Hz at 14 m');
   add(tr, 'leafFlutter', 0, 1.5, 0.01).name('leaf quake');
   add(tr, 'leafFlutterHz', 0, 10, 0.1).name('quake Hz');
+  add(tr, 'leafSilver', 0, 1, 0.01).name('gust silvering');
 
   const bl = gui.addFolder('Aspen bluffs');
   add(bl, 'bluffs', 0, 1, 1).name('show bluffs');

@@ -113,6 +113,7 @@ export const DEFAULTS = {
   treeSwayHz: 0.28, // free sway at 14 m height, scales ~1/H (UNVERIFIED for aspen)
   leafFlutterHz: 4, // aspen quaking (3-5 Hz is UNVERIFIED)
   leafFlutter: 0.35, // radians of leaf spin per 3 m/s
+  leafSilver: 0.8, // share of leaves that flip to their pale undersides in a strong gust (T5)
   leafCardSize: 1.0, // m, one card = a cluster of ~9 leaves
   leafScatter: 0.8, // m, how far clusters scatter off their twig
   crownNormals: 0.7, // 0 = card normals, 1 = crown-ellipsoid normals (spike S-T7)
