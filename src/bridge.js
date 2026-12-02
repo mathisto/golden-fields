@@ -9,7 +9,7 @@ import { goldStats, photoMetric, boxValue } from './metric.js';
 import { capture, renderOnly, sha256, upload } from './shot.js';
 import { palette } from './palette.js';
 import { listen as listenOffline } from './audio/engine.js';
-import { garageCam } from './cars.js';
+import { garageCam, rideCam } from './cars.js';
 
 export const SHOT_SIZES = { half: [2560, 720], full: [5120, 1440], small: [1280, 360] };
 
@@ -276,6 +276,13 @@ export function createBridge(app) {
     return shot(name, { ...garageCam(state.params, kind, view, fov), t: 0, ...opts });
   }
 
+  // ride(name, {t, ...}): shot from the driver's seat of the car following the nearest rig eastbound at time t
+  async function ride(name, { t = state.t, ...opts } = {}) {
+    const r = rideCam(state.params, t);
+    if (!r) return { error: 'no vehicle following a rig within 6 km at this t' };
+    return { ...(await shot(name, { cam: r.cam, t, ...opts })), ride: r };
+  }
+
   // windTwin(n): the CPU wind twin (windAtCpu, used by sound) against the GPU windAt at n random points around the
   // camera, at the live time. Returns the largest differences in speed, gust and wave.
   async function windTwin(n = 256, range = 2000) {
@@ -311,7 +318,7 @@ export function createBridge(app) {
 
   return {
     state, goldens: GOLDEN, adapter: app.adapterInfo,
-    set, camera, time, render, metrics, shot, garage, diff, bench, compileStats, shader, determinism, calibrate, windTwin,
+    set, camera, time, render, metrics, shot, garage, ride, diff, bench, compileStats, shader, determinism, calibrate, windTwin,
     // listen(name, opts): offline audio shot -> numbers + .scratch/shots/<name>.wav, .spec.png, .audio.json;
     // opts: golden, cam, set, t (as shot) plus secs, probe {kind: 'sine' | 'pink', freq, db}, kind (every ring voice
     // on one cover: 'canola', 'cereal', 'pulse', 'grass', 'stubble', 'woods') and bed (false = probe alone)

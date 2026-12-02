@@ -186,6 +186,27 @@ export function garageCam(p0, kind, view = "side", fov = 8) {
   return { cam: cams[view], set: { garage: kind + 1, fov, ditchGrass: 0, roadCurve: 0 } };
 }
 
+// rideCam(p, t, {truck}): the driver's eye of the vehicle following the nearest towed body (a semi's trailer, a
+// hopper, an RV) in the eastbound lanes at time t, so night views see that car's own headlights on the rig ahead
+// (tape retroreflection) and day views see traffic from the road. A pure function of seed and time, like the traffic.
+export function rideCam(p, t) {
+  const list = trafficAt(p, t, 0, 0, 6000).filter((v) => v.d === 0);
+  let best = null;
+  for (const lane of [0, 1]) {
+    const row = list.filter((v) => v.lane === lane).sort((a, b) => b.z - a.z);
+    for (let i = 1; i < row.length; i++) {
+      const ahead = row[i - 1], me = row[i];
+      if (!KINDS[ahead.kind].chain.some((a) => TOWED.has(a)) || ahead.z - me.z > 250) continue;
+      if (!best || Math.abs(me.z) < Math.abs(best.me.z)) best = { me, ahead };
+    }
+  }
+  if (!best) return null;
+  const { me } = best, a0 = KINDS[me.kind].chain[0], heavy = TRACTORS[a0] !== undefined;
+  const z = me.z - (heavy ? 1.7 : 2.1); // eye behind the bumper (cab-over-axle tractors sit further forward)
+  const x = roadCenterXcpu(p, z) - (roadOffCpu(p) + (me.lane === 0 ? LANE : -LANE)) + 0.37; // the left seat
+  return { cam: { x, z, h: heavy ? 2.45 : PRESET[a0][2] - 0.25, yaw: 180, pitch: -1 }, gap: +(best.ahead.z - me.z).toFixed(1), kind: me.kind, ahead: best.ahead.kind };
+}
+
 // ---------- the grid roads (docs/research/dust/SYNTHESIS.md): gravel section-line roads, a stream per road and
 // direction at one speed (no overlaps), a vehicle every ~20 km on average (AUTO: real roads carry 5-40 a day, which
 // would leave the view empty), driving on the right 2.2 m off the centerline; none in the valley band ----------
@@ -372,7 +393,7 @@ export function createCars(u) {
           const d = A.xyz.add(vec3(0, 0.75, 0)).sub(p), r = length(d), Ld = d.div(r);
           const beam = smoothstep(0.9, 0.98, dot(vec3(Bf.x, 0, Bf.y), Ld.negate())); // inside the low beam
           const obs = pow(max(dot(Ld, V), 0), 4000); // ~1 degree half width
-          retro.addAssign(vec3(A.w.mul(beam).mul(obs).mul(max(dot(N, Ld), 0)).mul(6000).div(max(r.mul(r), 25))));
+          retro.addAssign(vec3(A.w.mul(beam).mul(obs).mul(max(dot(N, Ld), 0)).mul(2500).div(max(r.mul(r), 25))));
         });
       });
       return c.add(lit).add(retro.mul(alb.mul(1.4)));

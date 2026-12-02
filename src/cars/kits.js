@@ -4,6 +4,12 @@
 import { Builder, MAT, LAMP, box, lamp, sheet, lathe, panel, loft } from './mesh.js';
 const FWD = [0, 0, 1], BACK = [0, 0, -1];
 // side markers (lane 8, Transport Canada): amber at the front and the middle, red at the rear, on the bottom rail
+// conspicuity tape across the rear (FMVSS 108 S8.2: the full width of the underride bar in red and white, and a
+// white L at each upper corner), on a face at z looking back
+const rearTape = (B, hw, ybar, zBar, top, z, wBar) => {
+  for (let x = -wBar, k = 0; x < wBar - 0.05; x += 0.3, k++) box(B, [x + 0.15, ybar, zBar], [0.145, 0.025, 0.004], { b: 0, mat: k % 2 ? MAT.tape : MAT.tapeRed });
+  for (const sx of [-1, 1]) { box(B, [sx * (hw - 0.22), top, z], [0.15, 0.025, 0.004], { b: 0, mat: MAT.tape }); box(B, [sx * (hw - 0.045), top - 0.2, z], [0.025, 0.15, 0.004], { b: 0, mat: MAT.tape }); }
+};
 const markers = (B, hw, y, zf, zr) => { for (const sx of [-1, 1]) for (const [z, k] of [[zf - 0.35, LAMP.amber], [(zf + zr) / 2, LAMP.amber], [zr + 0.35, LAMP.red]]) lamp(B, [sx * (hw + 0.02), y, z], [0.012, 0.03, 0.05], k, [sx, 0, 0], 0.005); };
 
 // 53 ft dry van (Utility/Great Dane class): 16.15 x 2.59 x 4.11 m, floor ~1.2 m, flat front with 0.12 m corners,
@@ -31,6 +37,7 @@ export function van53({ skirts = true, reefer = false } = {}) {
   // ICC rear underride guard: a bar ~0.5 m up on two posts
   box(B, [0, 0.5, zr + 0.25], [hw - 0.15, 0.06, 0.06], { b: 0.01, mat: MAT.trim });
   for (const x of [-0.7, 0.7]) box(B, [x, 0.85, zr + 0.4], [0.05, 0.33, 0.05], { b: 0.01, mat: MAT.under });
+  rearTape(B, hw, 0.5, zr + 0.186, top - 0.25, zb - 0.045, hw - 0.15);
   // landing gear: two legs and the crank shaft, 2.67 m behind the kingpin
   const zl = zf - 0.91 - 2.67;
   for (const x of [-0.95, 0.95]) {
@@ -151,6 +158,7 @@ export function flatbed({ load = true } = {}) {
   markers(B, hw, deck - 0.1, zf, zr);
   box(B, [0, 0.5, zr + 0.25], [hw - 0.15, 0.06, 0.06], { b: 0.01, mat: MAT.trim });
   for (const x of [-0.7, 0.7]) box(B, [x, 0.9, zr + 0.4], [0.05, 0.36, 0.05], { b: 0.01, mat: MAT.under });
+  for (let x = -hw + 0.15, k = 0; x < hw - 0.2; x += 0.3, k++) box(B, [x + 0.15, 0.5, zr + 0.186], [0.145, 0.025, 0.004], { b: 0, mat: k % 2 ? MAT.tape : MAT.tapeRed });
   const zl = zf - 0.91 - 2.67, za = zr + 3.2;
   for (const x of [-0.95, 0.95]) {
     box(B, [x, 0.8, zl], [0.07, 0.55, 0.07], { b: 0.01, mat: MAT.galv });
@@ -201,6 +209,7 @@ export function hopper(lead = true) {
     box(B, [0, 1.36, Z(HOPPER.fifth)], [0.7, 0.05, 0.4], { b: 0.02, mat: MAT.under });
   } else {
     box(B, [0, 0.5, Z(L - 0.2)], [hw - 0.15, 0.06, 0.06], { b: 0.01, mat: MAT.trim });
+    rearTape(B, hw, 0.5, Z(L) + 0.136, 3.2, Z(L) - 0.005, hw - 0.15);
     for (const x of [-0.95, 0.95]) lamp(B, [x, 1.4, Z(L) - 0.03], [0.17, 0.07, 0.03], LAMP.tail, BACK);
     for (const x of [-0.2, 0, 0.2, -hw + 0.08, hw - 0.08]) lamp(B, [x, 3.25, Z(L) - 0.06], [0.04, 0.025, 0.02], LAMP.red, BACK, 0.005);
   }

@@ -219,8 +219,14 @@ await fields.calibrate()     // S14 color check
 await fields.determinism()   // S1: same shot twice, hashes
 await fields.status()        // last hot-reload time, frame stats
 await fields.compileStats()  // pipeline compile time + WGSL size per material (when hot reloads get slow)
+await fields.garage('semi', { kind: 5, view: '34' })  // one parked vehicle kind: side, front, rear, top or 34
+await fields.ride('night', { t: 200, set: { sunElevation: -9 } })  // driver's seat of the car behind the nearest rig
 await fields.help()
 ```
+
+`ride` is a pure function of seed and time (`rideCam` in `src/cars.js`): it finds the eastbound vehicle following a
+towed body within 250 m, nearest to z = 0, and puts the eye in its left seat (2.45 m in a tractor). Its own
+headlights are among the 12 nearest, so at night the rig ahead shows its tape returning them.
 
 Options on `shot` and `metrics` (`golden`, `cam`, `set`, `t`) apply to that capture only; the live view, which Matt
 may be driving at the same time, is restored afterwards. `set`, `camera` and `time` change the live view on purpose.
