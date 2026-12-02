@@ -29,6 +29,15 @@ export function skyAmbient(u) {
     .add(a.skyRadiance(vec3(0, 0.148, 0.989))).add(a.skyRadiance(vec3(0, 0.148, -0.989)));
   return a.skyRadiance(vec3(0, 1, 0)).add(hz.mul(0.25)).mul(0.5);
 }
+// the same light split by where it falls on a cloud: its top sees the zenith (blue, purple at sunset), its base the
+// horizon all around (warm at sunset); both view-independent
+export function skyAmbientSplit(u) {
+  const a = u.atmo;
+  const hz = a.skyRadiance(vec3(0.989, 0.148, 0)).add(a.skyRadiance(vec3(-0.989, 0.148, 0)))
+    .add(a.skyRadiance(vec3(0, 0.148, 0.989))).add(a.skyRadiance(vec3(0, 0.148, -0.989))).mul(0.25);
+  const zen = a.skyRadiance(vec3(0, 1, 0));
+  return { top: zen.mul(0.75).add(hz.mul(0.25)), low: hz.mul(0.7).add(zen.mul(0.3)) };
+}
 
 export function createClouds(u) {
   const fieldTex = new THREE.StorageTexture(WN, WN); // pass 1: noise excess over the threshold, tallness
@@ -148,7 +157,7 @@ export function createClouds(u) {
   };
 
   // composite the clouds over the sky color for a view direction from the camera.
-  // sunCol: sun color in surface units; amb: sky ambient (surface units); returns display-linear color
+  // sunCol: sun color in surface units; amb: sky ambient {top, low} (surface units); returns display-linear color
   // inline (not a Fn layout): a layout function cannot see the uniforms or the fragment coordinate
   function march(dir, camPos, sunCol, amb) {
     const out = vec4(0, 0, 0, 1).toVar(); // (cloud light incl. the haze in front, transmittance)
@@ -197,7 +206,7 @@ export function createClouds(u) {
               const beer = exp(tau.negate());
               const msl = exp(tau.mul(-0.25)).mul(0.25); // multiple scattering lift (Wrenninge-style, one octave)
               const X = sunCol.mul(phase.mul(beer).mul(0.25).add(msl)).mul(u.cloudLight)
-                .add(amb.mul(mix(float(0.3), float(1), hf)).mul(0.85));
+                .add(mix(amb.low.mul(0.3), amb.top, hf).mul(0.85));
               const st = d.mul(sigma);
               const Ts = exp(st.mul(dt).negate());
               L.addAssign(X.mul(float(1).sub(Ts)).mul(T)); // Frostbite: (S - S Ts) / sigma with S = sigma X
@@ -244,7 +253,8 @@ export function createClouds(u) {
     const dir = normalize(u.cloudCamWorld.mul(vec4(v.xyz.div(v.w), 0)).xyz);
     // skylight on a cloud does not depend on where we look from: the zenith plus the horizon all around (sampling the
     // horizon in the view direction painted every cloud near a setting sun orange-brown)
-    const amb = skyAmbient(u).mul(u.skyGain);
+    const sp = skyAmbientSplit(u);
+    const amb = { top: sp.top.mul(u.skyGain), low: sp.low.mul(u.skyGain) };
     return march(dir, u.cloudCamPos, u.cloudSunTint.mul(2.9), amb);
   })();
   const quad = new THREE.QuadMesh(qMat);
