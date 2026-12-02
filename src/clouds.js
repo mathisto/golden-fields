@@ -304,8 +304,21 @@ export function createClouds(u) {
     }
   }
   function dispose() { weather.dispose(); fieldTex.dispose(); domeTex.dispose(); noise.dispose(); rt?.dispose(); qMat.dispose(); blank.dispose(); }
+  // the cloud deck as seen in a mirror (water): the reflected ray meets the slab's lower third; there the weather map
+  // says how much cloud, and the cloud takes the light of its base (horizon skylight and a little sun); cheap, no march
+  function reflectAt(p, dir) {
+    const up = max(dir.y, 0.02);
+    const h = u.cloudBase.add(max(u.cloudTop.sub(u.cloudBase), 50).mul(0.3));
+    const t = h.sub(p.y).div(up);
+    const w = presence(p.xz.add(dir.xz.mul(t)));
+    const cov = smoothstep(0, 0.12, w).mul(smoothstep(0.02, 0.08, dir.y)).mul(smoothstep(60000, 20000, t));
+    const sp = skyAmbientSplit(u);
+    const col = sp.low.mul(u.skyGain).mul(0.8).add(u.cloudSunTint.mul(2.9).mul(0.1));
+    return { col, cov: cov.mul(min(w.mul(4), 1)) };
+  }
   return {
     update, dispose, prerender, overSky, quad,
     shadow: (p) => shadowAt(vec3(p)),
+    reflect: (p, dir) => reflectAt(vec3(p), dir),
   };
 }

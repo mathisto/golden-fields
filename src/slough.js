@@ -155,7 +155,9 @@ export function createSloughs(u, groundH) {
     const cosV = max(dot(Nw, V), 0);
     const F = float(0.02).add(float(0.98).mul(pow(float(1).sub(cosV), 5)));
     const Rv = reflect(V.negate(), Nw);
-    const sky = u.atmo.skyRadiance(normalize(vec3(Rv.x, max(Rv.y, 0.01), Rv.z))).mul(u.skyGain);
+    const Rn = normalize(vec3(Rv.x, max(Rv.y, 0.01), Rv.z));
+    const cl = u.clouds.reflect(p, Rn); // the clouds in the mirror (a cheap lookup of the weather map)
+    const sky = mix(u.atmo.skyRadiance(Rn).mul(u.skyGain), cl.col, cl.cov);
     const glint = pow(max(dot(Rv, u.sunDir), 0), 300).mul(25).mul(u.sunTint);
     const body = water.mul(u.skyTint).mul(0.5);
     const lin = mix(body, sky, F).add(glint.mul(F));

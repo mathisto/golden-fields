@@ -94,6 +94,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Fences around grazed pasture always and 60% of hayland, never cropland; 60% barbed (4 strands, posts 5 m, braces at corners and every 400 m) and 40% electric (2 strands, posts 9.75 m); a side on a grid road insets 12 m, a side on Highway 1 follows the right-of-way edge; posts to 700 m, wires to 260 m | `roadside.js` | `fences` param off |
 | 2026-12-02 | Stop sign (our own stroke letters) and three delineators (white, amber reflector) on each side road where a grid road meets Highway 1, none in the road coulee or the valley; no continuous highway delineators (no Saskatchewan evidence) | `roadside.js` | — |
 | 2026-12-02 | Cloud skylight split by height: tops take mostly the zenith, bases mostly the horizon ring (was one blend for the whole cloud); subtle at Matt's sunset (the sun's multiple-scattering term dominates there; purple-gray sunset bodies would need that term retuned, left for Matt) | `clouds.js` skyAmbientSplit | use `skyAmbient` in the march |
+| 2026-12-02 | Water mirrors the cloud deck: the reflected ray meets the slab's lower third and reads the weather map there (no march), colored by the cloud base's light; lakes and sloughs | `clouds.js` reflect, `lakes.js`, `slough.js` | drop the `cl` mix |
 
 ## Open (needs Matt eventually, not blocking)
 
