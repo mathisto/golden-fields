@@ -148,7 +148,12 @@ export function createWorld(params, renderer) {
   const dhdz = H(pxz.add(vec2(0, e))).sub(H(pxz.sub(vec2(0, e)))).div(2 * e);
   const vN = varying(normalize(vec3(dhdx.negate(), 1, dhdz.negate())));
   // the valley woods' floor: shaded leaf litter and understory under the crown layer (landcover valleyCoverAt)
-  const vWoods = varying(valleyCoverAt(u, pxz).x);
+  const vCover = valleyCoverAt(u, pxz);
+  const vWoods = varying(vCover.x);
+  // the valley walls' native grass, as the far canopy draws it: where the two meshes cross on a steep wall the
+  // terrain pokes through the canopy, and in the field's colors it showed as hard-edged dark wedges
+  const vWall = varying(vCover.y);
+  const nativeG = color(palette.nativeGrass);
   // farmyards and rail towns: mown grass, not bare field (landcover yardAt, per vertex: lot edges are 10 m coarse)
   const vYard = varying(yardAt(u, pxz));
   const lawn = color(0x56682f);
@@ -173,7 +178,7 @@ export function createWorld(params, renderer) {
     // the floor under the aspens: dark litter with brighter grass and sun flecks, faded out with distance
     const fl = gnoiseNode(int(u.seed).add(721), xz.div(3.7)).mul(0.6).add(gnoiseNode(int(u.seed).add(723), xz.div(0.9)).mul(0.4));
     const floorC = forestFloor.mul(mix(float(1), mix(0.7, 1.5, fl.mul(0.5).add(0.5)), float(1).sub(smoothstep(30, 200, dist))));
-    const alb = mix(mix(base, lawn.mul(mix(0.85, 1.1, fl.mul(0.5).add(0.5))), vYard), floorC, vWoods);
+    const alb = mix(mix(mix(base, nativeG, vWall), lawn.mul(mix(0.85, 1.1, fl.mul(0.5).add(0.5))), vYard), floorC, vWoods);
     // the night's lamps: pools under yard and street lights, headlights on the ground near the road (nightpool.js)
     return addLamps(shade(u, alb, N, positionWorld), poolLight(u, positionWorld, N).add(headLight(u, positionWorld)), alb);
   })();
