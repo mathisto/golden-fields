@@ -433,7 +433,9 @@ export function createTrees(u) {
         const dist = Math.hypot(x - camera.position.x, z - camera.position.z);
         if (dist > RW) continue;
         const cv = valleyCoverSmoothCpu(p, x, z);
-        if (cv.woods < 0.5 || (dist > 60 && cv.woods > 0.85)) continue;
+        // the interior beyond 60 m keeps half of them (the far crowns only start at 140 m; between, the woods were an
+        // empty dark layer seen from the valley wall)
+        if (cv.woods < 0.5 || (dist > 60 && cv.woods > 0.85 && hash(k + 13) > 0.5)) continue;
         if (p.road > 0.5 && roadClearCpu(p, x, z) < p.fieldEdge) continue;
         const H = 9 + 4 * hash(k + 9);
         const seed = ((k * 2654435761) >>> 0) % 65536;
