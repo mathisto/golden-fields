@@ -28,6 +28,7 @@ export const DEFAULTS = {
   adaptMaxEV: 15,
   landDusk: 1.1,
   mesopic: 0.6, // low-light vision: dim pixels lose color toward a cool gray from -2 to -10 deg (0 = off)
+  duskLit: 0, // fade the flat share of `lighting` out as the sun sets (0 = off, Matt's call; world.js)
   duskBlue: 1, // the land's skylight turns zenith-blue below the horizon (0 = neutral)
   hazeScale: 1, // x the physical aerial-perspective distance (2-3 for a hazy day)
   // sky: Hillaire LUT atmosphere (atmosphere.js) + a volumetric cumulus slab that also casts the shadows (clouds.js)

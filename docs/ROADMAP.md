@@ -164,5 +164,8 @@ bound (alpha to coverage on MSAA), which is where Track E should look next.
    leaves shipped late 12-02 (four per card).
 3. The shared-shading reload (1.49 s): the deferred-lite pass, Matt's call (AUTO row in DECISIONS).
 4. The ditch wildflowers: rebuilt late 12-02 (spikes of florets on stalks, leaf clusters, forb heads), still OFF until
-   Matt says yes (`roadFlowers` 1 to try; +0.7 ms in a ditch view when on).
-5. The diagonal road descent if Matt wants curves; soybeans for a Manitoba stretch; the grade layer.
+   Matt says yes (`roadFlowers` 1 to try; +0.6 ms in a ditch view when on).
+5. Sunset lighting, Matt's call: at his 0.3 deg sun the flat share of `lighting` (0.67) keeps the field and the near
+   trees lit like noon under a dim red sky. `duskLit` 1 (panel: "shaded light at sunset") fades that share out below
+   10 deg so crowns go to silhouettes; it darkens twilight too. Off by default.
+6. The diagonal road descent if Matt wants curves; soybeans for a Manitoba stretch; the grade layer.

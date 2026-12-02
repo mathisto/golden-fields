@@ -225,6 +225,7 @@ export function createPanel(app) {
   add(light, 'adaptMaxEV', 0, 20, 0.5).name('adaptation cap (EV)');
   add(light, 'landDusk', 0, 4, 0.05).name('land darkening at dusk');
   add(light, 'duskBlue', 0, 1, 0.01).name('blue skylight at dusk');
+  add(light, 'duskLit', 0, 1, 0.01).name('shaded light at sunset');
   add(light, 'mesopic', 0, 1, 0.01).name('low-light color loss');
   add(light, 'hazeScale', 0, 10, 0.01).name('aerial distance x');
 

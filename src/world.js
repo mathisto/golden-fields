@@ -260,6 +260,11 @@ export function createWorld(params, renderer) {
     for (const k of Object.keys(p)) if (u[k]) u[k].value = p[k];
     u.time.value = t;
     u.sunElevationDeg.value = p.sunElevation;
+    // duskLit (opt-in, Matt's call): the flat palette share of `lighting` is a daytime stylization; as the sun drops
+    // under ~10 deg it keeps the land and the trees lit like noon under a dim red sky. duskLit blends the effective
+    // lighting toward 1 (all shaded light) by sunset. CPU only: no shader change, and 0 leaves every view as it was.
+    if ((p.duskLit ?? 0) > 0) { const x = Math.min(1, Math.max(0, (10 - p.sunElevation) / 9.5));
+      u.lighting.value = p.lighting + (1 - p.lighting) * p.duskLit * x * x * (3 - 2 * x); }
     { const f = celestialFrame(p, t); u.celX.value.set(...f.x); u.celY.value.set(...f.y); u.celZ.value.set(...f.z); }
     const el = (p.sunElevation * Math.PI) / 180, az = (p.sunAzimuth * Math.PI) / 180;
     u.sunDir.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
