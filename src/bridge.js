@@ -7,7 +7,6 @@ import { GOLDEN, applyCamera } from './cameras.js';
 import { goldStats, photoMetric, boxValue } from './metric.js';
 import { capture, renderOnly, sha256, upload } from './shot.js';
 import { palette } from './palette.js';
-import { createWorld } from './world.js';
 
 export const SHOT_SIZES = { half: [2560, 720], full: [5120, 1440], small: [1280, 360] };
 
@@ -225,20 +224,18 @@ export function createBridge(app) {
     return { vs: sh.vertexShader, fs: sh.fragmentShader };
   }
 
+  // compileStats(): WGSL size per material of the live world, and how long compiling its scene takes now (cached
+  // pipelines make that small; hot-reload timings are in status().hmr). It measures the live world in place: a
+  // second world would share the hot-cached systems and steal their meshes from the live scene (scene.add moves an
+  // object), which once left the view black.
   async function compileStats({ sizes = true } = {}) {
-    const w = createWorld(state.params, renderer);
+    const w = app.world;
     const cam = new THREE.PerspectiveCamera();
     applyCamera(cam, state.cam, state.params, 32 / 9);
     cam.near = 0.1; cam.far = 20000; cam.updateProjectionMatrix();
-    w.apply(state.params, state.t);
-    w.follow(cam);
     const t0 = performance.now();
     await renderer.compileAsync(w.scene, cam);
     const compileMs = performance.now() - t0;
-    const t1 = performance.now();
-    renderer.setRenderTarget(null);
-    renderer.render(w.scene, cam);
-    const firstRenderMs = performance.now() - t1;
     const mats = [];
     if (sizes) {
       const meshes = [];
@@ -250,10 +247,9 @@ export function createBridge(app) {
         } catch (e) { mats.push({ err: String(e).slice(0, 100) }); }
       }
     }
-    w.dispose();
     app.requestRender();
     const totalKB = mats.reduce((t, m) => t + (m.vsKB || 0) + (m.fsKB || 0), 0);
-    return { compileMs: +compileMs.toFixed(0), firstRenderMs: +firstRenderMs.toFixed(0), materials: mats.length, totalKB: +totalKB.toFixed(0), mats };
+    return { compileMs: +compileMs.toFixed(0), materials: mats.length, totalKB: +totalKB.toFixed(0), mats };
   }
 
   // diff('a', 'b'): changed pixels between two shots already on disk, plus a heatmap PNG.
