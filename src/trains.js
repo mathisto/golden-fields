@@ -162,7 +162,7 @@ export function createTrains(u) {
       for (let j = j0; j <= j1; j++) {
         const hz = base - d * j * P;
         const cons = consist(j, track);
-        const potash = h01(j, track, 7) < 0.33;
+        const potash = h01(j * 7919 + 13, track * 31 + 5, 7) < 0.33;
         let back = 0, any = false;
         for (let i = 0; i < cons.length && n < MAXV; i++) {
           const [k, len] = cons[i];
