@@ -458,3 +458,18 @@ with sphere normals lit by the sun (cones for spruce), a trunk, coverage through
 mass below a few pixels; the surfaces drop under them as fill (shells 80%, belt walls 70%, yard hedges 60%, woods
 layer 75%). Aspen, ash and poplar hand over from the real trees at 300-350 m; spruce, caragana and yard rows start at
 ~80 m. +0.07 ms at G1. `farTrees` 0 restores the old look.
+
+**Second pass (2026-12-02, same day).**
+
+- Near leaves: two offset, differently rotated grids of pointed leaf ellipses (5 x 5 per card, ~17 cm) instead of
+  nine disks or one regular dot screen, each leaf jittered, rotated and shaded on its own; cards seen edge-on fade
+  out (they drew dark streaks). One aspen at 30 m: 1.4% of leaf pixels change per frame in wind. Inside a bluff at
+  10-20 m about 12% of crown pixels change per frame, half of it leaf quake (`leafFlutter`, 0.12) and half the sway.
+- Far crowns: each card stands at the crown's front (one radius toward the camera), so a belt wall or bluff shell as
+  wide as the crown no longer hides all but the tips; from the air the card tilts toward the camera about the
+  crown's middle (spherical billboard), so bluffs seen from a few hundred meters up are crowns, not flat dark ovals;
+  trunks are ~30 cm and fade by their coverage below a pixel (they read as fat white posts); belt spruce are skirted
+  to the ground.
+- The valley woods were 170 m sawteeth at 2 km: the far canopy's 96 log-spaced rings left 9% radial steps, and the
+  woods layer rises 11 m. Now 256 rings (+0.26 ms) and the woods patches are drawn per pixel from an interpolated
+  wall mask.
