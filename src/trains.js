@@ -1,0 +1,189 @@
+// Freight trains on the CP line (docs/research/rail/SYNTHESIS.md, items 5-6): a traffic field like the cars, no
+// simulation. Track 0 (west) runs north, track 1 (east) south; train j's head is at z0 + v t - j P (mirrored on
+// track 1), P = v * headway; every vehicle sits at a fixed offset behind its head. A grain train is 2 locomotives,
+// ~70 covered hoppers, a mid-train remote and ~70 more (~2.6 km, lane 2 OPENED); one in three carries gray potash
+// hoppers instead. CPU records for the vehicles within range of the camera, two instanced meshes: bodies (shaped in
+// the vertex shader from a box template) and dark trucks.
+import * as THREE from 'three/webgpu';
+import {
+  float, vec2, vec3, uint, sin, cos, max, min, abs, mix, clamp, smoothstep, select, step, normalize, cross, dot,
+  dFdx, dFdy, Fn, varying, color, attributeArray, storage, instanceIndex, positionGeometry, positionWorld,
+  cameraPosition, exp, uv, length,
+} from 'three/tsl';
+import { shade } from './light.js';
+import { railDeckCpu, TRACK_SEP } from './rail.js';
+
+const MAXV = 640;
+const LOCO = { L: 22.3, W: 3.0, H: 4.7 }; // lane 2, OPENED (GE ES44AC / AC4400CW)
+const HOPPER = { L: 18.0, W: 3.2, H: 4.6 }; // lane 2 (length OPENED; height UNVERIFIED)
+const GAP = 1.0; // coupled gap, UNVERIFIED
+const SPEED = 24.7; // m/s (89 km/h, the 55 mph limit; lane 2 SNIPPET)
+const RANGE = 5000;
+// hopper paint: the old government cars in brown, orange, red, silver, blue; potash cars gray (colors only)
+const HOPPER_PAINT = [[0.36, 0.24, 0.16], [0.62, 0.33, 0.15], [0.47, 0.19, 0.13], [0.62, 0.62, 0.6], [0.22, 0.32, 0.45], [0.42, 0.29, 0.2]];
+const POTASH = [0.5, 0.51, 0.52];
+const LOCO_RED = [0.62, 0.11, 0.08];
+
+function h01(a, b, c) {
+  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+// the consist: [kind, length] from the head backward (0 loco, 1 hopper)
+function consist(j, track) {
+  const n1 = 64 + Math.floor(h01(j, track, 1) * 12), n2 = 60 + Math.floor(h01(j, track, 2) * 12);
+  const out = [[0, LOCO.L], [0, LOCO.L]];
+  for (let i = 0; i < n1; i++) out.push([1, HOPPER.L]);
+  out.push([0, LOCO.L]); // the mid-train remote
+  for (let i = 0; i < n2; i++) out.push([1, HOPPER.L]);
+  return out;
+}
+
+export function createTrains(u) {
+  const group = new THREE.Group();
+  const a0 = attributeArray(MAXV, 'vec4'), a1 = attributeArray(MAXV, 'vec4');
+  const R0 = storage(a0.value, 'vec4', MAXV).toReadOnly(), R1 = storage(a1.value, 'vec4', MAXV).toReadOnly();
+  const r0 = R0.element(instanceIndex), r1 = R1.element(instanceIndex); // (x, y, z, dir +-1), (kind, r, g, b)
+  const kind = r1.x;
+  const isLoco = kind.lessThan(0.5);
+  const L = select(isLoco, float(LOCO.L), float(HOPPER.L)), W = select(isLoco, float(LOCO.W), float(HOPPER.W));
+  const H = select(isLoco, float(LOCO.H), float(HOPPER.H));
+  const dir = r0.w;
+
+  // ---------- bodies: a box template [-0.5, 0.5]^3, shaped per kind ----------
+  const bodyMat = new THREE.MeshBasicNodeMaterial();
+  {
+    const q = positionGeometry; // x across, y up, z along (front +0.5)
+    const yu = q.y.add(0.5); // 0 at the frame, 1 at the roof
+    // hopper: a rounded roof (the top corners pulled in) and sloped bay ends under the frame line
+    const roof = smoothstep(0.75, 1, yu);
+    const hx = q.x.mul(mix(float(1), float(0.72), roof.mul(abs(q.x).mul(2))));
+    const bay = smoothstep(0.32, 0, yu);
+    const hz = q.z.mul(float(1).sub(bay.mul(0.22)));
+    // locomotive: the cab at the front (last 18 %) full width; the long hood behind it a little narrower and lower
+    const hood = step(q.z, 0.32);
+    const lx = q.x.mul(mix(float(1), float(0.82), hood.mul(step(0.18, yu))));
+    const ly = yu.mul(mix(float(1), float(0.93), hood));
+    const sx = select(isLoco, lx, hx), sy = select(isLoco, ly, yu), sz = select(isLoco, q.z, hz);
+    const frame = float(1.15); // body floor above the rail head (trucks below)
+    const local = vec3(sx.mul(W), frame.add(sy.mul(H.sub(frame))), sz.mul(L));
+    const yaw = select(dir.greaterThan(0), float(0), float(Math.PI));
+    const c = cos(yaw), s = sin(yaw);
+    const wp = r0.xyz.add(vec3(local.x.mul(c).add(local.z.mul(s)), local.y, local.z.mul(c).sub(local.x.mul(s))));
+    bodyMat.positionNode = select(r1.y.lessThan(-0.5), vec3(0, -1e5, 0), wp);
+    const vQ = varying(vec3(q.x, yu, q.z)), vLoco = varying(select(isLoco, float(1), float(0))), vPaint = varying(r1.yzw);
+    bodyMat.colorNode = Fn(() => {
+      const p = positionWorld;
+      const nF = normalize(cross(dFdx(p), dFdy(p)));
+      const N = select(dot(nF, cameraPosition.sub(p)).lessThan(0), nF.negate(), nF);
+      // hoppers: ribs along the side, grime toward the bottom and the bays
+      const rib = step(0.82, abs(vQ.z.mul(16).fract().sub(0.5)).mul(2)).mul(0.12).mul(float(1).sub(vLoco));
+      const grime = smoothstep(0.5, 0.05, vQ.y).mul(0.35);
+      let col = vPaint.mul(float(1).sub(rib)).mul(float(1).sub(grime));
+      // locomotives: a white band along the hood, the cab glass, the dark underframe, a yellow/black band at the rear
+      const band = vLoco.mul(step(0.5, vQ.y)).mul(step(vQ.y, 0.62)).mul(step(vQ.z, 0.3)).mul(step(-0.45, vQ.z));
+      const glass = vLoco.mul(step(0.38, vQ.z)).mul(step(0.66, vQ.y)).mul(step(vQ.y, 0.86));
+      const rear = vLoco.mul(step(vQ.z, -0.47)).mul(step(0.2, vQ.y));
+      const stripes = step(0.5, vQ.x.add(vQ.y).mul(4).fract());
+      col = mix(col, vec3(0.85, 0.84, 0.8), band);
+      col = mix(col, mix(vec3(0.05), vec3(0.85, 0.7, 0.1), stripes), rear);
+      col = mix(col, vec3(0.03, 0.035, 0.04), glass);
+      col = mix(col, vec3(0.06), step(vQ.y, 0.06));
+      return shade(u, col, N, p);
+    })();
+  }
+  const bodyGeo = new THREE.BoxGeometry(1, 1, 1, 6, 8, 16);
+  const bodies = new THREE.Mesh(bodyGeo, bodyMat);
+  bodies.name = 'train-bodies';
+
+  // ---------- trucks: two dark blocks per vehicle ----------
+  const truckMat = new THREE.MeshBasicNodeMaterial();
+  {
+    const vi = instanceIndex.div(uint(2)), k = instanceIndex.mod(uint(2));
+    const t0 = R0.element(vi), t1 = R1.element(vi);
+    const tl = select(t1.x.lessThan(0.5), float(LOCO.L), float(HOPPER.L));
+    const off = select(k.equal(uint(0)), tl.mul(0.36), tl.mul(-0.36));
+    const q = positionGeometry;
+    const local = vec3(q.x.mul(2.6), q.y.add(0.5).mul(1.05), q.z.mul(select(t1.x.lessThan(0.5), float(4.2), float(2.6))).add(off));
+    const yaw = select(t0.w.greaterThan(0), float(0), float(Math.PI));
+    const c = cos(yaw), s = sin(yaw);
+    truckMat.positionNode = select(t1.y.lessThan(-0.5), vec3(0, -1e5, 0),
+      t0.xyz.add(vec3(local.x.mul(c).add(local.z.mul(s)), local.y, local.z.mul(c).sub(local.x.mul(s)))));
+    truckMat.colorNode = Fn(() => shade(u, vec3(0.05, 0.045, 0.04), vec3(0, 1, 0), positionWorld))();
+  }
+  const trucks = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), truckMat);
+  trucks.name = 'train-trucks';
+
+  // ---------- headlights: two glows per leading locomotive at dusk (as the cars' lamps) ----------
+  const gMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  {
+    const vi = instanceIndex.div(uint(2)), k = instanceIndex.mod(uint(2));
+    const t0 = R0.element(vi), t1 = R1.element(vi);
+    const lead = t1.x.lessThan(-0.25).and(t1.x.greaterThan(-0.75)); // kind -0.5 marks a train's lead unit
+    const f = vec3(0, 0, t0.w);
+    const side = select(k.equal(uint(0)), float(-0.6), float(0.6));
+    const ctr = t0.xyz.add(f.mul(LOCO.L / 2 + 0.05)).add(vec3(side, 3.9, 0));
+    const toCam = cameraPosition.sub(ctr);
+    const dist = length(toCam);
+    const vdir = toCam.div(dist);
+    const facing = smoothstep(0.1, 0.6, dot(f, vdir));
+    const size = max(float(0.5), dist.mul(0.0045)).mul(mix(float(0.6), float(1), u.lightsOn));
+    const bx = normalize(cross(vec3(0, 1, 0), vdir)), by = normalize(cross(vdir, bx));
+    const q = positionGeometry;
+    gMat.positionNode = select(lead, ctr.add(bx.mul(q.x.mul(size))).add(by.mul(q.y.mul(size))), vec3(0, -1e5, 0));
+    const vI = varying(facing), vT = varying(u.atmo.aerial(ctr, cameraPosition).T);
+    gMat.colorNode = Fn(() => {
+      const r2 = dot(uv().sub(0.5), uv().sub(0.5)).mul(4);
+      const glow = exp(r2.mul(-3)).mul(0.35).add(exp(r2.mul(-14)).mul(0.9)).add(exp(r2.mul(-60)).mul(2));
+      return vec3(1, 0.95, 0.85).mul(mix(float(0.25), float(1.6), u.lightsOn)).mul(glow).mul(vI).mul(vT);
+    })();
+  }
+  const glows = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), gMat);
+  glows.name = 'train-lights';
+  glows.renderOrder = 2;
+
+  for (const m of [bodies, trucks, glows]) { m.frustumCulled = false; m.count = 0; group.add(m); }
+
+  const stats = { trains: 0, vehicles: 0 };
+  function follow(camera, p, t) {
+    group.visible = p.rail > 0.5 && p.trains > 0.5;
+    if (!group.visible) return;
+    const A0 = a0.value.array, A1 = a1.value.array;
+    const cz = camera.position.z;
+    const P = SPEED * p.trainHeadway * 60;
+    let n = 0, trains = 0;
+    for (let track = 0; track < 2; track++) {
+      const d = track === 0 ? 1 : -1;
+      const phase = track === 0 ? 1700 : -5200;
+      const x = p.railX + (track === 0 ? -TRACK_SEP / 2 : TRACK_SEP / 2);
+      // head of train j: hz = phase + d (v t - j P); visible if the train (up to ~2.8 km behind its head) is in range
+      const base = phase + d * SPEED * t;
+      const j0 = Math.floor((d * (base - cz) - RANGE - 3000) / P), j1 = Math.ceil((d * (base - cz) + RANGE) / P);
+      for (let j = j0; j <= j1; j++) {
+        const hz = base - d * j * P;
+        const cons = consist(j, track);
+        const potash = h01(j, track, 7) < 0.33;
+        let back = 0, any = false;
+        for (let i = 0; i < cons.length && n < MAXV; i++) {
+          const [k, len] = cons[i];
+          const zc = hz - d * (back + len / 2);
+          back += len + GAP;
+          if (Math.abs(zc - cz) > RANGE) continue;
+          any = true;
+          const pc = k === 0 ? LOCO_RED : potash ? POTASH : HOPPER_PAINT[Math.floor(h01(j * 977 + i, track, 3) * HOPPER_PAINT.length)];
+          const fade = 0.75 + 0.35 * h01(j * 977 + i, track, 5); // weathering
+          A0[n * 4] = x; A0[n * 4 + 1] = railDeckCpu(p, zc) + 0.27; A0[n * 4 + 2] = zc; A0[n * 4 + 3] = d;
+          A1[n * 4] = i === 0 ? -0.5 : k; A1[n * 4 + 1] = pc[0] * fade; A1[n * 4 + 2] = pc[1] * fade; A1[n * 4 + 3] = pc[2] * fade;
+          n++;
+        }
+        if (any) trains++;
+      }
+    }
+    for (const a of [a0, a1]) a.value.needsUpdate = true;
+    bodies.count = n; trucks.count = n * 2; glows.count = n * 2;
+    stats.trains = trains; stats.vehicles = n;
+  }
+  function dispose() { for (const m of [bodies, trucks, glows]) { m.geometry.dispose(); m.material.dispose(); } }
+  return { group, follow, dispose, stats };
+}
+export { min, clamp, vec2 };

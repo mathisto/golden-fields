@@ -91,6 +91,8 @@ export const DEFAULTS = {
   valleyFloor: 800, // m, the flat floor
   rail: 1, // the CP main line west of the highway, with trains and elevators (rail.js)
   railX: -650, // m, the line's centerline
+  trains: 1, // freight trains on it (trains.js)
+  trainHeadway: 20, // minutes between trains each way (real traffic ~23 a day; this is for the view)
   cereal: 1, // upper stems and heads of wheat, durum and flax near the camera
   gridRoads: 1, // gravel roads on the section lines (N-S every mile, E-W every 2 miles)
   farmyards: 1, // farmsteads: shelterbelts, bins, quonset, house, shed

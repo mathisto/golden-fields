@@ -88,6 +88,7 @@ export function yardOfCpu(p, qi, qj) {
   const ox = qi * Q + (c & 1 ? Q - INSET : INSET), oz = qj * Q + (c & 2 ? Q - INSET : INSET);
   const lcx = ox + (sx * YARD) / 2, lcz = oz + (sz * YARD) / 2;
   if (!valleyClearCpu(p, lcx, lcz, 150) || !roadCouleeClearCpu(p, lcx, lcz, 120)) return null; // none in the valley
+  if (p.rail > 0.5 && Math.abs(lcx - p.railX) < YARD / 2 + 60) return null; // none on the rail line
   return { qi, qj, ox, oz, sx, sz, id: hash2(seed + 9, qi, qj) };
 }
 
@@ -150,7 +151,7 @@ export function gridDist(xz) {
 }
 
 // 1 inside a farmyard lot (crops keep out), GPU twin of yardOfCpu
-const yardFn = Fn(({ xz, seed, dens, vz, vw, von, vd, vf, rx, ron }) => {
+const yardFn = Fn(({ xz, seed, dens, vz, vw, von, vd, vf, rx, ron, rp }) => {
   const qi = int(floor(xz.x.div(Q))), qj = int(floor(xz.y.div(Q)));
   const s = seed.add(SALT + 101);
   const h = float(hash2Node(s, qi, qj)).div(U32);
@@ -164,10 +165,11 @@ const yardFn = Fn(({ xz, seed, dens, vz, vw, von, vd, vf, rx, ron }) => {
   const lotC = vec2(select(east, float(Q - INSET - YARD / 2), float(INSET + YARD / 2)).add(float(qi).mul(Q)),
     select(north, float(Q - INSET - YARD / 2), float(INSET + YARD / 2)).add(float(qj).mul(Q)));
   const vu = { valleyZ: vz, valleyWidth: vw, valley: von, valleyDepth: vd, valleyFloor: vf, roadX: rx, road: ron };
-  const clear = valleyClear(vu, lotC, 150).and(roadCouleeClear(vu, lotC, 120));
+  const clear = valleyClear(vu, lotC, 150).and(roadCouleeClear(vu, lotC, 120))
+    .and(rp.y.lessThan(0.5).or(abs(lotC.x.sub(rp.x)).greaterThan(YARD / 2 + 60)));
   return select(hero.not().and(h.lessThan(dens)).and(inside).and(clear), float(1), float(0));
-}, { xz: 'vec2', seed: 'int', dens: 'float', vz: 'float', vw: 'float', von: 'float', vd: 'float', vf: 'float', rx: 'float', ron: 'float', return: 'float' });
-export function yardAt(u, xz) { return yardFn({ xz: vec2(xz), seed: int(u.seed), dens: u.farmDensity, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, vd: u.valleyDepth, vf: u.valleyFloor, rx: u.roadX, ron: u.road }); }
+}, { xz: 'vec2', seed: 'int', dens: 'float', vz: 'float', vw: 'float', von: 'float', vd: 'float', vf: 'float', rx: 'float', ron: 'float', rp: 'vec2', return: 'float' });
+export function yardAt(u, xz) { return yardFn({ xz: vec2(xz), seed: int(u.seed), dens: u.farmDensity, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, vd: u.valleyDepth, vf: u.valleyFloor, rx: u.roadX, ron: u.road, rp: vec2(u.railX, u.rail) }); }
 
 // Sprayer wheel tracks (landcover research lane 1: tram lines follow the sprayer's wheels; booms 80-120 ft, UNVERIFIED;
 // a grower example with 10 ft wheel spacing, SNIPPET): pairs of tracks BOOM m apart, GAUGE m between the wheels, running
