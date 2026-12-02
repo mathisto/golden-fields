@@ -5,7 +5,7 @@
 // event), with no page reload. listen() renders offline for audio shots, the twin of pixel shots.
 import { analyze, spectrogram, wav } from './analyze.js';
 import { sha256 } from '../shot.js';
-import { publish, writeScene, SNAP_FLOATS, STEP } from './scene.js';
+import { publish, writeScene, SNAP_FLOATS, STEP, snapFloats } from './scene.js';
 
 const SR = 48000; // both contexts, whatever the device runs at, so audio shots hash the same everywhere
 const FULL_SCALE_PA = 2; // live output 1.0 = 2 Pa (100 dB SPL) before the listening gain
@@ -13,6 +13,7 @@ const WORKLET = new URL('./worklet/mixer.js', import.meta.url).href;
 // snap: the live scene snapshot, shared with the mixer (seqlock, scene.js) when the page is cross-origin isolated;
 // without isolation the same floats go by postMessage each frame
 const A = (window.__fieldsAudio ??= { n: 1, ctx: null, master: null, voice: null, muted: false, gainDb: 20, hint: true });
+A.emitters ??= []; // live point emitters (bridge: fields.emit)
 if (A.snap?.byteLength !== SNAP_FLOATS * 4) A.snap = self.crossOriginIsolated ? new SharedArrayBuffer(SNAP_FLOATS * 4) : new ArrayBuffer(SNAP_FLOATS * 4);
 // listening gain over physical level: +20 dB puts the 45 dB(A) wind bed near -35 dBFS. ponytail: one fixed gain; the
 // HDR window (S-A7) replaces it once loud sources arrive
@@ -82,13 +83,21 @@ export function createAudio(app) {
     }),
     // play the probe live (Matt's ear, level checks): probe({kind: 'sine', freq: 1000, db: 60}) or probe(null)
     probe: (p = null) => { A.voice?.node.port.postMessage({ probe: p }); return !!A.voice; },
+    // live point emitters: emit(spec) adds one (same fields as listen's emit; positions at world time spec.t, default
+    // now) and returns its id; emit(null) clears them all
+    emit(spec) {
+      if (!spec) { A.emitters.length = 0; return 0; }
+      const id = (A.emitters.at(-1)?.id ?? 0) + 1;
+      A.emitters.push({ id, t: app.state.t, ...spec });
+      return id;
+    },
     // once per frame from the loop: what the mixer hears now
     tick() {
       if (!A.voice) return;
       // the snapshot layout changed under a running mixer (an edit to scene.js): swap in a mixer on the new buffer
       if (A.voice.snap !== A.snap) { if (!A.swapping) { A.swapping = true; A.n++; swap(app.state.params.seed).finally(() => { A.swapping = false; }); } return; }
       const { params, t, cam } = app.state;
-      publish(A.snap, params, t, cam);
+      publish(A.snap, params, t, cam, A.emitters);
       if (!(A.snap instanceof SharedArrayBuffer)) A.voice.node.port.postMessage({ scene: new Float32Array(A.snap) });
     },
     dispose() { removeEventListener('pointerdown', onGesture); removeEventListener('keydown', onKey); },
@@ -96,16 +105,23 @@ export function createAudio(app) {
 }
 
 // Offline audio shot: render `secs` of the world's sound at the current state, analyze it, upload WAV + spectrogram.
-// opts.probe = {kind: 'sine' | 'pink', freq, db} adds the test voice; opts.kind ('canola', 'cereal', ...) sets every
-// ring voice to one cover; opts.bed = false renders the probe alone. World time runs 1:1 with the audio: the scene is
-// written for every STEP frames ahead of the render and handed over whole, so the render needs no suspends.
-export async function listen(app, name, { secs = 4, probe = null, kind = null, bed = true } = {}) {
+// opts.probe = {kind: 'sine' | 'pink', freq, db} adds the test voice at the listener; opts.kind ('canola', 'cereal',
+// ...) sets every ring voice to one cover; opts.bed = false silences the wind bed; opts.emit = [{kind: 'tone' |
+// 'noise', x, z, h, vx, vz, db (SPL at 1 m), freq, on, off, t}] adds point emitters (positions at world time t,
+// default the shot's start). World time runs 1:1 with the audio: the scene is written for every STEP frames ahead of
+// the render and handed over whole, so the render needs no suspends.
+export async function listen(app, name, { secs = 4, probe = null, kind = null, bed = true, emit = [] } = {}) {
   const frames = Math.round(secs * SR), steps = Math.ceil(frames / STEP);
   const { params, t, cam } = app.state;
-  const timeline = new Float32Array(bed ? steps * SNAP_FLOATS : 0);
-  for (let i = 0; bed && i < steps; i++) writeScene(timeline.subarray(i * SNAP_FLOATS, (i + 1) * SNAP_FLOATS), params, t + (i * STEP) / SR, cam, kind);
+  const emitters = emit.map((e, i) => ({ id: i + 1, t, ...e })), stride = snapFloats(emitters.length);
+  const timeline = new Float32Array(steps * stride);
+  for (let i = 0; i < steps; i++) {
+    const f = timeline.subarray(i * stride, (i + 1) * stride);
+    writeScene(f, params, t + (i * STEP) / SR, cam, kind, emitters);
+    if (!bed) f[1] = 0;
+  }
   const ctx = new OfflineAudioContext({ numberOfChannels: 2, length: frames, sampleRate: SR });
-  const node = await addMixer(ctx, { seed: params.seed, probe, timeline });
+  const node = await addMixer(ctx, { seed: params.seed, probe, timeline, stride });
   node.connect(ctx.destination);
   const t0 = performance.now();
   const buf = await ctx.startRendering();
@@ -119,7 +135,7 @@ export async function listen(app, name, { secs = 4, probe = null, kind = null, b
   chans.forEach((c, i) => pcm.set(new Uint8Array(c.buffer, c.byteOffset, c.byteLength), i * frames * 4));
   const out = {
     name, secs, sampleRate: SR, t: app.state.t, golden: app.state.golden, cam: { ...app.state.cam }, probe,
-    kind, bed, ...m, pcmSha256: await sha256(pcm), voices: (probe ? 1 : 0) + (bed ? 8 : 0), beds: bed ? 1 : 0,
+    kind, bed, emit: emitters.length, ...m, pcmSha256: await sha256(pcm), voices: (probe ? 1 : 0) + (bed ? 14 : 0) + emitters.length, beds: bed ? 1 : 0,
     usPerQuantum: +((renderMs * 1000) / (frames / 128)).toFixed(1), ms: { render: +renderMs.toFixed(1), analyze: +analyzeMs.toFixed(1) },
     spec: [spec.width, spec.height],
   };

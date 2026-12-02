@@ -89,6 +89,9 @@ export const DEFAULTS = {
   // (2026-12-02), over the research's 45 dB(A) and 1.5 dB per m/s (near-field tree data)
   rustleLevel: 30.5,
   rustleSlope: 0.5,
+  // air for sound: absorption (ISO 9613-1), the speed of sound (AUTO: a July afternoon)
+  airTemp: 25, // C
+  humidity: 45, // % RH
   // far canopy (R2 first cut)
   // road (a field: ground, plants and canopy all sample src/road.js)
   road: 1, // 0 hides the road and its ditch

@@ -7,6 +7,7 @@
 // while addModule still resolves, so every hot swap needs a new name (L3 §9).
 const VERSION = /[?&]n=(\d+)/.exec(import.meta.url)?.[1] ?? '0'; // no URL class in worklet scope
 const P0 = 20e-6; // reference pressure, Pa
+const SR = sampleRate; // a global getter in worklet scope: read once, never per sample (it cost 12 us per voice)
 
 // counter-based hash -> [0, 1): the same (seed, index) always gives the same value, whatever played before
 function rand(seed, i) {
@@ -71,8 +72,23 @@ for (const c of COVERS) if (c) { c.h = biquad('hp', c.hp); c.unit = table((m) =>
 const AIR_FC = 160, AIR_HP = biquad('hp', 25);
 const AIR = table((m) => 1 / Math.sqrt(aPower([AIR_HP, biquad('lp', AIR_FC * m)])));
 const STEP = 768, HEAD = 7, STRIDE = 4, VOICES = 12; // keep in step with scene.js
+const EH = HEAD + VOICES * STRIDE, EHN = 16, REC = 16, MAX_REC = 512, POOL = 256; // point emitters (M2)
 const LEVEL_GLIDE = 1 - Math.exp(-1 / (0.3 * sampleRate)); // levels swell, they do not flicker
 const PAN_GLIDE = 1 - Math.exp(-128 / (0.04 * sampleRate)); // per quantum: turning the head is quick
+
+// ISO 9613-1 pure-tone air absorption, dB per meter. VERIFIED 2026-12-02: coefficients per sengpielaudio.com/
+// AirdampingFormula.htm; matches ISO 9613-2:1996 Table 2 within its rounding (max 0.43 dB/km over six T/RH rows)
+function alphaDbPerM(f, tc, rh) {
+  const T = tc + 273.15, T0 = 293.15, T01 = 273.16;
+  const h = rh * 10 ** (-6.8346 * (T01 / T) ** 1.261 + 4.6151);
+  const frO = 24 + 4.04e4 * h * (0.02 + h) / (0.391 + h);
+  const frN = (T / T0) ** -0.5 * (9 + 280 * h * Math.exp(-4.17 * ((T / T0) ** (-1 / 3) - 1)));
+  return 8.686 * f * f * (1.84e-11 * (T / T0) ** 0.5 + (T / T0) ** -2.5 *
+    (0.01275 * Math.exp(-2239.1 / T) / (frO + f * f / frO) + 0.1068 * Math.exp(-3352 / T) / (frN + f * f / frN)));
+}
+// ISO 9613-2 alternative ground term for porous ground (farmland, G = 1), dB, hm = mean path height
+const agr = (hm, d) => Math.max(0, 4.8 - ((2 * hm) / d) * (17 + 300 / d));
+const FADE = 128 / (0.03 * sampleRate); // pool entry and exit fades, 30 ms
 
 class Voice { // one noise voice: two biquads of state, glided level, pan angle and low-pass multiplier
   constructor(k) { this.k = k; this.z = new Float64Array(8); this.lev = 0; this.th = Math.PI / 4; this.m = 0; this.kind = -1; this.l = null; }
@@ -93,7 +109,9 @@ class Mixer extends AudioWorkletProcessor {
     this.air = [new Voice(0), new Voice(1)]; // decorrelated L/R
     this.fresh = true; // the first scene sets levels outright (the live start fades in at the master instead)
     this.voices = Array.from({ length: VOICES }, (_, k) => new Voice(k));
-    this.snap = new Float32Array(HEAD + VOICES * STRIDE);
+    this.snap = new Float32Array(EH + EHN);
+    this.pv = new Map(); // point voices by emitter id
+    this.seq = -1;
     this.live = this.o.snap ? { i32: new Int32Array(this.o.snap, 0, 1), f32: new Float32Array(this.o.snap) } : null;
     this.port.onmessage = ({ data }) => {
       if (data === 'retire') this.alive = false;
@@ -106,7 +124,10 @@ class Mixer extends AudioWorkletProcessor {
     const L = out[0], R = out[1] ?? out[0], n0 = currentFrame, seed = this.o.seed | 0;
     L.fill(0); R.fill(0);
     this.read(n0);
-    if (this.snap[1] === 2) this.bed(L, R, n0, seed);
+    const fresh = this.fresh;
+    if (this.snap[1] === 2) this.bed(L, R, n0, seed, fresh);
+    this.points(L, R, n0, seed, fresh);
+    this.fresh = false;
     const p = this.o.probe;
     if (p?.kind === 'sine') {
       const a = P0 * 10 ** (p.db / 20) * Math.SQRT2, w = (2 * Math.PI * p.freq) / sampleRate;
@@ -129,22 +150,138 @@ class Mixer extends AudioWorkletProcessor {
   // the scene for this quantum: the offline timeline, or the live snapshot under its seqlock (odd = mid-write;
   // a torn or busy read keeps the last good one)
   read(n0) {
-    const tl = this.o.timeline;
+    const tl = this.o.timeline, st = this.o.stride;
     if (tl?.length) {
-      const o = Math.min(Math.floor(n0 / STEP), tl.length / this.snap.length - 1) * this.snap.length;
-      this.snap = tl.subarray(o, o + this.snap.length);
-    } else if (this.live) {
+      const i = Math.min(Math.floor(n0 / STEP), tl.length / st - 1);
+      this.snap = tl.subarray(i * st, (i + 1) * st);
+      // offline world time is exact: the step's t plus the frames since it began (time runs 1:1)
+      this.w = this.snap[EH + 4] + this.snap[EH + 5] + (n0 - i * STEP) / sampleRate;
+      return;
+    }
+    if (this.live) {
       const s1 = Atomics.load(this.live.i32, 0);
-      if (s1 & 1) return;
-      const tmp = this.live.f32.slice();
-      if (Atomics.load(this.live.i32, 0) === s1) this.snap = tmp;
+      if (s1 & 1 || s1 === this.seq) return this.tick();
+      const tmp = this.live.f32.slice(0, EH + EHN + (this.live.f32[EH] | 0) * REC);
+      if (Atomics.load(this.live.i32, 0) !== s1) return this.tick();
+      this.snap = tmp; this.seq = s1;
+    }
+    // live world clock: runs at the snapshot's rate on the audio clock and slews toward each new snapshot's t, so
+    // frame jitter never jumps emitter positions (a jump of 3 cm is a phase jump at 1 kHz); a seek jumps outright
+    const tw = this.snap[EH + 4] + this.snap[EH + 5];
+    if (this.w === undefined || Math.abs(tw - this.w) > 0.5) { this.w = tw; this.wErr = 0; } else this.wErr = tw - this.w;
+  }
+  tick() { this.w = (this.w ?? 0) + (this.snap[EH + 6] * 128) / sampleRate + 0.02 * (this.wErr ?? 0); this.wErr = (this.wErr ?? 0) * 0.98; }
+
+  // Point voices (M2): each emitter is evaluated at retarded time, t_e = t - r(t_e) / c, solved by fixed-point
+  // iteration at the quantum's start and end and interpolated across it. Generators are pure functions of emission
+  // time, so arrival delay and Doppler (listener and source motion alike) come from the geometry, and a voice that
+  // leaves and re-enters the pool picks up where the sound would be. Level: dB SPL at 1 m, spherical spreading, the
+  // ISO ground term, air absorption, a weather gain. The loudest POOL emitters get voices, with 3 dB hysteresis.
+  points(L, R, n0, seed, fresh) {
+    const S = this.snap, n = S[EH] | 0, pv = this.pv;
+    if (!n && !pv.size) return;
+    const live = !this.o.timeline?.length, len = L.length, yaw = S[3], hl = S[4];
+    // the listener: exact offline, glided live (the camera moves in frame steps)
+    if (!this.lis || !live || fresh) this.lis = [S[EH + 1], S[EH + 2], S[EH + 3]];
+    else for (let k = 0; k < 3; k++) this.lis[k] += (S[EH + 1 + k] - this.lis[k]) * 0.2;
+    const [lx, ly, lz] = this.lis, tSnap = S[EH + 4] + S[EH + 5], rate = S[EH + 6], c = S[EH + 7];
+    const tc = S[EH + 8], rh = S[EH + 9], wd = S[EH + 10], u10 = S[EH + 11], sunEl = S[EH + 12];
+    const w0 = this.w, a0 = n0 / sampleRate, dA = len / sampleRate, w1 = w0 + rate * dA;
+    // candidates: rough loudness (spreading only) picks who gets a voice
+    const recs = [];
+    for (let i = 0; i < n; i++) { const o = EH + EHN + i * REC; recs.push({ id: S[o], o, on: true, score: 0 }); }
+    if (n > POOL) {
+      const dt = w0 - tSnap;
+      for (const e of recs) {
+        const o = e.o, r = Math.hypot(S[o + 2] + S[o + 5] * dt - lx, S[o + 3] + S[o + 6] * dt - ly, S[o + 4] + S[o + 7] * dt - lz);
+        e.score = S[o + 8] - 20 * Math.log10(Math.max(r, 1));
+      }
+      const thr = recs.map((e) => e.score).sort((x, y) => y - x)[POOL - 1];
+      let room = POOL;
+      for (const e of recs) { e.on = !!pv.get(e.id)?.on && e.score >= thr - 3; room -= e.on; } // hysteresis: incumbents keep
+      for (const e of [...recs].sort((x, y) => y.score - x.score)) if (!e.on && room > 0 && e.score >= thr - 3 && !pv.get(e.id)?.on) { e.on = true; room--; }
+    }
+    // voices whose emitter vanished fade out on their last record
+    const seen = new Set(recs.map((e) => e.id));
+    for (const [id, v] of pv) if (!seen.has(id)) recs.push({ id, o: -1, on: false, rec: v.rec });
+    recs.sort((x, y) => x.id - y.id); // sum in emitter-id order: deterministic
+    for (const e of recs) {
+      let v = pv.get(e.id);
+      if (!e.on && !v) continue;
+      if (!v) { v = { fade: fresh ? 1 : 0, gl: 0, gr: 0, rec: new Float32Array(REC), lp: [0, 0], on: true }; pv.set(e.id, v); }
+      if (e.o >= 0) v.rec.set(S.subarray(e.o, e.o + REC));
+      v.on = e.on;
+      const f0 = v.fade;
+      v.fade = e.on ? Math.min(1, v.fade + FADE) : Math.max(0, v.fade - FADE);
+      const q = v.rec, kind = q[1] | 0, f = q[9], hs = q[12], on = tSnap + q[10], off = tSnap + q[11];
+      // retarded time at audio time a (world time w): position, distance and emission times
+      const at = (a, w) => {
+        let we = w, x, y, z, r;
+        for (let k = 0; k < 3; k++) { // error shrinks by v / c per pass
+          const dt = we - tSnap;
+          x = q[2] + q[5] * dt; y = q[3] + q[6] * dt; z = q[4] + q[7] * dt;
+          r = Math.max(0.1, Math.hypot(x - lx, y - ly, z - lz));
+          we = w - (rate * r) / c;
+        }
+        return { ae: a - r / c, we, x, z, r };
+      };
+      const A0 = at(a0, w0), A1 = at(a0 + dA, w1);
+      // level at the end of the quantum
+      const r = A1.r, rhz = Math.max(0.1, Math.hypot(A1.x - lx, A1.z - lz));
+      if (v.af !== f || v.atc !== tc || v.arh !== rh) { v.af = f; v.atc = tc; v.arh = rh; v.alpha = alphaDbPerM(f, tc, rh); v.alpha4k = alphaDbPerM(4000, tc, rh); }
+      // weather: wind along the path and night stability, ramped in from 100 to 250 m (L4 §1: +3-4 dB downwind,
+      // -5 to -10 dB upwind at 250 m; inversions +5 dB and more at night). Magnitudes UNVERIFIED by ear.
+      const ramp = Math.min(1, Math.max(0, (rhz - 100) / 150));
+      const comp = ((lx - A1.x) * Math.sin(wd) + (lz - A1.z) * Math.cos(wd)) / rhz; // +1: listener downwind
+      const weather = ramp * ((comp >= 0 ? 3.5 : 7.5) * comp * Math.min(1, u10 / 5) + (sunEl < 0 ? 6 : 0));
+      let db = q[8] - 20 * Math.log10(Math.max(r, 1)) - agr((hs + hl) / 2, r) + weather;
+      if (kind === 1) db -= v.alpha * r; // a tone loses exactly its own frequency's absorption
+      const amp = P0 * 10 ** (db / 20) * (kind === 1 ? Math.SQRT2 : Math.sqrt(3));
+      // pan by the bearing the sound arrives from, relative to where we look; sqrt 2 keeps the channel-mean power
+      const th = ((Math.sin(Math.atan2(A1.x - lx, A1.z - lz) - yaw) + 1) * Math.PI) / 4;
+      const gl1 = amp * Math.SQRT2 * Math.cos(th), gr1 = amp * Math.SQRT2 * Math.sin(th);
+      if (fresh || v.gl === 0 && v.gr === 0) { v.gl = gl1; v.gr = gr1; }
+      // noise: air absorption as two one-poles fitted at 4 kHz. ponytail: placeholder until spike S-A4 picks the fit
+      let k1 = 1;
+      if (kind === 2) {
+        const a4 = v.alpha4k * r;
+        k1 = a4 < 0.05 ? 1 : 1 - Math.exp((-2 * Math.PI * Math.min(sampleRate * 0.45, 4000 / Math.sqrt(10 ** (a4 / 20) - 1))) / sampleRate);
+      }
+      // the quantum, sample by sample: emission time and gains run linearly; on/off gates per sample only when an
+      // edge falls inside this quantum
+      const dae = (A1.ae - A0.ae) / len, dwe = (A1.we - A0.we) / len, edge = !(A0.we >= on && A1.we < off);
+      if (!edge || A1.we >= on && A0.we < off) {
+        let g = f0, gl = v.gl, gr = v.gr, we = A0.we;
+        const dg = (v.fade - f0) / len, dgl = (gl1 - gl) / len, dgr = (gr1 - gr) / len;
+        if (kind === 1) {
+          // a phasor turned by the emission-time step: exact phase at each quantum's start, no sine per sample
+          const cyc = f * A0.ae, ph = 2 * Math.PI * (cyc - Math.floor(cyc)), dph = 2 * Math.PI * f * dae;
+          let sn = Math.sin(ph), cs = Math.cos(ph);
+          const cr = Math.cos(dph), sr = Math.sin(dph);
+          for (let i = 0; i < len; i++, we += dwe) {
+            if (!edge || (we >= on && we < off)) { const gy = g * sn; L[i] += gl * gy; R[i] += gr * gy; }
+            const t = sn * cr + cs * sr; cs = cs * cr - sn * sr; sn = t;
+            g += dg; gl += dgl; gr += dgr;
+          }
+        } else {
+          const s = (seed * 2654435761) ^ (e.id * 40503);
+          let ae = A0.ae, l0 = v.lp[0], l1 = v.lp[1];
+          for (let i = 0; i < len; i++, we += dwe, ae += dae) {
+            l0 += k1 * (rand(s, Math.floor(ae * SR) | 0) * 2 - 1 - l0); l1 += k1 * (l0 - l1);
+            if (!edge || (we >= on && we < off)) { const gy = g * l1; L[i] += gl * gy; R[i] += gr * gy; }
+            g += dg; gl += dgl; gr += dgr;
+          }
+          v.lp[0] = l0; v.lp[1] = l1;
+        }
+      }
+      v.gl = gl1; v.gr = gr1;
+      if (!e.on && v.fade === 0) pv.delete(e.id);
     }
   }
 
   // the wind bed: the air voice (decorrelated L/R) and the rustle rings, levels in dB(A) at the listener
-  bed(L, R, n0, seed) {
-    const S = this.snap, yaw = S[3], len = L.length, fresh = this.fresh;
-    this.fresh = false;
+  bed(L, R, n0, seed, fresh) {
+    const S = this.snap, yaw = S[3], len = L.length;
     const am = 1 + S[5] / 8, ax = mIndex(am), aAmp = P0 * 10 ** (S[6] / 20) * lerp(AIR, ax);
     for (let ch = 0; ch < 2; ch++) {
       const v = this.air[ch], out = ch ? R : L, s = seed + 101 + ch;

@@ -132,6 +132,11 @@ server.registerTool('listen', {
     kind: z.enum(['canola', 'cereal', 'pulse', 'grass', 'stubble', 'woods']).optional()
       .describe('put every rustle-ring voice on one cover (compare covers)'),
     bed: z.boolean().optional().describe('false renders the probe alone, without the wind bed (default true)'),
+    emit: z.array(z.object({
+      kind: z.enum(['tone', 'noise']), x: z.number(), z: z.number(), h: z.number().optional(),
+      vx: z.number().optional(), vz: z.number().optional(), db: z.number(), freq: z.number().optional(),
+      on: z.number().optional(), off: z.number().optional(),
+    })).optional().describe('point emitters: world x/z, height h above ground, velocity m/s, db = dB SPL at 1 m, tone freq Hz, on/off world times'),
     image: z.boolean().optional().describe('return the spectrogram (default true)'),
   },
 }, async ({ name, image = true, ...o }) => {

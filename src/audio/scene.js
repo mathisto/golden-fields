@@ -7,14 +7,24 @@
 // fade fast as the listener climbs. Each voice samples the one wind (windAtCpu, gusts only, no canopy wave) and the
 // cover at its point. An air voice ("whoosh" at the ears) follows the wind at the listener's height.
 //
+// Point emitters (M2): records {id, kind, x, y, z, v, level at 1 m, freq, on/off times} that the mixer evaluates at
+// retarded time, so arrival delay and Doppler fall out of the geometry (SYNTHESIS "Doppler and arrival delay").
+//
 // Layout (keep in step with worklet/mixer.js): [0] seq (Int32, seqlock), [1] layout, [2] world t, [3] listener yaw
 // (rad), [4] eye height above ground (m), [5] wind at the listener (m/s), [6] air voice dB(A), then VOICES x
-// [bearing, kind, dB(A), brightness (low-pass multiplier)].
-import { windAtCpu, windClock } from '../wind.js';
+// [bearing, kind, dB(A), brightness (low-pass multiplier)]; then at EH the emitter header (count, listener x y z,
+// world t as hi + lo floats, time rate, speed of sound, air T, RH, wind bearing (toward, rad), U10, sun elevation)
+// and REC floats per record: [id, kind, x, y, z, vx, vy, vz, dB SPL at 1 m, freq, on - t, off - t, height above
+// ground]. Positions are at world time t; the mixer moves them on by velocity.
+import { windAtCpu, windClock, windDirCpu, windProfileCpu } from '../wind.js';
 import { fieldAtCpu, NATIVE, WOODS, PASTURE } from '../landcover.js';
-import { roadDcpu, roadOffCpu, XS } from '../road.js';
+import { roadDcpu, roadOffCpu, XS, groundYcpu } from '../road.js';
 
-export const NEAR = 4, FAR = 8, VOICES = NEAR + FAR, HEAD = 7, STRIDE = 4, SNAP_FLOATS = HEAD + VOICES * STRIDE;
+export const NEAR = 4, FAR = 8, VOICES = NEAR + FAR, HEAD = 7, STRIDE = 4;
+export const EH = HEAD + VOICES * STRIDE, EHN = 16, REC = 16, MAX_REC = 512;
+export const snapFloats = (n = MAX_REC) => EH + EHN + n * REC;
+export const SNAP_FLOATS = snapFloats();
+export const EMIT_KIND = { tone: 1, noise: 2 };
 export const STEP = 768; // offline snapshot step, frames (16 ms at 48 kHz, six render quanta)
 const R_NEAR = 3, R_FAR = 25; // where each ring samples wind and cover, m
 const R0 = 0.6, R1 = 8, R2 = 200; // nearest plant, near/far split, edge of the far field (m)
@@ -46,8 +56,9 @@ const share = (a, b, h) => Math.log((b * b + h * h) / (a * a + h * h));
 const TOTAL0 = share(R0, R2, 1.35); // the bed's level is set for an eye at 1.35 m (the car window)
 
 // Write the snapshot for world time t and the listener at cam (x, z, h, yaw); force = a KIND name puts every voice
-// on that cover (audio shots that compare covers). Returns the floats written.
-export function writeScene(f32, p, t, cam, force = null) {
+// on that cover (audio shots that compare covers); emitters = point sources (see emitterAt). Returns the floats
+// written.
+export function writeScene(f32, p, t, cam, force = null, emitters = []) {
   const clock = windClock(p, t), yaw = (cam.yaw * Math.PI) / 180;
   const h = Math.max(cam.h, 0.3);
   // whole-bed level: rural levels of ~45 dB(A) with U10 near 7.5 m/s (ETSU curve, SOURCE), ~1.5 dB(A) per m/s of
@@ -76,13 +87,23 @@ export function writeScene(f32, p, t, cam, force = null) {
       f32[o + 3] = lpDist * Math.min(1.3, Math.max(0.75, Math.sqrt(w.gust))); // gusts brighten
     }
   }
-  return SNAP_FLOATS;
+  // point emitters, in id order (the mixer sums in this order: deterministic)
+  const n = Math.min(emitters.length, MAX_REC), th = Math.fround(t);
+  const [wx, wz] = windDirCpu(p, 10), wd = Math.atan2(wx, wz); // bearing the wind blows toward
+  f32.set([n, cam.x, groundYcpu(p, cam.x, cam.z) + h, cam.z, th, t - th, 1, 331.3 * Math.sqrt(1 + p.airTemp / 273.15),
+    p.airTemp, p.humidity, wd, clock.U * windProfileCpu(p, 10), p.sunElevation], EH);
+  for (let i = 0; i < n; i++) {
+    const e = emitters[i], dt = t - (e.t ?? 0), x = e.x + (e.vx ?? 0) * dt, z = e.z + (e.vz ?? 0) * dt, hs = e.h ?? 1;
+    f32.set([e.id, EMIT_KIND[e.kind] ?? 1, x, groundYcpu(p, x, z) + hs, z, e.vx ?? 0, 0, e.vz ?? 0, e.db, e.freq ?? 1000,
+      (e.on ?? -1e9) - t, (e.off ?? 1e9) - t, hs], EH + EHN + i * REC);
+  }
+  return snapFloats(n);
 }
 
 // Seqlock write into a shared snapshot: odd seq while writing, so the mixer never reads half a frame.
-export function publish(buf, p, t, cam) {
+export function publish(buf, p, t, cam, emitters) {
   const seq = new Int32Array(buf, 0, 1), f32 = new Float32Array(buf);
   Atomics.add(seq, 0, 1);
-  writeScene(f32, p, t, cam);
+  writeScene(f32, p, t, cam, null, emitters);
   Atomics.add(seq, 0, 1);
 }

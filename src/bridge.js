@@ -311,6 +311,9 @@ export function createBridge(app) {
     // on one cover: 'canola', 'cereal', 'pulse', 'grass', 'stubble', 'woods') and bed (false = probe alone)
     listen: (name = 'listen', opts = {}) => withOpts(opts, () => listenOffline(app, name, opts)),
     probe: (p) => app.audio?.probe(p),
+    // emit({kind: 'tone' | 'noise', x, z, h, vx, vz, db, freq, on, off}) adds a live point emitter, returns its id;
+    // emit(null) clears them
+    emit: (spec) => app.audio?.emit(spec),
     photos: photoMetric,
     status: () => ({ hmr: app.hmr, isolated: self.crossOriginIsolated, audio: app.audio?.status(), frame: app.frameStats(), golden: state.golden, t: state.t, cam: { ...state.cam }, wind: { ...app.world.wind, rpm: app.world.turbines.stats.rpm, hubWind: app.world.turbines.stats.hubWind }, cars: { ...(app.world.cars?.stats || {}) }, yards: app.world.yards?.stats.yards, hay: { ...(app.world.hay?.stats || {}) }, trains: { ...(app.world.trains?.stats || {}) }, birds: { ...(app.world.birds?.stats || {}) }, machines: { ...(app.world.machines?.stats || {}) }, dust: { ...(app.world.dust?.stats || {}) }, nightLights: { ...(app.world.nightLights?.stats || {}) }, roadside: { ...(app.world.roadside?.stats || {}) }, belts: { ...(app.world.belts?.stats || {}) }, cattle: { ...(app.world.cattle?.stats || {}) }, fowl: { ...(app.world.fowl?.stats || {}) }, farTrees: { ...(app.world.farTrees?.stats || {}) }, storms: (app.world.storms?.() || []).map((s) => [Math.round(s.x), Math.round(s.z), Math.round(s.d / 1000), +s.stage.toFixed(2)]), grid: app.world.cars?.stats.grid, sloughs: (app.world.sloughs?.list || []).slice(0, 3).map((b) => [Math.round(b.cx), Math.round(b.cz), Math.round(b.R)]), shaderErrors: window.__fieldsShaderErrors || [] }),
     step: (dt = 1 / 60) => app.step(dt),
@@ -327,7 +330,8 @@ export function createBridge(app) {
   await determinism(name)    S1 same shot twice
   await status()             hot-reload count and ms, frame stats, audio state
   await listen(name, opts)   audio shot: LAeq, octaves, hash + WAV and spectrogram; opts as shot plus secs, probe,
-                             kind (one cover for the whole ring), bed (false = probe alone)
+                             kind (one cover for the whole ring), bed (false = no wind bed), emit [point emitters]
+  emit({kind, x, z, h, vx, vz, db, freq, on, off})   live point emitter (db = SPL at 1 m); emit(null) clears
   probe({kind, freq, db})    play the test voice live (after a click starts sound); probe(null) stops it`,
   };
 }
