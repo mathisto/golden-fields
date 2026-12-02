@@ -1,0 +1,109 @@
+// The audio engine (docs/research/sound/SYNTHESIS.md, M0). One AudioContext per page, kept on window across hot
+// reloads like the GPU device. It starts on the first click or key (browsers forbid sound before a gesture), fades
+// in, and "M" mutes; both are per-browser preferences, never world state. All sound is made in the mixer worklet;
+// an edit to src/audio/worklet/ swaps in a new versioned mixer with a 30 ms crossfade (vite.config.js sends the
+// event), with no page reload. listen() renders offline for audio shots, the twin of pixel shots.
+import { analyze, spectrogram, wav } from './analyze.js';
+import { sha256 } from '../shot.js';
+
+const SR = 48000; // both contexts, whatever the device runs at, so audio shots hash the same everywhere
+const FULL_SCALE_PA = 2; // live output 1.0 = 2 Pa (100 dB SPL). ponytail: fixed; the HDR window replaces it (S-A7)
+const WORKLET = new URL('./worklet/mixer.js', import.meta.url).href;
+const A = (window.__fieldsAudio ??= { n: 1, ctx: null, master: null, voice: null, muted: false, volume: 0.5, hint: true });
+try { A.muted = localStorage.getItem('fields:mute') === '1'; } catch {}
+
+function level() { return A.muted ? 0 : A.volume / FULL_SCALE_PA; }
+
+async function addMixer(ctx, opts) {
+  await ctx.audioWorklet.addModule(`${WORKLET}?n=${A.n}`);
+  return new AudioWorkletNode(ctx, 'mixer@' + A.n, { numberOfInputs: 0, outputChannelCount: [2], processorOptions: opts });
+}
+
+async function swap(seed) {
+  const old = A.voice, now = A.ctx.currentTime;
+  const node = await addMixer(A.ctx, { seed });
+  const g = A.ctx.createGain();
+  g.gain.setValueAtTime(0, now);
+  g.gain.linearRampToValueAtTime(1, now + 0.03);
+  node.connect(g).connect(A.master);
+  A.voice = { node, g };
+  if (old) {
+    old.g.gain.setValueAtTime(1, now);
+    old.g.gain.linearRampToValueAtTime(0, now + 0.03);
+    setTimeout(() => { old.node.port.postMessage('retire'); old.node.disconnect(); old.g.disconnect(); }, 60);
+  }
+}
+
+export function createAudio(app) {
+  const start = async () => {
+    if (A.ctx) return;
+    A.ctx = new AudioContext({ sampleRate: SR, latencyHint: 'playback' });
+    A.master = A.ctx.createGain();
+    A.master.gain.value = 0;
+    A.master.connect(A.ctx.destination);
+    await swap(app.state.params.seed);
+    A.master.gain.setTargetAtTime(level(), A.ctx.currentTime, 0.15); // ~0.5 s fade in
+    A.hint = false;
+  };
+  const onGesture = () => { start().catch((e) => console.warn('[fields] audio start', e)); };
+  const onKey = (e) => {
+    onGesture();
+    if (e.code !== 'KeyM' || e.repeat || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    A.muted = !A.muted;
+    try { localStorage.setItem('fields:mute', A.muted ? '1' : '0'); } catch {}
+    if (A.ctx) A.master.gain.setTargetAtTime(level(), A.ctx.currentTime, 0.05);
+  };
+  addEventListener('pointerdown', onGesture);
+  addEventListener('keydown', onKey);
+  // worklet edits arrive as one event; the listener is registered once per page and calls the newest engine
+  A.onWorklet = () => { A.n++; if (A.ctx) swap(app.state.params.seed).catch((e) => console.warn('[fields] mixer swap', e)); };
+  if (!A.hotBound && import.meta.hot) { A.hotBound = true; import.meta.hot.on('fields:worklet', () => window.__fieldsAudio.onWorklet()); }
+
+  return {
+    hud: () => (!A.ctx ? 'click for sound' : A.muted ? 'sound muted (M)' : 'M mutes'),
+    status: () => ({
+      state: A.ctx?.state ?? 'not started', muted: A.muted, mixer: 'mixer@' + A.n, isolated: self.crossOriginIsolated,
+      ...(A.ctx?.playbackStats && { underruns: A.ctx.playbackStats.underrunEvents, latencyMs: +(A.ctx.playbackStats.averageLatency * 1000).toFixed(1) }),
+    }),
+    // play the probe live (Matt's ear, level checks): probe({kind: 'sine', freq: 1000, db: 60}) or probe(null)
+    probe: (p = null) => { A.voice?.node.port.postMessage({ probe: p }); return !!A.voice; },
+    dispose() { removeEventListener('pointerdown', onGesture); removeEventListener('keydown', onKey); },
+  };
+}
+
+// Offline audio shot: render `secs` of the world's sound at the current state, analyze it, upload WAV + spectrogram.
+// opts.probe = {kind: 'sine' | 'pink', freq, db} adds the test voice. ponytail: the scene is one snapshot for the
+// whole render (nothing moves yet); M2 steps it with suspend(t) once emitters move.
+export async function listen(app, name, { secs = 4, probe = null } = {}) {
+  const frames = Math.round(secs * SR);
+  const ctx = new OfflineAudioContext({ numberOfChannels: 2, length: frames, sampleRate: SR });
+  const node = await addMixer(ctx, { seed: app.state.params.seed, probe });
+  node.connect(ctx.destination);
+  const t0 = performance.now();
+  const buf = await ctx.startRendering();
+  const renderMs = performance.now() - t0;
+  const chans = [buf.getChannelData(0), buf.getChannelData(1)];
+  const t1 = performance.now();
+  const m = analyze(chans, SR);
+  const spec = spectrogram(chans, SR);
+  const analyzeMs = performance.now() - t1;
+  const pcm = new Uint8Array(frames * 8);
+  chans.forEach((c, i) => pcm.set(new Uint8Array(c.buffer, c.byteOffset, c.byteLength), i * frames * 4));
+  const out = {
+    name, secs, sampleRate: SR, t: app.state.t, golden: app.state.golden, cam: { ...app.state.cam }, probe,
+    ...m, pcmSha256: await sha256(pcm), voices: probe ? 1 : 0, beds: 0,
+    usPerQuantum: +((renderMs * 1000) / (frames / 128)).toFixed(1), ms: { render: +renderMs.toFixed(1), analyze: +analyzeMs.toFixed(1) },
+    spec: [spec.width, spec.height],
+  };
+  const t2 = performance.now();
+  const json = new TextEncoder().encode(JSON.stringify(out)), w = wav(chans, SR);
+  const body = new Uint8Array(12 + json.length + w.length + spec.rgb.length), v = new DataView(body.buffer);
+  v.setUint32(0, json.length); v.setUint32(4, w.length); v.setUint32(8, spec.rgb.length);
+  body.set(json, 12); body.set(w, 12 + json.length); body.set(spec.rgb, 12 + json.length + w.length);
+  const gz = await new Response(new Blob([body]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+  const r = await fetch(`/__fields/listen?name=${encodeURIComponent(name)}`, { method: 'POST', body: gz });
+  if (!r.ok) throw new Error(`listen upload failed: ${r.status} ${await r.text()}`);
+  out.file = await r.json();
+  out.ms.upload = +(performance.now() - t2).toFixed(1);
+  return out;
+}

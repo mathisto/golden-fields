@@ -9,6 +9,7 @@ import { GOLDEN, applyCamera } from './cameras.js';
 import { createPanel } from './panel.js';
 import { createBridge } from './bridge.js';
 import { createStats } from './stats.js';
+import { createAudio } from './audio/engine.js';
 import './rpc.js';
 
 // The previous app (if this is a hot reload) keeps rendering until the new scene's pipelines are compiled.
@@ -70,6 +71,7 @@ const app = {
     renderer.domElement.removeEventListener('contextmenu', noMenu);
     panel.dispose();
     stats.dispose();
+    app.audio.dispose();
     world.dispose();
   },
 };
@@ -193,7 +195,7 @@ function loop(ts) {
     `${frame.fps.toFixed(0)} fps  ${renderer.domElement.width}x${renderer.domElement.height}\n` +
     `${state.golden || 'free'}  t=${state.t.toFixed(2)}${state.playing ? ' >' : ' ||'}  seed ${state.params.seed}  ` +
     `x ${c.x.toFixed(1)} z ${c.z.toFixed(1)} h ${c.h.toFixed(2)} yaw ${c.yaw.toFixed(1)} pitch ${c.pitch.toFixed(1)}\n` +
-    `${adapterInfo.description || adapterInfo.architecture || 'adapter?'}   ; world stats`;
+    `${adapterInfo.description || adapterInfo.architecture || 'adapter?'}   ; world stats   ${app.audio.hud()}`;
   stats.update(ts);
   if (state.playing) syncURL();
   raf = requestAnimationFrame(loop);
@@ -204,6 +206,7 @@ if (!window.__fieldsBooted && state.golden && GOLDEN[state.golden]) Object.assig
 window.__fieldsBooted = true;
 panel = createPanel(app);
 const stats = createStats(app);
+app.audio = createAudio(app);
 app.bridge = createBridge(app);
 window.__fieldsApp = app;
 syncURL();

@@ -7,6 +7,7 @@ import { GOLDEN, applyCamera } from './cameras.js';
 import { goldStats, photoMetric, boxValue } from './metric.js';
 import { capture, renderOnly, sha256, upload } from './shot.js';
 import { palette } from './palette.js';
+import { listen as listenOffline } from './audio/engine.js';
 
 export const SHOT_SIZES = { half: [2560, 720], full: [5120, 1440], small: [1280, 360] };
 
@@ -278,8 +279,12 @@ export function createBridge(app) {
   return {
     state, goldens: GOLDEN, adapter: app.adapterInfo,
     set, camera, time, render, metrics, shot, diff, bench, compileStats, shader, determinism, calibrate,
+    // listen(name, opts): offline audio shot -> numbers + .scratch/shots/<name>.wav, .spec.png, .audio.json;
+    // opts: golden, cam, set, t (as shot) plus secs and probe {kind: 'sine' | 'pink', freq, db}
+    listen: (name = 'listen', opts = {}) => withOpts(opts, () => listenOffline(app, name, opts)),
+    probe: (p) => app.audio?.probe(p),
     photos: photoMetric,
-    status: () => ({ hmr: app.hmr, frame: app.frameStats(), golden: state.golden, t: state.t, cam: { ...state.cam }, wind: { ...app.world.wind, rpm: app.world.turbines.stats.rpm, hubWind: app.world.turbines.stats.hubWind }, cars: { ...(app.world.cars?.stats || {}) }, yards: app.world.yards?.stats.yards, hay: { ...(app.world.hay?.stats || {}) }, trains: { ...(app.world.trains?.stats || {}) }, birds: { ...(app.world.birds?.stats || {}) }, machines: { ...(app.world.machines?.stats || {}) }, dust: { ...(app.world.dust?.stats || {}) }, nightLights: { ...(app.world.nightLights?.stats || {}) }, roadside: { ...(app.world.roadside?.stats || {}) }, belts: { ...(app.world.belts?.stats || {}) }, cattle: { ...(app.world.cattle?.stats || {}) }, fowl: { ...(app.world.fowl?.stats || {}) }, farTrees: { ...(app.world.farTrees?.stats || {}) }, storms: (app.world.storms?.() || []).map((s) => [Math.round(s.x), Math.round(s.z), Math.round(s.d / 1000), +s.stage.toFixed(2)]), grid: app.world.cars?.stats.grid, sloughs: (app.world.sloughs?.list || []).slice(0, 3).map((b) => [Math.round(b.cx), Math.round(b.cz), Math.round(b.R)]), shaderErrors: window.__fieldsShaderErrors || [] }),
+    status: () => ({ hmr: app.hmr, isolated: self.crossOriginIsolated, audio: app.audio?.status(), frame: app.frameStats(), golden: state.golden, t: state.t, cam: { ...state.cam }, wind: { ...app.world.wind, rpm: app.world.turbines.stats.rpm, hubWind: app.world.turbines.stats.hubWind }, cars: { ...(app.world.cars?.stats || {}) }, yards: app.world.yards?.stats.yards, hay: { ...(app.world.hay?.stats || {}) }, trains: { ...(app.world.trains?.stats || {}) }, birds: { ...(app.world.birds?.stats || {}) }, machines: { ...(app.world.machines?.stats || {}) }, dust: { ...(app.world.dust?.stats || {}) }, nightLights: { ...(app.world.nightLights?.stats || {}) }, roadside: { ...(app.world.roadside?.stats || {}) }, belts: { ...(app.world.belts?.stats || {}) }, cattle: { ...(app.world.cattle?.stats || {}) }, fowl: { ...(app.world.fowl?.stats || {}) }, farTrees: { ...(app.world.farTrees?.stats || {}) }, storms: (app.world.storms?.() || []).map((s) => [Math.round(s.x), Math.round(s.z), Math.round(s.d / 1000), +s.stage.toFixed(2)]), grid: app.world.cars?.stats.grid, sloughs: (app.world.sloughs?.list || []).slice(0, 3).map((b) => [Math.round(b.cx), Math.round(b.cz), Math.round(b.R)]), shaderErrors: window.__fieldsShaderErrors || [] }),
     step: (dt = 1 / 60) => app.step(dt),
     help: () => `fields bridge:
   set({param: value})        params: ${Object.keys(state.params).join(', ')}
@@ -292,6 +297,8 @@ export function createBridge(app) {
   await photos()             pixel metric on reference/drive crops
   await calibrate()          S14 color-accuracy swatches
   await determinism(name)    S1 same shot twice
-  await status()             hot-reload count and ms, frame stats`,
+  await status()             hot-reload count and ms, frame stats, audio state
+  await listen(name, opts)   audio shot: LAeq, octaves, hash + WAV and spectrogram; opts as shot plus secs, probe
+  probe({kind, freq, db})    play the test voice live (after a click starts sound); probe(null) stops it`,
   };
 }

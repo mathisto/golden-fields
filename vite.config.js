@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 import { PNG } from 'pngjs';
-import { createDeflate, createGunzip, crc32 } from 'node:zlib';
+import { createDeflate, createGunzip, crc32, gunzipSync } from 'node:zlib';
 import { pipeline } from 'node:stream';
 
 const SHOTS = resolve(import.meta.dirname, '.scratch/shots');
@@ -192,6 +192,30 @@ function shotsPlugin() {
         }
       });
 
+      // POST /__fields/listen?name=: an audio shot (src/audio/engine.js listen). Gzipped body: three 4-byte lengths
+      // (JSON, WAV, spectrogram RGB), then those parts. Writes <name>.wav, <name>.spec.png and <name>.audio.json.
+      server.middlewares.use('/__fields/listen', async (req, res) => {
+        if (req.method !== 'POST') { res.statusCode = 405; return res.end(); }
+        try {
+          const name = (new URL(req.url, 'http://x').searchParams.get('name') || 'listen').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120);
+          const buf = gunzipSync(await readBody(req));
+          const jl = buf.readUInt32BE(0), wl = buf.readUInt32BE(4), sl = buf.readUInt32BE(8);
+          const meta = JSON.parse(buf.subarray(12, 12 + jl).toString('utf8'));
+          const [width, height] = meta.spec;
+          if (sl !== width * height * 3) throw new Error(`spectrogram: expected ${width * height * 3} bytes, got ${sl}`);
+          mkdirSync(SHOTS, { recursive: true });
+          const file = { wav: resolve(SHOTS, `${name}.wav`), spec: resolve(SHOTS, `${name}.spec.png`), json: resolve(SHOTS, `${name}.audio.json`) };
+          writeFileSync(file.wav, buf.subarray(12 + jl, 12 + jl + wl));
+          writeFileSync(file.spec, PNG.sync.write({ width, height, data: buf.subarray(12 + jl + wl) }, { colorType: 2, inputColorType: 2, inputHasAlpha: false }));
+          writeFileSync(file.json, JSON.stringify({ ...meta, file }, null, 2));
+          res.setHeader('content-type', 'application/json');
+          res.end(JSON.stringify(file));
+        } catch (e) {
+          res.statusCode = 500;
+          res.end(String(e && e.stack || e));
+        }
+      });
+
       // GET /__fields/diff?a=<shot>&b=<shot>: changed pixels between two shots, plus a heatmap PNG
       // (.scratch/shots/diff_<a>__<b>.png: black = identical, brighter = larger max-channel difference).
       server.middlewares.use('/__fields/diff', (req, res) => {
@@ -233,11 +257,29 @@ function shotsPlugin() {
   };
 }
 
+// Edits to the audio worklet swap the mixer in place (src/audio/engine.js) instead of reloading the page: the
+// worklet is loaded by URL, not imported, so Vite would otherwise fall back to a full reload.
+function workletPlugin() {
+  return {
+    name: 'fields-worklet',
+    handleHotUpdate({ file, server }) {
+      if (!file.includes('/src/audio/worklet/')) return;
+      server.ws.send({ type: 'custom', event: 'fields:worklet', data: { file } });
+      return [];
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [publicGatePlugin(), shotsPlugin(), rpcPlugin()],
+  plugins: [publicGatePlugin(), shotsPlugin(), rpcPlugin(), workletPlugin()],
   // allowedHosts: the page is also served tailnet-only over HTTPS from hopper (tailscale serve -> localhost:5199;
   // WebGPU needs a secure context), whose Host header is the tailnet name
-  server: { port: 5199, strictPort: true, host: 'localhost', allowedHosts: ['.ts.net', 'fields.mattkelly.io'] },
+  // headers: cross-origin isolation, so the audio engine can share a SharedArrayBuffer with its worklet
+  // (docs/research/sound/SYNTHESIS.md); the page loads nothing cross-origin
+  server: {
+    port: 5199, strictPort: true, host: 'localhost', allowedHosts: ['.ts.net', 'fields.mattkelly.io'],
+    headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' },
+  },
   // Shots and scratch files must never trigger a reload.
   // reference/drive is served in dev only, for the photo pixel metric; it is gitignored and never built.
 });

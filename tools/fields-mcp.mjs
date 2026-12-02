@@ -117,6 +117,29 @@ server.registerTool('diff', {
   } catch (e) { return fail(e); }
 });
 
+server.registerTool('listen', {
+  title: 'Listen (audio shot)',
+  description: 'Render the world\'s sound offline in the open page and return its numbers (LAeq, LAmax, flat Leq, ' +
+    'octave bands, centroid, PCM hash, audio-thread cost per 128-frame quantum) plus the spectrogram (log frequency ' +
+    '20 Hz-20 kHz, gridlines at 100 Hz, 1 kHz, 10 kHz; dark to gold = 0-100 dB SPL). Writes .scratch/shots/<name>.wav ' +
+    '(float, 1.0 = 2 Pa), .spec.png and .audio.json. Levels are physical dB at the listener.',
+  inputSchema: {
+    name: z.string().optional().describe('file name (default: a timestamp)'),
+    golden: shotOpts.golden, cam: shotOpts.cam, set: shotOpts.set, t: shotOpts.t,
+    secs: z.number().optional().describe('seconds to render (default 4)'),
+    probe: z.object({ kind: z.enum(['sine', 'pink']), freq: z.number().optional(), db: z.number() }).optional()
+      .describe('test voice at the listener: sine at freq Hz, or pink noise; db is dB SPL'),
+    image: z.boolean().optional().describe('return the spectrogram (default true)'),
+  },
+}, async ({ name, image = true, ...o }) => {
+  try {
+    const m = await rpc('listen', [name || `listen-${stamp()}`, clean(o)]);
+    const content = [text(m)];
+    if (image) content.push({ type: 'image', data: readFileSync(m.file.spec).toString('base64'), mimeType: 'image/png' });
+    return { content };
+  } catch (e) { return fail(e); }
+});
+
 server.registerTool('call', {
   title: 'Call the fields bridge',
   description: 'Call any window.fields method in the open page and return its result. Useful: set (args: ' +
