@@ -152,6 +152,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Grassed swales (`swale.js`): a noise zero set, ~1% of the land, 14 m wide strips of grass in the crop shell, canola keeps out. Costs 0.3 ms in a swale region (M1 8.26 ms, just under 8.3) | `swale.js`, `plant/canopy.js`, `plant/canola.js` | `swaleShare` 0 (keeps ~0.1 ms of shader overhead) |
 | 2026-12-02 | Cropped-through wet lows (12% of sloughs): no slough drawn, the crop runs across, the shell paints late green; near plants unchanged (thinning them cost a second slough lookup per plant). M1 now ~8.4 ms, over the 8.3 goal by ~0.1; clouds are 1.4 ms of it | `slough.js`, `plant/canopy.js` | `sloughCropped` 0 |
 | 2026-12-02 | Insects (research fan `insects/`): butterflies, bees and darners as CPU records near the camera, gated by wind and daylight (10% at dawn and dusk, so few at Matt's sunset) | `insects.js` | `insects` 0 |
+| 2026-12-02 | MATT: every page load starts muted; `M` turns sound on (no longer remembered per browser) | `audio/engine.js` | `muted: false` and the stored `fields:mute` |
 
 ## Open (needs Matt eventually, not blocking)
 

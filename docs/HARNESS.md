@@ -60,7 +60,7 @@ PCM and the audio-thread cost per 128-frame quantum; it writes `.scratch/shots/<
 | Pink probe at 60 dB | Leq 60.0, flat per octave (calibrated) |
 | Determinism (A5) | same PCM hash (`cc50703a`) twice, after live hot swaps, and after a page reload |
 | A 4 s shot | render 5-7 ms, analysis 60-80 ms, upload 15-75 ms; the MCP `listen` call 167 ms end to end |
-| Live | first click starts the context (running, 0 underruns, ~69 ms latency); `M` mutes, remembered per browser |
+| Live | first click starts the context (running, 0 underruns, ~69 ms latency); every load starts muted (Matt), `M` toggles |
 | Worklet hot swap | an edit to `src/audio/worklet/` swaps in `mixer@N+1` with a 30 ms crossfade while playing, no page reload |
 
 Not yet measured on Lovelace's pane (it was asleep): the cost there (spike S-A2) and the sound itself. The page

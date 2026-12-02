@@ -1,6 +1,7 @@
 // The audio engine (docs/research/sound/SYNTHESIS.md, M0). One AudioContext per page, kept on window across hot
 // reloads like the GPU device. It starts on the first click or key (browsers forbid sound before a gesture), fades
-// in, and "M" mutes; both are per-browser preferences, never world state. All sound is made in the mixer worklet;
+// in, and "M" toggles mute. Every page load starts muted (Matt, 2026-12-02); the listening gain is a per-browser
+// preference, never world state. All sound is made in the mixer worklet;
 // an edit to src/audio/worklet/ swaps in a new versioned mixer with a 30 ms crossfade (vite.config.js sends the
 // event), with no page reload. listen() renders offline for audio shots, the twin of pixel shots.
 import { analyze, spectrogram, wav } from './analyze.js';
@@ -12,12 +13,12 @@ const FULL_SCALE_PA = 2; // live output 1.0 = 2 Pa (100 dB SPL) before the liste
 const WORKLET = new URL('./worklet/mixer.js', import.meta.url).href;
 // snap: the live scene snapshot, shared with the mixer (seqlock, scene.js) when the page is cross-origin isolated;
 // without isolation the same floats go by postMessage each frame
-const A = (window.__fieldsAudio ??= { n: 1, ctx: null, master: null, voice: null, muted: false, gainDb: 20, hint: true });
+const A = (window.__fieldsAudio ??= { n: 1, ctx: null, master: null, voice: null, muted: true, gainDb: 20, hint: true });
 A.emitters ??= []; // live point emitters (bridge: fields.emit)
 if (A.snap?.byteLength !== SNAP_FLOATS * 4) A.snap = self.crossOriginIsolated ? new SharedArrayBuffer(SNAP_FLOATS * 4) : new ArrayBuffer(SNAP_FLOATS * 4);
 // listening gain over physical level: +20 dB puts the 45 dB(A) wind bed near -35 dBFS. ponytail: one fixed gain; the
 // HDR window (S-A7) replaces it once loud sources arrive
-try { A.muted = localStorage.getItem('fields:mute') === '1'; A.gainDb = +(localStorage.getItem('fields:gainDb') ?? 20); } catch {}
+try { A.gainDb = +(localStorage.getItem('fields:gainDb') ?? 20); } catch {}
 
 import.meta.hot?.on('fields:worklet', () => window.__fieldsAudio.onWorklet?.());
 
@@ -59,7 +60,6 @@ export function createAudio(app) {
     onGesture();
     if (e.code !== 'KeyM' || e.repeat || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
     A.muted = !A.muted;
-    try { localStorage.setItem('fields:mute', A.muted ? '1' : '0'); } catch {}
     if (A.ctx) A.master.gain.setTargetAtTime(level(), A.ctx.currentTime, 0.05);
   };
   addEventListener('pointerdown', onGesture);
@@ -76,7 +76,7 @@ export function createAudio(app) {
       try { localStorage.setItem('fields:gainDb', String(v)); } catch {}
       if (A.ctx) A.master.gain.setTargetAtTime(level(), A.ctx.currentTime, 0.05);
     },
-    hud: () => (!A.ctx ? 'click for sound' : A.muted ? 'sound muted (M)' : 'M mutes'),
+    hud: () => (A.muted ? 'M for sound' : !A.ctx ? 'click for sound' : 'M mutes'),
     status: () => ({
       state: A.ctx?.state ?? 'not started', muted: A.muted, mixer: 'mixer@' + A.n, isolated: self.crossOriginIsolated,
       ...(A.ctx?.playbackStats && { underruns: A.ctx.playbackStats.underrunEvents, latencyMs: +(A.ctx.playbackStats.averageLatency * 1000).toFixed(1) }),
