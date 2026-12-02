@@ -178,6 +178,17 @@ export function trackDist(xz, f) {
   return abs(abs(m).sub(GAUGE / 2));
 }
 
+// CPU twin of valleyCoverAt: { woods 0..1, wall 0..1 } (tree placement in the valley woods)
+export function valleyCoverSmoothCpu(p, x, z) {
+  if (!(p.valley > 0.5)) return { woods: 0, wall: 0 };
+  const v = valleyCpu(p, x, z, roadCenterXcpu(p, z));
+  const ss = (a, b, t) => { const k = Math.min(Math.max((t - a) / (b - a), 0), 1); return k * k * (3 - 2 * k); };
+  const wall = ss(0.02, 0.07, v.P) * ss(0.98, 0.93, v.P);
+  const n = coverPatch(x, z);
+  const woods = v.d < 0 ? ss(-0.7, -0.4, n) : ss(0.35, 0.6, n);
+  return { woods: woods * wall, wall };
+}
+
 // Smooth valley cover for the far shell: vec2(woods 0..1, wall 0..1), the same rule as the crop override but ramped
 // over tens of meters, so the shell's woods rise in slopes instead of sawteeth between its coarse vertices
 export function valleyCoverAt(u, xz) {

@@ -26,6 +26,7 @@ import { createCereal } from './cereal.js';
 import { createLegumes } from './legumes.js';
 import { createHay } from './hay.js';
 import { createLakes } from './lakes.js';
+import { valleyCoverAt } from './landcover.js';
 import { shade } from './light.js';
 import { createTurbines } from './turbines.js';
 import { createTrees } from './trees.js';
@@ -112,6 +113,9 @@ export function createWorld(params, renderer) {
   const dhdx = H(pxz.add(vec2(e, 0))).sub(H(pxz.sub(vec2(e, 0)))).div(2 * e);
   const dhdz = H(pxz.add(vec2(0, e))).sub(H(pxz.sub(vec2(0, e)))).div(2 * e);
   const vN = varying(normalize(vec3(dhdx.negate(), 1, dhdz.negate())));
+  // the valley woods' floor: shaded leaf litter and understory under the crown layer (landcover valleyCoverAt)
+  const vWoods = varying(valleyCoverAt(u, pxz).x);
+  const forestFloor = color(0x2c3519);
   mat.colorNode = Fn(() => {
     const N = normalize(vN);
     const toCam = cameraPosition.sub(positionWorld);
@@ -129,7 +133,7 @@ export function createWorld(params, renderer) {
     const sel = smoothstep(hv.sub(w), hv.add(w), coverage);
     const ground = color(palette.canolaGap);
     const base = mix(ground, mix(green, gold, sel), u.groundPattern);
-    return shade(u, base, N, positionWorld);
+    return shade(u, mix(base, forestFloor, vWoods), N, positionWorld);
   })();
   const terrain = new THREE.Mesh(flatGrid(), mat);
   terrain.name = 'terrain';

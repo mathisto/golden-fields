@@ -115,7 +115,7 @@ export function createCanopy(u, groundH) {
     const fwT = abs(dFdx(td)).add(abs(dFdy(td)));
     const trk = smoothstep(float(0.3).add(fwT), float(0.3).sub(fwT).max(0), td).mul(clamp(float(1).sub(fwT.div(1.5)), 0, 1))
       .mul(float(1).sub(pow(grazing, 2).mul(0.75)));
-    canolaC = mix(canolaC, gap.mul(0.8), trk.mul(0.85));
+    canolaC = mix(canolaC, gap.mul(0.8), trk.mul(0.85).mul(float(1).sub(vVC.y)));
     // other crops: a per-field color with a tint, tramlines and a weedy edge band, band-limited by the pixel footprint
     const f = fFrag;
     const pick = (i) => step(float(i).sub(0.5), f.crop).mul(step(f.crop, float(i).add(0.5)));
@@ -140,7 +140,7 @@ export function createCanopy(u, groundH) {
     const fwW = abs(dFdx(sW)).add(abs(dFdy(sW))).mul(WINDROW);
     const wr = mix(smoothstep(float(0.75).add(fwW), float(0.75).sub(fwW).max(0), dW), float(1.5 / WINDROW), clamp(fwW.div(3), 0, 1));
     const wrAmt = pick(6).mul(step(1.5, f.hay)).mul(select(f.hay.greaterThan(2.5), float(0.25), float(1))).mul(step(10, f.edge));
-    cropC = mix(cropC, cWindrow, wr.mul(wrAmt));
+    cropC = mix(cropC, cWindrow, wr.mul(wrAmt).mul(float(1).sub(vVC.y)));
     const tint = mix(0.88, 1.12, f.id).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3))));
     // tramlines every 24 m along a per-field direction (north-south or east-west)
     const ns = step(0.5, fract(f.id.mul(7.3)));
@@ -148,7 +148,7 @@ export function createCanopy(u, groundH) {
     const dm = abs(fract(s).sub(0.5)).mul(24); // meters from the line's center
     const fw = abs(dFdx(s)).add(abs(dFdy(s))).mul(24); // meters per pixel along the row coordinate
     const tram = smoothstep(float(0.4).add(fw), float(0.4), dm).mul(clamp(float(1).sub(fw.div(4)), 0, 1)).mul(0.35)
-      .mul(float(1).sub(pick(6)).sub(pick(7)).sub(pick(8))); // no sprayer tramlines in forage, grass or woods
+      .mul(float(1).sub(pick(6)).sub(pick(7)).sub(pick(8))).mul(float(1).sub(vVC.y)); // none in forage, nor on the valley walls
     // weedy, darker edge band along field boundaries (hides the hand-off, lane 3)
     const fwE = abs(dFdx(f.edge)).add(abs(dFdy(f.edge)));
     const weed = smoothstep(float(2).add(fwE), float(0.5), f.edge).mul(clamp(float(1).sub(fwE.div(6)), 0, 1)).mul(float(1).sub(pick(7)).sub(pick(8)));

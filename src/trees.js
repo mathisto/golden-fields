@@ -19,6 +19,9 @@ import { palette } from './palette.js';
 import { shade } from './light.js';
 import { windAt } from './wind.js';
 import { edgeCpu } from './bluff.js';
+import { valleyBandCpu } from './valley.js';
+import { valleyCoverSmoothCpu } from './landcover.js';
+import { roadClearCpu } from './road.js';
 
 const N1 = 12; // main branches
 const N2 = 4; // twigs per branch
@@ -306,7 +309,7 @@ export function createTrees(u) {
     const R = p.treeRange;
     const cx = Math.round(camera.position.x / 25) * 25, cz = Math.round(camera.position.z / 25) * 25;
     const key = ['edge', cx, cz, R, p.seed, bluffList.length, bluffList[0]?.id, p.bluffEdgeHeight, p.treeSpacing,
-      p.hillAmp, p.hillWavelength].join('|');
+      p.hillAmp, p.hillWavelength, p.valley, p.valleyZ, p.valleyDepth, p.valleyWidth, p.valleyFloor].join('|');
     if (key === layoutKey) return;
     layoutKey = key;
     const a = recAttr.value.array;
@@ -339,6 +342,30 @@ export function createTrees(u) {
         }
       }
     }
+    // the valley woods (docs/research/valleys/SYNTHESIS.md): real aspens near the camera where the woods mask is high;
+    // all of them within 60 m, beyond that only near the woods' edges, where they break the crown layer's silhouette
+    // (interior trunks hide under it). Heights 9-13 m, as the far canopy's crown layer.
+    const wood0 = n;
+    if (p.valley > 0.5 && valleyBandCpu(p, cx, cz) < p.valleyWidth / 2 + 500) {
+      const RW = 140, G = 7;
+      const gx0 = Math.round(camera.position.x / G), gz0 = Math.round(camera.position.z / G);
+      for (let i = -RW / G; i <= RW / G && n < MAX_TREES; i++) for (let j = -RW / G; j <= RW / G && n < MAX_TREES; j++) {
+        const gi = gx0 + i, gj = gz0 + j;
+        const k = (gi * 73856093) ^ (gj * 19349663);
+        const x = (gi + (hash(k) - 0.5) * 0.8) * G, z = (gj + (hash(k + 5) - 0.5) * 0.8) * G;
+        const dist = Math.hypot(x - camera.position.x, z - camera.position.z);
+        if (dist > RW) continue;
+        const cv = valleyCoverSmoothCpu(p, x, z);
+        if (cv.woods < 0.5 || (dist > 60 && cv.woods > 0.85)) continue;
+        if (p.road > 0.5 && roadClearCpu(p, x, z) < p.fieldEdge) continue;
+        const H = 9 + 4 * hash(k + 9);
+        const seed = ((k * 2654435761) >>> 0) % 65536;
+        a[n * 4] = x; a[n * 4 + 1] = groundYfn ? groundYfn(x, z) : 0; a[n * 4 + 2] = z;
+        a[n * 4 + 3] = seed + Math.max(H / 64, 0.002);
+        n++;
+      }
+    }
+    edge.woods = n - wood0;
     recAttr.value.needsUpdate = true;
     edge.n = n;
     wood.count = leaves.count = n;
