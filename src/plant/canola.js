@@ -1,24 +1,39 @@
-// Canola plant, M1. Everything is a pure function of (seed, plant id) computed in the vertex shader: no per-plant
-// buffers, nothing stored (SYNTHESIS 3.2). Three instanced meshes share the same plant function:
+// Canola. Everything is a pure function of (seed, world cell) computed in the vertex shader: no per-plant
+// buffers, nothing stored (SYNTHESIS 3.2). Each plant is three instanced parts sharing one plant function:
 //   stems   - main stalk + side branches as camera-facing ribbons along quadratic Beziers
-//   florets - buds (tip) and open four-petal flowers (a flat-topped cluster below the buds), alpha-cut quads
+//   florets - buds (tip) and open four-petal flowers in a flat-topped cluster, alpha-cut quads
 //   pods    - young green pods below the flowers, thin ribbons angled up and out
-// Botany starting points from 06-real-prairie.md 2.1: 100-120 cm, main raceme + 3-6 side racemes, indeterminate
-// raceme (buds above, open flowers, pods below), 17 mm flowers. Branch geometry is UNVERIFIED; tune by eye.
+//
+// Where plants come from (M2, src/plant/tiles.js):
+//   The ground is cut into tiles of TILE x TILE plant cells. Each frame the CPU picks the tiles inside the
+//   rendering camera's view, sorted into three rings. Each ring is its own set of meshes that draws the first
+//   n plants of every tile in a Bayer order, so any prefix (256, 64, 16) is an even sub-grid: the prefix LOD.
+//   A plant's rank decides how far out it lives; it fades at its own jittered distance (no tile pops), and the
+//   survivors widen so the canopy keeps its coverage. Far rings also carry fewer parts per plant.
+// Layouts 0/1 (one plant, contact sheet) bypass tiles and use the instance id.
+// Botany starting points: 06-real-prairie.md 2.1. Branch geometry is UNVERIFIED; tuned by eye.
 import * as THREE from 'three/webgpu';
 import {
-  uniform, uint, float, vec2, vec3, cos, sin, max, min, clamp, mix, normalize, cross, dot, length, abs, pow, atan,
-  select, step, varying, vertexIndex, instanceIndex, cameraPosition, faceDirection, color, Fn, floor, int,
+  uint, float, vec2, vec3, cos, sin, max, min, clamp, mix, normalize, cross, dot, length, abs, pow, atan,
+  select, step, smoothstep, varying, vertexIndex, instanceIndex, cameraPosition, faceDirection, color, Fn, floor,
+  int, attributeArray,
 } from 'three/tsl';
 import { palette } from '../palette.js';
 import { shade } from '../light.js';
 import { windAt } from '../wind.js';
+import { TILE, MAX_TILES } from './tiles.js';
 
 const AXES = 7; // main + up to 6 side racemes
-const SEG = 8; // stem segments per axis
-const FMAX = 28; // floret slots per raceme (buds + open)
-const PMAX = 10; // pod slots per raceme
 const GOLDEN_ANGLE = 2.399963;
+
+// Detail per mesh set. Rings 0 and 1 share part counts so a plant crossing from ring 0 to 1 does not change
+// shape; ring 2 is far (a few pixels per plant): fewer stem segments, a few big flowers, no pods.
+export const RINGS = [
+  { name: 'near', perTile: TILE * TILE, seg: 8, fmax: 28, pmax: 10, far: false },
+  { name: 'mid', perTile: (TILE * TILE) / 4, seg: 8, fmax: 28, pmax: 10, far: false },
+  { name: 'far', perTile: (TILE * TILE) / 16, seg: 4, fmax: 6, pmax: 0, far: true },
+];
+const SINGLE = { name: 'single', perTile: 0, seg: 8, fmax: 28, pmax: 10, far: false };
 
 // --- integer hashing (u32 wraparound) ---
 function mix32(x) {
@@ -27,35 +42,58 @@ function mix32(x) {
   return h.bitXor(h.shiftRight(uint(16)));
 }
 const toUnit = (h) => float(h).mul(1 / 4294967296);
+const b2f = (b) => select(b, float(1), float(0));
 
-// --- the plant function: shared by all three meshes ---
-// Returns helpers bound to one plant instance.
-function plantOf(u, groundH) {
+// rank k (0..TILE^2-1) -> cell in the tile, Bayer order: every prefix of 4^n ranks is an even sub-grid
+function bayerCell(k) {
+  let x = float(0), y = float(0);
+  const levels = Math.log2(TILE);
+  for (let i = 0; i < levels; i++) {
+    const p = k.shiftRight(uint(2 * i)).bitAnd(uint(3));
+    const s = TILE >> (i + 1);
+    x = x.add(b2f(p.equal(uint(1)).or(p.equal(uint(2)))).mul(s));
+    y = y.add(b2f(p.equal(uint(1)).or(p.equal(uint(3)))).mul(s));
+  }
+  return vec2(x, y);
+}
+
+// --- the plant function: shared by all parts of one mesh set ---
+function plantOf(u, groundH, src) {
   const id = instanceIndex.toUint();
-  // root position from the layout
-  const n = u.plantCount;
-  const idF = float(id);
-  const rowX = idF.sub(n.sub(1).mul(0.5)).mul(0.8);
-  const cols = u.plantCols;
-  const col = idF.sub(floor(idF.div(cols)).mul(cols));
-  const row = floor(idF.div(cols));
-  // Patch (2) and follow (3) layouts: a plant belongs to a world cell, so it is the same plant wherever the
-  // camera is. Follow centers the grid on the camera's cell and keeps a disc with a ragged (per-plant) edge.
-  const isGrid = u.plantLayout.greaterThan(1.5);
-  const isFollow = u.plantLayout.greaterThan(2.5);
-  const half = floor(cols.mul(0.5));
-  const camCell = floor(cameraPosition.xz.div(u.plantSpacing));
-  const cell = vec2(col, row).sub(half).add(select(isFollow, camCell, vec2(0, 0)));
+  let cell, idKey, xz, fade = float(1), widen = float(1);
+
+  if (src.tiles) {
+    const per = uint(src.perTile);
+    const slot = id.div(per);
+    const k = id.mod(per);
+    const t = src.tiles.element(slot);
+    cell = vec2(t.x, t.y).mul(TILE).add(bayerCell(k));
+  } else {
+    // layouts 0/1: a row of plants by id, spaced 0.8 m
+    const idF = float(id);
+    cell = vec2(idF, 0);
+  }
   const cellKey = uint(int(cell.x)).mul(uint(0x8da6b343)).bitXor(uint(int(cell.y)).mul(uint(0xd8163841)));
-  const idKey = select(isGrid, cellKey, id.mul(uint(0x85ebca6b)));
+  idKey = src.tiles ? cellKey : id.mul(uint(0x85ebca6b));
   const pseedBase = mix32(uint(u.seed.toUint()).mul(uint(0x9e3779b1)).bitXor(idKey).add(u.plantSeed.toUint().mul(uint(0x27d4eb2d))));
   const r = (k) => toUnit(mix32(pseedBase.add(uint((k * 0x632be5ab) >>> 0))));
-  const jitter = vec2(r(101).sub(0.5), r(102).sub(0.5)).mul(u.plantJitter);
-  const gridXZ = cell.add(0.5).add(jitter).mul(u.plantSpacing);
-  const xz = select(isGrid, gridXZ, vec2(rowX, 0));
+
+  if (src.tiles) {
+    const jitter = vec2(r(101).sub(0.5), r(102).sub(0.5)).mul(u.plantJitter);
+    xz = cell.add(0.5).add(jitter).mul(u.plantSpacing);
+    // rank decides reach: ranks < 16 live to R2, < 64 to R1, the rest to R0; each fades at its own distance
+    const k = id.mod(uint(src.perTile));
+    const reach = select(k.lessThan(uint(16)), u.fadeR2, select(k.lessThan(uint(64)), u.fadeR1, u.fadeR0));
+    const dmax = reach.mul(mix(0.8, 1.0, r(103)));
+    const d = length(xz.sub(cameraPosition.xz));
+    fade = clamp(dmax.sub(d).div(dmax.mul(0.15)), 0, 1);
+    // survivors widen so canopy coverage holds: density /4 at R0, /16 at R1 -> size x2, x4
+    widen = float(1).add(smoothstep(u.fadeR0.mul(0.8), u.fadeR0, d)).add(smoothstep(u.fadeR1.mul(0.8), u.fadeR1, d).mul(2));
+  } else {
+    const n = u.plantCount;
+    xz = vec2(float(id).sub(n.sub(1).mul(0.5)).mul(0.8), 0);
+  }
   const root = vec3(xz.x, groundH(xz), xz.y);
-  const ringR = u.patchSize.mul(0.5).mul(mix(0.82, 1.0, r(103)));
-  const alive = select(isFollow, step(length(xz.sub(cameraPosition.xz)), ringR), float(1));
 
   const Hp = mix(u.plantHeightMin, u.plantHeightMax, r(1));
   const nb = floor(mix(u.branchesMin, u.branchesMax.add(0.999), r(2)));
@@ -103,12 +141,12 @@ function plantOf(u, groundH) {
     const P0 = select(isMain, mainP0, A);
     const P1 = select(isMain, mainP1, C);
     const P2 = select(isMain, mainP2, E);
-    const active = select(isMain, float(1), step(aF, nb)).mul(alive); // branch a is on when a <= nb
+    const active = select(isMain, float(1), step(aF, nb)).mul(fade); // branch a is on when a <= nb
     const len = length(P1.sub(P0)).add(length(P2.sub(P1))).add(length(P2.sub(P0))).mul(0.5);
     return { P0, P1, P2, active, len, isMain, ra,
       at: (t) => bend(bez(P0, P1, P2, t)), tan: (t) => normalize(bezT(P0, P1, P2, t).add(wdir.mul(theta.mul(t)))) };
   }
-  return { root, r, axis, Hp, wind: w, theta };
+  return { root, r, axis, Hp, widen };
 }
 
 // camera-facing ribbon offset: position p, direction T, half width w, side -1/+1
@@ -137,48 +175,49 @@ function quadIndex(quads) {
 }
 function templateGeometry(verts, index) {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts * 3), 3));
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(Math.max(verts, 1) * 3), 3));
   g.setIndex(index);
   return g;
 }
 
-export const PLANT_COUNTS = {
-  stemVerts: AXES * (SEG + 1) * 2, floretVerts: AXES * FMAX * 4, podVerts: AXES * PMAX * 4,
-};
+export const vertsPerPlant = (c) => AXES * ((c.seg + 1) * 2 + c.fmax * 4 + c.pmax * 4);
 
-export function createCanola(u, groundH) {
-  const group = new THREE.Group();
+// One set of three meshes (stems, florets, pods) for one ring (or the single-plant layouts).
+function createPartSet(u, groundH, cfg, tiles) {
+  const src = { tiles, perTile: cfg.perTile };
   const cGold = color(palette.canolaGold);
   const cBud = color(palette.budGreen);
   const cStem = color(palette.stalkGreen);
   const cPod = color(palette.podGreen);
+  const meshes = [];
 
   // ---------- stems ----------
-  const stemMat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   {
-    const P = plantOf(u, groundH);
+    const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+    const P = plantOf(u, groundH, src);
     const vid = vertexIndex.toUint();
-    const perAxis = uint((SEG + 1) * 2);
+    const perAxis = uint((cfg.seg + 1) * 2);
     const a = vid.div(perAxis);
     const k = vid.mod(perAxis);
-    const t = float(k.div(uint(2))).div(SEG);
+    const t = float(k.div(uint(2))).div(cfg.seg);
     const side = float(k.mod(uint(2))).mul(2).sub(1);
     const ax = P.axis(a);
-    const wBase = select(ax.isMain, float(0.0045), float(0.0026));
+    const wBase = select(ax.isMain, float(0.0045), float(0.0026)).mul(P.widen);
     const w = mix(wBase, wBase.mul(0.45), t).mul(ax.active);
     const p = P.root.add(ax.at(t));
     const rb = ribbon(p, ax.tan(t), w, side);
-    stemMat.positionNode = rb.pos;
+    mat.positionNode = rb.pos;
     const vN = varying(rb.N);
     const vPos = varying(rb.pos);
-    stemMat.colorNode = Fn(() => shade(u, cStem, normalize(vN).mul(faceDirection), vPos))();
+    mat.colorNode = Fn(() => shade(u, cStem, normalize(vN).mul(faceDirection), vPos))();
+    meshes.push(new THREE.Mesh(templateGeometry(AXES * (cfg.seg + 1) * 2, stripIndex(AXES, cfg.seg)), mat));
   }
-  const stems = new THREE.Mesh(templateGeometry(PLANT_COUNTS.stemVerts, stripIndex(AXES, SEG)), stemMat);
 
   // ---------- florets: buds + open flowers ----------
-  const floretMat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   {
-    const P = plantOf(u, groundH);
+    const FMAX = cfg.fmax;
+    const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+    const P = plantOf(u, groundH, src);
     const vid = vertexIndex.toUint();
     const q = vid.div(uint(4));
     const corner = vid.mod(uint(4));
@@ -186,8 +225,9 @@ export function createCanola(u, groundH) {
     const j = q.mod(uint(FMAX));
     const jF = float(j);
     const ax = P.axis(a);
-    const nBud = u.budsPerRaceme;
-    const nOpen = u.floretsPerRaceme;
+    // far plants: a few big open flowers stand in for the whole cluster
+    const nBud = cfg.far ? float(0) : u.budsPerRaceme;
+    const nOpen = cfg.far ? float(FMAX) : u.floretsPerRaceme;
     const isBud = jF.lessThan(nBud);
     const used = step(jF.add(0.5), nBud.add(nOpen)); // slot j is in use
     // Corymb: the open flowers ring the tip in a flat-topped dome (older flowers lower and further out, on longer
@@ -200,9 +240,10 @@ export function createCanola(u, groundH) {
     const phi = jF.mul(GOLDEN_ANGLE).add(rj(1).mul(6.283));
     const radial = vec3(cos(phi), 0, sin(phi));
     const budFrac = jF.add(0.5).div(max(nBud, 1));
+    const cluster = u.clusterRadius.mul(P.widen);
     const radius = select(isBud, float(0.007).mul(budFrac.sqrt()),
-      u.clusterRadius.mul(mix(0.25, 1.0, frac.sqrt())).mul(mix(0.85, 1.15, rj(2))));
-    const drop = select(isBud, budFrac.mul(-0.004), float(0.006).add(frac.mul(frac).mul(u.clusterRadius.mul(0.7))));
+      cluster.mul(mix(0.25, 1.0, frac.sqrt())).mul(mix(0.85, 1.15, rj(2))));
+    const drop = select(isBud, budFrac.mul(-0.004), float(0.006).add(frac.mul(frac).mul(cluster.mul(0.7))));
     const center = P.root.add(tip).add(radial.mul(radius)).sub(T1.mul(drop));
     const tilt = select(isBud, float(0.9), u.flowerTilt.mul(Math.PI / 180).mul(mix(0.6, 1.4, rj(3))));
     const n = normalize(radial.mul(sin(tilt)).add(vec3(0, cos(tilt), 0)));
@@ -211,24 +252,24 @@ export function createCanola(u, groundH) {
     const rot = rj(4).mul(6.283);
     const e1 = e1a.mul(cos(rot)).add(e2a.mul(sin(rot)));
     const e2 = e2a.mul(cos(rot)).sub(e1a.mul(sin(rot)));
-    const size = select(isBud, u.flowerSize.mul(0.4), u.flowerSize.mul(mix(0.85, 1.15, rj(5)))).mul(used).mul(ax.active);
+    const farBoost = cfg.far ? 1.7 : 1.0;
+    const size = select(isBud, u.flowerSize.mul(0.4), u.flowerSize.mul(farBoost).mul(mix(0.85, 1.15, rj(5))))
+      .mul(P.widen).mul(used).mul(ax.active);
     const cx = float(corner.mod(uint(2))).mul(2).sub(1);
     const cy = float(corner.div(uint(2))).mul(2).sub(1);
     const pos = center.add(e1.mul(cx.mul(size).mul(0.5))).add(e2.mul(cy.mul(size).mul(0.5)));
-    floretMat.positionNode = pos;
+    mat.positionNode = pos;
     const vUV = varying(vec2(cx, cy));
     const vN = varying(n);
     const vPos = varying(pos);
     const vBud = varying(select(isBud, float(1), float(0)));
-    floretMat.colorNode = Fn(() => {
+    mat.colorNode = Fn(() => {
       const rr = length(vUV);
-      const ang = atan(vUV.y, vUV.x);
-      const petalR = mix(float(0.35), float(1.0), pow(abs(cos(ang.mul(2))), 0.7));
-      const center = float(1).sub(step(0.18, rr)).mul(0.25); // darker flower center
-      const c = mix(cGold.mul(float(1).sub(center)), cBud, vBud);
+      const dark = float(1).sub(step(0.18, rr)).mul(0.25); // darker flower center
+      const c = mix(cGold.mul(float(1).sub(dark)), cBud, vBud);
       return shade(u, c, normalize(vN).mul(faceDirection), vPos, { translucent: 0.5 });
     })();
-    floretMat.opacityNode = Fn(() => {
+    mat.opacityNode = Fn(() => {
       const rr = length(vUV);
       const ang = atan(vUV.y, vUV.x);
       const petalR = mix(float(0.35), float(1.0), pow(abs(cos(ang.mul(2))), 0.7)).mul(0.98);
@@ -236,15 +277,16 @@ export function createCanola(u, groundH) {
       const bud = float(1).sub(step(0.85, rr));
       return mix(flower, bud, vBud);
     })();
-    floretMat.alphaTest = 0.5;
-    floretMat.alphaToCoverage = true;
+    mat.alphaTest = 0.5;
+    mat.alphaToCoverage = true;
+    meshes.push(new THREE.Mesh(templateGeometry(AXES * FMAX * 4, quadIndex(AXES * FMAX)), mat));
   }
-  const florets = new THREE.Mesh(templateGeometry(PLANT_COUNTS.floretVerts, quadIndex(AXES * FMAX)), floretMat);
 
   // ---------- pods ----------
-  const podMat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
-  {
-    const P = plantOf(u, groundH);
+  if (cfg.pmax > 0) {
+    const PMAX = cfg.pmax;
+    const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+    const P = plantOf(u, groundH, src);
     const vid = vertexIndex.toUint();
     const q = vid.div(uint(4));
     const corner = vid.mod(uint(4));
@@ -266,32 +308,61 @@ export function createCanola(u, groundH) {
     const along = float(corner.div(uint(2)));
     const side = float(corner.mod(uint(2))).mul(2).sub(1);
     const p = base.add(dir.mul(len.mul(along)));
-    const rb = ribbon(p, dir, float(0.0016).mul(used).mul(ax.active), side);
-    podMat.positionNode = rb.pos;
+    const rb = ribbon(p, dir, float(0.0016).mul(P.widen).mul(used).mul(ax.active), side);
+    mat.positionNode = rb.pos;
     const vN = varying(rb.N);
     const vPos = varying(rb.pos);
-    podMat.colorNode = Fn(() => shade(u, cPod, normalize(vN).mul(faceDirection), vPos))();
+    mat.colorNode = Fn(() => shade(u, cPod, normalize(vN).mul(faceDirection), vPos))();
+    meshes.push(new THREE.Mesh(templateGeometry(AXES * PMAX * 4, quadIndex(AXES * PMAX)), mat));
   }
-  const pods = new THREE.Mesh(templateGeometry(PLANT_COUNTS.podVerts, quadIndex(AXES * PMAX)), podMat);
 
-  for (const m of [stems, florets, pods]) { m.frustumCulled = false; group.add(m); }
+  for (const m of meshes) { m.frustumCulled = false; m.count = 0; }
+  return { meshes, cfg, verts: vertsPerPlant(cfg) };
+}
+
+export function createCanola(u, groundH) {
+  const group = new THREE.Group();
+  const tileBufs = RINGS.map(() => attributeArray(MAX_TILES, 'vec4').toReadOnly());
+  const rings = RINGS.map((cfg, i) => createPartSet(u, groundH, cfg, tileBufs[i]));
+  const single = createPartSet(u, groundH, SINGLE, null);
+  for (const s of [...rings, single]) for (const m of s.meshes) group.add(m);
+
+  const stats = { tiles: [0, 0, 0], plants: [0, 0, 0], single: 0 };
+
+  function setCount(set, n) { for (const m of set.meshes) { m.count = n; m.visible = n > 0; } }
+
+  // per-frame: tile lists from tiles.js -> storage buffers and instance counts
+  function setTiles(lists) {
+    for (let i = 0; i < rings.length; i++) {
+      const list = lists ? lists[i] : null;
+      const n = list ? list.count : 0;
+      if (n) {
+        const attr = tileBufs[i].value;
+        attr.array.set(list.data.subarray(0, n * 4));
+        attr.needsUpdate = true;
+      }
+      stats.tiles[i] = n;
+      stats.plants[i] = n * rings[i].cfg.perTile;
+      setCount(rings[i], stats.plants[i]);
+    }
+  }
 
   function apply(p) {
-    let count, cols;
-    if (p.plantLayout < 0.5) { count = 1; cols = 1; }
-    else if (p.plantLayout > 2.5) { cols = Math.max(1, Math.floor(p.patchSize / p.plantSpacing)); count = cols * cols; }
-    else if (p.plantLayout < 1.5) { count = 10; cols = 10; }
-    else { cols = Math.max(1, Math.floor(p.patchSize / p.plantSpacing)); count = cols * cols; }
-    u.plantCount.value = count;
-    u.plantCols.value = cols;
-    for (const m of [stems, florets, pods]) m.count = count;
-    group.visible = p.plants > 0.5;
-    return count;
+    const on = p.plants > 0.5;
+    group.visible = on;
+    stats.single = p.plantLayout < 0.5 ? 1 : p.plantLayout < 1.5 ? 10 : 0;
+    u.plantCount.value = stats.single;
+    setCount(single, on ? stats.single : 0);
+    // patch layout: no distance fades (the whole patch is near)
+    const patch = p.plantLayout > 1.5 && p.plantLayout < 2.5;
+    u.fadeR0.value = patch ? 1e6 : p.lodR0;
+    u.fadeR1.value = patch ? 1e6 : p.lodR1;
+    u.fadeR2.value = patch ? 1e6 : p.lodR2;
   }
 
   function dispose() {
-    for (const m of [stems, florets, pods]) { m.geometry.dispose(); m.material.dispose(); }
+    for (const s of [...rings, single]) for (const m of s.meshes) { m.geometry.dispose(); m.material.dispose(); }
   }
 
-  return { group, apply, dispose, counts: PLANT_COUNTS };
+  return { group, apply, setTiles, dispose, stats, rings, single };
 }

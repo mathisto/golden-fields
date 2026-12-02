@@ -190,14 +190,14 @@ export function createBridge(app) {
         if (i >= 2 && d !== undefined) ms.push(d); // skip warm-up frames (pipeline compile)
       }
       ms.sort((a, b) => a - b);
-      const plants = app.world.canola.apply(state.params);
-      const c = app.world.canola.counts;
-      const vertsPerPlant = c.stemVerts + c.floretVerts + c.podVerts;
+      const cn = app.world.canola;
+      const ringsOut = cn.rings.map((r, i) => ({ ring: r.cfg.name, tiles: cn.stats.tiles[i], plants: cn.stats.plants[i], vertsPerPlant: r.verts }));
+      const plants = ringsOut.reduce((s, r) => s + r.plants, 0) + cn.stats.single;
+      const verts = ringsOut.reduce((s, r) => s + r.plants * r.vertsPerPlant, 0) + cn.stats.single * cn.single.verts;
       return {
         size: [w, h], frames: ms.length, gpuMsMedian: +ms[ms.length >> 1].toFixed(3),
         gpuMsMin: +ms[0].toFixed(3), gpuMsMax: +ms[ms.length - 1].toFixed(3),
-        plants: state.params.plants > 0.5 ? plants : 0, vertsPerPlant,
-        mVerts: +((state.params.plants > 0.5 ? plants : 0) * vertsPerPlant / 1e6).toFixed(2),
+        plants, mVerts: +(verts / 1e6).toFixed(2), rings: ringsOut,
       };
     });
   }

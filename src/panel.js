@@ -43,7 +43,10 @@ export function createPanel(app) {
   plant.add(p, 'plantLayout', { 'one plant': 0, 'row of 10': 1, patch: 2, 'around camera': 3 }).name('layout').onChange(on);
   add(plant, 'plants', 0, 1, 1).name('show plants');
   add(plant, 'plantSeed', 0, 500, 1).name('plant seed');
-  add(plant, 'patchSize', 1, 80, 0.5).name('patch / ring size (m)');
+  add(plant, 'patchSize', 1, 80, 0.5).name('patch size (m)');
+  add(plant, 'lodR0', 2, 60, 0.5).name('full density to (m)');
+  add(plant, 'lodR1', 4, 150, 1).name('1/4 density to (m)');
+  add(plant, 'lodR2', 8, 300, 1).name('1/16 density to (m)');
   add(plant, 'plantSpacing', 0.06, 0.5, 0.005).name('spacing (m)');
   add(plant, 'plantJitter', 0, 1.5, 0.01).name('jitter');
   add(plant, 'plantHeightMin', 0.3, 1.8, 0.01).name('height min (m)');

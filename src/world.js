@@ -10,6 +10,7 @@ import { unitHeightNode } from './noise-gpu.js';
 import { palette } from './palette.js';
 import { createCanola } from './plant/canola.js';
 import { createCanopy } from './plant/canopy.js';
+import { pickTiles } from './plant/tiles.js';
 
 const SIZE = 8000; // m
 const SEGS = 800; // 10 m quads
@@ -35,6 +36,9 @@ export function createWorld(params) {
   u.windVec = uniform(new THREE.Vector2(1, 0));
   u.plantCount = uniform(1);
   u.plantCols = uniform(1);
+  u.fadeR0 = uniform(12);
+  u.fadeR1 = uniform(30);
+  u.fadeR2 = uniform(60);
 
   const gold = color(palette.canolaGold);
   const green = color(palette.ditchGreen);
@@ -96,7 +100,9 @@ export function createWorld(params) {
   sky.frustumCulled = false;
   scene.add(sky);
 
+  let lastParams = params;
   function apply(p, t) {
+    lastParams = p;
     for (const k of Object.keys(p)) if (u[k]) u[k].value = p[k];
     u.time.value = t;
     const el = (p.sunElevation * Math.PI) / 180, az = (p.sunAzimuth * Math.PI) / 180;
@@ -107,8 +113,10 @@ export function createWorld(params) {
     canopy.apply(p);
   }
 
+  // Called right before every render with the camera about to render (live view, shot, bench).
   function follow(camera) {
     sky.position.copy(camera.position);
+    canola.setTiles(pickTiles(camera, lastParams));
   }
 
   function dispose() {

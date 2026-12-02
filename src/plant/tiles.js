@@ -1,0 +1,56 @@
+// CPU tile picking (SYNTHESIS 2.3 "tile-level frustum and distance cull on the CPU", Path A).
+// Each render, for the camera doing the rendering, list the plant tiles that intersect its view frustum, sorted
+// into rings by their nearest distance to the camera. The GPU then draws only those tiles (see canola.js).
+import * as THREE from 'three/webgpu';
+
+export const TILE = 16; // plant cells per tile side (a power of 2, for the Bayer prefix order)
+export const MAX_TILES = 4096; // per ring
+
+const lists = [0, 1, 2].map(() => ({ data: new Float32Array(MAX_TILES * 4), count: 0 }));
+const frustum = new THREE.Frustum();
+const m4 = new THREE.Matrix4();
+const box = new THREE.Box3();
+
+export function pickTiles(camera, p) {
+  for (const l of lists) l.count = 0;
+  if (p.plants < 0.5 || p.plantLayout < 1.5) return lists;
+  camera.updateMatrixWorld();
+  m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  frustum.setFromProjectionMatrix(m4, camera.coordinateSystem);
+
+  const tileW = TILE * p.plantSpacing;
+  const pad = 0.6 + p.branchSpread; // plants lean, branch and bend past their cell
+  const yMin = -Math.abs(p.hillAmp) - 1, yMax = Math.abs(p.hillAmp) + p.plantHeightMax + 1;
+  const cx = camera.position.x, cz = camera.position.z;
+  const patch = p.plantLayout < 2.5;
+  const R = [p.lodR0, p.lodR1, p.lodR2];
+  let x0, x1, z0, z1;
+  if (patch) { x0 = z0 = -p.patchSize / 2; x1 = z1 = p.patchSize / 2; }
+  else { x0 = cx - R[2]; x1 = cx + R[2]; z0 = cz - R[2]; z1 = cz + R[2]; }
+  const tx0 = Math.floor(x0 / tileW), tx1 = Math.floor(x1 / tileW);
+  const tz0 = Math.floor(z0 / tileW), tz1 = Math.floor(z1 / tileW);
+
+  for (let tz = tz0; tz <= tz1; tz++) {
+    const wz0 = tz * tileW, wz1 = wz0 + tileW;
+    const dz = Math.max(wz0 - cz, 0, cz - wz1);
+    for (let tx = tx0; tx <= tx1; tx++) {
+      const wx0 = tx * tileW, wx1 = wx0 + tileW;
+      const dx = Math.max(wx0 - cx, 0, cx - wx1);
+      const dn = Math.hypot(dx, dz);
+      let ring = 0;
+      if (!patch) {
+        if (dn >= R[2]) continue;
+        ring = dn < R[0] ? 0 : dn < R[1] ? 1 : 2;
+      }
+      box.min.set(wx0 - pad, yMin, wz0 - pad);
+      box.max.set(wx1 + pad, yMax, wz1 + pad);
+      if (!frustum.intersectsBox(box)) continue;
+      const l = lists[ring];
+      if (l.count >= MAX_TILES) continue;
+      const o = l.count * 4;
+      l.data[o] = tx; l.data[o + 1] = tz; l.data[o + 2] = dn; l.data[o + 3] = 0;
+      l.count++;
+    }
+  }
+  return lists;
+}

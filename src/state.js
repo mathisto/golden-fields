@@ -26,7 +26,7 @@ export const DEFAULTS = {
   plants: 1, // 0 hides the plants
   plantLayout: 3, // 0 = one plant, 1 = row of 10 (contact sheet), 2 = patch at the origin, 3 = around the camera
   plantSeed: 0, // offset into the plant ids, to flip through individuals
-  patchSize: 24, // m, side of the patch, or diameter of the ring around the camera
+  patchSize: 16, // m, side of the patch (layout 2)
   plantSpacing: 0.15, // m; 0.12 is ~70 plants/m2, 0.15 ~44 (field 54-86)
   plantJitter: 0.8, // fraction of spacing
   plantHeightMin: 1.0, // m
@@ -53,8 +53,12 @@ export const DEFAULTS = {
   bendGain: 0.03, // tip lean per (m/s)^2; canola is stiff
   flutter: 0.04, // per-plant oscillation
   // far canopy (R2 first cut)
+  // LOD rings around the camera (layout 3): full density to R0, 1/4 to R1, 1/16 to R2, then the far canopy
+  lodR0: 12, // m
+  lodR1: 30,
+  lodR2: 60,
   farCanopy: 1, // 0 hides it
-  canopyInner: 0.55, // where the shell starts, fraction of the plant ring radius
+  canopyInner: 0.55, // where the shell starts, fraction of the outer ring radius (lodR2)
   canopyLift: 0.86, // shell height, fraction of mean plant height
   canopyCovDown: 0.35, // flower coverage looking straight down (the photos' near crops read 0-45%)
   tiltEffect: 0.8, // signed: + = leaning toward the viewer shows more flower (S8 decides the real sign)
