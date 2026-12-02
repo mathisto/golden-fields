@@ -106,7 +106,12 @@ export function createFarTrees(u) {
       });
       // spruce: a narrow cone with a ragged edge instead of lobes
       const coneT = uv.y.sub(cb).div(float(1).sub(cb)); // 0 at the base, 1 at the tip
-      const coneR = float(1).sub(coneT).mul(0.95);
+      // branch whorls: ~14 drooping tiers, each widest at its lower lip (a spruce, not a smooth cone); the notches
+      // fade once a tier is under ~2 px
+      const tierN = coneT.mul(14);
+      const tierFw = fwidth(tierN);
+      const tier = mix(float(1).sub(fract(tierN).mul(0.22)), float(0.89), smoothstep(0.25, 0.5, tierFw));
+      const coneR = float(1).sub(coneT).mul(0.95).mul(tier);
       const rag = fract(sin(uv.y.mul(57.0).add(vSeed.mul(9.1))).mul(4375.5)).mul(0.25);
       const coneCov = smoothstep(coneR.add(fw).add(0.02), coneR.sub(fw), abs(cx).add(rag.mul(coneR))).mul(step(0, coneT)).mul(step(coneT, 1));
       const crownCov = mix(cov, coneCov, isCone);
