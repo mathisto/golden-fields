@@ -277,6 +277,12 @@ the canola pixel cost (E) is no longer the frame's limit. The lean-sign spike S8
   0.15 m clipped at 1 of 7 spots at twice the default relief.
 - The browser pane throttles rendering to about 12-40 fps while it is hidden or out of focus. GPU timestamps are
   unaffected; the HUD's fps is not a measure of the scene then.
+- Never feed an interpolated varying straight into a hash (`fract(sin(x) * 43758)`, `hash(uint(v))`). A per-instance
+  constant passed as a varying comes out a few ULP off from pixel to pixel, and the hash blows that up: the far
+  crowns' lobes jumped per pixel and whole crowns drew as a random stipple (2026-12-02). Round it in the fragment
+  first: `floor(v.add(0.5))`, or quantize a 0..1 seed (`floor(v * 4096 + 0.5) / 4096`).
+- Shots without `golden` or `t` use the live clock (Matt plays the page), so two of them differ everywhere; pass `t`
+  for A/B comparisons.
 
 ## Controls
 

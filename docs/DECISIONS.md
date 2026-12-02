@@ -130,6 +130,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Cattle template rebuilt as lofted superellipse parts with their own normals (~830 triangles, was ~110): the box legs and sausage body read as toys at 3-5 m | `cattle.js` | revert the commit |
 | 2026-12-02 | The valley woods' shell settles to the forest floor within ~160-320 m of the camera (where the real aspens and the far woods crowns stand): lifted, its smooth slope showed as a dark green band under the crowns (V1); now the crowns, their trunks and the shade between them make the forest edge. V2/V3 unchanged | `plant/canopy.js` woodsLift | remove the `smoothstep(160, 320, rad)` factor |
 | 2026-12-02 | Leaf cards lean toward the camera past ~10-30 m (`cardFace` 1.1: n' = normalize(n + K view)), and the edge-on fade uses the card's real plane: edge-on cards drew long dark blades and gray ovals in every single-tree view. Fuller crowns cost ~1 ms inside bluffs and woods (R2 7.9 ms, under 8.3) | `trees.js` leaf cards | `cardFace` 0 |
+| 2026-12-02 | Far crowns: the per-crown seed is quantized in the fragment (interpolated, it drove the lobe hashes into a per-pixel stipple on whole crowns, e.g. the shelterbelt in Matt's view); lobes clamped inside the card (flat lids); leaf-cluster shading inside the lobes; lobe edges ~1 px. The same rounding for the leaf-card id, the bark seed and the slough reed id as a safeguard | `fartrees.js`, `trees.js`, `slough.js` | revert the commit |
 
 ## Open (needs Matt eventually, not blocking)
 

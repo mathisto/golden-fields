@@ -166,7 +166,7 @@ export function createSloughs(u, groundH) {
     // reeds: faceted, dark at the base, a straw tint on the tips
     const nF = normalize(cross(dFdx(p), dFdy(p)));
     const Nr = select(nF.y.lessThan(0), nF.negate(), nF);
-    const hc = hash(uint(vRid).add(uint(floor(p.x.mul(3)).add(floor(p.z.mul(3)).mul(57)))));
+    const hc = hash(uint(floor(vRid.add(0.5))).add(uint(floor(p.x.mul(3)).add(floor(p.z.mul(3)).mul(57)))));
     const reedC = shade(u, mix(reed, reedTip, hc.mul(0.5)), normalize(Nr.add(vec3(0, 0.6, 0))), p, { translucent: 0.3 });
     return select(vWater.greaterThan(0.5), waterC, reedC);
   })();

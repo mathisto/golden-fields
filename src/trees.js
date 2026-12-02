@@ -248,8 +248,10 @@ export function createTrees(u) {
     const vAlong = varying(q.mul(select(ax.isTrunk, T.H, float(3))));
     const vSide = varying(side);
     const vTrunk = varying(select(ax.isTrunk, float(1), float(0)));
-    const vSeed = varying(float(T.seed.mod(uint(9973))));
+    const vSeedV = varying(float(T.seed.mod(uint(9973))));
     woodMat.colorNode = Fn(() => {
+      // (rounded: an interpolated varying is off by a few ULP pixel to pixel, which the hashes below blow up into noise)
+      const vSeed = floor(vSeedV.add(0.5));
       // T4 bark, for the walk-up: chalky white with a green cast, thin dark horizontal lenticel dashes, the odd dark
       // diamond scar where a branch fell, a rough gray base; detail fades with the pixel footprint (no shimmer)
       const la = vAlong.div(0.07), lc = vSide.mul(3).add(vSeed);
@@ -308,7 +310,10 @@ export function createTrees(u) {
     const vPos = varying(pos);
     const vUV = varying(vec2(cx, cy));
     const vAO = varying(ao);
-    const vCard = varying(float(q.mod(uint(9973))));
+    // (the card id, rounded in the fragment: interpolated, it is off by a few ULP pixel to pixel, and the leaf hashes
+    // (sin x 43758) blew that into leaves flickering per pixel; the far crowns' lobes did exactly that)
+    const vCardV = varying(float(q.mod(uint(9973))));
+    const vCard = floor(vCardV.add(0.5));
     const vSunT = varying(sunT);
     const vUnder = varying(flip.mul(0.8));
     // cards of the trees whose real leaves are drawn (near.js below) hand over to them inside ~12-16 m

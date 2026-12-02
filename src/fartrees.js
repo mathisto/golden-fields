@@ -11,7 +11,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, vec4, sin, cos, max, min, abs, mix, select, step, smoothstep, normalize, cross, dot, length, Fn, varying,
   attributeArray, storage, instanceIndex, vertexIndex, uint, cameraPosition, cameraProjectionMatrix, screenSize,
-  positionWorld, fract, fwidth, sqrt, color, Loop, int, If, Discard, atan, uniform,
+  positionWorld, fract, fwidth, sqrt, color, Loop, int, If, Discard, atan, uniform, floor,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { groundYcpu, roadClearCpu } from './road.js';
@@ -73,6 +73,9 @@ export function createFarTrees(u) {
     const vRgt = varying(rgt), vFwd = varying(n3), vUp = varying(upv), vAir = varying(smoothstep(0.25, 0.55, n3.y));
     const cAspen = color(palette.aspenLeaf);
     mat.colorNode = Fn(() => {
+      // the per-crown seed, quantized: as an interpolated varying it differs by a few ULP from pixel to pixel, and the
+      // lobe hashes (sin x 43758) blow that up into lobes jumping per pixel: whole crowns drew as a random stipple
+      const sd = floor(vSeed.mul(4096).add(0.5)).div(4096);
       const uv = vUV;
       const k = vKind;
       const isCone = step(2.5, k).mul(step(k, 3.5));
@@ -82,22 +85,27 @@ export function createFarTrees(u) {
       const midY = cb.add(float(1).sub(cb).mul(0.5));
       const halfH = float(1).sub(cb).mul(0.5).div(rh); // crown half height in radii
       const cx = uv.x, cy = uv.y.sub(midY).div(rh);
+      const cardTop = float(1.04).sub(midY).div(rh); // the card's top edge, in radii from the crown's middle
       // lobes: 7 spheres at hashed spots inside the crown ellipse; the frontmost one under the pixel shades it
       const fw = fwidth(cx).add(fwidth(cy)).mul(0.5).max(1e-4);
       const best = float(-1).toVar(), nrm = vec3(0, 0, 1).toVar(), cov = float(0).toVar();
       Loop({ start: int(0), end: int(7), type: 'int' }, ({ i }) => {
         const fi = float(i);
-        const a = fract(sin(vSeed.mul(91.7).add(fi.mul(12.9))).mul(43758.5)), b = fract(sin(vSeed.mul(47.3).add(fi.mul(78.2))).mul(24634.6));
-        const c = fract(sin(vSeed.mul(13.1).add(fi.mul(37.7))).mul(9631.3));
+        const a = fract(sin(sd.mul(91.7).add(fi.mul(12.9))).mul(43758.5)), b = fract(sin(sd.mul(47.3).add(fi.mul(78.2))).mul(24634.6));
+        const c = fract(sin(sd.mul(13.1).add(fi.mul(37.7))).mul(9631.3));
         const lr = mix(0.42, 0.62, c);
         const lx = a.sub(0.5).mul(float(2).sub(lr.mul(2))).mul(0.9);
-        const ly = b.sub(0.5).mul(halfH.mul(2).sub(lr.mul(2)).max(0)).add(select(fi.lessThan(0.5), halfH.sub(lr).mul(0.7), float(0)));
+        // (kept inside the card: a lobe past its top edge was cut flat, a lid on the crown)
+        const ly = b.sub(0.5).mul(halfH.mul(2).sub(lr.mul(2)).max(0)).add(select(fi.lessThan(0.5), halfH.sub(lr).mul(0.7), float(0)))
+          .min(cardTop.sub(lr.mul(1.15)));
         const d = vec2(cx.sub(lx), cy.sub(ly));
         // a ragged lobe: its radius wobbles with the angle (leaf clusters sticking out), not a sphere's clean edge
         const ang = atan(d.y, d.x);
         const wob = sin(ang.mul(5).add(c.mul(20))).mul(0.08).add(sin(ang.mul(9).add(a.mul(30))).mul(0.05)).add(1);
         const r = length(d).div(lr.mul(wob));
-        const inside = smoothstep(float(1).add(fw.mul(1.5).div(lr)), float(1).sub(fw.mul(1.5).div(lr)), r);
+        // (edges about a pixel wide: at +-1.5 px a lobe on a crown ~5 px in radius was mostly partial coverage, and
+        // alpha to coverage dithered whole crowns into a halftone)
+        const inside = smoothstep(float(1).add(fw.mul(0.6).div(lr)), float(1).sub(fw.mul(0.6).div(lr)), r);
         const z = sqrt(max(float(1).sub(r.mul(r)), 0)).mul(lr).add(c.mul(0.2)); // depth toward us
         If(inside.greaterThan(0.01).and(z.greaterThan(best)), () => {
           best.assign(z);
@@ -113,13 +121,15 @@ export function createFarTrees(u) {
       const tierFw = fwidth(tierN);
       const tier = mix(float(1).sub(fract(tierN).mul(0.22)), float(0.89), smoothstep(0.25, 0.5, tierFw));
       const coneR = float(1).sub(coneT).mul(0.95).mul(tier);
-      const rag = fract(sin(uv.y.mul(57.0).add(vSeed.mul(9.1))).mul(4375.5)).mul(0.25);
+      const rag = fract(sin(uv.y.mul(57.0).add(sd.mul(9.1))).mul(4375.5)).mul(0.25);
       const coneCov = smoothstep(coneR.add(fw).add(0.02), coneR.sub(fw), abs(cx).add(rag.mul(coneR))).mul(step(0, coneT)).mul(step(coneT, 1));
       const crownCov = mix(cov, coneCov, isCone);
       // far away the lobes are sub-pixel: one soft ellipse instead
+      // (the ellipse grows from the crown's middle as the lobes shrink, crisp-edged: blending it in by a partial
+      // weight left the gaps between lobes half covered, which alpha to coverage dithered into a halftone screen)
       const far = smoothstep(0.08, 0.2, fw);
-      const ell = smoothstep(float(1).add(fw), float(1).sub(fw), length(vec2(cx, cy.div(halfH.max(0.6)))));
-      const crown = mix(crownCov, max(crownCov, ell.mul(float(1).sub(isCone)).add(coneCov.mul(isCone))), far);
+      const ell = smoothstep(far.add(fw.mul(0.6)), far.sub(fw.mul(0.6)), length(vec2(cx, cy.div(halfH.max(0.6))))).mul(step(0.001, far));
+      const crown = max(crownCov, ell.mul(float(1).sub(isCone)));
       // the trunk below the crown (aspen white, others dark)
       // ~30 cm wide; below a pixel it keeps one pixel's width and fades by its true coverage (fat white posts otherwise)
       const trunkT = float(0.0125).div(rh); // half-width in radii (R ~ H/4)
@@ -136,11 +146,19 @@ export function createFarTrees(u) {
         select(k.lessThan(2.5), cAspen.mul(vec3(1.05, 1.08, 0.9)), select(k.lessThan(3.5), cAspen.mul(vec3(0.5, 0.62, 0.68)), cAspen.mul(vec3(0.9, 1.0, 0.8))))));
       // the real aspens' sunlit yellow-green, varying tree to tree; less self-shadow (it read as one dark lump), the
       // tops lit by the sky
-      const vari = mix(0.85, 1.3, vSeed);
+      const vari = mix(0.85, 1.3, sd);
       const ao = mix(0.7, 1, smoothstep(-1.2, 0.8, cy)).mul(mix(0.85, 1, nl.z)).mul(float(1).add(max(nl.y, 0).mul(0.25)));
       const bark = select(k.lessThan(0.5).or(k.greaterThan(4.5)), vec3(0.62, 0.6, 0.52), vec3(0.16, 0.14, 0.12));
       const isTrunk = trunk.mul(float(1).sub(crown));
-      const base = mix(leaf.mul(vari).mul(ao).mul(1.2), bark, isTrunk);
+      // leaf clusters inside the lobes: two octaves of crossed sines (~10 and ~20 per radius), shading the clumps and
+      // the gaps between them, so a crown 20-60 px across is foliage, not a flat rounded shape (Matt's grove at
+      // ~400 m); gone once a clump is under ~1.5 px
+      const s1 = sd.mul(17.3), s2 = sd.mul(29.1);
+      const cl = sin(cx.mul(9.1).add(cy.mul(3.3)).add(s1)).mul(sin(cy.mul(8.7).sub(cx.mul(2.9)).add(s2))).mul(0.6)
+        .add(sin(cx.mul(19.7).sub(cy.mul(6.1)).add(s2)).mul(sin(cy.mul(18.3).add(cx.mul(5.3)).add(s1))).mul(0.4));
+      const detail = float(1).sub(smoothstep(0.03, 0.08, fw)).mul(float(1).sub(isCone)).mul(float(1).sub(isTrunk));
+      const clump = float(1).add(cl.mul(0.28).mul(detail));
+      const base = mix(leaf.mul(vari).mul(ao).mul(1.2).mul(clump), bark, isTrunk);
       // coverage goes to alpha to coverage (MSAA): soft, stable edges without TAA
       return vec4(shade(u, base, N, positionWorld, { translucent: float(0.35).mul(float(1).sub(isTrunk)), transmit: u.leafGlow.mul(0.6).mul(float(1).sub(isTrunk)), hemi: 0.7 }), alpha);
     })();
