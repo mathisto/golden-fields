@@ -3,7 +3,7 @@
 // split north-south (20%) or east-west (20%); each field draws a crop by weight. CPU and GPU twins (same integer
 // hash), so tiles, plants and the far shell agree. The quarters east of the highway at the origin stay canola: the
 // golden views and the pixel metric are canola views.
-import { Fn, float, int, uint, vec2, vec4, floor, select, min, abs, step, fract, sin, smoothstep } from 'three/tsl';
+import { Fn, float, int, uint, vec2, vec4, floor, select, min, abs, step, fract, sin, smoothstep, mix } from 'three/tsl';
 import { valleyCpu, valleyAt, valleyClearCpu, valleyClear, roadCouleeClearCpu, roadCouleeClear } from './valley.js';
 import { roadCenterXcpu, roadCenterX } from './road.js';
 import { hash2 } from './noise.js';
@@ -230,12 +230,23 @@ export function valleyCoverSmoothCpu(p, x, z) {
 // Smooth valley cover for the far shell: vec2(woods 0..1, wall 0..1), the same rule as the crop override but ramped
 // over tens of meters, so the shell's woods rise in slopes instead of sawteeth between its coarse vertices
 export function valleyCoverAt(u, xz) {
+  const w = valleyWallAt(u, xz);
+  return vec2(valleyWoods(xz, w), w.x);
+}
+// the slow part of it, vec2(wall 0..1, 1 on the north-facing wall): smooth over hundreds of meters, so a coarse mesh
+// can carry it in a varying
+export function valleyWallAt(u, xz) {
   const p = vec2(xz);
   const v = valleyAt(u, p, roadCenterX(u, p.y));
   const wall = smoothstep(0.02, 0.07, v.P).mul(smoothstep(0.98, 0.93, v.P));
+  return vec2(wall, step(v.d, 0));
+}
+// the woods patches on the walls (two sines, ~100 m transitions): cheap enough per pixel, which keeps the far
+// canopy's 100 m-long triangles from drawing them as sawteeth
+export function valleyWoods(xz, w) {
+  const p = vec2(xz);
   const n = sin(p.x.div(310).add(p.y.div(170))).mul(0.5).add(sin(p.x.div(97).sub(p.y.div(131))).mul(0.5));
-  const woods = select(v.d.lessThan(0), smoothstep(-0.7, -0.4, n), smoothstep(0.35, 0.6, n));
-  return vec2(woods.mul(wall), wall);
+  return mix(smoothstep(0.35, 0.6, n), smoothstep(-0.7, -0.4, n), w.y).mul(w.x);
 }
 
 // { crop (0 = canola), edge (m to the nearest field edge), id (0..1 per field) }

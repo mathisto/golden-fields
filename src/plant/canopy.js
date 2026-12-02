@@ -15,7 +15,7 @@ import { poolUniforms, poolLight, headLight, addLamps } from '../nightpool.js';
 import { windAt } from '../wind.js';
 import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
-import { fieldAt, yardAt, gridDist, WINDROW, trackDist, valleyCoverAt } from '../landcover.js';
+import { fieldAt, yardAt, gridDist, WINDROW, trackDist, valleyWallAt, valleyWoods } from '../landcover.js';
 
 // in the field being cut (hay.js, the nearest one), standing hay behind the windrower reads as windrows (hay state 2)
 function cutHay(u, xz, hay, ns) {
@@ -28,7 +28,7 @@ function cutHay(u, xz, hay, ns) {
 import { gnoiseNode } from '../noise-gpu.js';
 import { sloughSD } from '../slough.js';
 
-const NR = 96; // rings, log-spaced
+const NR = 256; // rings, log-spaced (96 drew the valley woods' 11 m rise as 170 m sawteeth at 2 km)
 const NA = 384; // segments around
 
 function annulus() {
@@ -83,8 +83,12 @@ export function createCanopy(u, groundH) {
   // (under the far crowns of fartrees.js the woods layer is fill: 75% of its height, the crowns make the skyline)
   const woodsH = gnoiseNode(int(u.seed).add(707), xz.div(22)).mul(0.25).add(gnoiseNode(int(u.seed).add(709), xz.div(7)).mul(0.1)).add(1).mul(11)
     .mul(mix(float(1), float(0.75), step(0.5, u.farTrees)));
-  const vc = valleyCoverAt(u, xz);
-  const vVC = varying(vc); // smooth over tens of meters: the fragment interpolates it instead of re-evaluating the valley
+  const vw = valleyWallAt(u, xz);
+  const vc = vec2(valleyWoods(xz, vw), vw.x);
+  // the wall mask is smooth over hundreds of meters: the fragment interpolates it instead of re-evaluating the valley,
+  // and redraws the woods patches from it per pixel (interpolated, they were sawteeth between the coarse vertices)
+  const vVW = varying(vw);
+  const vVC = { y: vVW.x };
   // the woods are a crown shell with nothing under it (real aspens stand only within treeRange): from above it reads
   // as a forest, but from below (down in a coulee, looking up at its wall) the sky showed between the slope and the
   // crowns, as dark ribbons hanging in the air. So the crowns settle onto the slope where the camera looks up at them
@@ -149,7 +153,7 @@ export function createCanopy(u, groundH) {
     let cropC = cWheat.mul(pick(1)).add(cDurum.mul(pick(2))).add(cLentils.mul(pick(3))).add(cPeas.mul(pick(4)))
       .add(flaxC.mul(pick(5))).add(hayC.mul(pick(6))).add(cNative.mul(pick(7))).add(cNative.mul(pick(8))); // 7, 8: the rail right-of-way (valley cover blends below)
     // valley cover, smooth (the same masks that raise the woods in the vertex stage)
-    const vcf = vVC;
+    const vcf = vec2(valleyWoods(p.xz, vVW), vVW.x);
     // woods: as the bluff shells do it, a canopy seen from outside is mostly shadowed leaves (bluffValue); crowns
     // ~5 m across catch light with dark gaps between them, and big lumps tint whole groups
     const crown = gnoiseNode(int(u.seed).add(711), p.xz.div(4.5)).mul(0.6).add(gnoiseNode(int(u.seed).add(713), p.xz.div(1.7)).mul(0.25));
