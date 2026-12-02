@@ -144,3 +144,10 @@ export function lathe(B, c, profile, { axis = 'x', seg = 16, mat = MAT.paint, ca
   }
   return B;
 }
+
+// a flat convex polygon (glass, lenses, decals) from 3D points, facing `n`
+export function panel(B, pts, n, { mat = MAT.glass } = {}) {
+  const ids = pts.map((p) => B.v(p, n, mat));
+  for (let i = 1; i + 1 < ids.length; i++) B.tri(ids[0], ids[i], ids[i + 1]);
+  return B;
+}
