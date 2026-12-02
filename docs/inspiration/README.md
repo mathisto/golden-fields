@@ -11,6 +11,34 @@ When an entry turns into real research or a decision, link it from the topic's f
 
 ---
 
+## 2026-12-02 — Five prairie reference photos (pasted images, stock photography, not saved)
+
+`look` `sky` `roads` `terrain` `trees` `structures` `water` · looked at in full. Takeaways only; the images stay out
+of the repo (one carries an Alamy watermark).
+
+1. **Aerial, divided highway beside canola.** Twinned carriageways with a wide grass median, a parallel gravel
+   service road, a dense shelterbelt tree row walling off the field, curved sprayer tracks across the canola, a few
+   dark green wet depressions inside the yellow. Sky: fair-weather cumulus on deep blue, flattening into a hazy
+   layer at the horizon.
+2. **Grain bin on the horizon.** A single silver bin, a green drainage swale cutting through the canola, a grass
+   strip in front. Sky: one big cumulus plus long cirrus streaks; very saturated blue.
+3. **Valley country (Qu'Appelle-like).** Rolling green hills covered in aspen, a patchwork of green and yellow
+   fields on the slopes, a highway curving along the valley side with power poles and a yellow centerline. This is
+   where prairie roads wind; on the flat they run straight.
+4. **Aerial, straight road to the horizon.** Canola on both sides broken by green sloughs (prairie potholes),
+   some holding water; field edges at different crops; horizon haze.
+5. **Wind turbines over canola.** Tall white three-blade turbines spread across a flat canola horizon under a
+   cloudless deep blue sky; up close the canopy is a dense layer of flowers on top.
+
+What it changes for us:
+- **Sky is half of every picture.** Deep blue, fair-weather cumulus, cirrus streaks, haze at the horizon. Our flat
+  gradient is the weakest part of the frame now.
+- **Sloughs.** Low spots in the terrain hold water and stay green; canola grows around them. A moisture field from
+  the terrain (SYNTHESIS 3.1) gives these for free.
+- **Patchwork.** Fields of different crops (canola, green cereal, pasture) on the survey grid: the `landcover` field.
+- **Vertical accents.** Shelterbelts and bluffs, grain bins, power poles, wind turbines. All in `docs/BACKLOG.md`.
+- **Road variants.** Divided highway with a median, gravel service roads, curves only in valleys.
+
 ## 2026-12-02 — Rapeseed close-up photo (pasted image, no link)
 
 `grass` `look` · looked at in full

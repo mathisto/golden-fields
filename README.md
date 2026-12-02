@@ -40,4 +40,5 @@ visual one. Trees come next.
 
 - `docs/research/` — prior-art research, one folder per topic, so it is never redone.
 - `docs/HARNESS.md` — the iteration harness (M0): how to run it, the `window.fields` bridge, measured loop times.
+- `docs/BACKLOG.md` — what to generate next (sky, trees, wind turbines, sloughs, parcels, grain bins, power lines).
 - `src/` — the app (Vite + three.js WebGPU + TSL). `npm run dev`, then <http://localhost:5199>.
