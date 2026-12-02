@@ -19,6 +19,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision | Where | How to change |
 | --- | --- | --- | --- |
+| 2026-12-02 | Valley woods near the camera are real aspens on a 7 m jittered grid: all within 60 m, edge trees only to 140 m; heights 9-13 m; a dark forest floor under them | `trees.js` follow, `world.js` terrain | RW and G in trees.js |
 | 2026-12-02 | A Qu'Appelle-like valley north of the hero quarters (z 3.9 km, 120 m deep, 2 km wide, 800 m floor), lakes on its floor, coulees every ~1.1 km | `valley.js`, `lakes.js` | Land panel: valley; valleyZ/Depth/Width/Floor |
 | 2026-12-02 | Highway 1 crosses the valley in a road coulee at a 5.5% grade instead of curving down the wall | `valley.js` GRADE, ROAD_* | a diagonal descent is the alternative (SYNTHESIS 4) |
 | 2026-12-02 | Valley walls: north-facing aspen woods, south-facing native grass; no crops on the walls | `landcover.js` valleyCover, `canopy.js` | the rule in landcover.js |
