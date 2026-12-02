@@ -66,6 +66,30 @@ PCM and the audio-thread cost per 128-frame quantum; it writes `.scratch/shots/<
 Not yet measured on Lovelace's pane (it was asleep): the cost there (spike S-A2) and the sound itself. The page
 sends COOP/COEP headers on all three doors and reports `crossOriginIsolated` in `status().isolated`.
 
+### The wind bed (sound M1, 2026-12-02)
+
+`src/audio/scene.js` writes what the mixer hears: listener yaw and height, the canopy wind, the air floor's level and
+eight rustle voices on a 20 m ring, each with its bearing, cover and dB(A) from `windAtCpu` (the CPU twin of the GPU
+gusts) and `fieldAtCpu`. Live, the loop publishes it every frame into a SharedArrayBuffer under a seqlock
+(postMessage without isolation); offline, `listen` writes it every 16 ms of world time ahead of the render and hands
+the whole timeline to the worklet, so shots stay deterministic without `suspend()`. Each voice is seeded noise through
+a per-cover high-pass and low-pass and a grain AM, calibrated in closed form so the snapshot's dB(A) is the voice's
+LAeq. `listen` options `kind: 'canola' | 'cereal' | 'pulse' | 'grass' | 'stubble' | 'woods'` put the whole ring on one
+cover; `bed: false` leaves the probe alone. `fields.windTwin(n)` checks the twin against the GPU.
+
+| Check (headless, M1 Max) | Result |
+| --- | --- |
+| S-A5 CPU gust twin | 512 points: max speed error 0.004 m/s vs GPU `windAt`, 1 us per point |
+| Levels | every cover within 0.1 dB of its set level (canola 45.13 for 45 + the floor) |
+| A8 slope (canola, steady wind) | 1.57 dB(A) per m/s over 2-6 m/s; 1.87 over 1-6 with the calm fade below 1.2 m/s |
+| A8 color | centroid canola 1733 < cereal 3396 < grass 4892 Hz; A-weighted energy under 355 Hz below 1% |
+| A8 gusts | over 60 s at G1 each channel's 1 s envelope follows the field's prediction: r 0.88 (L), 0.91 (R), lag 0-0.1 s. The field's own lag between the upwind and downwind ring points is 2.5 s |
+| A1 | 126 us per quantum at G1 (bar 800) |
+| A3 | snapshot publish 7 us per frame (bar 100) |
+| Live | G1 plays at 39.9 dB SPL flat (offline 40.3), 0 underruns over 25 s, ~69 ms latency |
+
+Not yet checked: Matt's ear, the cost on Lovelace (S-A2), the postMessage fallback path, and A2's 5-minute drive.
+
 Gotchas: `URL` does not exist in the worklet scope (parse `import.meta.url` with a regex); re-registering a processor
 name throws inside the worklet while `addModule` resolves, so the name carries the version; Vite drops a module's
 `import.meta.hot.on` listeners when the module re-executes, so register them at module level, never behind a
