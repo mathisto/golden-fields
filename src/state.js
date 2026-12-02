@@ -84,6 +84,11 @@ export const DEFAULTS = {
   fieldEdge: 19, // m from the centerline where the canola starts
   legumes: 1, // leaf-cluster tops of peas and lentils near the camera
   hay: 1, // windrows and round bales in the forage fields
+  valley: 1, // a Qu'Appelle-like meltwater valley north of the hero quarters (valley.js)
+  valleyZ: 3900, // m, its centerline
+  valleyDepth: 120, // m below the prairie (lane 1: ~140, 120-180)
+  valleyWidth: 2000, // m rim to rim (lane 1: 1.6-2 km)
+  valleyFloor: 800, // m, the flat floor
   cereal: 1, // upper stems and heads of wheat, durum and flax near the camera
   gridRoads: 1, // gravel roads on the section lines (N-S every mile, E-W every 2 miles)
   farmyards: 1, // farmsteads: shelterbelts, bins, quonset, house, shed
