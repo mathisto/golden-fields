@@ -76,6 +76,10 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Canola LOD rings 24/45/90 m by default (Matt's live session uses 12/30/60) | `state.js` | Canola panel |
 | 2026-12-02 | Plant culling is deterministic (ordered prefix sum), not atomic append | `canola.js` | none: required for byte-identical shots |
 | 2026-12-02 | Far canopy: lean toward the viewer shows more green (tiltEffect -0.81 is Matt's live tweak, unconfirmed as the S8 answer) | live state | confirm or flip the slider |
+| 2026-12-02 | Birds: three July kinds only (Swainson's hawk, barn swallow, red-winged blackbird flocks of 15-80); no gulls, ducks, perched birds or murmurations | `birds.js`, `docs/research/birds/SYNTHESIS.md` | add kinds in `birds.js` |
+| 2026-12-02 | Bird densities: a hawk in 34% of 1.2 km cells, 0-3 swallows per 150 m cell within 450 m, a flock in 25% of 500 m cells within 1.8 km; circle radius 40-90 m at 60-220 m (UNVERIFIED) | `birds.js` | constants at the top of each block |
+| 2026-12-02 | Birds thin out from 2 deg below the horizon and are gone by -6 deg | `birds.js` follow | `sm(-6, -2, ...)` |
+| 2026-12-02 | Twilight clouds left physically dim (no boost): the fix is exposure adaptation in the grade layer | `world.js` sunTints | — |
 
 ## Open (needs Matt eventually, not blocking)
 

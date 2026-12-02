@@ -14,6 +14,7 @@ Everything we have learned, so no research is done twice. Each topic folder hold
 | Low crops: peas, lentils, flax, hay | `docs/research/legumes/` | pea and lentil tops, hay (windrows, round bales), morning flax bloom built; soybeans open |
 | Valley country (Qu'Appelle-like) | `docs/research/valleys/` | built: valley field, road coulee, lakes, woods and native grass on the walls; real trees near, diagonal descent open |
 | Rail line, trains, grain elevators | `docs/research/rail/` | built: two tracks with ties and rails, a trestle over the valley, freight trains as a traffic field, towns with elevators; sidings and intermodal open |
+| Birds over the fields | `docs/research/birds/` | built: hawks, swallows, blackbird flocks as a closed-form field; gulls behind machinery, perched birds and dusk roost flights open |
 
 Other records:
 

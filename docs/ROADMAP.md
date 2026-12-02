@@ -95,6 +95,7 @@ Stop starting big work near the deadline; leave everything committed with a hand
 | Field detail | sprayer wheel tracks in canola (plants and far canopy); flax blooms blue in the morning (azimuth stands in for the clock); soft, patchy cirrus | G1 5.8 ms |
 | Valley country | a Qu'Appelle-like valley (real aspens in its woods near the camera, a forest floor under them), north of the hero quarters (120 m deep, 2 km wide), side coulees, lakes on the floor, aspen woods on the north-facing walls and native grass on the south-facing ones, Highway 1 descending in a 5.5% road coulee; yards, sloughs, bluffs and turbines keep out; views V1 (the descent) and V2 (the lake) | valley views 5.9-6.0 ms; G1 unchanged at 5.9 ms |
 | Rail | the CP line 650 m west of the highway (two tracks, ballast, ties, coverage-clamped rails, a grass right-of-way), a steel trestle over the valley, freight trains every 20 min each way (locomotives, grain and potash hoppers, headlights at dusk), a town every 14 km with wooden grain elevators, houses and a church; views R1-R3 | train view 5.8 ms; G1 unchanged |
+| Birds | a field, not agents: Swainson's hawks soaring in banked circles 60-220 m up (pale belly, dark flight feathers), barn swallows darting low over the ditches in flap bursts, July blackbird flocks (15-80) whose members follow a looping leader delayed by their place in it, so turns sweep through the flock; one instanced mesh with two-segment wings, a 1.5 px clamp with coverage fade, thinning after sunset; view B1 | G1 6.0 ms (birds are inside the noise) |
 | Fixes | template coordinates from `positionGeometry` (a `positionLocal` varying carries world coordinates once `positionNode` is set): car and bale shadows, bale shading, pole normals, turbine haze; the terrain grid follows the camera | golden hash unchanged by the terrain move |
 
 Whole frame: G1 (car window) 5.8 ms, pea field 4.3 ms, bale field 4.2 ms, near a bluff 5.6 ms, sky-heavy 4.7 ms: all
@@ -119,6 +120,7 @@ pipeline (`docs/HARNESS.md`, "Shared-module reloads"): the driver compiles pipel
 cost is total shader volume; JS node builds are ~120-250 ms and yields cost nothing. Next cuts: fewer canola plant
 pipelines (the near/mid/far rings share code), smaller fragments.
 
-**Next, in order:** the diagonal road descent if Matt wants curves, cloud bodies at sunset (purple-gray tops with lit undersides, as in Matt's reference; needs the
-sun below the cloud base), the canola plant pipelines for the G1 reload, soybeans for a Manitoba stretch, the grade
+**Next, in order:** the diagonal road descent if Matt wants curves, cloud brightness at twilight (measured: at -1 deg the slab's sun is 0.11/0.007/0 red/green/blue through
+~350 km of low air, and at -2 deg the sun is below the slab's own horizon, so the clouds are physically right and
+only look dim against a fixed exposure: this needs exposure adaptation, i.e. the grade layer), the canola plant pipelines for the G1 reload, soybeans for a Manitoba stretch, the grade
 layer.
