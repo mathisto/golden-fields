@@ -268,22 +268,32 @@ export function createTrees(u) {
       const h = fract(sin(id.x.mul(12.9898).add(id.y.mul(78.233)).add(vCard.mul(0.731)).add(layer * 3.17)).mul(43758.5453));
       const h2 = fract(h.mul(97.13).add(0.31));
       const a = h2.mul(6.283), ca = cos(a), sa = sin(a);
-      const j = f.sub(vec2(h.sub(0.5), h2.sub(0.5)).mul(0.3));
+      const jit = vec2(h.sub(0.5), h2.sub(0.5)).mul(0.3);
+      const j = f.sub(jit);
       const r = vec2(j.x.mul(ca).add(j.y.mul(sa)), j.y.mul(ca).sub(j.x.mul(sa)));
       // a leaf: rounder at the stem end, pointed at the tip (aspen leaves are round-ovate with a short point)
       const e = length(vec2(r.x.div(mix(0.42, 0.5, smoothstep(-0.4, 0.3, r.y))), r.y.div(0.4)));
       const fe = fw.mul(5 * 2.4);
-      const m = smoothstep(float(1).add(fe), float(1).sub(fe), e).mul(step(h, layer === 0 ? 0.92 : 0.7));
-      return { m, h2 };
+      // fewer leaves toward the card's rim (by the leaf's own center), so a card's round outline dissolves into
+      // scattered leaves instead of reading as a plate
+      const qc = id.add(0.5).add(jit).div(2.5).sub(1).sub(layer === 0 ? 0 : 0.31); // the leaf's center (layer two: rotated)
+      const rim = smoothstep(1.0, 0.35, length(qc));
+      const m = smoothstep(float(1).add(fe), float(1).sub(fe), e).mul(step(h, rim.mul(layer === 0 ? 0.97 : 0.75)));
+      return { m, h, h2 };
     };
     const leafPair = (fw) => {
       const A = leafAt(vUV, fw, 0), B = leafAt(vUV, fw, 1);
-      return { m: max(A.m, B.m), shade: mix(mix(0.82, 1.18, A.h2), mix(0.72, 1.08, B.h2), B.m) }; // layer two sits deeper
+      // each leaf hangs at its own angle: a hashed tilt of the card's normal (static per leaf, so no shimmer)
+      const hA = mix(vec3(A.h, A.h2, fract(A.h.mul(7.31))), vec3(B.h, B.h2, fract(B.h.mul(7.31))), B.m);
+      return { m: max(A.m, B.m), shade: mix(mix(0.82, 1.18, A.h2), mix(0.72, 1.08, B.h2), B.m), tilt: hA.sub(0.5) }; // layer two sits deeper
     };
     leafMat.colorNode = Fn(() => {
       const fw = fwidth(vUV.x).add(fwidth(vUV.y)).mul(0.5).max(1e-4);
-      const c0 = mix(cLeaf, cLeafUnder.mul(1.15), vUnder.mul(0.75)).mul(vAO).mul(leafPair(fw).shade); // leaf to leaf
-      return shade(u, c0, normalize(vN).mul(faceDirection), vPos, { translucent: 0.45 });
+      const L = leafPair(fw);
+      const c0 = mix(cLeaf, cLeafUnder.mul(1.15), vUnder.mul(0.75)).mul(vAO).mul(L.shade); // leaf to leaf
+      // the tilt fades with the leaves themselves (sub-pixel leaves must not sparkle)
+      const tilt = L.tilt.mul(1.1).mul(float(1).sub(smoothstep(0.04, 0.1, fw)));
+      return shade(u, c0, normalize(normalize(vN).mul(faceDirection).add(tilt)), vPos, { translucent: 0.45 });
     })();
     // Edges a pixel wide (alpha to coverage antialiases them; the old hard cutout with alphaTest crawled as the
     // cards moved). When the leaves fall below ~2.5 px the card fades to one soft round blob of the same coverage: a

@@ -7,7 +7,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, int, cos, sin, mix, smoothstep, clamp, normalize, cross, dFdx, dFdy, select, positionLocal, length, step,
-  positionWorld, instanceIndex, varying, color, Fn, attributeArray, storage, cameraPosition, faceDirection,
+  positionWorld, instanceIndex, varying, color, Fn, attributeArray, storage, cameraPosition, faceDirection, If, Discard,
 } from 'three/tsl';
 import { gnoiseNode } from './noise-gpu.js';
 import { shade } from './light.js';
@@ -92,6 +92,10 @@ export function createBluffShells(u, groundH) {
   const vH = varying(clamp(y.sub(g).div(H), 0, 1)); // height fraction above the ground
   const vLump = varying(lump);
   const vNear = varying(nearEye);
+  // is the camera inside the outline? (then the underside stays hidden: we look up into the edge trees' crowns)
+  const rel = u.camPos.xz.sub(center);
+  const relL = vec2(rel.x.mul(cos(rot)).add(rel.y.mul(sin(rot))), rel.y.mul(cos(rot)).sub(rel.x.mul(sin(rot))));
+  const vInside = varying(step(length(vec2(relL.x.div(R.mul(aspect)), relL.y.div(R))), 1.1));
   const vOut = varying(normalize(vec3(lx.mul(c).sub(lz.mul(s)), 0, lx.mul(s).add(lz.mul(c)))));
   const leaf = color(palette.aspenLeaf);
   mat.colorNode = Fn(() => {
@@ -118,6 +122,7 @@ export function createBluffShells(u, groundH) {
     // the underside: shaded leaves lit by what comes through and around the canopy
     const ccU = leaf.mul(u.bluffValue).mul(mott).mul(0.6);
     const isU = under.greaterThan(0.5);
+    If(isU.and(vInside.greaterThan(0.5)), () => { Discard(); });
     return shade(u, select(isU, ccU, cc), select(isU, vec3(0, -1, 0), N), p, { translucent: select(isU, float(0.8), float(0.25)) });
   })();
   const mesh = new THREE.Mesh(polarGrid(), mat);
