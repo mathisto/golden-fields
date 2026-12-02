@@ -110,8 +110,9 @@ Stop starting big work near the deadline; leave everything committed with a hand
 | Storms | distant cumulonimbus redrawn as lit billboards: billowed towers on a flat dark base, flanking turrets, a lens anvil streaming downwind, rain streaks, pink at sunset; ready but off by default (`storms`); view S2 | 0.065 ms with a storm in view |
 | Fixes | template coordinates from `positionGeometry` (a `positionLocal` varying carries world coordinates once `positionNode` is set): car and bale shadows, bale shading, pole normals, turbine haze; the terrain grid follows the camera | golden hash unchanged by the terrain move |
 
-Whole frame: G1 (car window) 5.8 ms, pea field 4.3 ms, bale field 4.2 ms, near a bluff 5.6 ms, sky-heavy 4.7 ms: all
-inside the 120 fps goal (8.3 ms). Golden shots byte-identical on repeat (`fields.determinism`) after every system.
+Whole frame (5120x1440, latest): G1 6.2-6.4 ms, pea field 4.3 ms, bale field 4.2 ms, near a bluff 5.6 ms, C1 (rays)
+5.3 ms, K1 (cattle) 4.9 ms, S2 (storm) 3.8 ms: all inside the 120 fps goal (8.3 ms). Golden shots byte-identical on
+repeat (`fields.determinism`) after every system; take a new baseline hash from a fresh page load (`docs/HARNESS.md`).
 
 **Open AUTO decisions worth Matt's eye** (all in `docs/DECISIONS.md`): `skyGain` 3 (sky tuned to the photos'
 horizon brightness), cloud drift at the physical wind (his live `cloudSpeed` 31 was ~4x; use `cloudWindScale`),
@@ -123,14 +124,14 @@ reloads), clouds lit at their own height.
 **Note on Matt's live session:** his saved URL still carries old params (`sunElevation` 0.3, `cloudScale` 1100,
 `bluffValue` 0.38). New params take their defaults; "reset params" in the panel shows the run's defaults.
 
-**Loop:** an edit inside one system reloads in ~110-170 ms (`src/hot.js` keeps every other system and its pipelines).
-An edit to shared shading that changes the WGSL (`light.js`, `wind.js`, `atmosphere.js`) rebuilds every material:
-~0.6 s away from canola, ~1.8 s at G1 (measured again after the night, roadside and belts: 1.82 s, 1.61 s of it compiles) (the canola plant pipelines; since the valley, a bigger ground function in
-every vertex shader; since the rail, ~8 more pipelines). The driver compiles pipelines about one at a time, so this
-grows with total shader volume; a system edit stays ~140 ms. Measured per
-pipeline (`docs/HARNESS.md`, "Shared-module reloads"): the driver compiles pipelines about one at a time, so the
-cost is total shader volume; JS node builds are ~120-250 ms and yields cost nothing. Next cuts: fewer canola plant
-pipelines (the near/mid/far rings share code), smaller fragments.
+**Loop (the open pillar breach):** an edit inside one system reloads in ~100-170 ms (`src/hot.js` keeps every other
+system and its pipelines). An edit to shared shading that changes the WGSL (`light.js`, `atmosphere.js`, `wind.js`,
+the ground) rebuilds every material: **2.1 s at G1** (1.87 s of it pipeline compiles; 1.82 s before today's systems).
+There are 47 distinct programs (~1 MB of WGSL); materials with the same code already share a pipeline, so merging
+them buys nothing. The only fix that reaches ~0.5 s for `light.js`/`atmosphere.js` edits is a deferred-lite pass
+(materials write albedo, normal and flags; one full-screen pass lights and adds aerial perspective). It touches every
+material, alpha-to-coverage and transparency, so it is left for Matt to approve (AUTO row in DECISIONS). Ground and
+wind edits would still rebuild every vertex shader.
 
 **Known issues:** (fixed 2026-12-02: the dark ribbons in the sky from inside the road coulee were the far canopy's
 woods crown layer seen from below; the crowns now settle onto the slope where the camera looks up at them; and no
