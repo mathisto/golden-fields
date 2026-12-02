@@ -33,8 +33,8 @@ const TRACTORS = { [ARCH.tractor]: TRACTOR, [ARCH.daycab]: DAYCAB };
 // per archetype: [length, width, height, lamp height, truck wheel radius] in m (the shapes live in the kits)
 const PRESET = [
   [4.75, 1.82, 1.43, 0.75, 0], // sedan
-  [4.65, 1.85, 1.70, 0.85, 0], // crossover
-  [5.89, 2.03, 1.95, 1.0, 0], // pickup
+  [4.60, 1.86, 1.68, 0.85, 0], // crossover
+  [5.89, 2.03, 1.91, 1.0, 0], // pickup
   [5.19, 1.99, 1.77, 0.85, 0], // minivan
   [6.70, 2.07, 2.80, 0.95, 0], // cargo van
   [8.60, 2.44, 4.05, 1.0, 0.52], // tractor (sleeper)

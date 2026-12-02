@@ -168,7 +168,7 @@ function segMat(s, k) {
   if (k === 0) return MAT.under;
   if (k === 4) return s.side ? MAT.trim : MAT.paint;
   if (k === 5) return s.side ? MAT.glass : MAT.paint;
-  if (k >= 6) return s.top ? MAT.glass : MAT.paint;
+  if (k >= 6) return s.bed ? MAT.under : s.top ? MAT.glass : MAT.paint; // a pickup bed reads dark over the rails
   return MAT.paint;
 }
 export function loft(B, st) {
@@ -195,7 +195,7 @@ export function loft(B, st) {
     return c;
   };
   for (let i = 0; i + 1 < n; i++) for (let k = 0; k + 1 < K; k++) {
-    const m = segMat(st[i].side !== st[i + 1].side || st[i].top !== st[i + 1].top ? { side: st[i].side && st[i + 1].side, top: st[i].top && st[i + 1].top } : st[i], k);
+    const m = segMat(st[i].side !== st[i + 1].side || st[i].top !== st[i + 1].top || st[i].bed !== st[i + 1].bed ? { side: st[i].side && st[i + 1].side, top: st[i].top && st[i + 1].top, bed: st[i].bed && st[i + 1].bed } : st[i], k);
     const a = B.v(P(i, k), N(i, k, k, 1), m), b = B.v(P(i, k + 1), N(i, k + 1, k, 1), m);
     const c = B.v(P(i + 1, k + 1), N(i + 1, k + 1, k, -1), m), d = B.v(P(i + 1, k), N(i + 1, k, k, -1), m);
     B.quad(a, b, c, d);
