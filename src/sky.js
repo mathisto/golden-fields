@@ -13,6 +13,7 @@ import {
 } from 'three/tsl';
 import { fbmNode } from './noise-gpu.js';
 import { displayKnee } from './atmosphere.js';
+import { skyAmbient } from './clouds.js';
 
 function cirrusDensity(u, xz) {
   const seed = int(u.seed);
@@ -20,9 +21,10 @@ function cirrusDensity(u, xz) {
   const p = xz.sub(drift);
   // streaks: stretched along the wind
   const along = dot(p, u.cloudVec), across = dot(p, vec2(u.cloudVec.y.negate(), u.cloudVec.x));
-  const q = vec2(along.div(9000), across.div(900));
-  const n = fbmNode(seed.add(4242), q.add(fbmNode(seed.add(77), q.mul(0.7), 2).mul(0.6)), 4).mul(0.5).add(0.5);
-  return smoothstep(0.52, 0.85, n).mul(u.cirrus);
+  // soft wisps: three octaves (a fourth drew hair-thin lines that read as scratches near the horizon), a wide ramp
+  const q = vec2(along.div(9000), across.div(1500));
+  const n = fbmNode(seed.add(4242), q.add(fbmNode(seed.add(77), q.mul(0.7), 2).mul(0.6)), 3).mul(0.5).add(0.5);
+  return smoothstep(0.5, 0.95, n).mul(u.cirrus);
 }
 
 // ---------- the sky dome ----------
@@ -38,8 +40,8 @@ export function createSky(u) {
     col = col.add(atmo.viewTransmittance(dir).mul(disc).mul(40));
 
     const up = max(dir.y, 0.0005);
-    const sunCol = u.sunTint.mul(1.1); // a sunlit white cloud is about a white Lambert surface under the sun
-    const skyAmb = atmo.skyRadiance(vec3(0, 1, 0)).mul(u.skyGain).add(atmo.skyRadiance(normalize(vec3(dir.x, 0.15, dir.z))).mul(u.skyGain)).mul(0.5);
+    const sunCol = u.cirrusSunTint.mul(1.1); // a sunlit white cloud is about a white Lambert surface under the sun (sun color at 8.5 km)
+    const skyAmb = skyAmbient(u).mul(u.skyGain);
     const horizonFade = smoothstep(0.0, 0.035, dir.y);
 
     // cirrus, high and thin

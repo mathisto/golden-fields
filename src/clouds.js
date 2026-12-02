@@ -21,6 +21,15 @@ const NN = 64, NOISE_TILE = 900; // 3D noise texels, meters per tile
 const R_EARTH = 6.36e6;
 const PI = Math.PI;
 
+// The sky's light on a cloud or a hazy layer: half from the zenith, half from the horizon all around (4 azimuths at
+// 8.5 deg). View independent, so a cloud keeps its color wherever it sits in the frame.
+export function skyAmbient(u) {
+  const a = u.atmo;
+  const hz = a.skyRadiance(vec3(0.989, 0.148, 0)).add(a.skyRadiance(vec3(-0.989, 0.148, 0)))
+    .add(a.skyRadiance(vec3(0, 0.148, 0.989))).add(a.skyRadiance(vec3(0, 0.148, -0.989)));
+  return a.skyRadiance(vec3(0, 1, 0)).add(hz.mul(0.25)).mul(0.5);
+}
+
 export function createClouds(u) {
   const fieldTex = new THREE.StorageTexture(WN, WN); // pass 1: noise excess over the threshold, tallness
   fieldTex.format = THREE.RGBAFormat; fieldTex.type = THREE.HalfFloatType;
@@ -233,9 +242,10 @@ export function createClouds(u) {
     const ndc = vec2(screenUV.x.mul(2).sub(1), float(1).sub(screenUV.y.mul(2)));
     const v = u.cloudInvProj.mul(vec4(ndc, 0.5, 1));
     const dir = normalize(u.cloudCamWorld.mul(vec4(v.xyz.div(v.w), 0)).xyz);
-    const amb = u.atmo.skyRadiance(vec3(0, 1, 0)).add(u.atmo.skyRadiance(normalize(vec3(dir.x, 0.15, dir.z))))
-      .mul(u.skyGain).mul(0.5);
-    return march(dir, u.cloudCamPos, u.sunTint.mul(2.9), amb);
+    // skylight on a cloud does not depend on where we look from: the zenith plus the horizon all around (sampling the
+    // horizon in the view direction painted every cloud near a setting sun orange-brown)
+    const amb = skyAmbient(u).mul(u.skyGain);
+    return march(dir, u.cloudCamPos, u.cloudSunTint.mul(2.9), amb);
   })();
   const quad = new THREE.QuadMesh(qMat);
   const blank = new THREE.DataTexture(new Uint16Array([0, 0, 0, 15360]), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);

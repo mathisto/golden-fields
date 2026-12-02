@@ -282,9 +282,9 @@ export function createAtmosphere(u) {
   return { update, dispose, skyRadiance, viewTransmittance, aerial, textures: { trans, ms, sky, ap } };
 }
 
-// ---------- CPU twin: transmittance toward the sun from the ground ----------
-function transmittanceCpu(p, mu) {
-  const r = RG + 0.01;
+// ---------- CPU twin: transmittance toward the sun from a height (km; the ground by default) ----------
+function transmittanceCpu(p, mu, hKm = 0.01) {
+  const r = RG + hKm;
   const b = r * mu, c = (r - RT) * (r + RT);
   const tMax = -b + Math.sqrt(Math.max(b * b - c, 0));
   const N = 80;
@@ -304,8 +304,8 @@ function transmittanceCpu(p, mu) {
 }
 
 // sun color for surfaces: transmittance toward the sun, normalized to the zenith-sun value so midday keeps its tuning
-export function sunTintCpu(p, sunY) {
-  const t = transmittanceCpu(p, Math.max(sunY, -0.05));
+export function sunTintCpu(p, sunY, hKm = 0.01) {
+  const t = transmittanceCpu(p, Math.max(sunY, -0.05), hKm);
   const z = transmittanceCpu(p, 1);
   return t.map((v, k) => v / z[k]);
 }

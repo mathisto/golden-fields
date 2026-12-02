@@ -77,6 +77,8 @@ export function createWorld(params, renderer) {
   u.podSlots ??= uniform(8);
   u.rotorAngle ??= uniform(0);
   u.atmoCamR ??= uniform(6360.01); // km, camera radius for the atmosphere LUTs
+  u.cloudSunTint ??= uniform(new THREE.Color(1, 1, 1)); // the sun's color at cloud height (sunTints)
+  u.cirrusSunTint ??= uniform(new THREE.Color(1, 1, 1));
   u.atmo = hot(createAtmosphere, [u], () => createAtmosphere(u)); // not a uniform: the LUTs and their lookups, shared by every material
   u.weatherOrigin ??= uniform(new THREE.Vector2()); // m, cloud-space corner of the weather texture
   u.clouds = hot(createClouds, [u, u.atmo], () => createClouds(u));
@@ -214,6 +216,12 @@ export function createWorld(params, renderer) {
   function sunTints(p) {
     const ex = sunTintCpu(p, u.sunDir.value.y);
     u.sunTint.value.setRGB(ex[0], ex[1], ex[2]);
+    // clouds see the sun through less air than the ground does: at sunset they stay bright and orange after the
+    // fields have gone dim (the same transmittance, from the cloud slab's middle and from the cirrus deck)
+    const ec = sunTintCpu(p, u.sunDir.value.y, (p.cloudBase + p.cloudTop) / 2000);
+    u.cloudSunTint.value.setRGB(ec[0], ec[1], ec[2]);
+    const ei = sunTintCpu(p, u.sunDir.value.y, 8.5);
+    u.cirrusSunTint.value.setRGB(ei[0], ei[1], ei[2]);
     const s = Math.min(1, Math.max(0, (p.sunElevation + 2) / 27));
     const a = 0.22 + 0.78 * s * s * (3 - 2 * s);
     u.skyTint.value.setRGB(a * (0.92 + 0.08 * ex[0]), a * (0.95 + 0.05 * ex[1]), a);
