@@ -84,12 +84,10 @@ export function createLegumes(u, groundH) {
   mat.opacityNode = Fn(() => {
     const p = vUV;
     // lentil: a pinnate leaf, 5 pairs of small leaflets along a midrib; pea: tendrils (thin arcs) and 2 stipules
-    let dLent = float(9);
-    for (let i = 0; i < 5; i++) {
-      const y = -0.75 + i * 0.35;
-      dLent = min(dLent, ellipse(p, vec2(-0.22, y), vec2(0.2, 0.09), float(0.4)));
-      dLent = min(dLent, ellipse(p, vec2(0.22, y), vec2(0.2, 0.09), float(-0.4)));
-    }
+    // the leaflets mirror across the midrib and repeat every 0.35 along it without overlapping, so the nearest one
+    // is the only one that matters: one ellipse, not ten (shader size and compile time)
+    const yc = clamp(floor(p.y.add(0.75).div(0.35).add(0.5)), 0, 4).mul(0.35).sub(0.75);
+    let dLent = ellipse(vec2(abs(p.x), p.y.sub(yc)), vec2(0.22, 0), vec2(0.2, 0.09), float(-0.4));
     dLent = min(dLent, max(abs(p.x).sub(0.025), abs(p.y).sub(0.95)));
     const r1 = length(p.sub(vec2(-0.35, 0.1))), r2 = length(p.sub(vec2(0.4, -0.3)));
     const tendril = min(abs(r1.sub(0.45)).sub(0.03), abs(r2.sub(0.3)).sub(0.025));

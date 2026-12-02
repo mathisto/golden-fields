@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, int, floor, mix, max, normalize, cross, length, positionLocal, instanceIndex,
-  vertexIndex, cameraPosition, color, Fn, hash, select,
+  vertexIndex, cameraPosition, color, Fn, hash, select, positionWorld, varying,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { roadCenterX } from './road.js';
@@ -36,7 +36,9 @@ export function createPowerLines(u, groundH) {
     const lean = vec2(hash(uint(k).add(17)).sub(0.5), hash(uint(k).add(29)).sub(0.5)).mul(0.012);
     const y = positionLocal.y.add(H / 2);
     poleMat.positionNode = b.add(vec3(positionLocal.x.add(lean.x.mul(y)), y, positionLocal.z.add(lean.y.mul(y))));
-    poleMat.colorNode = Fn(() => shade(u, wood.mul(mix(0.8, 1.1, hash(uint(k).add(5)))), normalize(vec3(positionLocal.x, 0.2, positionLocal.z)), b.add(vec3(0, y, 0))))();
+    // shade at positionWorld: a vertex-stage position here would rebuild the pole base (terrain, road curve) per pixel
+    const vTint = varying(mix(0.8, 1.1, hash(uint(k).add(5))));
+    poleMat.colorNode = Fn(() => shade(u, wood.mul(vTint), normalize(vec3(positionLocal.x, 0.2, positionLocal.z)), positionWorld))();
   }
   const poleGeo = new THREE.CylinderGeometry(0.13, 0.17, H, 7, 1, true);
   const poles = new THREE.Mesh(poleGeo, poleMat);
@@ -47,7 +49,7 @@ export function createPowerLines(u, groundH) {
     const k = kOf(instanceIndex);
     const b = baseOf(k);
     armMat.positionNode = b.add(vec3(0, H - 0.45, 0)).add(positionLocal);
-    armMat.colorNode = Fn(() => shade(u, wood.mul(0.9), vec3(0, 1, 0), b.add(vec3(0, H, 0))))();
+    armMat.colorNode = Fn(() => shade(u, wood.mul(0.9), vec3(0, 1, 0), positionWorld))();
   }
   const armGeo = new THREE.BoxGeometry(ARM * 2 + 0.3, 0.11, 0.11);
   const arms = new THREE.Mesh(armGeo, armMat);
@@ -73,7 +75,7 @@ export function createPowerLines(u, groundH) {
     const perp = normalize(cross(tangent, toCam));
     const wid = max(float(0.012), length(toCam).mul(0.00035));
     wireMat.positionNode = p.add(perp.mul(sideW.mul(wid)));
-    wireMat.colorNode = Fn(() => shade(u, vec3(0.05, 0.05, 0.055), vec3(0, 1, 0), p))();
+    wireMat.colorNode = Fn(() => shade(u, vec3(0.05, 0.05, 0.055), vec3(0, 1, 0), positionWorld))();
   }
   const wirePos = new Float32Array(3 * (SEG + 1) * 2 * 3);
   const wireGeo = new THREE.BufferGeometry();

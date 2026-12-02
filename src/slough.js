@@ -7,7 +7,7 @@
 //               sloughReed m that rises to ~1.6 m at its inner edge (cattails) and falls to the ground outside
 import * as THREE from 'three/webgpu';
 import {
-  Fn, float, int, uint, vec2, vec3, cos, sin, atan, min, max, abs, mix, pow, select, floor, sqrt, smoothstep, clamp,
+  Fn, Loop, float, int, uint, vec2, vec3, cos, sin, atan, min, max, abs, mix, pow, select, floor, sqrt, smoothstep, clamp,
   dot, normalize, reflect, positionLocal, positionWorld, instanceIndex, cameraPosition, varying, color, attributeArray,
   storage, length, cross, dFdx, dFdy, hash,
 } from 'three/tsl';
@@ -77,20 +77,23 @@ const cellFn = Fn(({ xz, ci, cj, seed, S, density, hillWl, road, roadX, curve, c
   xz: 'vec2', ci: 'int', cj: 'int', seed: 'int', S: 'float', density: 'float', hillWl: 'float', road: 'float',
   roadX: 'float', curve: 'float', curveLen: 'float', edgeMin: 'float', off: 'float', return: 'float',
 });
-const sdFn = Fn(({ xz, seed, S, density, hillWl, road, roadX, curve, curveLen, edgeMin, off, on }) => {
+const sdFn = Fn(({ n, xz, seed, S, density, hillWl, road, roadX, curve, curveLen, edgeMin, off, on }) => {
   const ci0 = int(floor(xz.x.div(S).sub(0.5))), cj0 = int(floor(xz.y.div(S).sub(0.5)));
-  let best = float(1e9);
-  for (let di = 0; di < 2; di++) for (let dj = 0; dj < 2; dj++) {
-    best = min(best, cellFn({ xz, ci: ci0.add(di), cj: cj0.add(dj), seed, S, density, hillWl, road, roadX, curve, curveLen, edgeMin, off }));
-  }
+  // a real loop over the 2x2 cells, its bound a uniform (n = 4): the compiler cannot unroll it, so the cell code is
+  // compiled once instead of four times (hot-reload compile time, docs/HARNESS.md)
+  const best = float(1e9).toVar();
+  Loop({ start: int(0), end: n }, ({ i }) => {
+    const di = i.shiftRight(int(1)), dj = i.bitAnd(int(1));
+    best.assign(min(best, cellFn({ xz, ci: ci0.add(di), cj: cj0.add(dj), seed, S, density, hillWl, road, roadX, curve, curveLen, edgeMin, off })));
+  });
   return select(on.greaterThan(0.5), best, float(1e9));
 }, {
-  xz: 'vec2', seed: 'int', S: 'float', density: 'float', hillWl: 'float', road: 'float', roadX: 'float',
+  n: 'int', xz: 'vec2', seed: 'int', S: 'float', density: 'float', hillWl: 'float', road: 'float', roadX: 'float',
   curve: 'float', curveLen: 'float', edgeMin: 'float', off: 'float', on: 'float', return: 'float',
 });
 export function sloughSD(u, xz) {
   return sdFn({
-    xz: vec2(xz), seed: int(u.seed), S: u.sloughCell, density: u.sloughDensity, hillWl: u.hillWavelength,
+    n: u.cells4, xz: vec2(xz), seed: int(u.seed), S: u.sloughCell, density: u.sloughDensity, hillWl: u.hillWavelength,
     road: u.road, roadX: u.roadX, curve: u.roadCurve, curveLen: u.roadCurveLen, edgeMin: u.fieldEdge.add(10),
     off: u.roadOff, on: u.sloughs,
   });

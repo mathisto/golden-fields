@@ -186,6 +186,20 @@ cloud weather map re-centers every 8 km of drift.
   disposes what the new one reuses. Measured: an edit to `world.js` 86 ms, `cars.js` 117 ms, `trees.js` 171 ms
   (were ~1.0-1.2 s); a shared module (`light.js`) still rebuilds everything, 0.8 s with warm pipelines. A system
   whose constructor reads a param keeps the old value until its module changes: put param reads in `apply`.
+- **Shared-module reloads (2026-12-02, measured).** An edit to `light.js` that changes the WGSL rebuilds every
+  material. Where the time goes, from timing `device.createRenderPipelineAsync` per pipeline: JS node builds are only
+  ~120-250 ms in total, the system constructors 16 ms, and three's yields to the old scene's frames cost nothing
+  measurable (an A/B with yields off gave the same times). The rest is the driver compiling pipelines, which runs
+  about one at a time (16 requested at once all finish together ~1 s later). So the cost is the total shader volume,
+  and the slowest single shader sets the floor. Fixes so far: the far-canopy fragment (critical path, 1.17 s alone)
+  had the bluff and slough 2x2 cell searches unrolled by DXC; they are now loops with a uniform bound (`u.cells4`), so
+  the cell code compiles once (1.17 -> 0.45 s; +0.2 ms at G1 at runtime, accepted); the terrain height at the camera
+  is a uniform from the CPU twin instead of a per-pixel fbm; the power-line parts shade at `positionWorld` (a vertex-stage
+  position pulled the pole base, terrain and road curve into the fragment); the lentil leaf evaluates its nearest
+  leaflet instead of ten. Result: a WGSL-changing `light.js` edit reloads in 0.55-0.62 s from a non-canola view (was
+  1.1-1.25 s) and ~1.45 s at G1, where the nine canola plant materials add their pipelines. A one-system edit reloads in
+  ~90-170 ms. Next levers: fewer pipelines (merge the yard kit's five materials, the power line's three) and smaller
+  fragments. `__fieldsHotStats.ms` holds each system's constructor time.
 - A JavaScript `-node.x` is NaN in WGSL (an invalid pipeline, and the frame silently stops updating). Use
   `.negate()`. The console shows it; `shaderErrors` may not if it was cleared.
 

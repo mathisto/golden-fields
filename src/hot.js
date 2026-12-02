@@ -13,7 +13,9 @@ export function hot(factory, deps, build) {
     hotStats.reused++;
     return e.obj;
   }
+  const t0 = performance.now();
   const obj = build();
+  hotStats.ms[factory.name] = +(performance.now() - t0).toFixed(1); // constructor time, for slow reloads
   obj.__refs = 1;
   CACHE.set(factory, { deps, obj });
   hotStats.built++;
@@ -27,3 +29,4 @@ export function release(obj) {
 }
 
 export const hotStats = (window.__fieldsHotStats ??= { built: 0, reused: 0 });
+hotStats.ms ??= {};

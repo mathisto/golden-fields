@@ -52,6 +52,8 @@ export function createWorld(params, renderer) {
   const u = (window.__fieldsU ??= {});
   for (const [k, v] of Object.entries(params)) { if (u[k]) u[k].value = v; else u[k] = uniform(v); }
   u.time ??= uniform(0);
+  u.cells4 ??= uniform(4, 'int'); // loop bound for the 2x2 cell searches (bluff.js): uniform so it is never unrolled
+  u.camGround ??= uniform(0); // ground height under the camera, from the CPU twin (set in follow)
   u.sunDir ??= uniform(new THREE.Vector3(0, 1, 0));
   u.windVec ??= uniform(new THREE.Vector2(1, 0));
   u.windNow ??= uniform(0); // mean canopy-top speed now (m/s), wind clock
@@ -219,6 +221,7 @@ export function createWorld(params, renderer) {
     if (renderer) u.atmo.update(renderer, lastParams, camera.position.y);
     if (renderer) u.clouds.update(renderer, lastParams, camera);
     u.camPos.value.copy(camera.position);
+    u.camGround.value = groundYcpu(lastParams, camera.position.x, camera.position.z);
     canola.setCamera(camera);
     canola.setTiles(pickTiles(camera, lastParams));
     // per-plant records for the visible tiles, computed once per plant before the plants are drawn

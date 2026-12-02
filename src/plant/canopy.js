@@ -42,7 +42,7 @@ export function createCanopy(u, groundH) {
   // starts under the outer plants as a dense canopy floor (our near plants are sparser than a real canopy and
   // would show bare ground at grazing angles); the plants' flower tops stand on it
   // as the camera climbs, the plants thin out (3D LOD) and the shell closes in underneath
-  const hAbove = max(cameraPosition.y.sub(groundH(cameraPosition.xz)), 0);
+  const hAbove = max(cameraPosition.y.sub(u.camGround), 0); // a uniform: per pixel it cost a whole terrain fbm
   const innerFlat = u.lodR2.mul(u.canopyInner);
   // from above, the plant rings thin to their sparse survivors (rings use 3D distance), so the shell comes in much
   // sooner than the geometry alone says: x2.5 on the height closes the bare disk under a flying camera

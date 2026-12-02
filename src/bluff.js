@@ -8,7 +8,7 @@
 //   shape         from the photos (reference/README.md): walls rise to ~62% of crown height at the edge, then a
 //                 nearly flat, lumpy top (bluffmesh.js)
 // CPU and GPU twins: same integer hash; floats differ (double vs f32), so they agree to tolerance, not bit for bit.
-import { Fn, float, int, uint, vec2, cos, sin, atan, length, min, abs, mix, pow, select, floor, sqrt } from 'three/tsl';
+import { Fn, Loop, float, int, uint, vec2, cos, sin, atan, length, min, abs, mix, pow, select, floor, sqrt } from 'three/tsl';
 import { hash2, gnoise } from './noise.js';
 import { hash2Node, gnoiseNode } from './noise-gpu.js';
 import { roadDcpu, roadD, roadClearCpu } from './road.js';
@@ -99,24 +99,27 @@ const cellFn = Fn(({ xz, ci, cj, seed, S, density, rMin, rMax, elong, hillWl, ro
 });
 function max2(a, b) { return select(a.greaterThan(b), a, float(b)); }
 
-const sdFn = Fn(({ xz, seed, S, density, rMin, rMax, elong, hillWl, road, roadX, curve, curveLen, edgeMin, on, off }) => {
+const sdFn = Fn(({ n, xz, seed, S, density, rMin, rMax, elong, hillWl, road, roadX, curve, curveLen, edgeMin, on, off }) => {
   const ci0 = int(floor(xz.x.div(S).sub(0.5)));
   const cj0 = int(floor(xz.y.div(S).sub(0.5)));
-  let best = float(1e9);
-  for (let di = 0; di < 2; di++) for (let dj = 0; dj < 2; dj++) {
-    best = min(best, cellFn({ xz, ci: ci0.add(di), cj: cj0.add(dj), seed, S, density, rMin, rMax, elong, hillWl, road,
-      roadX, curve, curveLen, edgeMin, off }));
-  }
+  // a real loop over the 2x2 cells, its bound a uniform (n = 4): the compiler cannot unroll it, so the cell code is
+  // compiled once instead of four times (hot-reload compile time, docs/HARNESS.md)
+  const best = float(1e9).toVar();
+  Loop({ start: int(0), end: n }, ({ i }) => {
+    const di = i.shiftRight(int(1)), dj = i.bitAnd(int(1));
+    best.assign(min(best, cellFn({ xz, ci: ci0.add(di), cj: cj0.add(dj), seed, S, density, rMin, rMax, elong, hillWl, road,
+      roadX, curve, curveLen, edgeMin, off })));
+  });
   return select(on.greaterThan(0.5), best, float(1e9));
 }, {
-  xz: 'vec2', seed: 'int', S: 'float', density: 'float', rMin: 'float', rMax: 'float', elong: 'float', hillWl: 'float',
+  n: 'int', xz: 'vec2', seed: 'int', S: 'float', density: 'float', rMin: 'float', rMax: 'float', elong: 'float', hillWl: 'float',
   road: 'float', roadX: 'float', curve: 'float', curveLen: 'float', edgeMin: 'float', on: 'float', off: 'float', return: 'float',
 });
 
 // signed distance to the nearest bluff edge (m, negative inside), as a node
 export function bluffSD(u, xz) {
   return sdFn({
-    xz: vec2(xz), seed: int(u.seed), S: u.bluffCell, density: u.bluffDensity, rMin: u.bluffRMin, rMax: u.bluffRMax,
+    n: u.cells4, xz: vec2(xz), seed: int(u.seed), S: u.bluffCell, density: u.bluffDensity, rMin: u.bluffRMin, rMax: u.bluffRMax,
     elong: u.bluffElong, hillWl: u.hillWavelength, road: u.road, roadX: u.roadX, curve: u.roadCurve,
     curveLen: u.roadCurveLen, edgeMin: u.fieldEdge.add(12), on: u.bluffs, off: u.roadOff,
   });
