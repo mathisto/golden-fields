@@ -104,6 +104,7 @@ Stop starting big work near the deadline; leave everything committed with a hand
 | Moon | a moon by params (phase, place; off by default), shaded with maria and earthshine, a halo, weak moonlight on the land; view N2 | goldens unchanged |
 | Shelterbelts | field shelterbelts on the north-south quarter lines (caragana, ash, poplar, spruce; full or partial quarters, gappy), drawn as instanced walls with lumpy crowns on CPU ground profiles; water mirrors the cloud deck; distant storms built but off (experimental) | G1 6.1 ms |
 | Windrowers | about half the standing hay is being cut: a self-propelled windrower works line by line with U-turns at the headlands, the field turning to stubble and windrows behind it; hawks hunt over the mowing; view M4 | G1 6.1 ms; determinism holds |
+| Twilight | the sun can set: below the horizon the exposure adapts on our measured sky curve, the land goes below the sky, clouds fall into the Earth's shadow, the sky LUTs keep fp16 precision, and dim colors drift to a cool gray, so blue hour reads mauve and navy over silhouettes with beacons and yard lights; canvas and shots opaque (white specks gone); view T1 | G1 6.4 ms with and without (A/B); G1 unchanged but 2 px |
 | Fixes | template coordinates from `positionGeometry` (a `positionLocal` varying carries world coordinates once `positionNode` is set): car and bale shadows, bale shading, pole normals, turbine haze; the terrain grid follows the camera | golden hash unchanged by the terrain move |
 
 Whole frame: G1 (car window) 5.8 ms, pea field 4.3 ms, bale field 4.2 ms, near a bluff 5.6 ms, sky-heavy 4.7 ms: all
@@ -132,9 +133,5 @@ pipelines (the near/mid/far rings share code), smaller fragments.
 the far canopy's woods layer float above the coulee wall (pre-existing; V1 further down is clean). Field sides along
 the highway follow the right-of-way, but grid roads still run through some pasture fences' corners at T-junctions.
 
-**Next, in order:** the diagonal road descent if Matt wants curves, cloud brightness at twilight (measured: at -1 deg the slab's sun is 0.11/0.007/0 red/green/blue through
-~350 km of low air, and at -2 deg the sun is below the slab's own horizon, so the clouds are physically right and
-only look dim against a fixed exposure: this needs exposure adaptation, i.e. the grade layer; the same holds
-for the blue-hour sky, which at -8 deg is physically ~1e-5 of daylight and renders black: an eye-adaptation curve by
-sun elevation must also retune the night ground fade), the canola plant pipelines for the G1 reload, soybeans for a Manitoba stretch, the grade
+**Next, in order:** the diagonal road descent if Matt wants curves, (twilight shipped: see the Twilight row), the canola plant pipelines for the G1 reload, soybeans for a Manitoba stretch, the grade
 layer.

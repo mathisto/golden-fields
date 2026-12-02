@@ -19,6 +19,12 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision | Where | How to change |
 | --- | --- | --- | --- |
+| 2026-12-02 | Twilight exposure adaptation: below the horizon the scene is lifted by rel^-0.8 (rel = our measured sky curve), capped at 15 stops; nothing changes with the sun up | `world.js` twilightAdapt | adaptation 0 = fixed exposure; adaptMaxEV |
+| 2026-12-02 | At dusk the land falls 1.1 x sqrt(depression) stops below the sky (2.8 stops at -4 deg, 4.4 at -9); the flat palette share follows it | `world.js` | landDusk |
+| 2026-12-02 | Low-light color loss: dim pixels drift to a cool gray from -2 to -10 deg (strength 0.6), bright lamps exempt; the land's skylight turns blue | `atmosphere.js` displayKnee, `world.js` | mesopic, duskBlue (0 = off) |
+| 2026-12-02 | Stars, moon and artificial lights stay at display level (not adapted), unlike lane 2's advice | `world.js` | adapt them via adaptNow.A |
+| 2026-12-02 | The canvas is opaque and shots write alpha 255 (alpha-to-coverage edges showed the page through the canola); G1 hash rebased once | `gpu.js`, `shot.js` | alpha: true |
+| 2026-12-02 | Deferred lighting not done in this run: 47 distinct programs (~1 MB WGSL) recompile on a shared edit (~1.8 s); merging same-code materials gains nothing (three already shares them) | `docs/HARNESS.md` | a deferred-lite pass, later |
 | 2026-12-02 | Windrowers cut about half of the standing-hay fields: 15 km/h, a 9 m header, one windrow per pass on the same lines the windrowed fields use; behind the cut line the nearest such field reads as stubble and windrows | `hay.js` CUTTER, `canopy.js` cutHay, `machinery.js` | CUTTER.share, v, busy |
 | 2026-12-02 | Swainson's hawks circle over fields being mowed (they hunt the exposed rodents) | `birds.js` | the cutterPlan branch in the hawk field |
 | 2026-12-02 | The CP line runs 650 m west of Highway 1 (behind the golden views), drawn as two tracks 4.3 m apart although the real line is single track with sidings | `rail.js`, state railX | railX; TRACK_SEP |

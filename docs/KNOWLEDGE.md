@@ -21,6 +21,7 @@ Everything we have learned, so no research is done twice. Each topic folder hold
 | Fences and roadside furniture | `docs/research/roadside/` | built: pasture fences (barbed and electric), stop signs and delineators at grid-road crossings; continuous delineators, guide signs, guardrails open |
 | Field shelterbelts | `docs/research/trees/06-shelterbelts.md` + trees SYNTHESIS addendum | built: walls on quarter lines; trees near the camera and east-west belts open |
 | Distant thunderstorms | `docs/research/storms/` | experimental, off: analytic storms in the cloud pass with lightning; shape and sunset lighting not yet convincing |
+| Twilight and adaptation | `docs/research/twilight/` | built: partial exposure adaptation below the horizon on our measured LUT curve, land below the sky, Earth's shadow on clouds, fp16-safe sky LUTs, mesopic color loss; view T1 |
 
 Other records:
 

@@ -14,7 +14,7 @@ import { pickTiles } from './plant/tiles.js';
 import { makeGround, roadD, roadClear, roadOffCpu } from './road.js';
 import { createRoad } from './roadmesh.js';
 import { createSky } from './sky.js';
-import { createAtmosphere, sunTintCpu } from './atmosphere.js';
+import { createAtmosphere, sunTintCpu, mesopicU } from './atmosphere.js';
 import { createClouds } from './clouds.js';
 import { hot, release } from './hot.js';
 import { createDitchGrass } from './ditchgrass.js';
@@ -325,9 +325,54 @@ export function createWorld(params, renderer) {
     { const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
       u.starsOut.value = sm(-4, -11, p.sunElevation); u.milkyWayOut.value = sm(-10, -16, p.sunElevation); }
     { const x = Math.min(1, Math.max(0, (p.sunElevation + 12) / 11.5)); u.nightFade.value = 0.02 + 0.98 * x * x * (3 - 2 * x); }
-    const a = (0.22 + 0.78 * s * s * (3 - 2 * s)) * u.nightFade.value;
+    let a = (0.22 + 0.78 * s * s * (3 - 2 * s)) * u.nightFade.value;
+    // twilight adaptation (docs/research/twilight/SYNTHESIS.md): below the horizon our sky falls like the real one
+    // (~0.4-0.55 dex per degree); the eye opens up by adapt, so the sky's on-screen level is rel * adapt; the land
+    // falls a further landDusk * sqrt(depression) stops below it. Applied to the radiance uniforms on the CPU: no shader changes, and
+    // nothing changes with the sun up.
+    const ad = twilightAdapt(p);
+    adaptNow = ad;
+    if (u.lutScale) u.lutScale.value = ad.A; // the sky LUTs are baked x adapt (atmosphere.js: fp16 precision)
+    { const m = Math.min(1, Math.max(0, (-2 - p.sunElevation) / 8)); mesopicU.value = ad.on ? (p.mesopic ?? 0) * m * m * (3 - 2 * m) : 0; }
+    if (ad.on) {
+      a = (0.22 + 0.78 * s * s * (3 - 2 * s)) * ad.rel;
+      u.nightFade.value = ad.land;
+      u.skyGain.value = p.skyGain * ad.A;
+      // the sun itself is gone from the ground once its disc is down (0 -> 0.6 deg depression); its tiny leftover
+      // transmittance would otherwise be amplified with everything else (petals glowing from behind)
+      const gs = Math.min(1, Math.max(0, 1 + p.sunElevation / 0.6));
+      u.sunGain.value = p.sunGain * ad.A * ad.landX * gs * gs * (3 - 2 * gs);
+      u.ambientGain.value = p.ambientGain * ad.A * ad.landX;
+      // clouds stay sunlit until the sun drops below their own horizon (depression acos(R / (R + h)): 1.6 deg for
+      // the cumulus slab, 3 deg for cirrus); past it the Earth's shadow covers them, so the adapted eye sees them gray
+      const shadow = (hKm) => { const dm = (Math.acos(6371 / (6371 + hKm)) * 180) / Math.PI, d = -p.sunElevation;
+        const x = Math.min(1, Math.max(0, (dm + 0.6 - d) / 1.2)); return x * x * (3 - 2 * x); };
+      u.cloudSunTint.value.multiplyScalar(ad.A * shadow((p.cloudBase + p.cloudTop) / 2000));
+      u.cirrusSunTint.value.multiplyScalar(ad.A * shadow(8.5));
+    }
     u.skyTint.value.setRGB(a * (0.92 + 0.08 * ex[0]), a * (0.95 + 0.05 * ex[1]), a);
+    // below the horizon the skylight comes from the ozone-blue zenith (research/twilight/01, Hulburt): the land's
+    // light turns blue, so the crops go olive-gray (luminance kept: Rec. 709 weights of (0.72, 1.0, 1.86) = 1; close to the scotopic tint of research/twilight/02)
+    if (adaptNow.on) {
+      const b = Math.min(1, Math.max(0, -p.sunElevation / 6)), w = b * b * (3 - 2 * b) * (p.duskBlue ?? 0);
+      const c = u.skyTint.value;
+      c.setRGB(c.r * (1 + w * (0.72 - 1)), c.g, c.b * (1 + w * (1.86 - 1)));
+    }
   }
+
+  // the engine's twilight sky luminance against the sun at the horizon (log10), measured at G1 from the LUT sky
+  // after the fp16 fix (2026-12-02); Schlyter's clear-sky illuminance gives -4.97 at -12 deg (research/twilight/01)
+  function twilightAdapt(p) {
+    const e = p.sunElevation, k = p.adaptation ?? 0;
+    if (!(k > 0) || e >= 0) return { on: false, A: 1, rel: 1, land: 1, landX: 1 };
+    const T = [[0, 0], [-1, -0.31], [-3, -0.98], [-6, -2.39], [-9, -3.98], [-12, -5.1], [-15, -6.61]];
+    let lr = -6.61 + (e + 15) * 0.5;
+    for (let i = 1; i < T.length; i++) if (e >= T[i][0]) { const [e0, l0] = T[i - 1], [e1, l1] = T[i]; lr = l0 + ((e - e0) / (e1 - e0)) * (l1 - l0); break; }
+    const rel = Math.pow(10, lr), A = Math.min(Math.pow(2, p.adaptMaxEV ?? 15), Math.pow(10, -k * lr));
+    const landX = Math.pow(2, -(p.landDusk ?? 0) * Math.sqrt(-e)); // the land falls landDusk * sqrt(depression) stops below the sky
+    return { on: true, A, rel, land: rel * A * landX, landX };
+  }
+  let adaptNow = { on: false, A: 1 };
 
   // Called right before every render with the camera about to render (live view, shot, bench).
   let stormList = [];

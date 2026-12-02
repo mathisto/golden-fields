@@ -195,7 +195,7 @@ export function createPanel(app) {
   add(sky, 'skyGain', 0.1, 10, 0.01).name('sky brightness');
 
   const light = gui.addFolder('Light');
-  add(light, 'sunElevation', -4, 90, 0.1).name('sun elevation (deg)');
+  add(light, 'sunElevation', -18, 90, 0.1).name('sun elevation (deg)');
   add(light, 'sunAzimuth', 0, 360, 1);
   add(light, 'lighting', 0, 1, 0.01);
   add(light, 'sunGain', 0, 2, 0.01).name('sun gain');
@@ -210,6 +210,11 @@ export function createPanel(app) {
   add(light, 'moonElevation', -5, 70, 0.5).name('moon elevation');
   add(light, 'moonAzimuth', 0, 360, 1).name('moon azimuth');
   add(light, 'exposure', 0.2, 3, 0.01);
+  add(light, 'adaptation', 0, 1, 0.01).name('twilight adaptation');
+  add(light, 'adaptMaxEV', 0, 20, 0.5).name('adaptation cap (EV)');
+  add(light, 'landDusk', 0, 4, 0.05).name('land darkening at dusk');
+  add(light, 'duskBlue', 0, 1, 0.01).name('blue skylight at dusk');
+  add(light, 'mesopic', 0, 1, 0.01).name('low-light color loss');
   add(light, 'hazeScale', 0, 10, 0.01).name('aerial distance x');
 
   gui.add({ shot: () => app.bridge.shot(`panel-${++shots}`).then((m) => console.info('[fields] shot', m)) }, 'shot')

@@ -11,7 +11,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, vec3, vec4, ivec2, ivec3, int, uint, exp, sqrt, acos, max, min, abs, clamp, dot, length, normalize,
-  select, texture, texture3D, textureStore, instanceIndex, Loop, If, cos, sin, pow,
+  select, texture, texture3D, textureStore, instanceIndex, Loop, If, cos, sin, pow, uniform, mix, smoothstep,
 } from 'three/tsl';
 
 const RG = 6360, RT = 6460; // km
@@ -99,7 +99,13 @@ function skyDirFromUV(uv, r) {
 }
 
 // ---------- the module ----------
+// The LUTs are RGBA16F. Below the horizon the sky falls to ~1e-7 of daylight, into fp16's subnormals, and the
+// twilight adaptation (world.js) multiplies it by up to 2^15: the steps showed as hard color blocks. So the sky-view
+// and aerial LUTs are baked x lutScale (the adaptation, set on the CPU) and read back / lutScale in fp32, and the
+// multiple-scattering LUT is stored x MS_SCALE (its below-horizon values are tiny too).
+const MS_SCALE = 1024;
 export function createAtmosphere(u) {
+  u.lutScale ??= uniform(1);
   const mk2 = (w, h) => {
     const t = new THREE.StorageTexture(w, h);
     t.type = THREE.HalfFloatType; t.format = THREE.RGBAFormat;
@@ -117,7 +123,7 @@ export function createAtmosphere(u) {
 
   const camR = u.atmoCamR; // km, camera radius (rounded on the CPU)
   const T = (r, h, mu) => texture(trans, transUV({ r, h, mu }), 0).rgb;
-  const msAt = (h, muS) => texture(ms, vec2(muS.mul(0.5).add(0.5), clamp(h.div(RT - RG), 0, 1)), 0).rgb;
+  const msAt = (h, muS) => texture(ms, vec2(muS.mul(0.5).add(0.5), clamp(h.div(RT - RG), 0, 1)), 0).rgb.mul(1 / MS_SCALE);
 
   // 1. transmittance
   const transK = Fn(() => {
@@ -183,7 +189,7 @@ export function createAtmosphere(u) {
       Lsum.addAssign(L); fsum.addAssign(f);
     });
     const L2 = Lsum.div(64), fms = min(fsum.div(64), 0.99);
-    textureStore(ms, ivec2(ix, iy), vec4(L2.div(float(1).sub(fms)), 1));
+    textureStore(ms, ivec2(ix, iy), vec4(L2.div(float(1).sub(fms)).mul(MS_SCALE), 1));
   })().compute(MS * MS).setName('atmo.multiscatter');
 
   // in-scattering along one ray from the camera: quadratic sample spacing (Hillaire), energy-conserving steps
@@ -219,7 +225,7 @@ export function createAtmosphere(u) {
       const t = t0.add(t1.sub(t0).mul(0.3));
       scatterStep(ro.add(rd.mul(t)), sun, cosV, t1.sub(t0), thr, L);
     });
-    textureStore(sky, ivec2(ix, iy), vec4(L, 1));
+    textureStore(sky, ivec2(ix, iy), vec4(L.mul(u.lutScale), 1));
   })().compute(SW * SH).setName('atmo.skyview');
 
   // 4. aerial perspective: one thread per direction marches the 32 distance slices (slice k centered at
@@ -242,7 +248,7 @@ export function createAtmosphere(u) {
       scatterStep(ro.add(rd.mul(tPrev.add(dt.mul(0.5)))), sun, cosV, dt, thr, L);
       scatterStep(ro.add(rd.mul(tPrev.add(dt.mul(1.5)))), sun, cosV, dt, thr, L);
       tPrev.assign(tk);
-      textureStore(ap, ivec3(ix, iy, i), vec4(L, dot(thr, vec3(1 / 3))));
+      textureStore(ap, ivec3(ix, iy, i), vec4(L.mul(u.lutScale), dot(thr, vec3(1 / 3))));
     });
   })().compute(AW * AH).setName('atmo.aerial');
 
@@ -252,7 +258,7 @@ export function createAtmosphere(u) {
     const hM = Math.max(10, Math.round(Math.max(camY, 0) / 10) * 10); // m, rounded: the LUTs depend on height only
     u.atmoCamR.value = RG + hM / 1000;
     const ck = [p.atmoRayleigh, p.atmoMie, p.groundAlbedo].join('|');
-    const vk = [ck, u.sunDir.value.x, u.sunDir.value.y, u.sunDir.value.z, hM, p.mieG].join('|');
+    const vk = [ck, u.sunDir.value.x, u.sunDir.value.y, u.sunDir.value.z, hM, p.mieG, u.lutScale.value].join('|');
     if (ck !== constKey) { constKey = ck; renderer.compute(transK); renderer.compute(msK); }
     if (vk !== viewKey) { viewKey = vk; renderer.compute(skyK); renderer.compute(apK); }
   }
@@ -261,7 +267,7 @@ export function createAtmosphere(u) {
   // ---------- lookups (nodes) ----------
   // sky radiance in a direction (surface units: x pi), without the sun disc
   function skyRadiance(dir) {
-    return texture(sky, skyUV({ dir, sunDir: u.sunDir, r: camR })).rgb.mul(PI);
+    return texture(sky, skyUV({ dir, sunDir: u.sunDir, r: camR })).rgb.mul(PI).div(u.lutScale);
   }
   // transmittance from the camera toward a direction, to the top of the atmosphere (for the sun disc)
   function viewTransmittance(dir) {
@@ -277,7 +283,7 @@ export function createAtmosphere(u) {
     const w = sqrt(dist.mul(0.001).mul(u.hazeScale).div(AP_MAX));
     const s = texture3D(ap, vec3(uv.x, uv.y, w), 0);
     const near = clamp(w.mul(AD * 2), 0, 1); // fade in from zero before the first slice center
-    return { L: s.rgb.mul(near).mul(PI), T: float(1).sub(float(1).sub(s.a).mul(near)) };
+    return { L: s.rgb.mul(near).mul(PI).div(u.lutScale), T: float(1).sub(float(1).sub(s.a).mul(near)) };
   }
   return { update, dispose, skyRadiance, viewTransmittance, aerial, textures: { trans, ms, sky, ap } };
 }
@@ -310,8 +316,18 @@ export function sunTintCpu(p, sunY, hKm = 0.01) {
   return t.map((v, k) => v / z[k]);
 }
 
+// low-light (mesopic) vision at dusk (research/twilight/02: Jensen et al. 2000): dim pixels drift toward their
+// luminance in a scotopic blue (0.72, 1, 1.86 has Rec. 709 luminance 1); bright ones (lamps, beacons) keep their
+// color. world.js sets the strength from the sun's depression; 0 by day, where mix() returns c exactly.
+export const mesopicU = uniform(0);
 // the display curve shared by sky and surfaces: identity below the knee, a smooth exponential shoulder above
-export function displayKnee(c, knee = 0.75) {
+export function displayKnee(c0, knee = 0.75) {
+  // a uniform branch: by day (mesopicU 0) the canola's heavy overdraw skips it (it cost ~0.3 ms at G1 unbranched)
+  const c = vec3(c0).toVar();
+  If(mesopicU.greaterThan(0), () => {
+    const y = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    c.assign(mix(c, vec3(0.72, 1.0, 1.86).mul(y), mesopicU.mul(float(1).sub(smoothstep(0.03, 0.3, y)))));
+  });
   const k = float(knee);
   const over = max(c.sub(k), 0);
   return min(c, k).add(float(1 - knee).mul(float(1).sub(exp(over.div(-(1 - knee))))));

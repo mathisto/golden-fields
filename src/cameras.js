@@ -38,6 +38,7 @@ export const GOLDEN = {
   X1: { label: 'X1 a grid road meets Highway 1: stop sign and crossroad delineators', cam: { x: 75, z: -1622, h: 1.6, yaw: 92, pitch: -1 }, t: 0, set: { plantLayout: 3, road: 1 } },
   F3: { label: 'F3 from the shoulder: canola, then a fenced pasture', cam: { x: -48, z: -399, h: 1.5, yaw: 85, pitch: -4 }, t: 0, set: { plantLayout: 3, road: 1 } },
   N2: { label: 'N2 night: a gibbous moon low over Highway 1, clouds against the stars', cam: { x: 22, z: 0, h: 1.35, yaw: 20, pitch: 8 }, t: 0.1, set: { plantLayout: 3, road: 1, sunElevation: -16, moonPhase: 0.75, moonElevation: 14, moonAzimuth: 160 } },
+  T1: { label: 'T1 twilight: blue hour at -5 deg, a mauve sky over the canola, beacons coming on', cam: { x: 22, z: 0, h: 1.35, yaw: -90, pitch: -1.5 }, t: 0, set: { plantLayout: 3, road: 1, sunElevation: -5, sunAzimuth: 195 } },
   S1: { label: 'S1 a poplar shelterbelt across the canola: real trees near, the wall beyond', cam: { x: 1540, z: 250, h: 1.7, yaw: -155, pitch: 3 }, t: 30, set: { plantLayout: 3, road: 1 } },
   F2: { label: 'F2 patch at a grazing angle, car window', cam: { x: 0, z: 14, h: 1.35, yaw: 0, pitch: -2 }, t: 0, set: { plantLayout: 2, road: 0 } },
 };

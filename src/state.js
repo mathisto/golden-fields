@@ -21,6 +21,14 @@ export const DEFAULTS = {
   sunGain: 0.75, // direct sun on surfaces (light.js shade)
   ambientGain: 0.45, // skylight on surfaces (light.js shade)
   exposure: 1.0,
+  // twilight (docs/research/twilight/SYNTHESIS.md): below the horizon the eye adapts. adapt = rel^-adaptation, where
+  // rel is our sky's luminance against the sun at the horizon (measured from the LUT sky), capped at adaptMaxEV stops;
+  // the land drops a further landDusk * sqrt(depression) stops below the sky (2-3 at -4 deg). 0 = fixed exposure.
+  adaptation: 0.8,
+  adaptMaxEV: 15,
+  landDusk: 1.1,
+  mesopic: 0.6, // low-light vision: dim pixels lose color toward a cool gray from -2 to -10 deg (0 = off)
+  duskBlue: 1, // the land's skylight turns zenith-blue below the horizon (0 = neutral)
   hazeScale: 1, // x the physical aerial-perspective distance (2-3 for a hazy day)
   // sky: Hillaire LUT atmosphere (atmosphere.js) + a volumetric cumulus slab that also casts the shadows (clouds.js)
   atmoRayleigh: 1, // x Earth's Rayleigh scattering (the blue)
