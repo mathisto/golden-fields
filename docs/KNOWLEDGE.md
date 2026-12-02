@@ -13,7 +13,7 @@ Everything we have learned, so no research is done twice. Each topic folder hold
 | Land cover: crops, farmyards, lines | `docs/research/landcover/` | v1 built: crop patchwork on the survey grid, power line; sloughs, grid roads, farmyards next |
 | Low crops: peas, lentils, flax, hay | `docs/research/legumes/` | pea and lentil tops, hay (windrows, round bales), morning flax bloom built; soybeans open |
 | Valley country (Qu'Appelle-like) | `docs/research/valleys/` | built: valley field, road coulee, lakes, woods and native grass on the walls; real trees near, diagonal descent open |
-| Rail line, trains, grain elevators | `docs/research/rail/` | synthesis written; building: track and trestle, trains, elevators |
+| Rail line, trains, grain elevators | `docs/research/rail/` | built: two tracks with ties and rails, a trestle over the valley, freight trains as a traffic field, towns with elevators; sidings and intermodal open |
 
 Other records:
 

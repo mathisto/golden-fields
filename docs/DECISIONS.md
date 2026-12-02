@@ -19,6 +19,10 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision | Where | How to change |
 | --- | --- | --- | --- |
+| 2026-12-02 | The CP line runs 650 m west of Highway 1 (behind the golden views), drawn as two tracks 4.3 m apart although the real line is single track with sidings | `rail.js`, state railX | railX; TRACK_SEP |
+| 2026-12-02 | The track's grade line ignores the valley, so a steel trestle carries it across (towers every 30 m) | `rail.js` | deckAt in rail.js |
+| 2026-12-02 | Trains every 20 minutes each way (real ~23 a day) at 89 km/h: grain trains of ~140 hoppers with head and mid locomotives, one in three potash | `trains.js` | trainHeadway; consist() |
+| 2026-12-02 | A rail town every 14 km (the nearest 2.6 km south of the origin) with 1-3 wooden elevators, ~18 houses, a church and shelterbelts | `landcover.js` townCpu, `farmyards.js` | TOWN_* in landcover.js |
 | 2026-12-02 | Valley woods near the camera are real aspens on a 7 m jittered grid: all within 60 m, edge trees only to 140 m; heights 9-13 m; a dark forest floor under them | `trees.js` follow, `world.js` terrain | RW and G in trees.js |
 | 2026-12-02 | A Qu'Appelle-like valley north of the hero quarters (z 3.9 km, 120 m deep, 2 km wide, 800 m floor), lakes on its floor, coulees every ~1.1 km | `valley.js`, `lakes.js` | Land panel: valley; valleyZ/Depth/Width/Floor |
 | 2026-12-02 | Highway 1 crosses the valley in a road coulee at a 5.5% grade instead of curving down the wall | `valley.js` GRADE, ROAD_* | a diagonal descent is the alternative (SYNTHESIS 4) |

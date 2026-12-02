@@ -25,6 +25,9 @@ export const GOLDEN = {
   TG1: { label: 'TG1 a bluff ~250 m off across canola, eye 1.5 m (trees T2)', cam: { x: -2490, z: -2140, h: 1.5, yaw: 90, pitch: 1 }, t: 0, set: { plantLayout: 3, bluffs: 1 } },
   V1: { label: 'V1 valley: the highway going down its road coulee', cam: { x: 25, z: 2200, h: 1.6, yaw: 180, pitch: -2 }, t: 20, set: { plantLayout: 3, road: 1 } },
   V2: { label: 'V2 valley: across the lake from the north wall, 80 m up', cam: { x: -3000, z: 4780, h: 80, yaw: 20, pitch: -10 }, t: 0, set: { plantLayout: 3, road: 1 } },
+  R1: { label: 'R1 rail: a freight train at the line, eye 2 m', cam: { x: -618, z: 1760, h: 2, yaw: 15, pitch: 1 }, t: 0, set: { plantLayout: 3, road: 1 } },
+  R2: { label: 'R2 rail: the trestle over the valley, from the wooded wall', cam: { x: -1300, z: 3300, h: 30, yaw: -70, pitch: 0 }, t: 0, set: { plantLayout: 3, road: 1 } },
+  R3: { label: 'R3 rail: the town and its elevators from the east', cam: { x: -380, z: -2380, h: 1.7, yaw: 55, pitch: 4 }, t: 0, set: { plantLayout: 3, road: 1 } },
   F2: { label: 'F2 patch at a grazing angle, car window', cam: { x: 0, z: 14, h: 1.35, yaw: 0, pitch: -2 }, t: 0, set: { plantLayout: 2, road: 0 } },
 };
 
