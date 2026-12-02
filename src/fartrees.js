@@ -177,7 +177,7 @@ export function createFarTrees(u) {
       for (let i = 0; i < C / G; i++) for (let j = 0; j < C / G; j++) {
         const gx = Math.round(x0 / G) + i, gz = Math.round(z0 / G) + j;
         const r = h01(gx, gz, 8811);
-        const x = gx * G + (r - 0.5) * 10, z = gz * G + (h01(gx, gz, 8813) - 0.5) * 10;
+        const x = gx * G + (r - 0.5) * 14, z = gz * G + (h01(gx, gz, 8813) - 0.5) * 14; // nearly the whole cell: +/-5 m showed the grid's rows
         if (wAt(x, z) < 0.55) continue;
         // not on the highway (the road coulee's walls carry woods right down to the pavement) nor on the rail line
         if (p.road > 0.5 && roadClearCpu(p, x, z) < 22) continue;
@@ -319,7 +319,7 @@ export function createFarTrees(u) {
     sampleWoods(p, camera.position.x, camera.position.z);
     for (const [x, z, r, y] of woods) {
       const H = 9 + 5 * r;
-      put(x, z, H, H * (0.3 + 0.1 * h01(Math.round(x), Math.round(z), 5)), 5, r, 140, y); // wide clumps that close the canopy
+      put(x, z, H, H * (0.3 + 0.1 * h01(Math.round(x), Math.round(z), 5)), 5, r, 140, y); // wide clumps that close the canopy (from 60 m they read as cardboard cutouts when seen from above)
     }
     stats.woods = woods.length;
     for (const a of arrs) a.value.needsUpdate = true;
