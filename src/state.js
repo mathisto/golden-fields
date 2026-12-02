@@ -29,7 +29,7 @@ export const DEFAULTS = {
   cloudCover: 0.45, // 0 = clear, 1 = overcast
   cloudScale: 1100, // m, size of cloud features
   cloudAlt: 1600, // m, cumulus base height
-  cloudSpeed: 8, // m/s, drift along the wind
+  cloudWindScale: 1, // x the physical cloud-level wind (the profile at 1.9 km); raise for a time-lapse feel
   cloudDensity: 1,
   cloudHaze: 14000, // m, how fast distant clouds fade into haze
   cirrus: 0.2, // high streaks
@@ -60,7 +60,11 @@ export const DEFAULTS = {
   // wind (M3). Physics rules from 05-wind-physics.md: c = 1.4-2.0 x Uh, lambda = c / f0. f0 for canola UNVERIFIED.
   windSpeed: 3, // m/s at canopy top (Uh)
   gustStrength: 0.45, // 0 = steady wind
-  gustScale: 45, // m, size of gust cells
+  gustSize: 1, // x the research band wavelengths (400 / 80 / 20 / 4 m)
+  windPulse: 1, // slow pulses of the mean wind (90, 300, 1200 s; 12 / 10 / 8 %)
+  windU10Ratio: 2.5, // wind at 10 m / canopy top
+  windShear: 0.12, // power-law exponent above 20 m (daytime)
+  windVeer: 15, // degrees the wind turns clockwise from the ground to the top of the mixed layer
   waveAmp: 0.35, // canopy wave (honami) strength
   waveSpeedRatio: 1.7, // c / Uh
   waveFreq: 1.2, // Hz, plant natural frequency f0
@@ -83,7 +87,6 @@ export const DEFAULTS = {
   farmCover: 0.35, // fraction of the land in wind farms
   farmScale: 5000, // m, size of farm patches
   turbineRange: 9000, // m, how far out turbines are placed around the camera
-  hubWindFactor: 2.2, // hub wind / canopy wind (log profile, UNVERIFIED)
   tsr: 7.5, // tip-speed ratio (UNVERIFIED typical)
   maxRpm: 11, // large rotors turn ~6-11 rpm
   // trees (T1: one aspen and a contact sheet; bluffs come in T2). docs/research/trees/SYNTHESIS.md
@@ -93,8 +96,8 @@ export const DEFAULTS = {
   treeHeightMin: 11, // m (forest aspen 20-25 m; prairie bluffs shorter, PROPOSED start)
   treeHeightMax: 16,
   treeCrownWidth: 1.5, // crown radius multiplier
-  treeBend: 0.0015, // whole-tree lean per (m/s)^2
-  treeSwayHz: 0.35, // whole-tree sway (no sourced aspen value)
+  treeLean: 0.04, // radians of whole-tree lean at 10 m/s (crown drag ~ U^0.9)
+  treeSwayHz: 0.28, // free sway at 14 m height, scales ~1/H (UNVERIFIED for aspen)
   leafFlutterHz: 4, // aspen quaking (3-5 Hz is UNVERIFIED)
   leafFlutter: 0.35, // radians of leaf spin per 3 m/s
   leafCardSize: 1.0, // m, one card = a cluster of ~9 leaves

@@ -65,7 +65,7 @@ export function createCanopy(u, groundH) {
     const dist = length(toCam);
     const V = toCam.div(dist);
     const grazing = float(1).sub(abs(dot(V, N)));
-    const w = windAt(u, p.xz);
+    const w = windAt(u, p.xz, { bands: 2 }); // per pixel: the two large gust bands are what reads at range
     const theta = w.speed.mul(w.speed).mul(u.bendGain).min(1.2);
     const toViewer = normalize(cameraPosition.xz.sub(p.xz));
     const lean = dot(w.dir, toViewer).mul(theta); // + when the canopy leans toward the viewer

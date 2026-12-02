@@ -89,17 +89,17 @@ function cloudFn(octaves, warp) {
 }
 export function cloudDensity(u, xz, { octaves = 4, warp = true } = {}) {
   return cloudFn(octaves, warp)({
-    xz: vec2(xz), seed: int(u.seed), drift: u.windVec.mul(u.cloudSpeed).mul(u.time), scale: u.cloudScale,
+    xz: vec2(xz), seed: int(u.seed), drift: u.cloudDrift, scale: u.cloudScale,
     cover: u.cloudCover, density: u.cloudDensity,
   });
 }
 
 function cirrusDensity(u, xz) {
   const seed = int(u.seed);
-  const drift = u.windVec.mul(u.cloudSpeed.mul(2.5)).mul(u.time);
+  const drift = u.cloudDrift.mul(2.5); // cirrus ride the faster upper-level wind
   const p = xz.sub(drift);
   // streaks: stretched along the wind
-  const along = dot(p, u.windVec), across = dot(p, vec2(u.windVec.y.negate(), u.windVec.x));
+  const along = dot(p, u.cloudVec), across = dot(p, vec2(u.cloudVec.y.negate(), u.cloudVec.x));
   const q = vec2(along.div(9000), across.div(900));
   const n = fbmNode(seed.add(4242), q.add(fbmNode(seed.add(77), q.mul(0.7), 2).mul(0.6)), 4).mul(0.5).add(0.5);
   return smoothstep(0.52, 0.85, n).mul(u.cirrus);

@@ -68,10 +68,13 @@ function treeOf(u, rec) {
   const T1 = vec3(lean.x.mul(0.25).add(r(7).sub(0.5).mul(0.3)), H.mul(0.5), lean.y.mul(0.25).add(r(8).sub(0.5).mul(0.3)));
 
   // wind (shared field): whole-tree lean on a y^2 profile, a slow sway near the tree's own frequency
-  const w = windAt(u, root.xz);
+  // sampled at 0.7 H, where the crown catches the wind; crown drag grows about as U^0.9 (lane 3, R3), so the lean
+  // is treeLean radians at 10 m/s. The free sway runs near the tree's own frequency, ~1/H (0.28 Hz at 14 m).
+  const w = windAt(u, root.xz, { h: H.mul(0.7) });
   const wdir = vec3(u.windVec.x, 0, u.windVec.y);
-  const sway = sin(u.time.mul(u.treeSwayHz).mul(Math.PI * 2).add(r(9).mul(6.283))).mul(0.25).add(1);
-  const theta = w.speed.mul(w.speed).mul(u.treeBend).mul(sway);
+  const fSway = u.treeSwayHz.mul(float(14).div(H)).mul(mix(0.85, 1.15, r(10)));
+  const sway = sin(u.time.mul(fSway).mul(Math.PI * 2).add(r(9).mul(6.283))).mul(0.2).add(1);
+  const theta = pow(w.speed.div(10), 0.9).mul(u.treeLean).mul(sway);
   const bend = (p) => {
     const s = clamp(p.y.div(H), 0, 1.3);
     return p.add(wdir.mul(H.mul(theta).mul(s.mul(s))));

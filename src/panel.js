@@ -84,8 +84,8 @@ export function createPanel(app) {
   add(tr, 'leafScatter', 0, 2, 0.01).name('cluster scatter (m)');
   add(tr, 'crownNormals', 0, 1, 0.01).name('crown normals');
   add(tr, 'crownAO', 0, 1, 0.01).name('crown depth dark');
-  add(tr, 'treeBend', 0, 0.01, 0.0001).name('sway bend');
-  add(tr, 'treeSwayHz', 0, 2, 0.01).name('sway Hz');
+  add(tr, 'treeLean', 0, 0.2, 0.001).name('lean at 10 m/s (rad)');
+  add(tr, 'treeSwayHz', 0, 2, 0.01).name('sway Hz at 14 m');
   add(tr, 'leafFlutter', 0, 1.5, 0.01).name('leaf quake');
   add(tr, 'leafFlutterHz', 0, 10, 0.1).name('quake Hz');
 
@@ -111,7 +111,6 @@ export function createPanel(app) {
   add(tb, 'farmScale', 500, 20000, 50).name('farm patch size (m)');
   add(tb, 'farmDir', 0, 360, 1).name('prevailing wind (deg)');
   add(tb, 'turbineRange', 1000, 15000, 100).name('placed out to (m)');
-  add(tb, 'hubWindFactor', 1, 4, 0.05).name('hub wind x canopy');
   add(tb, 'tsr', 3, 12, 0.1).name('tip-speed ratio');
   add(tb, 'maxRpm', 0, 30, 0.5).name('max rpm');
 
@@ -119,7 +118,11 @@ export function createPanel(app) {
   add(wind, 'windSpeed', 0, 15, 0.1).name('speed (m/s)');
   add(wind, 'windDir', 0, 360, 1).name('toward (deg)');
   add(wind, 'gustStrength', 0, 1.5, 0.01).name('gusts');
-  add(wind, 'gustScale', 5, 200, 1).name('gust size (m)');
+  add(wind, 'gustSize', 0.1, 4, 0.01).name('gust size (x research)');
+  add(wind, 'windPulse', 0, 3, 0.01).name('slow pulses');
+  add(wind, 'windU10Ratio', 1, 5, 0.01).name('10 m wind / canopy');
+  add(wind, 'windShear', 0, 0.5, 0.01).name('shear exponent');
+  add(wind, 'windVeer', -45, 45, 1).name('veer with height (deg)');
   add(wind, 'waveAmp', 0, 1, 0.01).name('wave (honami)');
   add(wind, 'waveSpeedRatio', 0.5, 3, 0.01).name('wave speed / wind');
   add(wind, 'waveFreq', 0.2, 4, 0.01).name('plant freq f0 (Hz)');
@@ -138,7 +141,7 @@ export function createPanel(app) {
   add(sky, 'cloudCover', 0, 1, 0.01).name('cloud cover');
   add(sky, 'cloudScale', 200, 5000, 10).name('cloud size (m)');
   add(sky, 'cloudAlt', 300, 5000, 10).name('cloud height (m)');
-  add(sky, 'cloudSpeed', 0, 60, 0.5).name('cloud speed (m/s)');
+  add(sky, 'cloudWindScale', 0, 10, 0.05).name('cloud wind x physical');
   add(sky, 'cloudDensity', 0, 3, 0.01).name('cloud density');
   add(sky, 'cirrus', 0, 1, 0.01).name('cirrus');
   add(sky, 'cloudShadowStrength', 0, 1, 0.01).name('cloud shadows');

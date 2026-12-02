@@ -19,6 +19,7 @@ import { createTurbines } from './turbines.js';
 import { createTrees } from './trees.js';
 import { createBluffShells } from './bluffmesh.js';
 import { groundYcpu } from './road.js';
+import { windClock, windDirCpu, windProfileCpu, CLOUD_H } from './wind.js';
 
 const SIZE = 8000; // m
 const SEGS = 800; // 10 m quads
@@ -42,6 +43,11 @@ export function createWorld(params, renderer) {
   u.time = uniform(0);
   u.sunDir = uniform(new THREE.Vector3(0, 1, 0));
   u.windVec = uniform(new THREE.Vector2(1, 0));
+  u.windNow = uniform(0); // mean canopy-top speed now (m/s), wind clock
+  u.windTravel = uniform(0); // meters the air has traveled since t = 0, wind clock
+  u.hubVec = uniform(new THREE.Vector2(1, 0)); // wind direction at hub height (veered)
+  u.cloudVec = uniform(new THREE.Vector2(1, 0)); // wind direction at cloud level
+  u.cloudDrift = uniform(new THREE.Vector2(0, 0)); // cloud displacement since t = 0 (m)
   u.plantCount = uniform(1);
   u.plantCols = uniform(1);
   u.fadeR0 = uniform(12);
@@ -122,6 +128,7 @@ export function createWorld(params, renderer) {
   scene.add(sky);
 
   let lastParams = params;
+  const wind = {}; // readout for the bridge
   function apply(p, t) {
     lastParams = p;
     for (const k of Object.keys(p)) if (u[k]) u[k].value = p[k];
@@ -130,6 +137,18 @@ export function createWorld(params, renderer) {
     u.sunDir.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
     const wd = (p.windDir * Math.PI) / 180;
     u.windVec.value.set(Math.sin(wd), Math.cos(wd));
+    const clock = windClock(p, t);
+    u.windNow.value = clock.U;
+    u.windTravel.value = clock.D;
+    const hv = windDirCpu(p, p.hubHeight), cv = windDirCpu(p, CLOUD_H);
+    u.hubVec.value.set(hv[0], hv[1]);
+    u.cloudVec.value.set(cv[0], cv[1]);
+    const cd = windProfileCpu(p, CLOUD_H) * p.cloudWindScale * clock.D;
+    u.cloudDrift.value.set(cv[0] * cd, cv[1] * cd);
+    wind.U = +clock.U.toFixed(3); wind.D = +clock.D.toFixed(2);
+    wind.U10 = +(clock.U * windProfileCpu(p, 10)).toFixed(2);
+    wind.hub = +(clock.U * windProfileCpu(p, p.hubHeight)).toFixed(2);
+    wind.cloud = +(clock.U * windProfileCpu(p, CLOUD_H) * p.cloudWindScale).toFixed(2);
     updateSkyUniforms(u, p);
     sunTints(p);
     canola.apply(p);
@@ -174,5 +193,5 @@ export function createWorld(params, renderer) {
     mat.dispose(); skyDome.dispose(); canola.dispose(); canopy.dispose(); road.dispose(); turbines.dispose(); trees.dispose(); bluffs.dispose();
   }
 
-  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs };
+  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind };
 }

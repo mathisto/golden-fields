@@ -17,6 +17,7 @@ import { shade } from './light.js';
 import { palette } from './palette.js';
 import { unitHeight } from './noise.js';
 import { groundYcpu, roadDcpu } from './road.js';
+import { windClock, windProfileCpu } from './wind.js';
 
 export const MAX_TURBINES = 256;
 
@@ -145,7 +146,7 @@ export function createTurbines(u) {
   const t = data.element(instanceIndex);
   // rotY(a) * (0,0,1) = (sin a, 0, cos a) must point upwind, so sin a0 = -wind.x, cos a0 = -wind.z
   const jitter = t.w.sub(0.5).mul(0.12);
-  const upw = u.windVec.negate();
+  const upw = u.hubVec.negate(); // the wind at hub height, veered from the surface wind
   const cy = upw.y, sy = upw.x; // cos(a) = -wz, sin(a) = -wx for the unjittered yaw
   const rotY = (v) => {
     const c = cos(jitter), s = sin(jitter);
@@ -188,12 +189,23 @@ export function createTurbines(u) {
       body.geometry = bodyGeo = bodyGeometry(p.hubHeight);
       rotor.geometry = rotorGeo = rotorGeometry(p.rotorDiameter);
     }
-    // rotor speed from the mean wind at hub height (log-profile factor; gusts are smoothed by rotor inertia)
-    const uHub = p.windSpeed * p.hubWindFactor;
-    let rpm = 0;
-    if (uHub >= 3 && uHub <= 25) rpm = Math.min((p.tsr * uHub * 60) / (Math.PI * p.rotorDiameter), p.maxRpm);
+    // rotor speed from the wind at hub height (shared profile), low-passed by rotor inertia (tau 15 s): the slow
+    // pulses of the wind clock pass through scaled down, gusts do not. The angle is integrated in closed form,
+    // so it is continuous and stateless (docs/research/wind/SYNTHESIS.md, R1).
+    const prof = windProfileCpu(p, p.hubHeight);
+    const uHub = p.windSpeed * prof;
+    const rpmOf = (U) => {
+      if (U < 3 || U > 25) return 0;
+      const lin = (p.tsr * U * 60) / (Math.PI * p.rotorDiameter);
+      return lin / Math.pow(1 + Math.pow(lin / p.maxRpm, 6), 1 / 6); // smooth knee into the rated cap
+    };
+    const rpm0 = rpmOf(uHub);
+    const slope = (rpmOf(uHub * 1.01) - rpmOf(uHub * 0.99)) / (uHub * 0.02); // rpm per m/s
+    const clk = windClock(p, t, 15);
+    const rpm = rpm0 + slope * uHub * clk.mod;
     stats.rpm = +rpm.toFixed(2);
-    u.rotorAngle.value = ((rpm / 60) * Math.PI * 2 * t) % (Math.PI * 2);
+    stats.hubWind = +(uHub * (1 + clk.mod)).toFixed(2);
+    u.rotorAngle.value = ((Math.PI * 2) / 60 * (rpm0 * t + slope * uHub * clk.dmod)) % (Math.PI * 2);
     group.visible = p.turbines > 0.5;
   }
 
