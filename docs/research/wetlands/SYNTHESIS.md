@@ -16,8 +16,10 @@ Lanes: `01-waterfowl.md` (species, numbers, behavior; written from recall, nothi
 - **Drawing.** Its own small template (a ringed body riding low, neck, head and bill, tail), not the flat bird
   template (lane 3: a swimmer drawn with it vanishes edge-on). Rounded normals, a darker back, the coot's white bill.
   Pixel clamp at 1.2 px with coverage as opacity.
-- **Not yet:** V-wakes behind swimmers (lane 3: a separate transparent mesh), ducks flying low between sloughs,
-  geese, grebes.
+- **Flying (birds.js, kind DUCK):** each slough has a route to its nearest neighbor within 1.5 km; every 4-10 min a
+  pair or a few take off along it at 17-21 m/s, rising to 9-15 m and settling again, wings beating ~6 Hz (lane 1:
+  60-90 km/h, 3-15 m up). One far duck shows on G1's horizon (1 pixel).
+- **Not yet:** V-wakes behind swimmers (lane 3: a separate transparent mesh), geese, grebes.
 - **Numbers.** 141 birds on 13 sloughs within 1.6 km of G1; CPU 0.25 ms (the slough edge noise, two calls per bird;
   cache per slough if it grows); GPU nothing measurable; G1 byte-identical. View W1.
 

@@ -13,16 +13,18 @@ import { shade } from './light.js';
 import { groundYcpu } from './road.js';
 import { fieldsOfQuarterMemo, Q } from './landcover.js';
 import { balerPlan, balerAt, cutterPlan, cutterAt } from './hay.js';
+import { listSloughs } from './slough.js';
 
 const MAXB = 1024;
 const TAU = Math.PI * 2, G = 9.81;
-const HAWK = 0, SWALLOW = 1, BLACKBIRD = 2, GULL = 3;
+const HAWK = 0, SWALLOW = 1, BLACKBIRD = 2, GULL = 3, DUCK = 4;
 // per kind: wingspan (m, lane 1 OPENED), body length scale, wing chord scale, tail fork
 const KIND = [
   { span: 1.27, body: 0.78, chord: 1.9, fork: 0 },
   { span: 0.33, body: 0.95, chord: 0.8, fork: 0.15 },
   { span: 0.37, body: 1.15, chord: 1.0, fork: 0 },
   { span: 0.86, body: 0.8, chord: 0.95, fork: 0 }, // Franklin's gull (lane 1, OPENED: 76-89 cm)
+  { span: 0.85, body: 1.05, chord: 0.8, fork: 0 }, // a dabbling duck in flight (wetlands lane 1: mallard 81-95 cm)
 ];
 const SB = 0.035, SH = 0.22; // body half-width and the wing's elbow, as fractions of the wingspan
 
@@ -72,9 +74,9 @@ export function createBirds(u) {
   const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const kind = r2.z;
   const isHawk = kind.lessThan(0.5), isSwallow = kind.greaterThan(0.5).and(kind.lessThan(1.5));
-  const isGull = kind.greaterThan(2.5);
-  const bodyS = select(isHawk, float(KIND[0].body), select(isSwallow, float(KIND[1].body), select(isGull, float(KIND[3].body), float(KIND[2].body))));
-  const chordS = select(isHawk, float(KIND[0].chord), select(isSwallow, float(KIND[1].chord), select(isGull, float(KIND[3].chord), float(KIND[2].chord))));
+  const isGull = kind.greaterThan(2.5).and(kind.lessThan(3.5)), isDuck = kind.greaterThan(3.5);
+  const bodyS = select(isHawk, float(KIND[0].body), select(isSwallow, float(KIND[1].body), select(isGull, float(KIND[3].body), select(isDuck, float(KIND[4].body), float(KIND[2].body)))));
+  const chordS = select(isHawk, float(KIND[0].chord), select(isSwallow, float(KIND[1].chord), select(isGull, float(KIND[3].chord), select(isDuck, float(KIND[4].chord), float(KIND[2].chord)))));
   const fork = select(isSwallow, float(KIND[1].fork), float(0));
   // frame: forward, then right and up rolled by the bank
   const F = normalize(r1.xyz);
@@ -109,7 +111,7 @@ export function createBirds(u) {
     const toCam = cameraPosition.sub(p);
     const N = select(dot(nF, toCam).lessThan(0), nF.negate(), nF);
     const belly = step(dot(vU, toCam), 0); // seen from below
-    const hawk = step(vK, 0.5), swallow = step(0.5, vK).mul(step(vK, 1.5)), bb = step(1.5, vK).mul(step(vK, 2.5)), gull = step(2.5, vK);
+    const hawk = step(vK, 0.5), swallow = step(0.5, vK).mul(step(vK, 1.5)), bb = step(1.5, vK).mul(step(vK, 2.5)), gull = step(2.5, vK).mul(step(vK, 3.5)), duck = step(3.5, vK);
     // Swainson's: brown above; from below a pale body and wing linings with dark flight feathers and tips
     const flight = vW.mul(max(step(vC, -0.045), step(0.4, vS)));
     const hawkC = mix(vec3(0.16, 0.11, 0.07), mix(vec3(0.6, 0.54, 0.44), vec3(0.17, 0.15, 0.13), flight), belly);
@@ -122,7 +124,9 @@ export function createBirds(u) {
     const tips = vW.mul(step(0.4, vS));
     const hood = float(1).sub(vW).mul(step(0.1, vC));
     const gullC = mix(mix(mix(vec3(0.5, 0.52, 0.56), vec3(0.88, 0.88, 0.86), float(1).sub(vW).mul(belly.max(0.5))), vec3(0.04), tips), vec3(0.08), hood);
-    const col = hawkC.mul(hawk).add(swC.mul(swallow)).add(bbC.mul(bb)).add(gullC.mul(gull));
+    // a duck in July: brown above, paler below with light wing linings
+    const duckC = mix(vec3(0.2, 0.15, 0.09), mix(vec3(0.38, 0.32, 0.24), vec3(0.62, 0.6, 0.56), vW.mul(0.7)), belly);
+    const col = hawkC.mul(hawk).add(swC.mul(swallow)).add(bbC.mul(bb)).add(gullC.mul(gull)).add(duckC.mul(duck));
     return shade(u, col, N, p);
   })();
   mat.opacityNode = vA;
@@ -133,9 +137,10 @@ export function createBirds(u) {
   mesh.renderOrder = 1;
   group.add(mesh);
 
-  const stats = { birds: 0, hawks: 0, swallows: 0, flocks: 0, gulls: 0, near: [null, null, null, null] }; // near: per kind, for cameras
+  const stats = { birds: 0, hawks: 0, swallows: 0, flocks: 0, gulls: 0, ducks: 0, near: [null, null, null, null, null] }; // near: per kind, for cameras
   let n = 0, camX = 0, camZ = 0;
-  const nearD = [0, 0, 0, 0];
+  const nearD = [0, 0, 0, 0, 0];
+  const sloughs = []; let sKey = '';
   let A0, A1, A2;
   const ground = (p, x, z) => groundYcpu(p, x, z);
   function put(x, y, z, k, vx, vy, vz, roll, th1, th2, fold) {
@@ -162,7 +167,7 @@ export function createBirds(u) {
     A0 = arrs[0].value.array; A1 = arrs[1].value.array; A2 = arrs[2].value.array;
     n = 0;
     const cx = camera.position.x, cz = camera.position.z;
-    camX = cx; camZ = cz; nearD.fill(Infinity); stats.near = [null, null, null, null];
+    camX = cx; camZ = cz; nearD.fill(Infinity); stats.near = [null, null, null, null, null];
     const out = sm(-6, -2, p.sunElevation); // birds thin out after sunset
     const seed = (p.seed | 0) * 101 + 7;
     let hawks = 0, swallows = 0, flocks = 0;
@@ -329,6 +334,39 @@ export function createBirds(u) {
         }
       }
       stats.gulls = gulls;
+    }
+
+    // ---------- ducks flying low between neighboring sloughs (wetlands lane 1): a pair or a few, every few minutes ----------
+    {
+      let ducks = 0;
+      const RNG = 2200;
+      const kk = [Math.round(cx / 200), Math.round(cz / 200), p.seed, p.sloughCell, p.sloughDensity, p.road, p.sloughs].join('|');
+      if (kk !== sKey) { sKey = kk; listSloughs(p, cx, cz, RNG + 1500, sloughs); }
+      if ((p.waterfowl ?? 1) > 0) for (const b of sloughs) {
+        if (Math.hypot(b.cx - cx, b.cz - cz) > RNG) continue;
+        // the route: to the nearest other slough within 1.5 km
+        let c = null, dc = 1500;
+        for (const o of sloughs) { if (o === b) continue; const d = Math.hypot(o.cx - b.cx, o.cz - b.cz); if (d < dc) { dc = d; c = o; } }
+        if (!c) continue;
+        const r = (k) => h01(b.id, k, seed + 4093);
+        const v = 17 + 4 * r(1), P = 240 + 360 * r(2), Dur = dc / v + 6;
+        const tl = (((t + r(3) * P) % P) + P) % P;
+        if (tl > Dur) continue;
+        const s = tl / Dur, e = s * s * (3 - 2 * s), de = 6 * s * (1 - s) / Dur;
+        const dx = c.cx - b.cx, dz = c.cz - b.cz, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L;
+        const nGroup = 2 + Math.floor(r(4) * 4);
+        for (let m = 0; m < nGroup; m++) {
+          const q = (k) => h01(b.id * 31 + m, k, seed + 77);
+          const back = m * (2.5 + 2 * q(1)), side = (q(2) - 0.5) * 4;
+          const x = b.cx + dx * e - ux * back - uz * side, z = b.cz + dz * e - uz * back + ux * side;
+          const hs = Math.sin(Math.PI * s), y = ground(p, x, z) + 0.5 + (9 + 6 * r(5)) * Math.pow(hs, 0.7) + q(3);
+          const vy = (9 + 6 * r(5)) * 0.7 * Math.pow(Math.max(hs, 1e-3), -0.3) * Math.PI * Math.cos(Math.PI * s) / Dur;
+          const ph = TAU * 6 * t + TAU * q(4);
+          put(x, y, z, DUCK, dx * de, vy, dz * de, 0, 0.65 * Math.sin(ph), 0.85 * Math.sin(ph - 0.5), 0);
+          ducks++;
+        }
+      }
+      stats.ducks = ducks;
     }
 
     for (const a of arrs) a.value.needsUpdate = true;
