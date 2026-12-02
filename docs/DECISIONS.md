@@ -19,6 +19,8 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision | Where | How to change |
 | --- | --- | --- | --- |
+| 2026-12-02 | Windrowers cut about half of the standing-hay fields: 15 km/h, a 9 m header, one windrow per pass on the same lines the windrowed fields use; behind the cut line the nearest such field reads as stubble and windrows | `hay.js` CUTTER, `canopy.js` cutHay, `machinery.js` | CUTTER.share, v, busy |
+| 2026-12-02 | Swainson's hawks circle over fields being mowed (they hunt the exposed rodents) | `birds.js` | the cutterPlan branch in the hawk field |
 | 2026-12-02 | The CP line runs 650 m west of Highway 1 (behind the golden views), drawn as two tracks 4.3 m apart although the real line is single track with sidings | `rail.js`, state railX | railX; TRACK_SEP |
 | 2026-12-02 | The track's grade line ignores the valley, so a steel trestle carries it across (towers every 30 m) | `rail.js` | deckAt in rail.js |
 | 2026-12-02 | Trains every 20 minutes each way (real ~23 a day) at 89 km/h: grain trains of ~140 hoppers with head and mid locomotives, one in three potash | `trains.js` | trainHeadway; consist() |

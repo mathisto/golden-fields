@@ -113,6 +113,8 @@ export function createWorld(params, renderer) {
   u.moonOn ??= uniform(0);
   u.moonLight ??= uniform(new THREE.Color(0, 0, 0));
   u.sunElevationDeg ??= uniform(0); // degrees, for effects keyed to the sun's height (the road mirage)
+  u.cutRect ??= uniform(new THREE.Vector4(0, 0, 0, 0)); // the nearest field being cut (hay.js, canopy.js)
+  u.cutProg ??= uniform(new THREE.Vector4(-1e9, 0, 1, 0));
   u.nightLights ??= uniform(0); // 0 by day .. 1 after sunset: photocell lights (yard lights, beacons; sunTints)
   u.nightFade ??= uniform(1); // 1 by day and at sunset, ~0 at night (sunTints): fades the flat palette share
   u.lightsOn ??= uniform(0); // 0 day .. 1 dusk: car lamps (sunTints)

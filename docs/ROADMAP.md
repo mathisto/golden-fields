@@ -103,6 +103,7 @@ Stop starting big work near the deadline; leave everything committed with a hand
 | Road mirage | on a sunny day the far pavement turns into a wavering pool of sky (inferior mirage), gone at sunset | G1 unchanged |
 | Moon | a moon by params (phase, place; off by default), shaded with maria and earthshine, a halo, weak moonlight on the land; view N2 | goldens unchanged |
 | Shelterbelts | field shelterbelts on the north-south quarter lines (caragana, ash, poplar, spruce; full or partial quarters, gappy), drawn as instanced walls with lumpy crowns on CPU ground profiles; water mirrors the cloud deck; distant storms built but off (experimental) | G1 6.1 ms |
+| Windrowers | about half the standing hay is being cut: a self-propelled windrower works line by line with U-turns at the headlands, the field turning to stubble and windrows behind it; hawks hunt over the mowing; view M4 | G1 6.1 ms; determinism holds |
 | Fixes | template coordinates from `positionGeometry` (a `positionLocal` varying carries world coordinates once `positionNode` is set): car and bale shadows, bale shading, pole normals, turbine haze; the terrain grid follows the camera | golden hash unchanged by the terrain move |
 
 Whole frame: G1 (car window) 5.8 ms, pea field 4.3 ms, bale field 4.2 ms, near a bluff 5.6 ms, sky-heavy 4.7 ms: all

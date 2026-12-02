@@ -14,7 +14,7 @@ import {
 import { shade } from './light.js';
 import { groundYcpu } from './road.js';
 import { fieldsOfQuarterMemo, Q, BOOM, GAUGE } from './landcover.js';
-import { balerPlan, balerAt, BALER } from './hay.js';
+import { balerPlan, balerAt, BALER, cutterPlan, cutterAt } from './hay.js';
 
 const U32 = 4294967296;
 const MAXP = 512, MAXW = 256; // box parts, wheels
@@ -204,7 +204,20 @@ export function createMachinery(u) {
     part(m, 0, 1.0, 2.6, 0.18, 0.18, 2.4, 0, dark); // tongue
   }
 
-  const stats = { sprayers: 0, planes: 0, balers: 0, parts: 0, near: null, nearPlane: null }; // near: the closest machine [x, z, yaw deg], for cameras
+  // a self-propelled windrower with a 9 m draper header (lane 2: 40 ft headers are 12.2 m; hay drapers ~9 m, AUTO to
+  // match the windrow spacing), the cab high over the drive wheels, rear casters
+  function windrower(m, paint) {
+    const dark = [0.1, 0.1, 0.1];
+    for (const sx of [-1.25, 1.25]) { wheel(m, sx, 0.6, 0.85, 0.5); wheel(m, sx * 0.9, -2.6, 0.42, 0.25); }
+    part(m, 0, 1.35, -0.8, 1.9, 1.1, 3.4, 0, paint); // the body over the engine
+    part(m, 0, 2.55, 0.5, 1.7, 1.6, 1.7, 0, paint); // cab
+    part(m, 0, 2.7, 0.55, 1.75, 1.0, 1.55, 1, paint); // cab glass
+    part(m, 0, 3.4, 0.5, 1.95, 0.1, 1.95, 0, [0.85, 0.85, 0.82]); // roof
+    part(m, 0, 0.55, 2.6, 9.1, 0.75, 1.3, 0, paint); // the draper header
+    part(m, 0, 0.95, 3.15, 9.0, 0.15, 0.25, 0, dark); // the reel bar
+  }
+
+  const stats = { sprayers: 0, planes: 0, balers: 0, cutters: 0, parts: 0, near: null, nearPlane: null }; // near: the closest machine [x, z, yaw deg], for cameras
   const PAINTS = [[0.55, 0.12, 0.08], [0.16, 0.34, 0.14], [0.78, 0.62, 0.12], [0.8, 0.8, 0.78]]; // red, green, yellow, white (generic)
   function follow(camera, p, t) {
     group.visible = (p.machinery ?? 1) > 0.5;
@@ -243,6 +256,26 @@ export function createMachinery(u) {
         sprayer(m, PAINTS[Math.floor(h01(f.id | 0, 7, p.seed) * PAINTS.length)]);
         sprayers++;
       }
+    }
+    // ---------- windrowers: half of the standing-hay fields are being cut (hay.js cutterPlan) ----------
+    {
+      let cutters = 0;
+      for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
+        for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
+          const pl = cutterPlan(p, f);
+          if (!pl) continue;
+          const g = cutterAt(pl, t);
+          if (!g) continue;
+          const x = pl.alongX ? g.along : g.c, z = pl.alongX ? g.c : g.along;
+          if (Math.hypot(x - cx, z - cz) > RANGE) continue;
+          const hx = pl.alongX ? g.ha : g.hc, hz = pl.alongX ? g.hc : g.ha;
+          windrower({ x, z, y: groundYcpu(p, x, z), basis: basis(hx, hz), yaw: Math.atan2(hx, hz), dist: g.s }, PAINTS[Math.floor(h01(f.id | 0, 29, p.seed) * 3)]);
+          cutters++;
+          const d = Math.hypot(x - cx, z - cz);
+          if (d < nd) { nd = d; stats.near = [Math.round(x), Math.round(z), Math.round(Math.atan2(hx, hz) * 180 / Math.PI)]; }
+        }
+      }
+      stats.cutters = cutters;
     }
     // ---------- balers: in about a third of the windrowed hay fields (hay.js balerPlan; bales drop on its schedule) ----------
     {

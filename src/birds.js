@@ -12,7 +12,7 @@ import {
 import { shade } from './light.js';
 import { groundYcpu } from './road.js';
 import { fieldsOfQuarterMemo, Q } from './landcover.js';
-import { balerPlan, balerAt } from './hay.js';
+import { balerPlan, balerAt, cutterPlan, cutterAt } from './hay.js';
 
 const MAXB = 1024;
 const TAU = Math.PI * 2, G = 9.81;
@@ -261,6 +261,36 @@ export function createBirds(u) {
           put(x, y, z, BLACKBIRD, L[2], 0.3 * Math.cos(0.9 * t + TAU * q(6)), L[3], bank(L[2], L[3], L[4], L[5]), th1, th2, 1 - gate);
         }
         flocks++;
+      }
+    }
+
+    // ---------- Swainson's hawks over the mowing (lane 1: drawn to haying for the flushed prey): a few circling low ----------
+    {
+      const RNG = 3000;
+      const q0 = Math.floor((cx - RNG) / Q), q1 = Math.floor((cx + RNG) / Q);
+      const s0 = Math.floor((cz - RNG) / Q), s1 = Math.floor((cz + RNG) / Q);
+      for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
+        const pl = cutterPlan(p, f);
+        if (!pl) continue;
+        const g = cutterAt(pl, t);
+        if (!g) continue;
+        const bx = pl.alongX ? g.along : g.c, bz = pl.alongX ? g.c : g.along;
+        if (Math.hypot(bx - cx, bz - cz) > RNG) continue;
+        const gy = ground(p, bx, bz);
+        const count = Math.round((2 + 4 * h01(f.id | 0, 33, seed)) * out);
+        for (let m = 0; m < count; m++) {
+          const r = (k) => h01((f.id | 0) + m * 613, k, seed + 13);
+          const ox = bx + (r(1) - 0.5) * 160, oz = bz + (r(2) - 0.5) * 160;
+          const R = 30 + 40 * r(3), w = (r(4) < 0.5 ? 1 : -1) * (9 + 3 * r(5)) / R;
+          const a = w * t + TAU * r(6);
+          const x = ox + R * Math.cos(a), z = oz + R * Math.sin(a);
+          const y = gy + 18 + 50 * r(7) + 6 * Math.sin(0.05 * t + TAU * r(8));
+          const vx = -R * w * Math.sin(a), vz = R * w * Math.cos(a);
+          const roll = bank(vx, vz, -w * w * R * Math.cos(a), -w * w * R * Math.sin(a));
+          const dih = 0.12 + 0.04 * Math.sin(0.6 * t + TAU * r(9));
+          put(x, y, z, HAWK, vx, 0, vz, roll, dih, dih * 0.5, 0);
+          hawks++;
+        }
       }
     }
 

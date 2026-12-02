@@ -15,6 +15,15 @@ import { windAt } from '../wind.js';
 import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
 import { fieldAt, yardAt, gridDist, WINDROW, trackDist, valleyCoverAt } from '../landcover.js';
+
+// in the field being cut (hay.js, the nearest one), standing hay behind the windrower reads as windrows (hay state 2)
+function cutHay(u, xz, hay, ns) {
+  const inCut = xz.x.greaterThan(u.cutRect.x).and(xz.x.lessThan(u.cutRect.z)).and(xz.y.greaterThan(u.cutRect.y)).and(xz.y.lessThan(u.cutRect.w));
+  const across = select(ns.greaterThan(0.5), xz.x, xz.y), along = select(ns.greaterThan(0.5), xz.y, xz.x);
+  const c = floor(across.div(WINDROW)).add(0.5).mul(WINDROW);
+  const laid = c.lessThan(u.cutProg.x.sub(1)).or(abs(c.sub(u.cutProg.x)).lessThan(1).and(along.sub(u.cutProg.y).mul(u.cutProg.z).lessThan(0)));
+  return select(inCut.and(laid).and(abs(hay.sub(1)).lessThan(0.5)), float(2), hay);
+}
 import { gnoiseNode } from '../noise-gpu.js';
 import { sloughSD } from '../slough.js';
 
@@ -61,11 +70,12 @@ export function createCanopy(u, groundH) {
   const H = (p) => groundH(p);
   // the shell sits at the crop's top: canola as before, others at their July height (UNVERIFIED, lane 1)
   const fv = fieldAt(u, xz);
+  const fvHay = cutHay(u, xz, fv.hay, fv.ns);
   const cropH = select(fv.crop.lessThan(0.5), canopyH,
     select(fv.crop.lessThan(2.5), float(0.85), select(fv.crop.lessThan(3.5), float(0.35),
       select(fv.crop.lessThan(4.5), float(0.55), select(fv.crop.lessThan(5.5), float(0.6),
         // forage: grazed pasture 0.3 m, standing hay 0.55 m, cut fields a stubble of 0.08 m
-        select(fv.hay.lessThan(0.5), float(0.3), select(fv.hay.lessThan(1.5), float(0.55), float(0.08))))))));
+        select(fvHay.lessThan(0.5), float(0.3), select(fvHay.lessThan(1.5), float(0.55), float(0.08))))))));
   // valley cover (landcover.js): native grass, and woods as a crown layer ~11 m up with a lumpy top
   const woodsH = gnoiseNode(int(u.seed).add(707), xz.div(22)).mul(0.25).add(gnoiseNode(int(u.seed).add(709), xz.div(7)).mul(0.1)).add(1).mul(11);
   const vc = valleyCoverAt(u, xz);
@@ -120,7 +130,8 @@ export function createCanopy(u, groundH) {
     const f = fFrag;
     const pick = (i) => step(float(i).sub(0.5), f.crop).mul(step(f.crop, float(i).add(0.5)));
     // forage by hay state (landcover.js): pasture, standing hay, or stubble once cut
-    const hayC = select(f.hay.lessThan(0.5), cPasture, select(f.hay.lessThan(1.5), cHayStanding, cStubble));
+    const fHay = cutHay(u, p.xz, f.hay, f.ns);
+    const hayC = select(fHay.lessThan(0.5), cPasture, select(fHay.lessThan(1.5), cHayStanding, cStubble));
     // flax in bloom: a pale blue sheet in the morning that thickens toward grazing angles (the flowers sit on top)
     const flaxC = mix(cFlax, cFlaxBloom, u.flaxBloom.mul(mix(0.15, 0.45, pow(grazing, 2))).mul(mix(0.6, 1.4, hv)));
     let cropC = cWheat.mul(pick(1)).add(cDurum.mul(pick(2))).add(cLentils.mul(pick(3))).add(cPeas.mul(pick(4)))
@@ -138,7 +149,7 @@ export function createCanopy(u, groundH) {
     const dW = abs(fract(sW).sub(0.5)).mul(WINDROW);
     const fwW = abs(dFdx(sW)).add(abs(dFdy(sW))).mul(WINDROW);
     const wr = mix(smoothstep(float(0.75).add(fwW), float(0.75).sub(fwW).max(0), dW), float(1.5 / WINDROW), clamp(fwW.div(3), 0, 1));
-    const wrAmt = pick(6).mul(step(1.5, f.hay)).mul(select(f.hay.greaterThan(2.5), float(0.25), float(1))).mul(step(10, f.edge));
+    const wrAmt = pick(6).mul(step(1.5, fHay)).mul(select(fHay.greaterThan(2.5), float(0.25), float(1))).mul(step(10, f.edge));
     cropC = mix(cropC, cWindrow, wr.mul(wrAmt).mul(float(1).sub(vVC.y)));
     const tint = mix(0.88, 1.12, f.id).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3))));
     // tramlines every 24 m along a per-field direction (north-south or east-west)

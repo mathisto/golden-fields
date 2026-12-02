@@ -46,13 +46,30 @@ export function balerPlan(p, f) {
   const off = (hash2(f.id % 1000003, 23, 7) / U32) * period;
   return { alongX, b0, b1, lis, L, period, off };
 }
+// A windrower at work: about half of the standing-hay fields are being cut, line by line with a 9 m draper header
+// that lays one windrow per pass (the same lines the windrowed and baled fields use); 15 km/h (UNVERIFIED; lane 1
+// gives up to 29 km/h in the field). Behind it the field is stubble and windrows (canopy.js cutHay, the ribbons).
+export const CUTTER = { v: 4.2, R: WINDROW / 2, share: 0.5, busy: 0.6 };
+export function cutterPlan(p, f) {
+  if (f.crop !== PASTURE || f.hay !== HAY.standing) return null;
+  if (hash2(f.id % 1000003, 25, 9) / U32 >= CUTTER.share) return null;
+  const alongX = f.ns === 0;
+  const c0 = alongX ? f.z0 : f.x0, c1 = alongX ? f.z1 : f.x1;
+  const b0 = (alongX ? f.x0 : f.z0) + 12, b1 = (alongX ? f.x1 : f.z1) - 12;
+  const lis = [];
+  for (let li = Math.ceil((c0 + 12) / WINDROW - 0.5); (li + 0.5) * WINDROW < c1 - 12; li++) lis.push(li);
+  const L = b1 - b0 + Math.PI * CUTTER.R;
+  const period = (lis.length * L) / CUTTER.v / CUTTER.busy;
+  const off = (hash2(f.id % 1000003, 27, 11) / U32) * period;
+  return { alongX, b0, b1, lis, L, period, off, v: CUTTER.v, R: CUTTER.R };
+}
 // where the baler is at time t: { k (line slot), along, c, ha, hc (heading along/across), s } or null when idle
 export function balerAt(pl, t) {
   const tl = ((((t + pl.off) % pl.period) + pl.period) % pl.period);
-  const s = tl * BALER.v;
+  const s = tl * (pl.v ?? BALER.v);
   const k = Math.floor(s / pl.L);
   if (k >= pl.lis.length) return null;
-  const u = s - k * pl.L, st = pl.b1 - pl.b0, fwd = k % 2 === 0, R = BALER.R;
+  const u = s - k * pl.L, st = pl.b1 - pl.b0, fwd = k % 2 === 0, R = pl.R ?? BALER.R;
   const c = (pl.lis[k] + 0.5) * WINDROW;
   if (u <= st) return { k, s, along: fwd ? pl.b0 + u : pl.b1 - u, c, ha: fwd ? 1 : -1, hc: 0 };
   if (k === pl.lis.length - 1) return null;
@@ -60,8 +77,11 @@ export function balerAt(pl, t) {
   return { k, s, along: (fwd ? pl.b1 : pl.b0) + sg * R * Math.sin(th), c: c + R - R * Math.cos(th), ha: sg * Math.cos(th), hc: Math.sin(th), turn: true };
 }
 
+export const cutterAt = balerAt; // the same line schedule
 export function createHay(u, groundH) {
   const group = new THREE.Group();
+  u.cutRect ??= uniform(new THREE.Vector4(0, 0, 0, 0)); // the nearest field being cut: rect, progress (canopy.js too)
+  u.cutProg ??= uniform(new THREE.Vector4(-1e9, 0, 1, 0));
   u.baleRect ??= uniform(new THREE.Vector4(0, 0, 0, 0));
   u.baleProg ??= uniform(new THREE.Vector4(-1e9, 0, 1, 0));
 
@@ -89,7 +109,11 @@ export function createHay(u, groundH) {
     const inRect = mid.x.greaterThan(u.baleRect.x).and(mid.x.lessThan(u.baleRect.z)).and(mid.y.greaterThan(u.baleRect.y)).and(mid.y.lessThan(u.baleRect.w));
     const midA = a0.add(SEG / 2);
     const baled = inRect.and(c.lessThan(u.baleProg.x.sub(1)).or(abs(c.sub(u.baleProg.x)).lessThan(1).and(midA.sub(u.baleProg.y).mul(u.baleProg.z).lessThan(0))));
-    const alive = f.crop.equal(float(PASTURE)).and(f.hay.equal(float(HAY.windrows))).and(f.ns.equal(want))
+    // and in the field being cut, the lines the windrower has laid
+    const inCut = mid.x.greaterThan(u.cutRect.x).and(mid.x.lessThan(u.cutRect.z)).and(mid.y.greaterThan(u.cutRect.y)).and(mid.y.lessThan(u.cutRect.w));
+    const laid = inCut.and(c.lessThan(u.cutProg.x.sub(1)).or(abs(c.sub(u.cutProg.x)).lessThan(1).and(midA.sub(u.cutProg.y).mul(u.cutProg.z).lessThan(0))));
+    const isRows = f.hay.equal(float(HAY.windrows)).or(f.hay.equal(float(HAY.standing)).and(laid));
+    const alive = f.crop.equal(float(PASTURE)).and(isRows).and(f.ns.equal(want))
       .and(f.edge.greaterThan(10)).and(u.hay.greaterThan(0.5)).and(baled.not());
     // a windrow wanders a little and its crest is lumpy (rake and swather), all from noise along the row
     const n1 = gnoiseNode(int(811).add(k.mul(7)), vec2(a.div(6), c.mul(0.13)));
@@ -251,6 +275,27 @@ export function createHay(u, groundH) {
         else if (tl * BALER.v > pl.lis.length * pl.L - 1) u.baleProg.value.set(1e9, 0, 1, 0);
         else u.baleProg.value.set(-1e9, 0, 1, 0);
       } else u.baleRect.value.set(0, 0, 0, 0);
+      // the nearest field being cut (within 1.5 km): its rectangle and the windrower's progress
+      let bc = null, bdc = Infinity;
+      if (p.hay > 0.5) {
+        const qi0 = Math.floor(px / Q), qj0 = Math.floor(pz / Q);
+        for (let qi = qi0 - 2; qi <= qi0 + 2; qi++) for (let qj = qj0 - 2; qj <= qj0 + 2; qj++) {
+          for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
+            const pl = cutterPlan(p, f);
+            if (!pl) continue;
+            const d = Math.hypot(Math.max(f.x0 - px, 0, px - f.x1), Math.max(f.z0 - pz, 0, pz - f.z1));
+            if (d < bdc) { bdc = d; bc = { f, pl }; }
+          }
+        }
+      }
+      if (bc && bdc < 1500) {
+        const { f, pl } = bc, g = cutterAt(pl, t);
+        u.cutRect.value.set(f.x0, f.z0, f.x1, f.z1);
+        const tl = ((((t + pl.off) % pl.period) + pl.period) % pl.period);
+        if (g) u.cutProg.value.set((pl.lis[g.k] + 0.5) * WINDROW, g.along, g.k % 2 === 0 ? 1 : -1, 0);
+        else if (tl * pl.v > pl.lis.length * pl.L - 1) u.cutProg.value.set(1e9, 0, 1, 0);
+        else u.cutProg.value.set(-1e9, 0, 1, 0);
+      } else u.cutRect.value.set(0, 0, 0, 0);
     }
     const cx = Math.round(camera.position.x / 200) * 200, cz = Math.round(camera.position.z / 200) * 200;
     const kk = [cx, cz, p.seed, p.cropMix, p.hay, p.hillAmp, p.hillWavelength, p.road, p.roadDivided].join('|');
