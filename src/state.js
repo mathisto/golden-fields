@@ -235,6 +235,9 @@ let urlTimer = 0;
 export function syncURL() {
   clearTimeout(urlTimer);
   urlTimer = setTimeout(() => {
+    // a shot or a view sweep holds the state for its own capture (bridge.js app.busy): write the URL after it has
+    // restored the live state, or the URL would keep the shot's camera and params
+    if (window.__fieldsApp?.busy) { syncURL(); return; }
     const q = new URLSearchParams();
     for (const k of NUM_KEYS) if (state.params[k] !== DEFAULTS[k]) q.set(k, String(+state.params[k].toFixed(6)));
     if (state.golden) q.set('g', state.golden);
