@@ -10,7 +10,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec3, sin, cos, normalize, positionLocal, normalLocal, instanceIndex, varying, attributeArray, storage,
   Fn, positionWorld, cameraPosition, dot, max, pow, reflect, mix, smoothstep, select, int, vec2, positionGeometry, step,
-  abs, floor, hash, uint, dFdx, dFdy, clamp,
+  abs, floor, hash, uint, dFdx, dFdy, clamp, min,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { poolUniforms, poolLight, headLight, addLamps } from './nightpool.js';
@@ -83,11 +83,30 @@ export function createFarmyards(u) {
       const cH = vCol.mul(tuft.mul(0.45).add(1)).mul(mix(0.6, 1.1, foot)).mul(vec3(0.95, 1.08, 0.9));
       const cB = select(vHedge.greaterThan(0.5), cH, vCol);
       let col = addLamps(shade(u, cB, N, p, { translucent: vHedge.mul(0.2) }), poolLight(u, p, N), cB); // the yard light on the walls
-      // galvanized steel: the sky in the mirror direction, a soft sun sheen
-      const R = reflect(V.negate(), N0);
-      const sky = u.atmo.skyRadiance(normalize(vec3(R.x, max(R.y, 0.02), R.z))).mul(u.skyGain);
+      // galvanized steel: the sky in the mirror direction, a soft sun sheen. Bin and shed walls are corrugated
+      // (~7.6 cm pitch): the normal rocks up and down with the ribs, which smears the sun's highlight into a vertical
+      // streak and lines the walls; the ribs fade out before they alias, with a seam at every ~0.8 m ring.
+      const ribPh = p.y.div(0.076);
+      const fwR = abs(dFdx(ribPh)).add(abs(dFdy(ribPh)));
+      const wall = step(abs(N0.y), 0.6).mul(step(0.01, vMetal));
+      const rib = sin(ribPh.mul(6.2832)).mul(0.45).mul(float(1).sub(smoothstep(0.25, 0.5, fwR))).mul(wall);
+      const Nm = normalize(N0.add(vec3(0, rib, 0)));
+      const seamPh = p.y.div(0.81);
+      const fwS2 = abs(dFdx(seamPh)).add(abs(dFdy(seamPh)));
+      const sd = min(seamPh.fract(), float(1).sub(seamPh.fract())); // phase distance to the nearest seam
+      const seam = clamp(float(0.02).sub(sd).div(fwS2.max(1e-4)).add(0.5), 0, 1).mul(float(1).sub(smoothstep(0.05, 0.2, fwS2))).mul(wall);
+      col = col.mul(float(1).sub(seam.mul(0.25)));
+      const R = reflect(V.negate(), Nm);
+      // (on ribbed walls the mirror direction's elevation is smeared by the ribs: half-way toward the sun's, so the sun's
+      // bright halo in the sky reflects as a vertical streak, not a round spot)
+      const Ry = mix(R.y, u.sunDir.y, wall.mul(0.6));
+      const sky = u.atmo.skyRadiance(normalize(vec3(R.x, max(Ry, 0.02), R.z))).mul(u.skyGain);
       const fres = float(0.5).add(float(0.5).mul(pow(float(1).sub(max(dot(N0, V), 0)), 3)));
-      const sun = pow(max(dot(R, u.sunDir), 0), 40).mul(2).mul(u.sunTint);
+      // on corrugated walls the ribs spread the reflection up and down: a vertical streak where the sun lines up across
+      // the bin, not a round spot
+      const hAl = max(dot(normalize(R.xz), normalize(u.sunDir.xz)), 0);
+      const sunStreak = pow(hAl, 60).mul(smoothstep(0.9, 0.15, abs(R.y.sub(u.sunDir.y)))).mul(1.1);
+      const sun = mix(pow(max(dot(R, u.sunDir), 0), 40).mul(2), sunStreak, wall).mul(u.sunTint);
       col = col.add(sky.mul(fres).mul(0.22).add(sun.mul(0.6)).mul(max(vMetal, 0)));
       const dwelling = step(vMetal, -0.25).mul(step(-1.5, vMetal)).mul(step(abs(N0.y), 0.5));
       const along = select(abs(N0.x).greaterThan(abs(N0.z)), vG.z.mul(vS.z), vG.x.mul(vS.x)); // meters along the wall

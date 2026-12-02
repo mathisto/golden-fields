@@ -294,3 +294,8 @@ the window, so what is on screen is what shots capture.
 - **URL drift fixed (2026-12-02).** The URL writer (state.js `syncURL`, debounced 120 ms) used to fire in the middle
   of a shot and record the shot's camera and params. It now waits while `app.busy` is set, so shots and sweeps leave
   the URL alone; the manual `replaceState` restore described above is no longer needed.
+
+**A JS error in an edited module fails the hot reload silently** (2026-12-02): the page keeps running the previous
+code, `status().shaderErrors` stays empty and shots look unchanged. After an edit that seems to do nothing, read the
+console (`read_console_messages` with onlyErrors) for `[vite] Failed to reload`, or check that `status().hmr.count`
+went up. Seen with a duplicate `const` name inside one `Fn`.
