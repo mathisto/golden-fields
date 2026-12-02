@@ -3,7 +3,7 @@
 // split north-south (20%) or east-west (20%); each field draws a crop by weight. CPU and GPU twins (same integer
 // hash), so tiles, plants and the far shell agree. The quarters east of the highway at the origin stay canola: the
 // golden views and the pixel metric are canola views.
-import { Fn, float, int, uint, vec2, vec4, floor, select, min, abs, step } from 'three/tsl';
+import { Fn, float, int, uint, vec2, vec4, floor, select, min, abs, step, fract } from 'three/tsl';
 import { hash2 } from './noise.js';
 import { hash2Node } from './noise-gpu.js';
 
@@ -128,6 +128,18 @@ const yardFn = Fn(({ xz, seed, dens }) => {
   return select(hero.not().and(h.lessThan(dens)).and(inside), float(1), float(0));
 }, { xz: 'vec2', seed: 'int', dens: 'float', return: 'float' });
 export function yardAt(u, xz) { return yardFn({ xz: vec2(xz), seed: int(u.seed), dens: u.farmDensity }); }
+
+// Sprayer wheel tracks (landcover research lane 1: tram lines follow the sprayer's wheels; booms 80-120 ft, UNVERIFIED;
+// a grower example with 10 ft wheel spacing, SNIPPET): pairs of tracks BOOM m apart, GAUGE m between the wheels, running
+// with the field's seeding direction (the same per-field direction as the tramlines in the shell), phase per field.
+// Returns meters from the nearest track's center line.
+export const BOOM = 36.6, GAUGE = 3.05;
+export function trackDist(xz, f) {
+  const ns = step(0.5, fract(f.id.mul(7.3)));
+  const s = select(ns.greaterThan(0.5), xz.x, xz.y).sub(fract(f.id.mul(3.1)).mul(BOOM));
+  const m = fract(s.div(BOOM)).sub(0.5).mul(BOOM); // from the pair's center
+  return abs(abs(m).sub(GAUGE / 2));
+}
 
 // { crop (0 = canola), edge (m to the nearest field edge), id (0..1 per field) }
 export function fieldAt(u, xz) {

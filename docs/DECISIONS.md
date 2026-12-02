@@ -19,6 +19,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision | Where | How to change |
 | --- | --- | --- | --- |
+| 2026-12-02 | Sprayer wheel tracks in canola: pairs 3.05 m apart every 36.6 m (120 ft boom, UNVERIFIED), with the field's seeding direction; no plants in a ~0.6 m track; far, dark lines that fade at grazing angles | `landcover.js` trackDist, `canola.js`, `canopy.js` | BOOM and GAUGE in landcover.js |
 | 2026-12-02 | Flax blooms in the morning: open while the sun is east of ~190 deg azimuth, gone by 230 (lane 2: petals drop by early afternoon); near, two stems in three carry a blue cap; far, a lavender haze that thickens at grazing angles. Matt's live azimuth 195 shows a partial bloom | `world.js` flaxBloom, `cereal.js`, `canopy.js` | the azimuth ramp in sunTints |
 | 2026-12-02 | Car lamps: daytime running lights by day (Canada), heads and tails full on as the sun drops below 10 deg; additive glow sprites at least ~2 px so distant traffic reads as paired lights | `cars.js`, `world.js` lightsOn | the ramp in sunTints; glow size in cars.js |
 | 2026-12-02 | Clouds are lit by the sun's color at their own height (transmittance from the slab's middle; cirrus from 8.5 km), so at sunset they stay bright and orange after the fields dim; their skylight is view-independent (zenith + horizon all around); cirrus softened to 3 octaves | `world.js` sunTints, `clouds.js` skyAmbient, `sky.js` | revert to `u.sunTint` in `clouds.js`/`sky.js` |

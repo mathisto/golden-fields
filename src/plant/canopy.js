@@ -14,7 +14,7 @@ import { shade } from '../light.js';
 import { windAt } from '../wind.js';
 import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
-import { fieldAt, yardAt, gridDist, WINDROW } from '../landcover.js';
+import { fieldAt, yardAt, gridDist, WINDROW, trackDist } from '../landcover.js';
 import { gnoiseNode } from '../noise-gpu.js';
 import { sloughSD } from '../slough.js';
 
@@ -99,7 +99,15 @@ export function createCanopy(u, groundH) {
     const wdt = clamp(dist.mul(0.012), 0.04, 0.5);
     const sel = smoothstep(hv.sub(wdt), hv.add(wdt), cov);
     const sheen = float(1).add(lean.mul(u.tiltSheen));
-    const canolaC = mix(gap, gold, sel).mul(sheen);
+    let canolaC = mix(gap, gold, sel).mul(sheen);
+    // sprayer wheel tracks: thin dark lines, band-limited by the pixel footprint; at grazing angles the standing crop
+    // hides them, so they show most when looking down the rows or from above
+    const fTr = fieldAt(u, p.xz);
+    const td = trackDist(p.xz, fTr);
+    const fwT = abs(dFdx(td)).add(abs(dFdy(td)));
+    const trk = smoothstep(float(0.3).add(fwT), float(0.3).sub(fwT).max(0), td).mul(clamp(float(1).sub(fwT.div(1.5)), 0, 1))
+      .mul(float(1).sub(pow(grazing, 2).mul(0.75)));
+    canolaC = mix(canolaC, gap.mul(0.8), trk.mul(0.85));
     // other crops: a per-field color with a tint, tramlines and a weedy edge band, band-limited by the pixel footprint
     const f = fieldAt(u, p.xz);
     const pick = (i) => step(float(i).sub(0.5), f.crop).mul(step(f.crop, float(i).add(0.5)));

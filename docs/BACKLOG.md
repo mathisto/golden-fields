@@ -35,6 +35,6 @@ memory and need a source before they become numbers in code.
 | Power poles and lines | poles every 30-50 m along roads (UNVERIFIED spacing), catenary wires | Photo 2 of the drive, reference 3 |
 | Divided highway | two carriageways + grass median, as a road-field variant | Reference 1; Saskatchewan twinned highways have a wide median (06-real-prairie.md 5.2) |
 | Gravel service roads, grid roads | road-field variants without paint | Reference 1 |
-| Sprayer tracks in canola | parallel tramlines as a mask in the canopy field | Reference 1 |
+| Sprayer tracks in canola | built 2026-12-02: paired wheel tracks, plants and shell | Reference 1 |
 | Valley terrain | coulees and valleys with aspen slopes, where roads curve | Reference 3 |
-| Flax fields | third plant kind (pale blue) | Drive photo 6; deferred until after M5 (SYNTHESIS Q7) |
+| Flax fields | built 2026-12-02: cereal-style heads, blue morning bloom | Drive photo 6 |
