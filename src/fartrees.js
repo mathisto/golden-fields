@@ -115,11 +115,13 @@ export function createFarTrees(u) {
       // color by kind with per-tree variation; darker toward the crown's base and its inside
       const leaf = select(k.lessThan(0.5), cAspen, select(k.lessThan(1.5), cAspen.mul(vec3(0.95, 0.95, 0.85)),
         select(k.lessThan(2.5), cAspen.mul(vec3(1.05, 1.08, 0.9)), select(k.lessThan(3.5), cAspen.mul(vec3(0.5, 0.62, 0.68)), cAspen.mul(vec3(0.9, 1.0, 0.8))))));
-      const vari = mix(0.8, 1.15, vSeed);
-      const ao = mix(0.55, 1, smoothstep(-1.2, 0.8, cy)).mul(mix(0.75, 1, nl.z));
+      // the real aspens' sunlit yellow-green, varying tree to tree; less self-shadow (it read as one dark lump), the
+      // tops lit by the sky
+      const vari = mix(0.85, 1.3, vSeed);
+      const ao = mix(0.7, 1, smoothstep(-1.2, 0.8, cy)).mul(mix(0.85, 1, nl.z)).mul(float(1).add(max(nl.y, 0).mul(0.25)));
       const bark = select(k.lessThan(0.5), vec3(0.62, 0.6, 0.52), vec3(0.16, 0.14, 0.12));
       const isTrunk = trunk.mul(float(1).sub(crown));
-      const base = mix(leaf.mul(vari).mul(ao), bark, isTrunk);
+      const base = mix(leaf.mul(vari).mul(ao).mul(1.2), bark, isTrunk);
       // coverage goes to alpha to coverage (MSAA): soft, stable edges without TAA
       return vec4(shade(u, base, N, positionWorld, { translucent: float(0.35).mul(float(1).sub(isTrunk)) }), alpha);
     })();

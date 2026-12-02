@@ -125,7 +125,7 @@ export function createBluffShells(u, groundH) {
     for (let i = 0; i < n; i++) {
       const b = list[i];
       r0[i * 4] = b.cx; r0[i * 4 + 1] = b.cz; r0[i * 4 + 2] = b.R; r0[i * 4 + 3] = b.id;
-      r1[i * 4] = b.aspect; r1[i * 4 + 1] = b.rot; r1[i * 4 + 2] = b.H * ((p.farTrees ?? 1) > 0 ? 0.8 : 1); r1[i * 4 + 3] = 0; // under the far crowns (fartrees.js) the shell is fill
+      r1[i * 4] = b.aspect; r1[i * 4 + 1] = b.rot; r1[i * 4 + 2] = b.H * ((p.farTrees ?? 1) > 0 ? 0.55 : 1); r1[i * 4 + 3] = 0; // under the far crowns (fartrees.js) the shell is fill
     }
     rec0Attr.value.needsUpdate = true;
     rec1Attr.value.needsUpdate = true;
