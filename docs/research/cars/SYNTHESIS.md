@@ -63,6 +63,27 @@ This review wins over v1 below where they differ.
 12. **Underside of trailers**: dark belly band, landing gear, skirts on about 60% of vans, mud flaps, ICC bar (lanes 5
     and 8). The slot of light under a box at 300 m is part of the read, so the gap stays open behind the skirts.
 
+### Status (2026-12-02, end of the session)
+
+Done and committed: phases 0-2 and the tube deletion of phase 3. Every archetype is a kit in `src/cars/kits.js`
+(sedan, crossover, pickup, minivan, cargo van; sleeper and day cab; 53 ft van, reefer, flatbed loaded and empty;
+Super B lead and pup; travel trailer), drawn with one indirect draw per archetype. Sedan, crossover, pickup and both
+tractors use lane 11's measured drawing points; minivan, cargo van, hoppers and the RV are still lane 5 proportions
+(UNVERIFIED). Lathed tires with real duals. The lane 5 fleet mix. `PRESET` shrank to five columns (it feeds shadows,
+lamp glows and truck wheel radii), `wheelTemplate` is now the lathed tire, so both stay.
+
+LODs are not needed yet: at the long road view (`cam -14,-60 h6 yaw180`, 5120x1440, M1 Max) the frame is 29.1 ms with
+traffic and 29.7 without, both within the run-to-run spread. Revisit with a near pass of a Super B at full width, or
+if the vehicle count rises.
+
+Left, in order:
+1. Phase 4, lane 7 shading (SAA, glass interior, albedo fixes).
+2. Phase 5, night: marker-lamp constellation from lane 8 (trailer side markers, cab roof lamps already amber), tape
+   retroreflection toward the camera's own lights.
+3. Minivan, cargo van and Super B from drawings (lane 11 section 8 lists the sources we could not open).
+4. Photo checks from `reference/drive/` (cab gap, mix, skirt share): blocked until the photos are on hopper.
+5. Tanker, livestock pot, long-hood conventional, straight grain truck (lane 5 section 2, "later").
+
 ### Phases (sequencing, not durations)
 
 0. Garage view and ortho shots in the harness; `src/cars/mesh.js` primitives; `atlas.js` mega-buffer with indirect
