@@ -158,11 +158,13 @@ probe that stripped all shading from the canola flowers and stems bought only 0.
 per-vertex cloud shadows or aerial perspective for plants are not worth it: the near canola is geometry and coverage
 bound (alpha to coverage on MSAA), which is where Track E should look next.
 
-**Next, in order (refreshed late 2026-12-02):**
-1. Matt's verdict on the trees (near leaves, bluff walk-up, far crowns, glow): every piece has a slider (`nearLeaves`,
-   `leafGlow`, `crownDensity`, `farTrees`) for a quick A/B.
-2. Leaf flutter at aspen's 3-5 Hz with a pixel budget (trees-near SYNTHESIS, open items); sprigs under the near
-   leaves shipped late 12-02 (four per card).
+**Next, in order (refreshed 2026-12-02 morning):**
+1. Matt's verdict on the trees (near leaves, bluff walk-up, far crowns, glow, and the morning's fixes: cards leaning
+   toward the camera, no fish scales at 250 m, no stipple in far crowns): every piece has a slider (`nearLeaves`,
+   `leafGlow`, `crownDensity`, `farTrees`, `cardFace`) for a quick A/B.
+2. Leaf flutter: measured, not changed. A flutter edge moves ~1.3 px per frame at 5120x1440, inside a sane budget;
+   flutter is half of the single-tree flicker (TP4 13%: 6% without it), branch sway none. Lower `leafFlutter` if Matt
+   still sees shimmer.
 3. The shared-shading reload (1.49 s): the deferred-lite pass, Matt's call (AUTO row in DECISIONS).
 4. The ditch wildflowers: rebuilt late 12-02 (spikes of florets on stalks, leaf clusters, forb heads), still OFF until
    Matt says yes (`roadFlowers` 1 to try; +0.6 ms in a ditch view when on).
