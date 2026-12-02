@@ -38,3 +38,9 @@ in wind 12% -> 9%), and an opt-in hemispheric ambient (`shade()` `hemi`) on leav
 - Hemispheric ambient (sky from above, ground bounce from below, by normal y) so crown tops and undersides differ, and
   backlit trunks darken (they stay chalk-white against the sun because the ambient is uniform).
 - Leaf flutter at aspen's 3-5 Hz (lane 3, Roden 2003) with an amplitude capped by a pixel-per-frame budget (lane 2).
+
+**Tried and reverted (2026-12-02):** folding each leaf card along its diagonal (opposite corners lifted off its plane)
+to break the flat-sheet look: subtle in shots, but crown pixels changing per frame in wind went 9% -> 13% and +0.2 ms;
+an earlier edge-on fade (from ~75 deg instead of ~82 deg) made it 14%, as quaking cards blinked across the threshold.
+The flicker metric (crown pixels changing by > 30/255 between frames 1/30 s apart, inside a bluff) is the gate for
+any leaf change.
