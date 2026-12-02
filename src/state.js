@@ -139,7 +139,8 @@ export const DEFAULTS = {
   swaleShare: 0.35, // share of the land a grassed swale runs through (swale.js; 0 = none)
   swaleWidth: 7, // m, half-width of a swale's grass strip
   sloughOpen: 0.45, // share of sloughs holding open water in July (the rest: wet meadow, then dry basin; wet-lows)
-  sloughMeadow: 0.35, // share that are wet meadows (green sedge, no water)
+  sloughMeadow: 0.3, // share that are wet meadows (green sedge, no water)
+  sloughCropped: 0.12, // share cropped through: the canola runs across, late, thin and greener (no slough drawn)
   sloughReed: 5, // m, width of the cattail and sedge ring
   cropMix: 1, // 0 = every field canola, 1 = the July crop mix along Highway 1 (landcover.js)
   roadDivided: 1, // Highway 1 is four-lane divided in SK and MB (cars research lane 1)

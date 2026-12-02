@@ -9,7 +9,7 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, Loop, float, int, uint, vec2, vec3, cos, sin, atan, min, max, abs, mix, pow, select, floor, sqrt, smoothstep, clamp,
   dot, normalize, reflect, positionLocal, positionWorld, instanceIndex, cameraPosition, varying, color, attributeArray,
-  storage, length, cross, dFdx, dFdy, hash, fwidth, fract, step,
+  storage, length, cross, dFdx, dFdy, hash, fwidth, fract, step, vec4,
 } from 'three/tsl';
 import { hash2, gnoise } from './noise.js';
 import { hash2Node, gnoiseNode } from './noise-gpu.js';
@@ -40,8 +40,10 @@ export function sloughCellCpu(p, ci, cj) {
   // July state (docs/research/wet-lows/SYNTHESIS.md): 0 open water, 1 wet meadow (no water), 2 dry basin (mud, a
   // foxtail ring, sometimes a salt rim); wetter cells (lower moist) lean toward open water
   const st = r(7) + 0.3 * moist - 0.25 * (R - 15) / 40; // (bigger basins are the more permanent ones)
-  const open = p.sloughOpen ?? 0.45, meadow = p.sloughMeadow ?? 0.35;
-  const state = st < open ? 0 : st < open + meadow ? 1 : 2;
+  const open = p.sloughOpen ?? 0.45, meadow = p.sloughMeadow ?? 0.3, cropped = p.sloughCropped ?? 0.12;
+  // 3: cropped through (the canola runs across it, late, thin and greener: "dark green wet depressions inside the
+  // yellow", Matt's aerial reference); no slough mesh, the crop shell paints it
+  const state = st < open ? 0 : st < open + meadow ? 1 : st < open + meadow + cropped ? 3 : 2;
   const salt = state === 2 && r(8) < 0.3 ? 1 : 0;
   return { cx, cz, R, aspect, rot, id: hash2(seed + 99991, ci, cj) % 65521, state, salt };
 }
@@ -60,7 +62,13 @@ export function listSloughs(p, x, z, range, out) {
 }
 
 // ---------- GPU ----------
-const cellFn = Fn(({ xz, ci, cj, vz, vw, von, vfar, rp, seed, S, density, hillWl, road, roadX, curve, curveLen, edgeMin, off, openOnly, openShare }) => {
+const selectState = (st, sh) => {
+  const isOpen = st.lessThan(sh.x);
+  const lo = sh.x.add(sh.y);
+  const isCrop = st.greaterThanEqual(lo).and(st.lessThan(lo.add(sh.z)));
+  return select(sh.w.lessThan(0.5), isCrop.not(), select(sh.w.lessThan(1.5), isOpen, isCrop));
+};
+const cellFn = Fn(({ xz, ci, cj, vz, vw, von, vfar, rp, seed, S, density, hillWl, road, roadX, curve, curveLen, edgeMin, off, sh }) => {
   const s2 = seed.add(SALT);
   const r = (k) => float(hash2Node(s2.add(k * 7919), ci, cj)).mul(1 / U32);
   const moist = gnoiseNode(seed, vec2(float(ci).add(0.5).mul(S), float(cj).add(0.5).mul(S)).div(hillWl));
@@ -75,8 +83,9 @@ const cellFn = Fn(({ xz, ci, cj, vz, vw, von, vfar, rp, seed, S, density, hillWl
   const present = r(1).lessThan(prob).and(road.lessThan(0.5).or(dRoad.greaterThanEqual(R.mul(aspect).add(edgeMin))))
     .and(vfar.greaterThan(0.5).or(valleyClear({ valleyZ: vz, valleyWidth: vw, valley: von }, vec2(cx, cz), R.mul(aspect).add(60))))
     .and(rp.y.lessThan(0.5).or(abs(cx.sub(rp.x)).greaterThan(R.mul(aspect).add(25))))
-    // (openOnly: only the sloughs holding water, as sloughCellCpu's state 0)
-    .and(openOnly.lessThan(0.5).or(r(7).add(moist.mul(0.3)).sub(R.sub(15).div(40).mul(0.25)).lessThan(openShare)));
+    // sh = (open, meadow, cropped shares, mode): mode 0 every basin but the cropped-through ones (keep-outs), 1 only
+    // those holding water (cattails), 2 only the cropped-through ones (the shell's late-green patches)
+    .and(selectState(r(7).add(moist.mul(0.3)).sub(R.sub(15).div(40).mul(0.25)), sh));
   const d0 = xz.sub(vec2(cx, cz));
   const c = cos(rot.negate()), sn = sin(rot.negate());
   const lx = d0.x.mul(c).sub(d0.y.mul(sn)).div(R.mul(aspect));
@@ -88,9 +97,9 @@ const cellFn = Fn(({ xz, ci, cj, vz, vw, von, vfar, rp, seed, S, density, hillWl
   return select(present, sd, float(1e9));
 }, {
   xz: 'vec2', ci: 'int', cj: 'int', vz: 'float', vw: 'float', von: 'float', vfar: 'float', rp: 'vec2', seed: 'int', S: 'float', density: 'float', hillWl: 'float', road: 'float',
-  roadX: 'float', curve: 'float', curveLen: 'float', edgeMin: 'float', off: 'float', openOnly: 'float', openShare: 'float', return: 'float',
+  roadX: 'float', curve: 'float', curveLen: 'float', edgeMin: 'float', off: 'float', sh: 'vec4', return: 'float',
 });
-const sdFn = Fn(({ n, vz, vw, von, rp, xz, seed, S, density, hillWl, road, roadX, curve, curveLen, edgeMin, off, on, openOnly, openShare }) => {
+const sdFn = Fn(({ n, vz, vw, von, rp, xz, seed, S, density, hillWl, road, roadX, curve, curveLen, edgeMin, off, on, sh }) => {
   const ci0 = int(floor(xz.x.div(S).sub(0.5))), cj0 = int(floor(xz.y.div(S).sub(0.5)));
   // a real loop over the 2x2 cells, its bound a uniform (n = 4): the compiler cannot unroll it, so the cell code is
   // compiled once instead of four times (hot-reload compile time, docs/HARNESS.md)
@@ -99,19 +108,32 @@ const sdFn = Fn(({ n, vz, vw, von, rp, xz, seed, S, density, hillWl, road, roadX
   const best = float(1e9).toVar();
   Loop({ start: int(0), end: n }, ({ i }) => {
     const di = i.shiftRight(int(1)), dj = i.bitAnd(int(1));
-    best.assign(min(best, cellFn({ xz, ci: ci0.add(di), cj: cj0.add(dj), vz, vw, von, vfar, rp, seed, S, density, hillWl, road, roadX, curve, curveLen, edgeMin, off, openOnly, openShare })));
+    best.assign(min(best, cellFn({ xz, ci: ci0.add(di), cj: cj0.add(dj), vz, vw, von, vfar, rp, seed, S, density, hillWl, road, roadX, curve, curveLen, edgeMin, off, sh })));
   });
   return select(on.greaterThan(0.5), best, float(1e9));
 }, {
   n: 'int', vz: 'float', vw: 'float', von: 'float', rp: 'vec2', xz: 'vec2', seed: 'int', S: 'float', density: 'float', hillWl: 'float', road: 'float', roadX: 'float',
-  curve: 'float', curveLen: 'float', edgeMin: 'float', off: 'float', on: 'float', openOnly: 'float', openShare: 'float', return: 'float',
+  curve: 'float', curveLen: 'float', edgeMin: 'float', off: 'float', on: 'float', sh: 'vec4', return: 'float',
 });
-// openOnly: the distance to the nearest slough holding open water (cattails); otherwise to any basin (keep-outs)
-export function sloughSD(u, xz, { openOnly = false } = {}) {
+// the one cell under xz only (a quarter of sloughSD's cost; a basin's edge spilling into the next cell is missed):
+// enough for a soft patch, as the crop shell's cropped-through lows per vertex
+export function sloughCellSD(u, xz, { cropped = false } = {}) {
+  const p = vec2(xz);
+  const vfar = select(valleyClear({ valleyZ: u.valleyZ, valleyWidth: u.valleyWidth, valley: u.valley }, p, 1200), float(1), float(0));
+  return select(u.sloughs.greaterThan(0.5), cellFn({
+    xz: p, ci: int(floor(p.x.div(u.sloughCell))), cj: int(floor(p.y.div(u.sloughCell))), vz: u.valleyZ, vw: u.valleyWidth,
+    von: u.valley, vfar, rp: vec2(u.railX, u.rail), seed: int(u.seed), S: u.sloughCell, density: u.sloughDensity,
+    hillWl: u.hillWavelength, road: u.road, roadX: u.roadX, curve: u.roadCurve, curveLen: u.roadCurveLen,
+    edgeMin: u.fieldEdge.add(10), off: u.roadOff, sh: vec4(u.sloughOpen, u.sloughMeadow, u.sloughCropped, float(cropped ? 2 : 0)),
+  }), float(1e9));
+}
+// openOnly: the distance to the nearest slough holding open water (cattails); cropped: to the nearest cropped-through
+// basin (the shell's late-green patches); otherwise to any other basin (keep-outs)
+export function sloughSD(u, xz, { openOnly = false, cropped = false } = {}) {
   return sdFn({
     n: u.cells4, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, rp: vec2(u.railX, u.rail), xz: vec2(xz), seed: int(u.seed), S: u.sloughCell, density: u.sloughDensity, hillWl: u.hillWavelength,
     road: u.road, roadX: u.roadX, curve: u.roadCurve, curveLen: u.roadCurveLen, edgeMin: u.fieldEdge.add(10),
-    off: u.roadOff, on: u.sloughs, openOnly: float(openOnly ? 1 : 0), openShare: u.sloughOpen,
+    off: u.roadOff, on: u.sloughs, sh: vec4(u.sloughOpen, u.sloughMeadow, u.sloughCropped, float(cropped ? 2 : openOnly ? 1 : 0)),
   });
 }
 
@@ -222,14 +244,15 @@ export function createSloughs(u, groundH) {
   function follow(camera, p) {
     const cx = Math.round(camera.position.x / 200) * 200, cz = Math.round(camera.position.z / 200) * 200;
     const k = [cx, cz, p.seed, p.sloughs, p.sloughCell, p.sloughDensity, p.road, p.roadX, p.roadCurve, p.roadCurveLen,
-      p.fieldEdge, p.hillWavelength, p.roadDivided, p.roadMedian, p.sloughOpen, p.sloughMeadow].join('|');
+      p.fieldEdge, p.hillWavelength, p.roadDivided, p.roadMedian, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
     if (k === key) return;
     key = k;
     listSloughs(p, cx, cz, 5000, list);
-    const n = Math.min(list.length, MAX_SLOUGHS);
+    const drawn = list.filter((b) => b.state !== 3); // cropped-through basins: the crop shell paints them
+    const n = Math.min(drawn.length, MAX_SLOUGHS);
     const A0 = r0.value.array, A1 = r1.value.array;
     for (let i = 0; i < n; i++) {
-      const b = list[i];
+      const b = drawn[i];
       A0[i * 4] = b.cx; A0[i * 4 + 1] = b.cz; A0[i * 4 + 2] = b.R; A0[i * 4 + 3] = b.id;
       A1[i * 4] = b.aspect; A1[i * 4 + 1] = b.rot; A1[i * 4 + 2] = b.state; A1[i * 4 + 3] = b.salt;
     }

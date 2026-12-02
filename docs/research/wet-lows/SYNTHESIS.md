@@ -48,4 +48,11 @@ prairie photos (`docs/inspiration/README.md`, 2026-12-02): "a few dark green wet
   region), keeps its shell over the strip inside the canola hole, and canola plants keep out with a ragged edge. Cost:
   M1 (in a swale region) 7.93 -> 8.26 ms, other views within noise. Reads like the reference from the air; from eye
   height the canola hides it until you are close.
-- Next: cropped-through basins (step 3); grass blades in the swale near the camera.
+- Swale grass near the camera: rank tufts with seed heads from the forage grid.
+- **Step 3 (2026-12-02): cropped-through lows.** A fourth slough state (`sloughCropped` 0.12; meadow 0.35 -> 0.3): no
+  slough mesh, crops do not keep out; the crop shell paints the basin late green (canola: few flowers), greener toward
+  the middle, from a per-vertex single-cell lookup (`sloughCellSD`). From the air they are the photo's "dark green wet
+  depressions inside the yellow"; near the camera the canola plants stand as usual (thinning them cost a second slough
+  lookup per plant). View W4; W2 moved to the nearest dry basin.
+- Cost: M1 7.93 -> ~8.4 ms over the three steps (more canola where basins became cropped, swales); clouds are 1.4 ms of
+  M1 and the next place to look for a saving.

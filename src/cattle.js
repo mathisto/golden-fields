@@ -207,7 +207,7 @@ export function createCattle(u) {
     const lieShare = 0.12 + 0.38 * sm(25, 55, p.sunElevation); // 40-60% lying at midday (lane 1)
     // toward midday a herd gathers at the water in its pasture, if it has a slough (lane 1: shade and water seeking)
     const toWater = 0.85 * sm(30, 52, p.sunElevation);
-    const kk = [Math.round(cx / 400), Math.round(cz / 400), p.seed, p.sloughs, p.sloughCell, p.sloughDensity, p.road, p.sloughOpen, p.sloughMeadow].join('|');
+    const kk = [Math.round(cx / 400), Math.round(cz / 400), p.seed, p.sloughs, p.sloughCell, p.sloughDensity, p.road, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
     if (kk !== sKey) { sKey = kk; listSloughs(p, cx, cz, RANGE + 800, sloughs); }
     let watering = 0;
     const qi0 = Math.floor((cx - RANGE) / Q), qi1 = Math.floor((cx + RANGE) / Q);

@@ -128,7 +128,7 @@ export function createCattails(u, groundH) {
     u.cattailX0.value = Math.floor(camera.position.x / CELL) * CELL - (N / 2) * CELL;
     u.cattailZ0.value = Math.floor(camera.position.z / CELL) * CELL - (N / 2) * CELL;
     if (p) {
-      const k = [Math.round(camera.position.x / 10), Math.round(camera.position.z / 10), p.seed, p.sloughs, p.sloughCell, p.sloughDensity, p.sloughOpen, p.sloughMeadow].join('|');
+      const k = [Math.round(camera.position.x / 10), Math.round(camera.position.z / 10), p.seed, p.sloughs, p.sloughCell, p.sloughDensity, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
       if (k !== key) { key = k; near = listSloughs(p, camera.position.x, camera.position.z, 65 + 110, found).some((b) => b.state === 0); }
     }
     mesh.visible = on && near;

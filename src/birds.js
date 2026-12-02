@@ -340,7 +340,7 @@ export function createBirds(u) {
     {
       let ducks = 0;
       const RNG = 2200;
-      const kk = [Math.round(cx / 200), Math.round(cz / 200), p.seed, p.sloughCell, p.sloughDensity, p.road, p.sloughs, p.sloughOpen, p.sloughMeadow].join('|');
+      const kk = [Math.round(cx / 200), Math.round(cz / 200), p.seed, p.sloughCell, p.sloughDensity, p.road, p.sloughs, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
       if (kk !== sKey) { sKey = kk; listSloughs(p, cx, cz, RNG + 1500, sloughs); }
       if ((p.waterfowl ?? 1) > 0) for (const b of sloughs) {
         if (b.state !== 0 || Math.hypot(b.cx - cx, b.cz - cz) > RNG) continue; // flights between open water

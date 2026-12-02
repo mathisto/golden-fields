@@ -26,7 +26,7 @@ export function cutHay(u, xz, hay, ns) {
   return select(inCut.and(laid).and(abs(hay.sub(1)).lessThan(0.5)), float(2), hay);
 }
 import { gnoiseNode } from '../noise-gpu.js';
-import { sloughSD } from '../slough.js';
+import { sloughSD, sloughCellSD } from '../slough.js';
 import { swaleSW } from '../swale.js';
 
 const NR = 280; // rings, log-spaced from 0.3 m (96 drew the valley woods' 11 m rise as 170 m sawteeth at 2 km)
@@ -95,6 +95,8 @@ export function createCanopy(u, groundH) {
   const vVW = varying(vw);
   // the swale (swale.js), signed meters and half-width, per vertex; none past 1.6 km (under a pixel there)
   const vSwale = varying(select(rad.lessThan(1600), swaleSW(u, xz), vec2(1e4, 0)));
+  // cropped-through basins (slough.js state 3), signed meters, per vertex: the crop runs across them late and greener
+  const vCropSD = varying(sloughCellSD(u, xz, { cropped: true }));
   const vVC = { y: lakeNative(vVW) };
   // the woods are a crown shell with nothing under it (real aspens stand only within treeRange): from above it reads
   // as a forest, but from below (down in a coulee, looking up at its wall) the sky showed between the slope and the
@@ -209,6 +211,11 @@ export function createCanopy(u, groundH) {
     const gravelM = smoothstep(float(4.5).add(fwG), float(4.5).sub(fwG), gd).mul(u.gridRoads);
     const ditchM = smoothstep(float(10).add(fwG), float(9.5).sub(fwG), gd).mul(u.gridRoads);
     let c0 = select(f.crop.lessThan(0.5), canolaC, otherC);
+    // a cropped-through wet low: the crop there was seeded late (or drowned out and reseeded), so it is shorter, thinner
+    // and still green with few flowers; greener toward the middle (wet-lows lane 1; Matt's aerial reference)
+    const lowW = smoothstep(3, -10, vCropSD).mul(float(1).sub(smoothstep(1200, 2000, dist)));
+    const lateC = select(f.crop.lessThan(0.5), mix(color(0x557a2e), canolaC, 0.2), otherC.mul(vec3(0.8, 1.02, 0.72))).mul(mot);
+    c0 = mix(c0, lateC, lowW.mul(0.85));
     // a grassed swale through the crop (swale.js, wet-lows step 2): a green strip with a ragged edge, a band-limited
     // edge, gone beyond ~1.5 km where it is under a pixel
     // (evaluated per vertex as a signed distance and interpolated: per pixel it cost ~0.4 ms in a swale region)
