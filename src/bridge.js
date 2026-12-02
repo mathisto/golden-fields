@@ -172,7 +172,8 @@ export function createBridge(app) {
 
   function render() { app.renderNow(); return app.frameStats(); }
 
-  // bench(opts): GPU time of the scene pass at a size (default the 5120x1440 target), median of N frames.
+  // bench(opts): GPU time of the scene pass at a size (default the 5120x1440 target), median of N frames, and the
+  // CPU time of one frame's world update (cpuMsMedian).
   // Uses timestamp queries around each frame; the live loop holds still meanwhile.
   async function bench(opts = {}) {
     return withOpts(opts, async () => {
@@ -187,6 +188,17 @@ export function createBridge(app) {
       // one frame's compute (per-plant records + culling), timed on its own
       app.world.follow(cam);
       const computeMs = (await renderer.resolveTimestampsAsync(THREE.TimestampQuery.COMPUTE)) ?? null;
+      // CPU per frame: the world's apply + follow (what the live loop runs before it renders), median of 12; the
+      // GPU numbers below cannot see it (a 6 ms tile picker hid behind a 5 ms GPU frame)
+      const cpu = [];
+      for (let i = 0; i < 12; i++) {
+        const t0 = performance.now();
+        app.world.apply(state.params, state.t);
+        app.world.follow(cam);
+        cpu.push(performance.now() - t0);
+      }
+      cpu.sort((a, b) => a - b);
+      await renderer.resolveTimestampsAsync(THREE.TimestampQuery.COMPUTE);
       const ms = [];
       const frames = opts.frames || 12;
       for (let i = 0; i < frames + 2; i++) {
@@ -203,7 +215,7 @@ export function createBridge(app) {
       ringsOut.forEach((r, i) => { r.drawn = drawn[i]; });
       return {
         size: [w, h], frames: ms.length, gpuMsMedian: +ms[ms.length >> 1].toFixed(3),
-        computeMs: computeMs != null ? +computeMs.toFixed(3) : null,
+        computeMs: computeMs != null ? +computeMs.toFixed(3) : null, cpuMsMedian: +cpu[cpu.length >> 1].toFixed(3),
         gpuMsMin: +ms[0].toFixed(3), gpuMsMax: +ms[ms.length - 1].toFixed(3),
         plants, drawn: drawn.reduce((a, b) => a + b, 0), mVerts: +(verts / 1e6).toFixed(2),
         mVertsDrawn: +(ringsOut.reduce((t, r) => t + r.drawn * r.vertsPerPlant, 0) / 1e6).toFixed(2), rings: ringsOut,
