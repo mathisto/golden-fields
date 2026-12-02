@@ -1,7 +1,7 @@
 // Vehicle kits (overhaul, docs/research/cars/SYNTHESIS.md lead review v2): one generator per archetype, built once
 // at load into a shared mesh (cars.js draws each archetype as an indirect bucket). Dimensions are the research
 // numbers (05-fleet-silhouettes, 08-truck-anatomy); origin at the body's center on the ground, front at +z.
-import { Builder, MAT, box, sheet, lathe, panel } from './mesh.js';
+import { Builder, MAT, box, sheet, lathe, panel, loft } from './mesh.js';
 
 // 53 ft dry van (Utility/Great Dane class): 16.15 x 2.59 x 4.11 m, floor ~1.2 m, flat front with 0.12 m corners,
 // kingpin 0.91 m behind the nose, landing gear 2.67 m behind the pin, tandem centered 3.2 m from the rear (Canada's
@@ -145,5 +145,93 @@ export function hopper(lead = true) {
   return B;
 }
 
+// Light vehicles as station lofts (05 section 5, lane 6 6.4). Lines are [d, value] pairs, d meters back from the
+// front bumper: yr roof/hood top, ybl beltline, ysh shoulder, yb bottom, w body half width, wr greenhouse half
+// width at the roof; side and top list the d ranges with side glass and top glass (windshield, backlight); bed
+// ranges get a dark top (a pickup box); creases are hard breaks (cowl, windshield top, deck). Numbers are lane 5
+// proportions and our reading of side views (UNVERIFIED until lane 11's profile points land).
+export const LIGHT = {
+  0: { L: 4.75, r: 0.32, axles: [0.95, 3.75], // sedan (Civic / Corolla / Camry)
+    yr: [[0, 0.62], [0.08, 0.74], [1.2, 0.92], [1.5, 0.96], [2.3, 1.42], [3.1, 1.41], [3.95, 1.0], [4.6, 0.98], [4.75, 0.78]],
+    ybl: [[0, 0.6], [0.08, 0.72], [1.5, 0.93], [3.95, 0.98], [4.6, 0.96], [4.75, 0.76]],
+    ysh: [[0, 0.5], [0.15, 0.64], [2, 0.72], [4.5, 0.78], [4.75, 0.66]],
+    yb: [[0, 0.32], [0.25, 0.17], [4.45, 0.19], [4.75, 0.36]],
+    w: [[0, 0.76], [0.3, 0.87], [0.9, 0.91], [4.1, 0.91], [4.75, 0.82]],
+    wr: [[0, 0.7], [1.5, 0.8], [2.3, 0.68], [3.1, 0.66], [3.95, 0.76], [4.75, 0.76]],
+    side: [[1.6, 2.95], [3.05, 3.8]], top: [[1.5, 2.28], [3.12, 3.93]], creases: [1.5, 2.3, 3.1, 3.95] },
+  1: { L: 4.65, r: 0.365, axles: [0.93, 3.62], // compact crossover (RAV4 / CR-V / Tucson / Rogue)
+    yr: [[0, 0.75], [0.08, 0.88], [1.05, 1.08], [1.3, 1.1], [2.05, 1.66], [4.2, 1.66], [4.45, 1.55], [4.65, 1.0]],
+    ybl: [[0, 0.72], [0.08, 0.86], [1.3, 1.08], [4.3, 1.12], [4.65, 0.95]],
+    ysh: [[0, 0.6], [0.2, 0.8], [4.4, 0.88], [4.65, 0.75]],
+    yb: [[0, 0.38], [0.3, 0.21], [4.35, 0.23], [4.65, 0.42]],
+    w: [[0, 0.8], [0.3, 0.9], [0.9, 0.925], [4.1, 0.925], [4.65, 0.86]],
+    wr: [[0, 0.7], [1.3, 0.82], [2.05, 0.75], [4.2, 0.74], [4.65, 0.74]],
+    side: [[1.4, 2.75], [2.85, 3.75], [3.85, 4.3]], top: [[1.3, 2.03], [4.47, 4.62]], creases: [1.3, 2.05, 4.2, 4.45] },
+  2: { L: 5.89, r: 0.4, gh: 0.38, axles: [0.95, 4.63], bed: [[3.68, 5.85]], // crew-cab pickup (F-150 / Silverado / Ram)
+    yr: [[0, 0.95], [0.06, 1.18], [1.5, 1.32], [1.75, 1.34], [2.35, 1.93], [3.55, 1.95], [3.66, 1.4], [5.85, 1.4], [5.89, 1.2]],
+    ybl: [[0, 0.92], [0.06, 1.15], [1.75, 1.33], [3.66, 1.36], [5.89, 1.36]],
+    ysh: [[0, 0.8], [0.2, 1.05], [5.7, 1.1], [5.89, 1.0]],
+    yb: [[0, 0.45], [0.3, 0.3], [5.6, 0.33], [5.89, 0.55]],
+    w: [[0, 0.92], [0.3, 1.0], [1, 1.015], [5.6, 1.015], [5.89, 0.98]],
+    wr: [[0, 0.9], [1.75, 0.9], [2.35, 0.82], [3.55, 0.82], [3.66, 0.98], [5.89, 0.98]],
+    side: [[1.85, 2.75], [2.85, 3.5]], top: [[1.75, 2.33]], creases: [1.75, 2.35, 3.55, 3.66, 5.85] },
+  3: { L: 5.19, r: 0.34, axles: [0.9, 3.98], // minivan (Pacifica / Sienna)
+    yr: [[0, 0.72], [0.08, 0.86], [0.95, 1.02], [1.15, 1.05], [2.1, 1.74], [4.8, 1.74], [5.05, 1.6], [5.19, 1.0]],
+    ybl: [[0, 0.7], [0.08, 0.84], [1.15, 1.03], [4.9, 1.08], [5.19, 0.95]],
+    ysh: [[0, 0.58], [0.2, 0.75], [5, 0.82], [5.19, 0.7]],
+    yb: [[0, 0.36], [0.3, 0.18], [4.9, 0.2], [5.19, 0.4]],
+    w: [[0, 0.86], [0.3, 0.96], [0.9, 0.995], [4.7, 0.995], [5.19, 0.93]],
+    wr: [[0, 0.8], [1.15, 0.88], [2.1, 0.82], [4.8, 0.82], [5.19, 0.8]],
+    side: [[1.25, 2.3], [2.4, 3.7], [3.8, 4.85]], top: [[1.15, 2.08], [5.06, 5.17]], creases: [1.15, 2.1, 4.8, 5.05] },
+  4: { L: 6.7, r: 0.36, gh: 0.2, axles: [0.95, 4.2], // cargo van (Transit / ProMaster, medium roof)
+    yr: [[0, 0.9], [0.08, 1.05], [0.85, 1.25], [1.0, 1.27], [1.75, 2.4], [2.0, 2.55], [6.6, 2.55], [6.7, 2.4]],
+    ybl: [[0, 0.88], [0.08, 1.03], [1.0, 1.25], [6.7, 1.3]],
+    ysh: [[0, 0.7], [0.2, 0.95], [6.5, 1.0], [6.7, 0.9]],
+    yb: [[0, 0.4], [0.3, 0.22], [6.4, 0.25], [6.7, 0.42]],
+    w: [[0, 0.92], [0.3, 1.0], [0.8, 1.03], [6.7, 1.03]],
+    wr: [[0, 0.9], [1.0, 0.92], [1.75, 0.98], [2.0, 1.0], [6.7, 1.0]],
+    side: [[1.1, 1.9]], top: [[1.0, 1.72]], creases: [1.0, 1.75, 2.0, 6.6] },
+};
+const lin = (t, d) => {
+  if (d <= t[0][0]) return t[0][1];
+  for (let i = 1; i < t.length; i++) if (d <= t[i][0]) { const [a, va] = t[i - 1], [b, vb] = t[i]; return va + ((vb - va) * (d - a)) / (b - a || 1); }
+  return t[t.length - 1][1];
+};
+const inR = (rs = [], d) => rs.some(([a, b]) => d >= a && d <= b);
+export function lightVehicle(sp) {
+  const B = new Builder(), L = sp.L, Z = (d) => L / 2 - d;
+  // stations: every 0.1 m, every 0.05 m over the arches, plus the creases
+  const ds = new Set(sp.creases);
+  for (let d = 0; d < L; d += 0.1) ds.add(+d.toFixed(3));
+  for (const a of sp.axles) for (let d = a - sp.r - 0.12; d <= a + sp.r + 0.12; d += 0.05) ds.add(+d.toFixed(3));
+  ds.add(L);
+  const st = [...ds].filter((d) => d >= 0 && d <= L).sort((a, b) => a - b).map((d) => {
+    let yb = lin(sp.yb, d);
+    for (const a of sp.axles) { const ra = sp.r + 0.06, dz = d - a; if (Math.abs(dz) < ra) yb = Math.max(yb, sp.r + Math.sqrt(ra * ra - dz * dz)); }
+    const bed = inR(sp.bed, d);
+    return { z: Z(d), yb, ysh: lin(sp.ysh, d), ybl: lin(sp.ybl, d), yr: lin(sp.yr, d), w: lin(sp.w, d), wr: lin(sp.wr, d),
+      side: inR(sp.side, d), top: inR(sp.top, d) || bed, crease: sp.creases.includes(d) };
+  });
+  loft(B, st);
+  // the bed of a pickup: a dark floor and inner walls seen over the rail
+  if (sp.bed) for (const [a, b] of sp.bed) box(B, [0, lin(sp.yr, a) - 0.02, Z((a + b) / 2)], [lin(sp.w, a) - 0.07, 0.012, (b - a) / 2 - 0.04], { b: 0, mat: MAT.under });
+  // lamps, grille, mirrors
+  const w0 = lin(sp.w, 0.1), yh = lin(sp.ybl, 0.1) - 0.1, wL = lin(sp.w, L - 0.1), yt = lin(sp.ybl, L - 0.1) - 0.08;
+  for (const sx of [-1, 1]) {
+    box(B, [sx * (w0 - 0.2), yh, Z(0.07)], [0.17, 0.05, 0.06], { b: 0.02, mat: MAT.head });
+    box(B, [sx * (wL - 0.14), yt, Z(L - 0.05)], [0.15, 0.06, 0.05], { b: 0.02, mat: MAT.tail });
+    const dm = sp.side[0][0] + 0.05, wm = lin(sp.w, dm);
+    box(B, [sx * (wm + 0.09), lin(sp.ybl, dm) + 0.08, Z(dm)], [0.09, 0.06, 0.05], { b: 0.02, mat: MAT.paint });
+  }
+  // grille between the lamps (gh tall, hanging from lamp tops), a lower intake, and a plate
+  const gh = sp.gh ?? 0.12, yb0 = lin(sp.yb, 0.1);
+  box(B, [0, yh + 0.05 - gh / 2, Z(0.04)], [w0 - 0.4, gh / 2, 0.04], { b: 0.01, mat: MAT.trim });
+  box(B, [0, yb0 + 0.12, Z(0.06)], [w0 * 0.5, 0.05, 0.04], { b: 0.01, mat: MAT.trim });
+  box(B, [0, yb0 + 0.2, Z(0.0)], [0.15, 0.075, 0.01], { b: 0.003, mat: MAT.tape });
+  box(B, [0, yt - 0.18, Z(L - 0.02)], [0.15, 0.075, 0.01], { b: 0.003, mat: MAT.tape });
+  return B;
+}
+
 // archetype -> generator (ARCH ids from cars.js); the kit covers only these, the old tube draws the rest
-export const KITS = { 5: () => tractor(), 6: () => van53(), 7: () => hopper(true), 9: () => hopper(false) };
+export const KITS = { 0: () => lightVehicle(LIGHT[0]), 1: () => lightVehicle(LIGHT[1]), 2: () => lightVehicle(LIGHT[2]),
+  3: () => lightVehicle(LIGHT[3]), 4: () => lightVehicle(LIGHT[4]), 5: () => tractor(), 6: () => van53(), 7: () => hopper(true), 9: () => hopper(false) };

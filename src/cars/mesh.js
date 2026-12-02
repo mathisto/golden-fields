@@ -151,3 +151,60 @@ export function panel(B, pts, n, { mat = MAT.glass } = {}) {
   for (let i = 1; i + 1 < ids.length; i++) B.tri(ids[0], ids[i], ids[i + 1]);
   return B;
 }
+
+// loft: a light-vehicle body from stations along z (06-procedural-geometry 6.4). Each station gives the heights of
+// its named ring points (bottom yb, shoulder ysh, beltline ybl, roof yr) and half widths (w body, wr greenhouse top),
+// plus side/top glass flags and a crease flag (a hard break along the body: cowl, windshield top, deck). The half
+// ring runs underbody center -> rocker -> shoulder -> belt -> glass -> roof edge -> roof center and is mirrored.
+// Ring points marked crease get their own normal per side; the rest are smoothed; every quad has its own vertices.
+const RING_CREASE = [true, true, true, false, true, true, true, false, true];
+function ring(s) {
+  const yb = s.yb, ysh = Math.max(s.ysh, yb + 0.08), ybl = Math.max(s.ybl, ysh + 0.02), yr = Math.max(s.yr, ybl + 0.01);
+  const y5 = Math.min(ybl + 0.03, yr), y6 = Math.max(y5, yr - Math.min(0.06, (yr - ybl) * 0.3));
+  const wr = Math.min(s.wr, s.w * 0.97);
+  return [[0, yb + 0.03], [s.w * 0.9, yb], [s.w * 0.975, yb + 0.09], [s.w, ysh], [s.w * 0.985, ybl], [s.w * 0.95, y5], [wr, y6], [wr * 0.93, yr], [0, yr + 0.015]];
+}
+function segMat(s, k) {
+  if (k === 0) return MAT.under;
+  if (k === 4) return s.side ? MAT.trim : MAT.paint;
+  if (k === 5) return s.side ? MAT.glass : MAT.paint;
+  if (k >= 6) return s.top ? MAT.glass : MAT.paint;
+  return MAT.paint;
+}
+export function loft(B, st) {
+  const from = B.n, R = st.map(ring), K = R[0].length, n = st.length;
+  const P = (i, k) => [R[i][k][0], R[i][k][1], st[i].z];
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const nrmz = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  // tangent along the body at station i, seen from the pair toward `toward` (+1 next, -1 previous)
+  const Tz = (i, k, toward) => {
+    const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
+    if (st[i].crease) return toward > 0 ? sub(P(b, k), P(i, k)) : sub(P(i, k), P(a, k));
+    return sub(P(b, k), P(a, k));
+  };
+  // tangent along the ring at point k for segment `seg` (k or k - 1)
+  const Tr = (i, k, seg) => {
+    if (RING_CREASE[k] || k === 0 || k === K - 1) return sub(P(i, seg + 1), P(i, seg));
+    return sub(P(i, Math.min(K - 1, k + 1)), P(i, Math.max(0, k - 1)));
+  };
+  const N = (i, k, seg, toward) => {
+    const t1 = Tz(i, k, toward), t2 = Tr(i, k, seg);
+    let c = nrmz([t1[1] * t2[2] - t1[2] * t2[1], t1[2] * t2[0] - t1[0] * t2[2], t1[0] * t2[1] - t1[1] * t2[0]]);
+    const p = P(i, k), out = [p[0], p[1] - (st[i].yb + st[i].yr) / 2, 0];
+    if (c[0] * out[0] + c[1] * out[1] < 0) c = [-c[0], -c[1], -c[2]];
+    return c;
+  };
+  for (let i = 0; i + 1 < n; i++) for (let k = 0; k + 1 < K; k++) {
+    const m = segMat(st[i].side !== st[i + 1].side || st[i].top !== st[i + 1].top ? { side: st[i].side && st[i + 1].side, top: st[i].top && st[i + 1].top } : st[i], k);
+    const a = B.v(P(i, k), N(i, k, k, 1), m), b = B.v(P(i, k + 1), N(i, k + 1, k, 1), m);
+    const c = B.v(P(i + 1, k + 1), N(i + 1, k + 1, k, -1), m), d = B.v(P(i + 1, k), N(i + 1, k, k, -1), m);
+    B.quad(a, b, c, d);
+  }
+  // end caps (fascia and tail): a fan around the ring, facing along the body
+  for (const [i, s] of [[0, 1], [n - 1, -1]]) {
+    const z = st[i].z, ctr = B.v([0, (st[i].yb + st[i].yr) / 2, z], [0, 0, s], MAT.paint);
+    const ids = R[i].map((p) => B.v([p[0], p[1], z], nrmz([p[0] * 0.4, 0, s]), MAT.paint));
+    for (let k = 0; k + 1 < K; k++) B.tri(ctr, ids[k], ids[k + 1]);
+  }
+  return B.mirror(from);
+}

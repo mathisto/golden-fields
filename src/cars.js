@@ -12,7 +12,7 @@ import {
   normalize, cross, dot, length, dFdx, dFdy, reflect, attributeArray, storage, instanceIndex, positionLocal, positionGeometry,
   positionWorld, cameraPosition, varying, color, Fn, exp, uv, uniform, attribute,
 } from 'three/tsl';
-import { KITS, TRACTOR, HOPPER } from './cars/kits.js';
+import { KITS, TRACTOR, HOPPER, LIGHT } from './cars/kits.js';
 import { MAT } from './cars/mesh.js';
 import { shade } from './light.js';
 import { hash2 } from './noise.js';
@@ -31,8 +31,8 @@ export const ARCH = {
   sedan: 0, crossover: 1, pickup: 2, minivan: 3, van: 4, tractor: 5, trailer: 6, hopper: 7, rv: 8, pup: 9,
 };
 const PRESET = [
-  [4.80, 1.82, 1.43, 0.58, 0.19, 0.22, 0.30, 0.10, 0.12, 0.70, 0.62, 0.14, 0.32, 5.0, 1, 0.55], // sedan
-  [4.60, 1.85, 1.70, 0.585, 0.18, 0.19, 0.48, 0.10, 0.06, 0.90, 0.56, 0.21, 0.36, 5.5, 1, 0.55], // crossover
+  [4.75, 1.82, 1.43, 0.58, 0.19, 0.22, 0.30, 0.10, 0.12, 0.70, 0.62, 0.14, 0.32, 5.0, 1, 0.55], // sedan
+  [4.65, 1.85, 1.70, 0.585, 0.18, 0.19, 0.48, 0.10, 0.06, 0.90, 0.56, 0.21, 0.36, 5.5, 1, 0.55], // crossover
   [5.89, 2.03, 1.95, 0.625, 0.15, 0.26, 0.28, 0.06, 0.01, 0.58, 0.56, 0.23, 0.40, 6.5, 1, 0.62], // pickup
   [5.19, 1.99, 1.77, 0.595, 0.17, 0.15, 0.62, 0.12, 0.04, 0.92, 0.52, 0.16, 0.34, 5.5, 1, 0.52], // minivan
   [6.70, 2.07, 2.80, 0.56, 0.16, 0.13, 0.80, 0.08, 0.02, 1.00, 0.42, 0.20, 0.36, 7.0, 1, 0.38], // cargo van
@@ -138,7 +138,8 @@ function garageRow() {
   return KINDS.map((k, kind) => { const v = { tk: 0, kind, id: kind * 4, seed: 977 + kind, lane: 0, d: 0, z, s: 0, speed: 0 }; z -= chainLen(k.chain) + 8; return v; });
 }
 // view: side (from the median), front, rear, top, 34 (three-quarter front); fov in degrees (small = near ortho)
-export function garageCam(p, kind, view = 'side', fov = 8) {
+export function garageCam(p0, kind, view = "side", fov = 8) {
+  const p = { ...p0, roadCurve: 0 }; // a straight road: views square to the body
   const v = garageRow()[kind], L = chainLen(KINDS[kind].chain), x = roadCenterXcpu(p, v.z) - (roadOffCpu(p) + LANE);
   const zc = v.z - L / 2, size = Math.max(L * 0.3, 3.5); // frame height, m (32:9 frame: width 3.6x)
   const d = size / 2 / Math.tan((fov * Math.PI) / 360), h = 1.4; // h above the ground; yaw 0 looks toward -z
@@ -147,7 +148,7 @@ export function garageCam(p, kind, view = 'side', fov = 8) {
     rear: { x, z: v.z - L - d, h, yaw: 180, pitch: 0 }, top: { x: x + 0.01, z: zc, h: d, yaw: 90, pitch: -89.9 },
     34: { x: x + d * 0.7, z: v.z + d * 0.7, h, yaw: 45, pitch: 0 },
   };
-  return { cam: cams[view], set: { garage: kind + 1, fov, ditchGrass: 0 } };
+  return { cam: cams[view], set: { garage: kind + 1, fov, ditchGrass: 0, roadCurve: 0 } };
 }
 
 // ---------- the grid roads (docs/research/dust/SYNTHESIS.md): gravel section-line roads, a stream per road and
@@ -370,7 +371,7 @@ export function createCars(u) {
         [MAT.tarp, vec3(0.09, 0.09, 0.085), 0.03, 0.55],
       ]) { const c = is(k); alb = select(c, a, alb); f0 = select(c, float(f), f0); rough = select(c, float(r), rough); }
       // prairie dust on the lower body; it also dulls the gloss
-      const dust = smoothstep(1.4, 0.2, vH).mul(vDirt);
+      const dust = smoothstep(1.0, 0.15, vH).mul(vDirt);
       alb = mix(alb, vec3(0.42, 0.38, 0.31), dust.mul(0.6));
       rough = mix(rough, float(0.6), dust);
       const cosV = max(dot(N, V), 0);
@@ -521,9 +522,9 @@ export function createCars(u) {
         A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = a >= ARCH.trailer ? dirt * 0.5 : dirt;
         nb++;
         // wheels: axles at the front overhang and the wheelbase (trucks: tandems)
-        const wr = P[12] * sz, fo = P[4] * Lb, wb = P[3] * Lb;
+        const wr = (LIGHT[a]?.r ?? P[12]) * sz, fo = P[4] * Lb, wb = P[3] * Lb;
         const axles = a === ARCH.tractor ? TRACTOR.axles.map((d) => d * sz) : a === ARCH.trailer ? [Lb - 3.82, Lb - 2.58]
-          : a === ARCH.hopper ? HOPPER.leadAxles : a === ARCH.pup ? HOPPER.pupAxles : a === ARCH.rv ? [Lb * 0.58] : [fo, fo + wb];
+          : a === ARCH.hopper ? HOPPER.leadAxles : a === ARCH.pup ? HOPPER.pupAxles : a === ARCH.rv ? [Lb * 0.58] : LIGHT[a] ? LIGHT[a].axles.map((d) => d * sz) : [fo, fo + wb];
         const wwid = a >= ARCH.tractor ? 0.55 : 0.24;
         const half = P[1] * sz / 2 - wwid / 2 - 0.02;
         const spin = (v.s - back) / wr;
@@ -564,8 +565,8 @@ export function createCars(u) {
         const col = a === ARCH.hopper ? [0.5, 0.42, 0.3] : pc;
         A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = dirt;
         nb++;
-        const wr = P[12] * sz, fo = P[4] * Lb, wb = P[3] * Lb;
-        const axles = a === ARCH.tractor ? TRACTOR.axles.map((d) => d * sz) : a === ARCH.hopper ? HOPPER.leadAxles : [fo, fo + wb];
+        const wr = (LIGHT[a]?.r ?? P[12]) * sz, fo = P[4] * Lb, wb = P[3] * Lb;
+        const axles = a === ARCH.tractor ? TRACTOR.axles.map((d) => d * sz) : a === ARCH.hopper ? HOPPER.leadAxles : LIGHT[a] ? LIGHT[a].axles.map((d) => d * sz) : [fo, fo + wb];
         const wwid = a >= ARCH.tractor ? 0.55 : 0.24;
         const half = P[1] * sz / 2 - wwid / 2 - 0.02;
         const spin = (v.s - back) / wr;
