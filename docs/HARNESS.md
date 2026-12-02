@@ -207,6 +207,17 @@ cloud weather map re-centers every 8 km of drift.
   which also shares one field lookup per pixel (separate calls compile separately), and the road prism (with its
   centerline valley) is a real branch near the road. The far canopy's fragment compiles in ~0.55 s alone but ~1.3 s
   in a reload, sharing the driver's pool with 25 other pipelines: the bound is total shader volume.
+- **After the rail and birds (2026-12-02, measured).** A WGSL-changing `light.js` edit at G1 reloads in ~1.7 s
+  (1.49 s of it pipeline compiles); a system edit ~100-130 ms. The generated WGSL is stable across rebuilds (the same
+  source gives byte-identical stages: node names do not drift), yet reverting an edit to WGSL the page compiled a
+  minute earlier still costs the full 1.5 s, so nothing below three caches compiled stages between materials: every
+  rebuilt material recompiles both stages. Identical materials (canola near and mid) share one pipeline within a
+  build. The biggest stages are the aspen vertex shaders (leaves 62 KB, wood 46 KB: the tree is built per vertex from
+  its seed) and the far canopy fragment (42 KB). The structural fix for shared-shading edits is to take `shade()` out
+  of the materials: a deferred-lite pass (materials write albedo, normal and a few flags; one full-screen pass
+  lights, adds aerial perspective and the knee), so a `light.js` edit recompiles one pipeline. Not done: it touches
+  every material, transparency and alpha-to-coverage paths, and costs bandwidth at 5120x1440; it is the next lever
+  if shared edits become frequent.
 - **Never build a second world in the page.** With the hot cache, a second `createWorld` reuses the live systems and
   `scene.add` moves their meshes into the new scene (an object has one parent); disposing it left the live view black.
   `fields.compileStats()` now measures the live world in place.
