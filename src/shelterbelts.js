@@ -185,7 +185,7 @@ export function createShelterbelts(u) {
     group.visible = (p.shelterbelts ?? 1) > 0 && p.trees > 0.5;
     if (!group.visible) return;
     const cx = Math.round(camera.position.x / 300) * 300, cz = Math.round(camera.position.z / 300) * 300;
-    const kk = [cx, cz, p.seed, p.shelterbelts, p.road, p.roadX, p.roadCurve, p.valley, p.rail, p.railX, p.gridRoads, p.farmDensity, p.hillAmp].join('|');
+    const kk = [cx, cz, p.seed, p.shelterbelts, p.road, p.roadX, p.roadCurve, p.valley, p.rail, p.railX, p.gridRoads, p.farmDensity, p.hillAmp, p.farTrees].join('|');
     if (kk === key) return;
     key = kk;
     const list = beltsAt(p, cx, cz);
@@ -196,7 +196,7 @@ export function createShelterbelts(u) {
       const S = BELT_SPECIES[b.sp];
       const rr = (k) => hash2(b.id + 31, k, 7) / U32;
       a0[i * 4] = b.c; a0[i * 4 + 1] = b.a0; a0[i * 4 + 2] = b.a1; a0[i * 4 + 3] = b.id;
-      a1[i * 4] = S.H * (0.8 + 0.4 * rr(1)); a1[i * 4 + 1] = S.W * (0.8 + 0.4 * rr(2)); a1[i * 4 + 2] = S.lump; a1[i * 4 + 3] = b.sp + 4 * b.ew;
+      a1[i * 4] = S.H * (0.8 + 0.4 * rr(1)) * ((p.farTrees ?? 1) > 0 ? 0.7 : 1); a1[i * 4 + 1] = S.W * (0.8 + 0.4 * rr(2)); a1[i * 4 + 2] = S.lump; a1[i * 4 + 3] = b.sp + 4 * b.ew; // under the far crowns the wall is fill
       const L = b.a1 - b.a0;
       for (let k = 0; k < PROF; k++) { const [px, pz] = beltPoint(b, (L * k) / (PROF - 1)); g[i * PROF + k] = groundYcpu(p, px, pz); }
       const [mx, mz] = beltPoint(b, L / 2), d = Math.hypot(mx - camera.position.x, mz - camera.position.z);

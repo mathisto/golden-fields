@@ -1,0 +1,227 @@
+// Distant trees as crowns, not walls (Matt, 2026-12-02: "green lumps on the horizon"). Beyond the real trees' range
+// every aspen bluff, field shelterbelt and farmyard tree row was a smooth shell or a flat wall; a 10 m crown 2 km off
+// is still ~13 px wide at 5120, so the skyline must break into crowns with sky between their tops.
+// One camera-facing quad per tree (cylindrical: trunks stay vertical), placed by the CPU where those shells stand:
+// around each bluff's edge and sparsely inside, along each belt's rows, along each yard's three rows. The fragment
+// draws a crown of overlapping lobes, each a little sphere lit by the sun (sunlit side, shadowed side, translucent
+// when backlit), darker toward the crown's base and inside, a trunk below; spruce are cones. Below a few pixels the
+// lobes merge into one soft mass (no sparkle without TAA). Aspen, ash and poplar hand over from the real trees at
+// 300-350 m; spruce, caragana and the yard rows (which have no real trees) start at ~80 m.
+import * as THREE from 'three/webgpu';
+import {
+  float, vec2, vec3, vec4, sin, cos, max, min, abs, mix, select, step, smoothstep, normalize, cross, dot, length, Fn, varying,
+  attributeArray, storage, instanceIndex, vertexIndex, uint, cameraPosition, cameraProjectionMatrix, screenSize,
+  positionWorld, fract, fwidth, sqrt, color, Loop, int, If, Discard,
+} from 'three/tsl';
+import { shade } from './light.js';
+import { groundYcpu } from './road.js';
+import { listBluffs, edgeCpu } from './bluff.js';
+import { beltsAt, BELT_SPECIES, beltPoint } from './shelterbelts.js';
+import { yardOfCpu, Q, YARD } from './landcover.js';
+import { hash2 } from './noise.js';
+import { palette } from './palette.js';
+
+const MAXT = 32768;
+const RANGE = 5500;
+const U32 = 4294967296;
+// kinds: 0 aspen (bluffs), 1 ash/elm, 2 poplar, 3 spruce, 4 caragana / yard hedge
+const KINDS = 5;
+
+function h01(a, b, c) {
+  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+export function createFarTrees(u) {
+  const group = new THREE.Group();
+  const arrs = [0, 1].map(() => attributeArray(MAXT, 'vec4'));
+  const [r0, r1] = arrs.map((a) => storage(a.value, 'vec4', MAXT).toReadOnly().element(instanceIndex));
+  // r0 (x, ground y, z, height), r1 (crown radius, kind, seed 0..1, near fade start m)
+  const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+  mat.alphaToCoverage = true;
+  {
+    const H = r0.w, R = r1.x, kind = r1.y, seed = r1.z, near = r1.w;
+    const root = r0.xyz;
+    const toCam = cameraPosition.sub(root);
+    const dist = length(toCam.xz).max(1);
+    const fwd = vec3(toCam.x, 0, toCam.z).div(dist); // horizontal, toward the camera
+    const rgt = vec3(fwd.z, 0, fwd.x.negate());
+    // pixel clamp: a crown never narrower than ~2 px
+    const wpp = length(toCam).mul(2).div(cameraProjectionMatrix.element(1).y.mul(screenSize.y));
+    const grow = max(float(1), wpp.mul(2).div(R.mul(2)));
+    const vid = vertexIndex.toUint();
+    const cu = float(vid.mod(uint(2))).mul(2).sub(1), cv = float(vid.div(uint(2)));
+    const halfW = R.mul(1.18).mul(grow);
+    const pos = root.add(rgt.mul(cu.mul(halfW))).add(vec3(0, cv.mul(H.mul(1.04)).mul(grow), 0));
+    // the near fade: crowns hand over from real trees (or appear) over 50 m
+    const fadeIn = smoothstep(near, near.add(50), dist);
+    mat.positionNode = select(fadeIn.greaterThan(0.001), pos, vec3(0, -1e5, 0));
+    const vUV = varying(vec2(cu.mul(1.18), cv.mul(1.04))); // x in crown radii, y in tree heights
+    const vRH = varying(R.div(H)), vKind = varying(kind), vSeed = varying(seed), vFade = varying(fadeIn);
+    const vRgt = varying(rgt), vFwd = varying(fwd);
+    const cAspen = color(palette.aspenLeaf);
+    mat.colorNode = Fn(() => {
+      const uv = vUV;
+      const k = vKind;
+      const isCone = step(2.5, k).mul(step(k, 3.5));
+      const cb = select(k.lessThan(0.5), float(0.42), select(k.lessThan(3.5), float(0.3), float(0.05))); // crown base
+      // crown space: x in radii, y in radii from the crown's middle
+      const rh = vRH;
+      const midY = cb.add(float(1).sub(cb).mul(0.5));
+      const halfH = float(1).sub(cb).mul(0.5).div(rh); // crown half height in radii
+      const cx = uv.x, cy = uv.y.sub(midY).div(rh);
+      // lobes: 7 spheres at hashed spots inside the crown ellipse; the frontmost one under the pixel shades it
+      const fw = fwidth(cx).add(fwidth(cy)).mul(0.5).max(1e-4);
+      const best = float(-1).toVar(), nrm = vec3(0, 0, 1).toVar(), cov = float(0).toVar();
+      Loop({ start: int(0), end: int(7), type: 'int' }, ({ i }) => {
+        const fi = float(i);
+        const a = fract(sin(vSeed.mul(91.7).add(fi.mul(12.9))).mul(43758.5)), b = fract(sin(vSeed.mul(47.3).add(fi.mul(78.2))).mul(24634.6));
+        const c = fract(sin(vSeed.mul(13.1).add(fi.mul(37.7))).mul(9631.3));
+        const lr = mix(0.42, 0.62, c);
+        const lx = a.sub(0.5).mul(float(2).sub(lr.mul(2))).mul(0.9);
+        const ly = b.sub(0.5).mul(halfH.mul(2).sub(lr.mul(2)).max(0)).add(select(fi.lessThan(0.5), halfH.sub(lr).mul(0.7), float(0)));
+        const d = vec2(cx.sub(lx), cy.sub(ly));
+        const r = length(d).div(lr);
+        const inside = smoothstep(float(1).add(fw.mul(1.5).div(lr)), float(1).sub(fw.mul(1.5).div(lr)), r);
+        const z = sqrt(max(float(1).sub(r.mul(r)), 0)).mul(lr).add(c.mul(0.2)); // depth toward us
+        If(inside.greaterThan(0.01).and(z.greaterThan(best)), () => {
+          best.assign(z);
+          nrm.assign(vec3(d.x.div(lr), d.y.div(lr), sqrt(max(float(1).sub(r.mul(r)), 0.05))));
+        });
+        cov.assign(max(cov, inside));
+      });
+      // spruce: a narrow cone with a ragged edge instead of lobes
+      const coneT = uv.y.sub(cb).div(float(1).sub(cb)); // 0 at the base, 1 at the tip
+      const coneR = float(1).sub(coneT).mul(0.95);
+      const rag = fract(sin(uv.y.mul(57.0).add(vSeed.mul(9.1))).mul(4375.5)).mul(0.25);
+      const coneCov = smoothstep(coneR.add(fw).add(0.02), coneR.sub(fw), abs(cx).add(rag.mul(coneR))).mul(step(0, coneT)).mul(step(coneT, 1));
+      const crownCov = mix(cov, coneCov, isCone);
+      // far away the lobes are sub-pixel: one soft ellipse instead
+      const far = smoothstep(0.08, 0.2, fw);
+      const ell = smoothstep(float(1).add(fw), float(1).sub(fw), length(vec2(cx, cy.div(halfH.max(0.6)))));
+      const crown = mix(crownCov, max(crownCov, ell.mul(float(1).sub(isCone)).add(coneCov.mul(isCone))), far);
+      // the trunk below the crown (aspen white, others dark)
+      const trunkW = float(0.035).div(rh).add(fw);
+      const trunk = step(abs(cx), trunkW).mul(step(uv.y, cb.add(0.1)));
+      const alpha = max(crown, trunk).mul(vFade);
+      If(alpha.lessThan(0.02), () => { Discard(); });
+      // world normal of the lobe (billboard frame: x right, y up, z toward the camera); cones lean outward
+      const nCone = vec3(select(cx.lessThan(0), float(-0.8), float(0.8)), 0.45, 0.4);
+      const nl = normalize(mix(mix(nrm, vec3(0, 0.3, 1), far.mul(0.6)), nCone, isCone));
+      const N = normalize(vRgt.mul(nl.x).add(vec3(0, nl.y, 0)).add(vFwd.mul(nl.z)));
+      // color by kind with per-tree variation; darker toward the crown's base and its inside
+      const leaf = select(k.lessThan(0.5), cAspen, select(k.lessThan(1.5), cAspen.mul(vec3(0.95, 0.95, 0.85)),
+        select(k.lessThan(2.5), cAspen.mul(vec3(1.05, 1.08, 0.9)), select(k.lessThan(3.5), cAspen.mul(vec3(0.5, 0.62, 0.68)), cAspen.mul(vec3(0.9, 1.0, 0.8))))));
+      const vari = mix(0.8, 1.15, vSeed);
+      const ao = mix(0.55, 1, smoothstep(-1.2, 0.8, cy)).mul(mix(0.75, 1, nl.z));
+      const bark = select(k.lessThan(0.5), vec3(0.62, 0.6, 0.52), vec3(0.16, 0.14, 0.12));
+      const isTrunk = trunk.mul(float(1).sub(crown));
+      const base = mix(leaf.mul(vari).mul(ao), bark, isTrunk);
+      // coverage goes to alpha to coverage (MSAA): soft, stable edges without TAA
+      return vec4(shade(u, base, N, positionWorld, { translucent: float(0.35).mul(float(1).sub(isTrunk)) }), alpha);
+    })();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(4 * 3), 3));
+  geo.setIndex([0, 1, 2, 1, 3, 2]);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'far-trees';
+  mesh.frustumCulled = false;
+  mesh.count = 0;
+  group.add(mesh);
+
+  const stats = { trees: 0, bluffs: 0, belts: 0, yards: 0 };
+  const bl = [];
+  let key = '';
+  function follow(camera, p) {
+    group.visible = p.trees > 0.5 && (p.farTrees ?? 1) > 0;
+    if (!group.visible) return;
+    const cx = Math.round(camera.position.x / 150) * 150, cz = Math.round(camera.position.z / 150) * 150;
+    const kk = [cx, cz, p.seed, p.bluffs, p.bluffCell, p.bluffDensity, p.bluffRMin, p.bluffRMax, p.bluffElong, p.treeHeightMin,
+      p.treeHeightMax, p.shelterbelts, p.farmyards, p.farmDensity, p.road, p.roadX, p.valley, p.rail, p.treeRange, p.hillAmp].join('|');
+    if (kk === key) return;
+    key = kk;
+    const A0 = arrs[0].value.array, A1 = arrs[1].value.array;
+    let n = 0;
+    const nearReal = (p.treeRange ?? 350) - 50;
+    const put = (x, z, H, R, kind, seed, near) => {
+      if (n >= MAXT) return;
+      const d = Math.hypot(x - camera.position.x, z - camera.position.z);
+      if (d > RANGE || d < near - 5) return;
+      const i = n * 4;
+      A0[i] = x; A0[i + 1] = groundYcpu(p, x, z); A0[i + 2] = z; A0[i + 3] = H;
+      A1[i] = R; A1[i + 1] = kind; A1[i + 2] = seed; A1[i + 3] = near;
+      n++;
+    };
+    // bluffs: around the edge every ~6 m, a sparse inside on a jittered 10 m grid
+    listBluffs(p, cx, cz, RANGE, bl);
+    for (const b of bl) {
+      const c = Math.cos(b.rot), s = Math.sin(b.rot);
+      const ring = 2 * Math.PI * b.R * Math.sqrt((1 + b.aspect * b.aspect) / 2);
+      const m = Math.max(8, Math.round(ring / 6));
+      for (let k = 0; k < m; k++) {
+        const th = (k + h01(b.id, k, 3)) / m * 2 * Math.PI;
+        const e = edgeCpu(b.id, th) - 2.5 / b.R;
+        const lx = Math.cos(th) * e * b.R * b.aspect, lz = Math.sin(th) * e * b.R;
+        const r = h01(b.id, k, 7);
+        const H = b.H * (0.62 + 0.25 * r); // a bluff domes: younger, shorter suckers at its edge
+        put(b.cx + lx * c - lz * s, b.cz + lx * s + lz * c, H, H * (0.17 + 0.08 * h01(b.id, k, 9)), 0, h01(b.id, k, 11), nearReal);
+      }
+      for (let gx = -b.R * b.aspect; gx < b.R * b.aspect; gx += 10) for (let gz = -b.R; gz < b.R; gz += 10) {
+        const jx = gx + (h01(b.id + 7, Math.round(gx), Math.round(gz)) - 0.5) * 7, jz = gz + (h01(b.id + 9, Math.round(gx), Math.round(gz)) - 0.5) * 7;
+        const lx = jx / (b.R * b.aspect), lz = jz / b.R;
+        if (Math.hypot(lx, lz) > edgeCpu(b.id, Math.atan2(lz, lx)) * 0.82) continue;
+        const r = h01(b.id + 3, Math.round(jx), Math.round(jz));
+        const rad = Math.hypot(lx, lz);
+        const H = b.H * (0.78 + 0.32 * (1 - rad * rad)) * (0.9 + 0.2 * r);
+        put(b.cx + jx * c - jz * s, b.cz + jx * s + jz * c, H, H * 0.2, 0, r, nearReal);
+      }
+      stats.bluffs = bl.length;
+    }
+    // field shelterbelts: along each row every ~5 m (ash and poplar hand over from real trees; spruce, caragana do not)
+    if ((p.shelterbelts ?? 1) > 0) {
+      const belts = beltsAt(p, cx, cz, RANGE);
+      stats.belts = belts.length;
+      for (const b of belts) {
+        const S = BELT_SPECIES[b.sp], kind = [4, 1, 2, 3][b.sp];
+        const L = b.a1 - b.a0, step = b.sp === 0 ? 3.5 : 5;
+        const near = b.sp === 1 || b.sp === 2 ? nearReal : 80;
+        for (let s = 4; s < L - 4; s += step) {
+          const r = h01(b.id + 51, Math.round(s), 3);
+          const [x, z] = beltPoint(b, s + (r - 0.5) * 2);
+          const H = S.H * (0.8 + 0.35 * r);
+          put(x, z, H, b.sp === 3 ? H * 0.2 : Math.max(S.W * (0.75 + 0.4 * r), H * 0.2), kind, r, near);
+        }
+      }
+    }
+    // farmyard shelterbelts: the three rows along the lot's two outer sides (farmyards.js), spruce, deciduous, caragana
+    if (p.farmyards > 0.5) {
+      const R = RANGE * 0.8;
+      const q0 = Math.floor((cx - R) / Q), q1 = Math.floor((cx + R) / Q), s0 = Math.floor((cz - R) / Q), s1 = Math.floor((cz + R) / Q);
+      let yards = 0;
+      for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
+        const y = yardOfCpu(p, qi, qj);
+        if (!y || Math.hypot(y.ox - cx, y.oz - cz) > R) continue;
+        yards++;
+        const rnd = (k) => hash2(y.id % 1000003, k, 7) / U32;
+        const rows = [[3, 16 + 4 * rnd(1), 3], [9, 12 + 3 * rnd(2), 1], [15, 4.5, 4]];
+        for (const [d, h, kind] of rows) for (let a = 3; a < YARD - 3; a += kind === 4 ? 3 : 5.5) {
+          for (const side of [0, 1]) {
+            const r = h01(y.id + side * 17 + Math.round(d), Math.round(a), 5);
+            const la = a + (r - 0.5) * 2;
+            const x = side ? y.ox + y.sx * d : y.ox + y.sx * la, z = side ? y.oz + y.sz * la : y.oz + y.sz * d;
+            const H = h * (0.85 + 0.3 * r);
+            put(x, z, H, kind === 3 ? H * 0.2 : H * 0.24, kind, r, 80);
+          }
+        }
+      }
+      stats.yards = yards;
+    }
+    for (const a of arrs) a.value.needsUpdate = true;
+    mesh.count = n;
+    stats.trees = n;
+  }
+  function dispose() { geo.dispose(); mat.dispose(); }
+  return { group, follow, dispose, stats };
+}

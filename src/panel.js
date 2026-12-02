@@ -84,6 +84,7 @@ export function createPanel(app) {
   add(road, 'mirage', 0, 2, 0.05).name('road mirage');
   add(road, 'shelterbelts', 0, 3, 0.05).name('shelterbelts');
   add(road, 'cattle', 0, 2, 0.05).name('cattle');
+  add(road, 'farTrees', 0, 1, 1).name('distant tree crowns');
   add(road, 'waterfowl', 0, 2, 0.05).name('ducks on sloughs');
   add(road, 'roadFlowers', 0, 1.5, 0.05).name('ditch wildflowers');
   road.add(p, 'valley', { off: 0, on: 1 }).name('valley').onChange(on);

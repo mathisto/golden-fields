@@ -117,6 +117,7 @@ export const DEFAULTS = {
   cattle: 1, // herds on the grazed pastures (cattle.js; 0 = none, up to 2 = twice the herds)
   waterfowl: 1, // ducks, coots and broods on the sloughs (waterfowl.js; 0 = none)
   roadFlowers: 1, // July ditch wildflowers past the mown strip (ditchflowers.js; 0 = none, >1 = more clover)
+  farTrees: 1, // distant trees as lit crowns beyond the real trees (fartrees.js; 0 = the old shells and walls only)
   storms: 0, // EXPERIMENTAL, off: share of 70 km cells that grow a thunderstorm once every 4 h (storms.js)
   mirage: 1, // the hot-road mirage on sunny days (roadmesh.js)
   fences: 1, // pasture fences and the stop signs at grid-road crossings (roadside.js)

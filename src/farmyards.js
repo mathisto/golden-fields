@@ -134,7 +134,7 @@ export function createFarmyards(u) {
   function follow(camera, p) {
     group.visible = p.farmyards > 0.5 || p.rail > 0.5;
     const cx = Math.round(camera.position.x / 200) * 200, cz = Math.round(camera.position.z / 200) * 200;
-    const k = [cx, cz, p.seed, p.farmDensity, p.farmyards, p.hillAmp, p.hillWavelength, p.road, p.roadDivided, p.rail, p.railX, p.valley].join('|');
+    const k = [cx, cz, p.seed, p.farmDensity, p.farmyards, p.hillAmp, p.hillWavelength, p.road, p.roadDivided, p.rail, p.railX, p.valley, p.farTrees].join('|');
     if (k === key) return;
     key = k;
     for (const kd of Object.values(kinds)) kd.n = 0;
@@ -153,9 +153,10 @@ export function createFarmyards(u) {
       // shelterbelts along the two outer sides: spruce outside, deciduous, caragana inside
       // a shelterbelt seen whole is mostly shadowed interior foliage: dark, like the bluffs
       const rows = [[3, 16 + 4 * rnd(1), [0.035, 0.06, 0.035]], [9, 12 + 3 * rnd(2), [0.07, 0.1, 0.045]], [15, 4.5, [0.1, 0.13, 0.06]]];
+      const hs = (p.farTrees ?? 1) > 0 ? 0.6 : 1; // under the crowns of fartrees.js the hedge is fill, not the skyline
       for (const [d, h, col] of rows) {
-        let [x, z] = W(YARD / 2, d); put('hedge', x, z, 0, YARD, h, 4.5, col, 0, 1, 0, p);
-        [x, z] = W(d, YARD / 2); put('hedge', x, z, Math.PI / 2, YARD, h, 4.5, col, 0, 1, 0, p);
+        let [x, z] = W(YARD / 2, d); put('hedge', x, z, 0, YARD, h * hs, 4.5, col, 0, 1, 0, p);
+        [x, z] = W(d, YARD / 2); put('hedge', x, z, Math.PI / 2, YARD, h * hs, 4.5, col, 0, 1, 0, p);
       }
       // house with a gable roof
       const houseC = [[0.82, 0.8, 0.74], [0.78, 0.74, 0.62], [0.6, 0.66, 0.7], [0.85, 0.85, 0.85]][Math.floor(rnd(3) * 4)];
