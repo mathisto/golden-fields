@@ -77,6 +77,7 @@ export function createCanopy(u, groundH) {
   const cWheat = color(palette.cropWheat), cDurum = color(palette.cropDurum), cLentils = color(palette.cropLentils);
   const cPeas = color(palette.cropPeas), cFlax = color(palette.cropFlax), cPasture = color(palette.cropPasture);
   const cWeed = color(palette.ditchGreen);
+  const cFlaxBloom = color(palette.flaxBloom).mul(vec3(0.82, 0.92, 1.25)); // seen massed, the bloom reads more saturated
   const cHayStanding = color(palette.hayStanding), cStubble = color(palette.hayStubble), cWindrow = color(palette.hayWindrow);
   const cGravel = color(palette.gravel);
   const gap = color(palette.stalkGreen).mul(0.55);
@@ -104,8 +105,10 @@ export function createCanopy(u, groundH) {
     const pick = (i) => step(float(i).sub(0.5), f.crop).mul(step(f.crop, float(i).add(0.5)));
     // forage by hay state (landcover.js): pasture, standing hay, or stubble once cut
     const hayC = select(f.hay.lessThan(0.5), cPasture, select(f.hay.lessThan(1.5), cHayStanding, cStubble));
+    // flax in bloom: a pale blue sheet in the morning that thickens toward grazing angles (the flowers sit on top)
+    const flaxC = mix(cFlax, cFlaxBloom, u.flaxBloom.mul(mix(0.15, 0.45, pow(grazing, 2))).mul(mix(0.6, 1.4, hv)));
     let cropC = cWheat.mul(pick(1)).add(cDurum.mul(pick(2))).add(cLentils.mul(pick(3))).add(cPeas.mul(pick(4)))
-      .add(cFlax.mul(pick(5))).add(hayC.mul(pick(6)));
+      .add(flaxC.mul(pick(5))).add(hayC.mul(pick(6)));
     // windrows: 1.5 m ribbons of drying hay every WINDROW m along the field (headlands left clear), band-limited
     // like the tramlines; far away they average to their area share. Baled fields keep a faint trace of them.
     const sW = select(f.ns.greaterThan(0.5), p.x, p.z).div(WINDROW);

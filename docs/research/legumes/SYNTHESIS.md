@@ -31,8 +31,9 @@ Written 2026-12-02. The lead review at the top wins.
    shell, ribbons with lumps, ragged feet and clumped stalk shading within 150 m. Round bales (lane 2: 1.5-1.8 m
    across, 1.2-1.8 m wide) lie on the old windrow lines every 90-150 m, axis across the line, net-wrapped (lane 3
    recipe: diamond net, spiral cap, weathering), with blob shadows, out to 4 km. The bale view benches 4.2 ms.
-8. **Deferred**: soybeans (Manitoba only, and not in the crop mix yet), blue flax flowers that open in the morning
-   and drop by early afternoon (lane 2, eSask OPENED; a time-of-day effect).
+8. **Flax bloom (built)**: the flowers open in the morning and drop by early afternoon (lane 2, eSask OPENED); with no
+   clock, the sun's azimuth stands in for the time of day (open until ~190 deg, gone by 230).
+9. **Deferred**: soybeans (Manitoba only, and not in the crop mix yet).
 
 ## Adopted and rejected
 

@@ -12,6 +12,7 @@ export const palette = {
   cropLentils: 0x8a8e44, // low, pale yellow-green
   cropPeas: 0x4f7f2a, // bright green, flowering
   cropFlax: 0x5f7448, // gray-green (blue flowers close by midday)
+  flaxBloom: 0x7d8fc4, // flax petals, pale blue-violet (lane 2: Wikipedia, eSask); UNVERIFIED as a measured color
   cropPasture: 0x8a8650, // tan-green hay and pasture
   // hay (docs/research/legumes/SYNTHESIS.md, lane 2): UNVERIFIED, no measured colors in any source; tune against photos
   hayStanding: 0x5d7a35, // alfalfa and tame hay at bud: a deep, slightly blue green

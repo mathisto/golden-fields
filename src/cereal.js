@@ -64,12 +64,17 @@ export function createCereal(u, groundH) {
   // the head: the top third is a spike ~1.4 cm wide (flax: a small boll cluster); the stem below is thin
   const head = step(0.6, t);
   const pxW = length(toCam).mul(0.0006);
-  const wid = max(mix(float(0.0035), float(0.014), head).mul(widen), pxW).mul(float(1).sub(t.mul(0.25)));
+  // flax in bloom: about two stems in three carry an open flower (15-25 mm across, lane 2) instead of a boll
+  const bloomPick = hs(8);
+  const flower = isFlax.mul(step(bloomPick, 0.65)).mul(u.flaxBloom);
+  // the flower is a cap at the very tip: only the top vertex widens (to ~2.5 cm), so it reads as a blue dot on a stalk
+  const wid = max(mix(float(0.0035), float(0.014), head).mul(float(1).add(flower.mul(step(0.99, t)).mul(1.4))).mul(widen), pxW)
+    .mul(float(1).sub(t.mul(0.25)));
   mat.positionNode = select(alive, p.add(perp.mul(sideW.mul(wid))), vec3(0, -10000, 0));
 
-  const vHead = varying(head), vFlax = varying(isFlax), vCrop = varying(f.crop), vT = varying(t);
+  const vHead = varying(head), vFlax = varying(isFlax), vCrop = varying(f.crop), vT = varying(t), vFlower = varying(flower);
   const vN = varying(normalize(cross(perp, tangent).add(perp.mul(sideW).mul(0.5))));
-  const stemC = color(palette.cropWheat);
+  const stemC = color(palette.cropWheat), cBloom = color(palette.flaxBloom);
   mat.colorNode = Fn(() => {
     const N0 = normalize(vN);
     const Nn = select(dot(N0, cameraPosition.sub(positionWorld)).lessThan(0), N0.negate(), N0);
@@ -77,7 +82,7 @@ export function createCereal(u, groundH) {
     // July heads are still green (heading, not ripe): a little paler and yellower than the stems
     const headC = select(vFlax.greaterThan(0.5), stemC.mul(vec3(0.85, 0.95, 0.85)),
       select(vCrop.greaterThan(1.5), stemC.mul(vec3(1.05, 1.1, 1.0)), stemC.mul(vec3(1.18, 1.12, 0.85))));
-    const c = mix(stemC.mul(mix(0.6, 0.9, vT)), headC, vHead);
+    const c = mix(mix(stemC.mul(mix(0.6, 0.9, vT)), headC, vHead), cBloom, vFlower.mul(smoothstep(0.82, 0.92, vT)));
     return shade(u, c, Nn, positionWorld, { translucent: 0.3 });
   })();
 
