@@ -167,9 +167,9 @@ export const DEFAULTS = {
   treeLean: 0.04, // radians of whole-tree lean at 10 m/s (crown drag ~ U^0.9)
   treeSwayHz: 0.28, // free sway at 14 m height, scales ~1/H (UNVERIFIED for aspen)
   leafFlutterHz: 4, // aspen quaking (3-5 Hz is UNVERIFIED)
-  leafFlutter: 0.35, // radians of leaf spin per 3 m/s
+  leafFlutter: 0.12, // radians of leaf spin per 3 m/s
   leafSilver: 0.8, // share of leaves that flip to their pale undersides in a strong gust (T5)
-  leafCardSize: 1.0, // m, one card = a cluster of ~9 leaves
+  leafCardSize: 1.4, // m, one card = a cluster of ~9 leaves (1.4: fuller crowns, Matt 2026-12-02)
   leafScatter: 0.8, // m, how far clusters scatter off their twig
   crownNormals: 0.7, // 0 = card normals, 1 = crown-ellipsoid normals (spike S-T7)
   crownAO: 0.7, // darkening deep inside the crown (spike S-T7)

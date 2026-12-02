@@ -19,6 +19,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision | Where | How to change |
 | --- | --- | --- | --- |
+| 2026-12-02 | After Matt's feedback (the crowns strobed): leaf quake 0.35 -> 0.12 rad and only within ~60 m; the pale underside shows only in gust silvering, as a smooth share; leaf disks antialiased (alpha to coverage, no alpha test) and merged into one opaque blob per card when below ~2 px; leaf cards 1.4 m (fuller crowns). Live params leafFlutter and leafCardSize set to match | `trees.js`, state | leafFlutter, leafCardSize, leafSilver |
 | 2026-12-02 | Lamps light the ground once it is dark (-1 to -4 deg): 16 nearest yard/street lights within 1.2 km, 12 nearest headlights within 300 m; added after shade() so light.js is untouched | `nightpool.js` | nightLights 0 |
 | 2026-12-02 | Aurora as an option, off by default (rare in July this far south); curtains as analytic sheets, not lane 2's march (it grained) | `aurora.js` | aurora 0..4, auroraDist km |
 | 2026-12-02 | July ditch wildflowers past the mown 4 m strip: sweet clover bands (~1/3 of the ditch), rare alfalfa, scattered forbs. **This changes G1** (its ditch is in a clover band, ~1.5% of pixels) | `ditchflowers.js` | roadFlowers 0 restores G1 exactly |

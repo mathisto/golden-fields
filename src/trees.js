@@ -13,7 +13,7 @@ import * as THREE from 'three/webgpu';
 import {
   uint, float, vec2, vec3, cos, sin, max, min, clamp, mix, normalize, cross, dot, length, abs, pow, step, smoothstep,
   select, varying, vertexIndex, instanceIndex, cameraPosition, faceDirection, color, Fn, floor, fract, attributeArray,
-  storage, dFdx, dFdy,
+  storage, dFdx, dFdy, fwidth,
 } from 'three/tsl';
 import { palette } from './palette.js';
 import { shade } from './light.js';
@@ -223,8 +223,10 @@ export function createTrees(u) {
     const topP = T.bend(T.T2.sub(vec3(0, rc(6).mul(1.6), 0)).add(vec3(cos(ta), 0, sin(ta)).mul(rc(7).mul(T.crownR.mul(0.35)))));
     const local = select(isTop, topP, onTwig);
     // leaf quaking: the card spins about a tilted axis, fast, scaled by the wind (flattened petioles, research lane 5)
+    // (near the camera only: beyond ~60 m a sub-pixel flutter can only sparkle; Matt, 2026-12-02: the crowns strobed)
+    const camD = length(T.root.add(local).sub(cameraPosition));
     const quake = sin(u.time.mul(u.leafFlutterHz.mul(mix(0.8, 1.25, rc(8)))).mul(Math.PI * 2).add(rc(9).mul(6.283)))
-      .mul(u.leafFlutter).mul(T.w.speed.div(3).min(2));
+      .mul(u.leafFlutter).mul(T.w.speed.div(3).min(2)).mul(smoothstep(60, 20, camD));
     const nA = normalize(vec3(rc(10).sub(0.5), rc(11).mul(0.8).add(0.2), rc(12).sub(0.5)));
     const e1a = normalize(cross(nA, vec3(0.3, 0, 1)));
     const e2a = cross(nA, e1a);
@@ -251,25 +253,32 @@ export function createTrees(u) {
     const wd2 = vec2(u.windVec.x, u.windVec.y);
     const ripple = sin(dot(local.xz, wd2).mul(0.6).sub(u.time.mul(3.2)).add(rc(16).mul(0.8))).mul(0.18);
     const gustHere = T.w.gust.add(ripple);
-    const flip = step(rc(15), smoothstep(1.0, 1.45, gustHere).mul(u.leafSilver));
-    const vUnder = varying(max(clamp(abs(quake).mul(0.8), 0, 1), flip)); // a quaking or flipped leaf shows its pale underside
+    // a smooth share, not a per-card on/off: cards fading through their flip read as a flash running over the crown;
+    // the quake no longer shows the underside (it strobed every card at twice the quake rate)
+    const flip = smoothstep(rc(15).sub(0.2), rc(15).add(0.2), smoothstep(1.0, 1.45, gustHere).mul(u.leafSilver));
+    const vUnder = varying(flip.mul(0.8));
     leafMat.colorNode = Fn(() => {
       const c0 = mix(cLeaf, cLeafUnder.mul(1.15), vUnder.mul(0.75)).mul(vAO);
       return shade(u, c0, normalize(vN).mul(faceDirection), vPos, { translucent: 0.45 });
     })();
-    // a cluster of round leaves on the card: ~9 disks at hashed spots
+    // a cluster of round leaves on the card: ~9 disks at hashed spots, their edges a pixel wide (alpha to coverage
+    // antialiases them; the old hard cutout with alphaTest crawled as the cards moved). When the disks fall below
+    // ~2 px the card fades to one soft round blob of the same coverage: a far crown reads as foliage, not glitter.
     leafMat.opacityNode = Fn(() => {
+      const fw = fwidth(vUV.x).add(fwidth(vUV.y)).mul(0.5).max(1e-4);
       let m = float(0);
       for (let i = 0; i < 9; i++) {
         const hx = fract(sin(vCard.mul(12.9898 + i * 7.1).add(i * 3.7)).mul(43758.5453));
         const hy = fract(sin(vCard.mul(78.233 + i * 5.3).add(i * 1.9)).mul(24634.6345));
         const cpos = vec2(hx, hy).mul(1.4).sub(0.7);
         const rr = mix(0.22, 0.32, fract(hx.mul(7.3).add(hy)));
-        m = max(m, float(1).sub(step(rr, length(vUV.sub(cpos)))));
+        m = max(m, smoothstep(rr.add(fw), rr.sub(fw), length(vUV.sub(cpos))));
       }
-      return m;
+      // the blob: opaque, its edge lumpy from the same disks grown (a translucent blob dithered as a gray ghost)
+      const blob = max(smoothstep(0.95, 0.75, length(vUV)), m);
+      return mix(m, blob, smoothstep(0.18, 0.32, fw));
     })();
-    leafMat.alphaTest = 0.5;
+    leafMat.alphaTest = 0;
     leafMat.alphaToCoverage = true;
   }
   const leaves = new THREE.Mesh(templateGeometry(CARDS * 4, quadIndex(CARDS)), leafMat);
