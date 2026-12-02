@@ -11,6 +11,16 @@ When an entry turns into real research or a decision, link it from the topic's f
 
 ---
 
+## 2026-12-02 — Prairie sunset over canola (pasted image, stock photography, not saved)
+
+`sky` `light` `look` · looked at in full
+
+- Sun on the horizon in a molten orange band; purple-gray cumulus overhead with their undersides lit orange; a few
+  high wisps; the canola field in front gone dark green, flowers barely reading, a thin black line of trees and poles
+  on the horizon.
+- Test for the sky model: Preetham gives the orange band and the glow; the field must darken when backlit (ambient
+  falls with the sun). Cloud undersides lit from below at sunset are not modeled yet (our clouds are a 2D layer).
+
 ## 2026-12-02 — Five prairie reference photos (pasted images, stock photography, not saved)
 
 `look` `sky` `roads` `terrain` `trees` `structures` `water` · looked at in full. Takeaways only; the images stay out

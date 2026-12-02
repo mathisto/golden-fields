@@ -15,11 +15,25 @@ export const DEFAULTS = {
   gustSpeed: 5, // m/s
   windDir: 30, // degrees, direction the wind blows toward
   // light
-  sunElevation: 35, // degrees
+  sunElevation: 35, // degrees (0-3 for sunset)
   sunAzimuth: 210, // degrees
   lighting: 0.6, // 0 = flat palette color, 1 = full lambert
   exposure: 1.0,
   fogDensity: 0.00035, // 1/m
+  // sky: Preetham atmosphere (three.js SkyMesh port) + a world-space cloud field that also casts the shadows
+  turbidity: 2.5, // haze; 2 = very clear, 10 = hazy
+  rayleigh: 1.2, // blue of the sky
+  mieCoefficient: 0.005, // glow around the sun
+  mieG: 0.8,
+  skyExposure: 1, // sky brightness relative to the ground
+  cloudCover: 0.45, // 0 = clear, 1 = overcast
+  cloudScale: 1100, // m, size of cloud features
+  cloudAlt: 1600, // m, cumulus base height
+  cloudSpeed: 8, // m/s, drift along the wind
+  cloudDensity: 1,
+  cloudHaze: 14000, // m, how fast distant clouds fade into haze
+  cirrus: 0.2, // high streaks
+  cloudShadowStrength: 0.7, // how dark cloud shadows are on the ground
   fov: 30, // vertical degrees; at 32:9 that is about 87 degrees horizontal
   groundPattern: 0, // 1 = the M0 gold/green test pattern, 0 = plain ground under the crop
   // canola (M1). Botany: 06-real-prairie.md 2.1. Branch numbers are UNVERIFIED starting points.

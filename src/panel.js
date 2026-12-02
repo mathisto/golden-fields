@@ -92,8 +92,23 @@ export function createPanel(app) {
   add(far, 'tiltEffect', -2, 2, 0.01).name('lean -> gold (signed)');
   add(far, 'tiltSheen', -1, 1, 0.01).name('lean -> brightness');
 
+  const sky = gui.addFolder('Sky');
+  add(sky, 'cloudCover', 0, 1, 0.01).name('cloud cover');
+  add(sky, 'cloudScale', 200, 5000, 10).name('cloud size (m)');
+  add(sky, 'cloudAlt', 300, 5000, 10).name('cloud height (m)');
+  add(sky, 'cloudSpeed', 0, 60, 0.5).name('cloud speed (m/s)');
+  add(sky, 'cloudDensity', 0, 3, 0.01).name('cloud density');
+  add(sky, 'cirrus', 0, 1, 0.01).name('cirrus');
+  add(sky, 'cloudShadowStrength', 0, 1, 0.01).name('cloud shadows');
+  add(sky, 'cloudHaze', 2000, 60000, 100).name('cloud haze (m)');
+  add(sky, 'turbidity', 1, 20, 0.1).name('haze (turbidity)');
+  add(sky, 'rayleigh', 0, 4, 0.01).name('blue (rayleigh)');
+  add(sky, 'mieCoefficient', 0, 0.1, 0.001).name('sun glow (mie)');
+  add(sky, 'mieG', 0, 0.999, 0.001).name('sun glow focus');
+  add(sky, 'skyExposure', 0.1, 4, 0.01).name('sky brightness');
+
   const light = gui.addFolder('Light');
-  add(light, 'sunElevation', 0, 90, 0.5);
+  add(light, 'sunElevation', -4, 90, 0.1).name('sun elevation (deg)');
   add(light, 'sunAzimuth', 0, 360, 1);
   add(light, 'lighting', 0, 1, 0.01);
   add(light, 'exposure', 0.2, 3, 0.01);

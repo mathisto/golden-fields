@@ -13,6 +13,8 @@ import { createCanopy } from './plant/canopy.js';
 import { pickTiles } from './plant/tiles.js';
 import { makeGround, roadD } from './road.js';
 import { createRoad } from './roadmesh.js';
+import { createSky, updateSkyUniforms } from './sky.js';
+import { shade } from './light.js';
 
 const SIZE = 8000; // m
 const SEGS = 800; // 10 m quads
@@ -40,13 +42,16 @@ export function createWorld(params) {
   u.plantCols = uniform(1);
   u.fadeR0 = uniform(12);
   u.roadMask = uniform(1);
+  u.skySunE = uniform(1000);
+  u.skyBetaR = uniform(new THREE.Vector3());
+  u.skyBetaM = uniform(new THREE.Vector3());
+  u.sunTint = uniform(new THREE.Color(1, 1, 1));
+  u.skyTint = uniform(new THREE.Color(1, 1, 1));
   u.fadeR1 = uniform(30);
   u.fadeR2 = uniform(60);
 
   const gold = color(palette.canolaGold);
   const green = color(palette.ditchGreen);
-  const horizon = color(palette.skyHorizon);
-  const zenith = color(palette.skyZenith);
 
   // --- terrain ---
   const mat = new THREE.MeshBasicNodeMaterial();
@@ -79,11 +84,7 @@ export function createWorld(params) {
     const sel = smoothstep(hv.sub(w), hv.add(w), coverage);
     const ground = color(palette.canolaGap);
     const base = mix(ground, mix(green, gold, sel), u.groundPattern);
-    const lambert = max(dot(N, u.sunDir), 0);
-    const lit = mix(float(1), lambert.mul(0.75).add(0.45), u.lighting);
-    const c = base.mul(lit).mul(u.exposure);
-    const fog = float(1).sub(exp(dist.mul(u.fogDensity).negate()));
-    return mix(c, horizon, fog);
+    return shade(u, base, N, positionWorld);
   })();
   const terrain = new THREE.Mesh(flatGrid(), mat);
   terrain.frustumCulled = false;
@@ -97,15 +98,9 @@ export function createWorld(params) {
   const road = createRoad(u, H);
   scene.add(road.mesh);
 
-  // --- sky dome, follows the camera ---
-  const skyMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false });
-  skyMat.colorNode = Fn(() => {
-    const y = clamp(normalize(positionLocal).y, 0, 1);
-    return mix(horizon, zenith, pow(y, 0.45));
-  })();
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(15000, 48, 24), skyMat);
-  sky.renderOrder = -1;
-  sky.frustumCulled = false;
+  // --- sky dome (atmosphere + clouds), follows the camera ---
+  const skyDome = createSky(u);
+  const sky = skyDome.mesh;
   scene.add(sky);
 
   let lastParams = params;
@@ -117,9 +112,28 @@ export function createWorld(params) {
     u.sunDir.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
     const wd = (p.windDir * Math.PI) / 180;
     u.windVec.value.set(Math.sin(wd), Math.cos(wd));
+    updateSkyUniforms(u, p);
+    sunTints(p);
     canola.apply(p);
     canopy.apply(p);
     road.apply(p);
+  }
+
+  // Sun and sky tints for surfaces: the sun reddens and dims toward the horizon (Preetham extinction along the sun
+  // path, normalized to 1 at high sun); the ambient follows a little. Approximate, CPU side, once per frame.
+  function sunTints(p) {
+    const el = Math.max(p.sunElevation, 0.1) * Math.PI / 180;
+    const za = Math.PI / 2 - el;
+    const inv = 1 / (Math.cos(za) + 0.15 * Math.pow(Math.max(93.885 - za * 180 / Math.PI, 0.01), -1.253));
+    const b = u.skyBetaR.value, m = u.skyBetaM.value;
+    const ref = [b.x * 8400 + m.x * 1250, b.y * 8400 + m.y * 1250, b.z * 8400 + m.z * 1250]; // zenith path
+    const ex = [0, 1, 2].map((i) => Math.exp(-([b.x, b.y, b.z][i] * 8400 + [m.x, m.y, m.z][i] * 1250) * inv + ref[i]));
+    const fade = Math.min(1, Math.max(0, p.sunElevation / 6 + 0.15)); // sun drops below the horizon
+    u.sunTint.value.setRGB(ex[0] * fade, ex[1] * fade, ex[2] * fade);
+    // ambient (sky) light falls with the sun: a backlit sunset field goes dark green, as in Matt's sunset reference
+    const s = Math.min(1, Math.max(0, (p.sunElevation + 2) / 27));
+    const a = 0.22 + 0.78 * s * s * (3 - 2 * s);
+    u.skyTint.value.setRGB(a * (0.92 + 0.08 * ex[0]), a * (0.95 + 0.05 * ex[1]), a);
   }
 
   // Called right before every render with the camera about to render (live view, shot, bench).
@@ -129,7 +143,7 @@ export function createWorld(params) {
   }
 
   function dispose() {
-    mat.dispose(); sky.geometry.dispose(); skyMat.dispose(); canola.dispose(); canopy.dispose(); road.dispose();
+    mat.dispose(); skyDome.dispose(); canola.dispose(); canopy.dispose(); road.dispose();
   }
 
   return { scene, apply, follow, dispose, canola };
