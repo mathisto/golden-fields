@@ -160,8 +160,7 @@ At 1/16 of the pixels the same view is 2.0 ms, so the frame is now mostly pixel 
 `fields.bench()` reports `drawn` (GPU readback of live plants per ring) and `computeMs`, and `cpuMsMedian`: the
 world's apply + follow per frame on the CPU, which the GPU timings cannot see (until 2026-12-02 the canola tile picker
 spent ~6 ms of CPU per frame behind a 5 ms GPU frame, holding the live page at 64 fps). Views: G1 1.8 ms, TG1 1.6, S1
-1.9, K1 1.8. `cam` must be an object `{x, z, h, yaw, pitch}`; an array is silently ignored (the shot then uses the
-live camera).
+1.9, K1 1.8. `cam` is an object `{x, z, h, yaw, pitch}` or the URL's array `[x, z, h, yaw, pitch]`.
 `fields.status().shaderErrors` lists WGSL compile errors once each, with the source line (gpu.js wraps
 `createShaderModule`). If the console fills with "Invalid ComputePipeline ... due to a previous error" after a hot
 reload, reload the page: a broken pipeline from an earlier edit can survive on the persistent device.

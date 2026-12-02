@@ -82,7 +82,11 @@ export function createBridge(app) {
       Object.assign(state.cam, g.cam); if (g.set) Object.assign(state.params, g.set);
       state.t = g.t; state.golden = opts.golden;
     }
-    if (opts.cam) { Object.assign(state.cam, opts.cam); state.golden = null; }
+    if (opts.cam) {
+      // also the URL's array form [x, z, h, yaw, pitch] (an array was silently ignored)
+      const c = Array.isArray(opts.cam) ? { x: opts.cam[0], z: opts.cam[1], h: opts.cam[2], yaw: opts.cam[3], pitch: opts.cam[4] } : opts.cam;
+      Object.assign(state.cam, c); state.golden = null;
+    }
     if (opts.set) for (const [k, v] of Object.entries(opts.set)) {
       if (!(k in state.params)) throw new Error(`unknown param "${k}". Known: ${Object.keys(state.params).join(', ')}`);
       state.params[k] = Number(v);
