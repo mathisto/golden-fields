@@ -180,6 +180,12 @@ cloud weather map re-centers every 8 km of drift.
   `atmosphere.js`, `clouds.js` shadow) changes every material's text and recompiles all 25: 3-6 s. Measured
   2026-12-02. Making `windAt` an Fn layout did not shrink the shaders (the aspen size is its own geometry code) and
   was reverted.
+- **Hot-reload cache (2026-12-03 run).** `src/hot.js` caches every system across reloads, keyed by its factory
+  function (new exactly when its module or anything it imports re-executes) and by the shared objects it holds
+  (`u`, `u.atmo`, `u.clouds`). `u` persists on `window.__fieldsU`. Ownership is counted, so the old world never
+  disposes what the new one reuses. Measured: an edit to `world.js` 86 ms, `cars.js` 117 ms, `trees.js` 171 ms
+  (were ~1.0-1.2 s); a shared module (`light.js`) still rebuilds everything, 0.8 s with warm pipelines. A system
+  whose constructor reads a param keeps the old value until its module changes: put param reads in `apply`.
 - A JavaScript `-node.x` is NaN in WGSL (an invalid pipeline, and the frame silently stops updating). Use
   `.negate()`. The console shows it; `shaderErrors` may not if it was cleared.
 

@@ -16,6 +16,7 @@ import { createRoad } from './roadmesh.js';
 import { createSky } from './sky.js';
 import { createAtmosphere, sunTintCpu } from './atmosphere.js';
 import { createClouds } from './clouds.js';
+import { hot, release } from './hot.js';
 import { createDitchGrass } from './ditchgrass.js';
 import { createCars } from './cars.js';
 import { createPowerLines } from './powerlines.js';
@@ -46,37 +47,40 @@ function flatGrid() {
 
 export function createWorld(params, renderer) {
   const scene = new THREE.Scene();
-  const u = {};
-  for (const [k, v] of Object.entries(params)) u[k] = uniform(v);
-  u.time = uniform(0);
-  u.sunDir = uniform(new THREE.Vector3(0, 1, 0));
-  u.windVec = uniform(new THREE.Vector2(1, 0));
-  u.windNow = uniform(0); // mean canopy-top speed now (m/s), wind clock
-  u.windTravel = uniform(0); // meters the air has traveled since t = 0, wind clock
-  u.hubVec = uniform(new THREE.Vector2(1, 0)); // wind direction at hub height (veered)
-  u.cloudVec = uniform(new THREE.Vector2(1, 0)); // wind direction at cloud level
-  u.cloudDrift = uniform(new THREE.Vector2(0, 0)); // cloud displacement since t = 0 (m)
-  u.plantCount = uniform(1);
-  u.plantCols = uniform(1);
-  u.fadeR0 = uniform(12);
-  u.roadMask = uniform(1);
-  u.floretSlots = uniform(24);
-  u.camPos = uniform(new THREE.Vector3()); // the camera about to render, for compute passes
-  u.roadOff = uniform(0); // m, carriageway offset (0 = undivided)
-  u.cerealX0 = uniform(0); u.cerealZ0 = uniform(0); // m, corner of the cereal-heads grid
-  u.poleZ0 = uniform(0); // m, first power pole along the road (camera-following)
-  u.bluffShadowLen = uniform(20); // m, reach of bluff shadows on the canola
-  u.grassZ0 = uniform(0); // m, first ditch-grass row along the road (camera-following, grid-snapped)
-  u.podSlots = uniform(8);
-  u.rotorAngle = uniform(0);
-  u.atmoCamR = uniform(6360.01); // km, camera radius for the atmosphere LUTs
-  u.atmo = createAtmosphere(u); // not a uniform: the LUTs and their lookups, shared by every material
-  u.weatherOrigin = uniform(new THREE.Vector2()); // m, cloud-space corner of the weather texture
-  u.clouds = createClouds(u); // the cumulus slab and its shadows, shared the same way
-  u.sunTint = uniform(new THREE.Color(1, 1, 1));
-  u.skyTint = uniform(new THREE.Color(1, 1, 1));
-  u.fadeR1 = uniform(30);
-  u.fadeR2 = uniform(60);
+  // the uniforms persist across hot reloads (systems reused from the cache keep reading them); new params are added
+  const u = (window.__fieldsU ??= {});
+  for (const [k, v] of Object.entries(params)) { if (u[k]) u[k].value = v; else u[k] = uniform(v); }
+  u.time ??= uniform(0);
+  u.sunDir ??= uniform(new THREE.Vector3(0, 1, 0));
+  u.windVec ??= uniform(new THREE.Vector2(1, 0));
+  u.windNow ??= uniform(0); // mean canopy-top speed now (m/s), wind clock
+  u.windTravel ??= uniform(0); // meters the air has traveled since t = 0, wind clock
+  u.hubVec ??= uniform(new THREE.Vector2(1, 0)); // wind direction at hub height (veered)
+  u.cloudVec ??= uniform(new THREE.Vector2(1, 0)); // wind direction at cloud level
+  u.cloudDrift ??= uniform(new THREE.Vector2(0, 0)); // cloud displacement since t = 0 (m)
+  u.plantCount ??= uniform(1);
+  u.plantCols ??= uniform(1);
+  u.fadeR0 ??= uniform(12);
+  u.roadMask ??= uniform(1);
+  u.floretSlots ??= uniform(24);
+  u.camPos ??= uniform(new THREE.Vector3()); // the camera about to render, for compute passes
+  u.roadOff ??= uniform(0); // m, carriageway offset (0 = undivided)
+  u.cerealX0 ??= uniform(0); u.cerealZ0 = uniform(0); // m, corner of the cereal-heads grid
+  u.poleZ0 ??= uniform(0); // m, first power pole along the road (camera-following)
+  u.bluffShadowLen ??= uniform(20); // m, reach of bluff shadows on the canola
+  u.grassZ0 ??= uniform(0); // m, first ditch-grass row along the road (camera-following, grid-snapped)
+  u.podSlots ??= uniform(8);
+  u.rotorAngle ??= uniform(0);
+  u.atmoCamR ??= uniform(6360.01); // km, camera radius for the atmosphere LUTs
+  u.atmo = hot(createAtmosphere, [u], () => createAtmosphere(u)); // not a uniform: the LUTs and their lookups, shared by every material
+  u.weatherOrigin ??= uniform(new THREE.Vector2()); // m, cloud-space corner of the weather texture
+  u.clouds = hot(createClouds, [u, u.atmo], () => createClouds(u));
+  const D = [u, u.atmo, u.clouds]; // what a cached system may hold on to
+  const myAtmo = u.atmo, myClouds = u.clouds; // this world's own references (u is shared with the next world) // the cumulus slab and its shadows, shared the same way
+  u.sunTint ??= uniform(new THREE.Color(1, 1, 1));
+  u.skyTint ??= uniform(new THREE.Color(1, 1, 1));
+  u.fadeR1 ??= uniform(30);
+  u.fadeR2 ??= uniform(60);
 
   const gold = color(palette.canolaGold);
   const green = color(palette.ditchGreen);
@@ -120,18 +124,18 @@ export function createWorld(params, renderer) {
   scene.add(terrain);
 
   // --- canola ---
-  const canola = createCanola(u, H);
+  const canola = hot(createCanola, D, () => createCanola(u, H));
   scene.add(canola.group);
-  const canopy = createCanopy(u, H);
+  const canopy = hot(createCanopy, D, () => createCanopy(u, H));
   canopy.mesh.name = 'far-canopy';
   scene.add(canopy.mesh);
-  const road = createRoad(u, H);
-  const ditch = createDitchGrass(u, H);
-  const cars = createCars(u);
-  const power = createPowerLines(u, H);
-  const sloughs = createSloughs(u, H);
-  const yards = createFarmyards(u);
-  const cereal = createCereal(u, H);
+  const road = hot(createRoad, D, () => createRoad(u, H));
+  const ditch = hot(createDitchGrass, D, () => createDitchGrass(u, H));
+  const cars = hot(createCars, D, () => createCars(u));
+  const power = hot(createPowerLines, D, () => createPowerLines(u, H));
+  const sloughs = hot(createSloughs, D, () => createSloughs(u, H));
+  const yards = hot(createFarmyards, D, () => createFarmyards(u));
+  const cereal = hot(createCereal, D, () => createCereal(u, H));
   road.mesh.name = 'road';
   scene.add(road.mesh);
   scene.add(ditch.mesh);
@@ -140,15 +144,15 @@ export function createWorld(params, renderer) {
   scene.add(sloughs.mesh);
   scene.add(yards.group);
   scene.add(cereal.mesh);
-  const turbines = createTurbines(u);
+  const turbines = hot(createTurbines, D, () => createTurbines(u));
   scene.add(turbines.group);
-  const trees = createTrees(u);
+  const trees = hot(createTrees, D, () => createTrees(u));
   scene.add(trees.group);
-  const bluffs = createBluffShells(u, H);
+  const bluffs = hot(createBluffShells, D, () => createBluffShells(u, H));
   scene.add(bluffs.mesh);
 
   // --- sky dome (atmosphere + clouds), follows the camera ---
-  const skyDome = createSky(u);
+  const skyDome = hot(createSky, D, () => createSky(u));
   const sky = skyDome.mesh;
   sky.name = 'sky';
   scene.add(sky);
@@ -227,7 +231,8 @@ export function createWorld(params, renderer) {
   }
 
   function dispose() {
-    mat.dispose(); skyDome.dispose(); u.atmo.dispose(); u.clouds.dispose(); ditch.dispose(); cars.dispose(); power.dispose(); sloughs.dispose(); yards.dispose(); cereal.dispose(); canola.dispose(); canopy.dispose(); road.dispose(); turbines.dispose(); trees.dispose(); bluffs.dispose();
+    mat.dispose();
+    for (const sys of [skyDome, ditch, cars, power, sloughs, yards, cereal, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
   }
 
   // passes that must run before the scene renders at a given size (the half-resolution clouds); every render path
