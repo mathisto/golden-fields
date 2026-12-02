@@ -162,13 +162,16 @@ export function createCattle(u) {
         select(k.lessThan(2.5), vec3(...COATS[2].body), select(k.lessThan(3.5), vec3(...COATS[3].body), vec3(...COATS[4].body)))));
       // white faces (Hereford, baldie): the front of the head; Herefords also white underneath and on the lower legs
       const whiteFace = step(1.5, k).mul(step(k, 2.5)).add(step(3.5, k));
-      const face = step(0.5, vPart).mul(step(vPart, 1.5)).mul(step(1.1, vL.z)).mul(step(0.8, vL.y)).mul(whiteFace);
+      const face = step(0.5, vPart).mul(step(vPart, 1.5)).mul(step(0.95, vL.z)).mul(step(0.8, vL.y)).mul(whiteFace); // the whole face, poll to muzzle
       const here = step(1.5, k).mul(step(k, 2.5));
       const belly = step(vPart, 0.5).mul(step(vL.y, 0.8)).mul(here);
       const sock = step(1.5, vPart).mul(step(vPart, 5.5)).mul(step(vL.y, 0.25)).mul(here);
       const white = vec3(0.72, 0.7, 0.64);
       const hoof = step(1.5, vPart).mul(step(vPart, 5.5)).mul(step(vL.y, 0.06));
       let col = mix(mix(body, white, max(face, max(belly, sock))), vec3(0.04, 0.035, 0.03), hoof);
+      // the nose: a dark (pinkish on white faces) muzzle at the head's tip, so a white face does not read as a snout
+      const nose = step(0.5, vPart).mul(step(vPart, 1.5)).mul(step(1.27, vL.z));
+      col = mix(col, mix(vec3(0.06, 0.05, 0.05), vec3(0.32, 0.22, 0.22), whiteFace), nose);
       // a summer coat's sheen: a broad highlight along the back toward the sun (what shapes a black cow in sunlight)
       const V = normalize(cameraPosition.sub(p)), H = normalize(V.add(u.sunDir));
       col = col.add(vec3(0.16, 0.15, 0.14).mul(max(dot(N, H), 0).pow(6)).mul(float(1).sub(hoof)));
