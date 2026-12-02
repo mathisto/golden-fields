@@ -12,6 +12,7 @@ Everything we have learned, so no research is done twice. Each topic folder hold
 | Cars on Highway 1 | `docs/research/cars/` | D v1 built: traffic field, body template, wheels, shadows; divided highway next |
 | Land cover: crops, farmyards, lines | `docs/research/landcover/` | v1 built: crop patchwork on the survey grid, power line; sloughs, grid roads, farmyards next |
 | Low crops: peas, lentils, flax, hay | `docs/research/legumes/` | pea and lentil tops, hay (windrows, round bales), morning flax bloom built; soybeans open |
+| Valley country (Qu'Appelle-like) | `docs/research/valleys/` | built: valley field, road coulee, lakes, woods and native grass on the walls; real trees near, diagonal descent open |
 
 Other records:
 

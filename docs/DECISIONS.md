@@ -19,6 +19,9 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision | Where | How to change |
 | --- | --- | --- | --- |
+| 2026-12-02 | A Qu'Appelle-like valley north of the hero quarters (z 3.9 km, 120 m deep, 2 km wide, 800 m floor), lakes on its floor, coulees every ~1.1 km | `valley.js`, `lakes.js` | Land panel: valley; valleyZ/Depth/Width/Floor |
+| 2026-12-02 | Highway 1 crosses the valley in a road coulee at a 5.5% grade instead of curving down the wall | `valley.js` GRADE, ROAD_* | a diagonal descent is the alternative (SYNTHESIS 4) |
+| 2026-12-02 | Valley walls: north-facing aspen woods, south-facing native grass; no crops on the walls | `landcover.js` valleyCover, `canopy.js` | the rule in landcover.js |
 | 2026-12-02 | Sprayer wheel tracks in canola: pairs 3.05 m apart every 36.6 m (120 ft boom, UNVERIFIED), with the field's seeding direction; no plants in a ~0.6 m track; far, dark lines that fade at grazing angles | `landcover.js` trackDist, `canola.js`, `canopy.js` | BOOM and GAUGE in landcover.js |
 | 2026-12-02 | Flax blooms in the morning: open while the sun is east of ~190 deg azimuth, gone by 230 (lane 2: petals drop by early afternoon); near, two stems in three carry a blue cap; far, a lavender haze that thickens at grazing angles. Matt's live azimuth 195 shows a partial bloom | `world.js` flaxBloom, `cereal.js`, `canopy.js` | the azimuth ramp in sunTints |
 | 2026-12-02 | Car lamps: daytime running lights by day (Canada), heads and tails full on as the sun drops below 10 deg; additive glow sprites at least ~2 px so distant traffic reads as paired lights | `cars.js`, `world.js` lightsOn | the ramp in sunTints; glow size in cars.js |
