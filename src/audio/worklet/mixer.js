@@ -106,6 +106,34 @@ let TAP_BAND = 0;
 for (let k = 1; k < 2048; k++) { const f = (k / 2048) * (SR / 2); TAP_BAND += power(TAP_HP, f) * power(TAP_LP, f); }
 TAP_BAND /= 2048;
 
+// Vehicle voice (kind 5, sound M4): CNOSSOS-EU road traffic sources (Directive (EU) 2015/996, Appendix F Table F-1,
+// research sound/04 §7, VERIFIED table): per octave 63 Hz-8 kHz, rolling L_WR = A_R + B_R lg(v / 70) and propulsion
+// L_WP = A_P + B_P (v - 70) / 70, summed. The octaves are grouped into four noise bands (63-250, 500, 1-2k, 4-8k) whose
+// power is exact (each filter's mean |H|^2 measured below) and each band loses its own center frequency's air
+// absorption, so a far truck keeps its low roar and loses its tire hiss. Heavy vehicles add a diesel firing tone
+// (six cylinders, four-stroke: rpm / 20 Hz, cruising ~1,400 rpm at 105 km/h, UNVERIFIED) and two harmonics, carved
+// out of the low band. Gravel (class + 10) adds 4 dB above 1 kHz (UNVERIFIED by ear). Lp at 1 m = Lw - 8 (a point
+// source over reflecting pavement; research sound/04 §7).
+const CN = {
+  1: { AR: [79.7, 85.7, 84.5, 90.2, 97.3, 93.9, 84.1, 74.3], BR: [30, 41.5, 38.9, 25.7, 32.5, 37.2, 39, 40],
+    AP: [94.5, 89.2, 88, 85.9, 84.2, 86.9, 83.3, 76.1], BP: [-1.3, 7.2, 7.7, 8, 8, 8, 8, 8] },
+  3: { AR: [87, 91.7, 94.1, 100.7, 100.8, 94.3, 87.1, 82.5], BR: [30, 33.5, 31.3, 25.4, 31.8, 37.1, 38.6, 40.6],
+    AP: [104.4, 100.6, 101.7, 101, 100.1, 95.9, 91.3, 85.3], BP: [0, 3, 4.6, 5, 5, 5, 5, 5] },
+};
+const VB = [[0, 1, 2], [3], [4, 5], [6, 7]], VBF = [125, 500, 1400, 5600], VBQ = [0.5, 1.4, 0.9, 0.9];
+const VBQS = VBF.map((f, i) => bandpass(f, VBQ[i]));
+const VBU = VBQS.map((q) => { let m = 0; for (let k = 1; k < 2048; k++) m += power(q, (k / 2048) * (SR / 2)); return 1 / Math.sqrt(m / 2048 / 3); });
+function vehicleBands(cls, kmh) { // Pa^2 at 1 m per band (flat), and the tone's power
+  const c = CN[cls % 10 === 3 ? 3 : 1], v = Math.max(kmh, 20), oct = [];
+  for (let i = 0; i < 8; i++) oct.push(10 ** ((c.AR[i] + c.BR[i] * Math.log10(v / 70) - 8) / 10) + 10 ** ((c.AP[i] + c.BP[i] * (v - 70) / 70 - 8) / 10));
+  if (cls >= 10) for (let i = 4; i < 8; i++) oct[i] *= 2.5;
+  const pw = VB.map((g) => g.reduce((t, i) => t + oct[i], 0) * P0 * P0);
+  let tone = 0;
+  if (cls % 10 === 3) { tone = pw[0] * 0.5; pw[0] -= tone; }
+  return { pw, tone, f: cls % 10 === 3 ? (1400 * Math.min(1.2, v / 105)) / 20 : 0 };
+}
+const TONE_H = [[1, 0.55], [2, 0.3], [3, 0.15]]; // firing harmonics' power shares
+
 class Voice { // one noise voice: two biquads of state, glided level, pan angle and low-pass multiplier
   constructor(k) { this.k = k; this.z = new Float64Array(8); this.lev = 0; this.th = Math.PI / 4; this.m = 0; this.kind = -1; this.l = null; }
 }
@@ -210,7 +238,7 @@ class Mixer extends AudioWorkletProcessor {
       const dt = w0 - tSnap;
       for (const e of recs) {
         const o = e.o, r = Math.hypot(S[o + 2] + S[o + 5] * dt - lx, S[o + 3] + S[o + 6] * dt - ly, S[o + 4] + S[o + 7] * dt - lz);
-        e.score = S[o + 8] - 20 * Math.log10(Math.max(r, 1));
+        e.score = S[o + 8] + (S[o + 1] === 5 ? 98 : 0) - 20 * Math.log10(Math.max(r, 1)); // vehicles: db is a trim on ~98 dB at 1 m
       }
       const thr = recs.map((e) => e.score).sort((x, y) => y - x)[POOL - 1];
       let room = POOL;
@@ -252,7 +280,7 @@ class Mixer extends AudioWorkletProcessor {
       const weather = ramp * ((comp >= 0 ? 3.5 : 7.5) * comp * Math.min(1, u10 / 5) + (sunEl < 0 ? 6 : 0));
       let db = q[8] - 20 * Math.log10(Math.max(r, 1)) - agr((hs + hl) / 2, r) + weather;
       if (kind === 1 || kind === 3) db -= v.alpha * r; // a tonal voice loses exactly its own frequency's absorption
-      const amp = P0 * 10 ** (db / 20) * (kind === 1 ? Math.SQRT2 : kind === 2 ? Math.sqrt(3) : 1);
+      const amp = P0 * 10 ** (db / 20) * (kind === 1 ? Math.SQRT2 : kind === 2 ? Math.sqrt(3) : 1); // kind 5: bands carry the rest
       // pan by the bearing the sound arrives from, relative to where we look; sqrt 2 keeps the channel-mean power
       const th = ((Math.sin(Math.atan2(A1.x - lx, A1.z - lz) - yaw) + 1) * Math.PI) / 4;
       const gl1 = amp * Math.SQRT2 * Math.cos(th), gr1 = amp * Math.SQRT2 * Math.sin(th);
@@ -313,6 +341,26 @@ class Mixer extends AudioWorkletProcessor {
             g += dg; gl += dgl; gr += dgr;
           }
           v.env = env;
+        } else if (kind === 5) {
+          if (v.vk !== f || v.vc !== q[13]) { v.vk = f; v.vc = q[13]; v.vb = vehicleBands(q[13], f); }
+          if (v.vr !== r || v.vtc !== tc || v.vrh !== rh) { // per-band air absorption at this distance
+            v.vr = r; v.vtc = tc; v.vrh = rh;
+            v.vg = v.vb.pw.map((pw, b) => Math.sqrt(pw) / P0 * VBU[b] * 10 ** (-alphaDbPerM(VBF[b], tc, rh) * r / 20));
+            v.vt = TONE_H.map(([h, sh]) => Math.sqrt(2 * v.vb.tone * sh) / P0 * 10 ** (-alphaDbPerM(v.vb.f * h, tc, rh) * r / 20));
+          }
+          const s = (seed * 2654435761) ^ (e.id * 40503), z = (v.z ??= new Float64Array(16)), bg = v.vg, tg = v.vt, ff = v.vb.f;
+          // firing tone as phasors turned by the emission-time step (Doppler from the geometry, like kind 1)
+          const ph = TONE_H.map(([h]) => { const cyc = ff * h * A0.ae; return 2 * Math.PI * (cyc - Math.floor(cyc)); });
+          const sn = ph.map(Math.sin), cs = ph.map(Math.cos), dr = TONE_H.map(([h]) => 2 * Math.PI * ff * h * dae);
+          const cr = dr.map(Math.cos), sr = dr.map(Math.sin);
+          let ae = A0.ae;
+          for (let i = 0; i < len; i++, we += dwe, ae += dae) {
+            const x = rand(s, Math.floor(ae * SR) | 0) * 2 - 1;
+            let y = bg[0] * bq(VBQS[0], z, 0, x) + bg[1] * bq(VBQS[1], z, 4, x) + bg[2] * bq(VBQS[2], z, 8, x) + bg[3] * bq(VBQS[3], z, 12, x);
+            if (ff) for (let h = 0; h < 3; h++) { y += tg[h] * sn[h]; const t = sn[h] * cr[h] + cs[h] * sr[h]; cs[h] = cs[h] * cr[h] - sn[h] * sr[h]; sn[h] = t; }
+            if (!edge || (we >= on && we < off)) { const gy = g * y; L[i] += gl * gy; R[i] += gr * gy; }
+            g += dg; gl += dgl; gr += dgr;
+          }
         } else {
           const s = (seed * 2654435761) ^ (e.id * 40503);
           let ae = A0.ae, l0 = v.lp[0], l1 = v.lp[1];

@@ -21,12 +21,13 @@ import { fieldAtCpu, fieldMemoFrame, NATIVE, WOODS, PASTURE } from '../landcover
 import { roadDcpu, roadOffCpu, roadCenterXcpu, XS, groundYcpu } from '../road.js';
 import { fenceSidesCpu } from '../roadside.js';
 import { listBluffs } from '../bluff.js';
+import { vehicleSources } from '../cars.js';
 
 export const NEAR = 4, FAR = 8, VOICES = NEAR + FAR, HEAD = 7, STRIDE = 4;
 export const EH = HEAD + VOICES * STRIDE, EHN = 16, REC = 16, MAX_REC = 512;
 export const snapFloats = (n = MAX_REC) => EH + EHN + n * REC;
 export const SNAP_FLOATS = snapFloats();
-export const EMIT_KIND = { tone: 1, noise: 2, aeolian: 3, aspen: 4 };
+export const EMIT_KIND = { tone: 1, noise: 2, aeolian: 3, aspen: 4, vehicle: 5 };
 
 // The world's own emitters (M3), rebuilt every frame from the same fields the picture draws, in reserved id ranges
 // above anything the bridge places (ids are float32: exact below 2^24).
@@ -39,7 +40,7 @@ export const EMIT_KIND = { tone: 1, noise: 2, aeolian: 3, aspen: 4 };
 const ST = 0.2, NU = 1.5e-5, D_FENCE = 0.0025, D_LINE = 0.012, LINE_H = 11.8;
 const aeolian = (U, D) => ({ freq: (ST * U) / D, Q: 100 / (4.624e-5 * ((U * D) / NU) + 0.98) }); // df / f in %
 const R_FENCE = 30, R_LINE = 60, R_ASPEN = 300, bluffs = [];
-function worldEmitters(p, clock, cam, out) {
+function worldEmitters(p, clock, cam, out, t) {
   const [wx, wz] = windDirCpu(p, 2);
   const across = (dx, dz) => Math.abs(dx * wz - dz * wx); // the wind's share across a wire running (dx, dz)
   for (const s of fenceSidesCpu(p, cam.x, cam.z, R_FENCE + 10)) {
@@ -66,8 +67,13 @@ function worldEmitters(p, clock, cam, out) {
     // level at the edge, carried back to the center so spreading from there gives it at the edge
     out.push({ id: 1e7 + b.id, kind: 'aspen', x: b.cx, z: b.cz, h: 0.6 * b.H, db: p.aspenLevel + 20 * Math.log10(R) + 20 * Math.log10(U / 3), freq: Math.min(6000, Math.max(100, 1500 * U / 3)), a: 3 + 1.5 * Math.min(1, U / 4) });
   }
+  // traffic (M4): every vehicle within 3 km; the mixer builds its CNOSSOS-EU spectrum from class and speed (freq =
+  // km/h, a = class: 1 light, 3 heavy, +10 on gravel), so db is only the trafficLevel trim
+  if (p.traffic > 0.5) for (const v of vehicleSources(p, t, cam.x, cam.z, R_TRAFFIC))
+    out.push({ id: v.id, kind: 'vehicle', t, x: v.x, z: v.z, vx: v.vx, vz: v.vz, h: v.heavy ? 0.75 : 0.3, db: p.trafficLevel, freq: v.kmh, a: (v.heavy ? 3 : 1) + (v.gravel ? 10 : 0) });
   return out.sort((m, n) => m.id - n.id);
 }
+const R_TRAFFIC = 3000;
 export const STEP = 768; // offline snapshot step, frames (16 ms at 48 kHz, six render quanta)
 const R_NEAR = 3, R_FAR = 25; // where each ring samples wind and cover, m
 const R0 = 0.6, R1 = 8, R2 = 200; // nearest plant, near/far split, edge of the far field (m)
@@ -104,7 +110,7 @@ const TOTAL0 = share(R0, R2, 1.35); // the bed's level is set for an eye at 1.35
 export function writeScene(f32, p, t, cam, force = null, placed = [], world = true) {
   fieldMemoFrame(p);
   const clock = windClock(p, t), yaw = (cam.yaw * Math.PI) / 180;
-  const emitters = world ? worldEmitters(p, clock, cam, [...placed]) : placed;
+  const emitters = world ? worldEmitters(p, clock, cam, [...placed], t) : placed;
   const h = Math.max(cam.h, 0.3);
   // whole-bed level: rural levels of ~45 dB(A) with U10 near 7.5 m/s (ETSU curve, SOURCE), ~1.5 dB(A) per m/s of
   // canopy wind (tree data, SOURCE); faded out below ~1 m/s

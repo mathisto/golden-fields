@@ -158,6 +158,20 @@ transformer is drawn; it waits for a yard pole). Levels are UNVERIFIED and in th
 1 m with 5 m/s across, `aspenLevel` 30 dB at the edge with 3 m/s at the crown. A page that was open while these
 params were added may still hold older values; the sliders show them.
 
+### Traffic (sound M4, 2026-12-03)
+
+Every vehicle within 3 km is a kind-5 voice (`vehicle`): its record carries speed (km/h, as `freq`) and class (`a`:
+1 light, 3 heavy, +10 on gravel); the mixer evaluates CNOSSOS-EU Table F-1 into four exact-power noise bands, each with
+its own ISO 9613-1 absorption, and heavy vehicles add a three-harmonic firing tone. `trafficLevel` (dB trim, default
+0) is in the panel.
+
+| Check (headless, M1 Max) | Result | Bar |
+| --- | --- | --- |
+| Truck pass-by, listener ~20 m from the near lane | LAmax 80.2 dB(A) | research 78-80 (UNVERIFIED arithmetic) |
+| 60 s at the ditch (`cam -40, 0, h 1.5`, t 100) | LAeq 65.4 dB(A), a receding car 57 to 45 dB in 25 s | 50 m stream ~58 |
+| Cost, 27 vehicle voices | 126-274 us per quantum | 800 |
+| Determinism | same hash twice (`75fc0904`) | equal |
+
 The panel's Sound folder holds the listening gain (dB over physical level, per browser, default +20) and the bed's
 level and slope params.
 

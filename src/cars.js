@@ -286,6 +286,24 @@ function wheelTemplate(N) {
   return g;
 }
 
+// Sound sources for the traffic (sound M4): one per vehicle within R of the listener, at the tires that carry its
+// noise (a car's middle, a tractor's drive tandem), with its velocity, class (heavy: a tractor leads the chain)
+// and road surface. The highway's road curve is followed through its slope; grid roads are straight.
+export function vehicleSources(p, t, cx, cz, R) {
+  const out = [], heavyOf = (chain) => TRACTORS[chain[0]] !== undefined;
+  for (const v of trafficAt(p, t, cx, cz, R)) {
+    const dir = v.d === 0 ? 1 : -1, heavy = heavyOf(KINDS[v.kind].chain), z = v.z - dir * (heavy ? 6.5 : 2.4);
+    const slope = (p.roadCurve * 2 * Math.PI / p.roadCurveLen) * Math.cos(2 * Math.PI * z / p.roadCurveLen);
+    const x = roadCenterXcpu(p, z) - dir * (roadOffCpu(p) + (v.lane === 0 ? LANE : -LANE)), n = Math.hypot(1, slope);
+    out.push({ id: 3e6 + (((v.id % 1e6) + 1e6) % 1e6), x, z, vx: (v.speed * slope * dir) / n, vz: (v.speed * dir) / n, heavy, kmh: v.speed * 3.6, gravel: false });
+  }
+  for (const g of gridTrafficAt(p, t, cx, cz, Math.min(R, 4000))) {
+    const heavy = heavyOf(GRID_KINDS[g.kind].chain);
+    out.push({ id: 4e6 + (((g.id % 1e6) + 1e6) % 1e6), x: g.x - g.hx * 2.4, z: g.z - g.hz * 2.4, vx: g.hx * g.v, vz: g.hz * g.v, heavy, kmh: g.v * 3.6, gravel: true });
+  }
+  return out;
+}
+
 export function createCars(u) {
   const group = new THREE.Group();
   const b0 = attributeArray(MAXB, 'vec4'), b1 = attributeArray(MAXB, 'vec4'), b2 = attributeArray(MAXB, 'vec4');

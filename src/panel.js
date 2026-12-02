@@ -70,6 +70,7 @@ export function createPanel(app) {
   add(sound, 'rustleSlope', 0, 4, 0.1).name('bed dB per m/s');
   add(sound, 'wireLevel', 0, 70, 0.5).name('wires dB at 1 m, 5 m/s');
   add(sound, 'aspenLevel', 0, 60, 0.5).name('aspen dB at the bluff edge');
+  add(sound, 'trafficLevel', -20, 10, 0.5).name('traffic trim dB');
 
   const road = gui.addFolder('Road');
   add(road, 'road', 0, 1, 1).name('show road');
