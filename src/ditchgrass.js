@@ -1,0 +1,110 @@
+// Ditch grass (M5 of docs/research/grass-wind/SYNTHESIS.md): the Ghost of Tsushima blade recipe on the verge between
+// the gravel shoulder and the canola edge, both sides of the road. Everything from the vertex and instance index:
+//   tufts     a 0.3 m grid in road space (along z, by distance from the centerline), +-70 m around the camera,
+//             snapped to the grid so the pattern is world-stable; 7 blades per tuft
+//   blade     a tapered strip bending from its base: random lean, the shared wind (wind.js at 0.5 m), a slow flutter;
+//             width keeps a minimum on screen (view-facing thickening) so far blades do not become hairlines
+//   color     dark at the base, drying toward a straw tip on the taller blades (Acerola: taller = older = yellower);
+//             deeper ditch = wetter = taller and greener
+//   LOD       distance thinning by a per-tuft rank (all, 1/2, 1/4, 1/8), survivors widen to keep coverage
+import * as THREE from 'three/webgpu';
+import {
+  float, vec2, vec3, uint, int, sin, cos, mix, clamp, max, min, normalize, cross, dot, length, smoothstep, select,
+  step, sqrt, hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor,
+} from 'three/tsl';
+import { shade } from './light.js';
+import { palette } from './palette.js';
+import { windAt } from './wind.js';
+import { roadCenterX, XS } from './road.js';
+
+const CELL = 0.3;
+const NA = 467; // tufts along the road (140 m)
+const NX = 46; // tufts across one verge (13.8 m)
+const BLADES = 7;
+const SEG = 4;
+const VPB = (SEG + 1) * 2; // verts per blade
+
+export function createDitchGrass(u, groundH) {
+  const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+  const inst = instanceIndex;
+  const ia = inst.mod(uint(NA)), ix = inst.div(uint(NA));
+  const side = select(ix.lessThan(uint(NX)), float(-1), float(1));
+  const k = ix.mod(uint(NX));
+  // world-stable cell id along the road
+  const cz = int(floor(u.grassZ0.div(CELL).add(0.5))).add(int(ia)); // round: z0 is a multiple of CELL
+  const hk = (salt) => hash(uint(cz).mul(73856093).bitXor(uint(ix).mul(19349663)).bitXor(uint(int(u.seed).add(salt)).mul(83492791)));
+  const z = float(cz).add(hk(1)).mul(CELL);
+  const dAbs = float(XS.gravelEnd + 0.3).add(float(k).add(hk(2)).mul(CELL));
+  const xz = vec2(roadCenterX(u, z).add(side.mul(dAbs)), z);
+  const g = groundH(xz);
+  const root = vec3(xz.x, g, xz.y);
+  // verge only: up to a ragged line just under the canola edge
+  const inVerge = dAbs.lessThan(u.fieldEdge.add(hk(3).sub(0.3).mul(0.8))).and(u.road.greaterThan(0.5)).and(u.ditchGrass.greaterThan(0.5));
+  // distance thinning (all, 1/2, 1/4, 1/8 at 15, 30, 50 m), survivors widen
+  const dist = length(xz.sub(u.camPos.xz));
+  const keep = select(dist.lessThan(15), float(1), select(dist.lessThan(30), float(0.5), select(dist.lessThan(50), float(0.25), float(0.125))));
+  const alive = inVerge.and(hk(4).lessThan(keep)).and(dist.lessThan(70));
+  const widen = sqrt(float(1).div(keep));
+  // the ditch bottom is wetter: taller, greener grass there
+  const wet = smoothstep(XS.backTop, XS.ditchEnd, dAbs).mul(smoothstep(XS.gravelEnd, XS.ditchStart, dAbs));
+
+  // blade within the tuft
+  const vid = vertexIndex.toUint();
+  const b = vid.div(uint(VPB)), v = vid.mod(uint(VPB));
+  const t = float(v.div(uint(2))).div(SEG);
+  const sideW = float(v.mod(uint(2))).mul(2).sub(1);
+  const hb = (salt) => hash(uint(cz).mul(2654435761).bitXor(uint(ix).mul(40503)).bitXor(b.mul(97)).add(uint(salt)));
+  const ang = hb(1).mul(Math.PI * 2);
+  const off = vec2(cos(ang), sin(ang)).mul(hb(2).mul(0.12));
+  const base = root.add(vec3(off.x, 0, off.y));
+  const tall = mix(0.3, 0.75, hb(3)).mul(mix(1, 1.35, wet)).mul(u.grassHeight.div(0.6));
+  const face = hb(4).mul(Math.PI * 2);
+  const leanDir = vec3(cos(face), 0, sin(face));
+  // wind: quasi-static bend from the shared field plus a little flutter
+  const w = windAt(u, xz, { h: 0.5 });
+  const wdir = vec3(w.dir.x, 0, w.dir.y);
+  const bend = min(w.speed.mul(w.speed).mul(0.006), 0.9).add(sin(u.time.mul(mix(2, 3.2, hb(5))).add(hb(6).mul(6.28))).mul(0.04));
+  const lean = leanDir.mul(mix(0.15, 0.55, hb(7))).add(wdir.mul(bend));
+  const p = base.add(vec3(0, tall.mul(t).mul(float(1).sub(t.mul(t).mul(0.15))), 0)).add(lean.mul(tall).mul(t.mul(t)));
+  const tangent = normalize(vec3(0, 1, 0).add(lean.mul(t.mul(2))));
+  // width: own facing mixed with view-facing, tapered to a point; a minimum on screen at range
+  const toCam = normalize(cameraPosition.sub(p));
+  const perp = normalize(mix(vec3(leanDir.z.negate(), 0, leanDir.x), normalize(cross(tangent, toCam)), 0.6));
+  const pxW = length(cameraPosition.sub(p)).mul(0.0007);
+  const wid = max(float(0.01).mul(widen), pxW).mul(float(1).sub(t).mul(0.9).add(0.1));
+  const pos = p.add(perp.mul(sideW.mul(wid)));
+  mat.positionNode = select(alive, pos, vec3(0, -10000, 0));
+
+  const vT = varying(t), vWet = varying(wet), vTall = varying(hb(3));
+  const vN = varying(normalize(cross(perp, tangent).add(perp.mul(sideW).mul(0.4))));
+  const green = color(palette.ditchGreen);
+  const straw = color(0x9a9446);
+  mat.colorNode = Fn(() => {
+    const N0 = normalize(vN);
+    const N = select(dot(N0, cameraPosition.sub(positionWorld)).lessThan(0), N0.negate(), N0);
+    // dark base, drying tips on the taller (older) blades, greener in the wet ditch bottom
+    const tip = mix(green.mul(1.35), straw, vTall.mul(vTall).mul(0.45).mul(float(1).sub(vWet.mul(0.7))));
+    const c = mix(green.mul(0.55), tip, smoothstep(0, 0.9, vT));
+    return shade(u, c, N, positionWorld, { translucent: 0.35 });
+  })();
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(BLADES * VPB * 3), 3));
+  const idx = [];
+  for (let a = 0; a < BLADES; a++) {
+    const o = a * VPB;
+    for (let s = 0; s < SEG; s++) { const i = o + s * 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
+  }
+  geo.setIndex(idx);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'ditch-grass';
+  mesh.frustumCulled = false;
+  mesh.count = NA * NX * 2;
+
+  function follow(camera) {
+    u.grassZ0.value = Math.floor(camera.position.z / CELL) * CELL - (NA / 2) * CELL;
+  }
+  function apply(p) { mesh.visible = p.ditchGrass > 0.5 && p.road > 0.5; }
+  function dispose() { geo.dispose(); mat.dispose(); }
+  return { mesh, follow, apply, dispose };
+}

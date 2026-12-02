@@ -68,6 +68,8 @@ export function createPanel(app) {
   add(road, 'road', 0, 1, 1).name('show road');
   add(road, 'roadCurve', 0, 300, 1).name('curve amplitude (m)');
   add(road, 'roadCurveLen', 200, 6000, 10).name('curve wavelength (m)');
+  road.add(p, 'ditchGrass', { off: 0, on: 1 }).name('ditch grass').onChange(on);
+  add(road, 'grassHeight', 0.1, 1.5, 0.01).name('grass height (m)');
   add(road, 'roadX', -500, 500, 1).name('offset x (m)');
   add(road, 'roadEmbank', 0, 2.5, 0.05).name('shoulder height (m)');
   add(road, 'ditchDepth', 0, 2.5, 0.05).name('ditch depth (m)');

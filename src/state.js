@@ -82,6 +82,8 @@ export const DEFAULTS = {
   roadEmbank: 0.8, // m, shoulder above the field (grid roads: 0.8-1.0)
   ditchDepth: 0.6, // m, ditch bottom below the field
   fieldEdge: 19, // m from the centerline where the canola starts
+  ditchGrass: 1, // grass blades on the verge (M5)
+  grassHeight: 0.6, // m, typical July verge grass
   // wind turbines: farms are a field (grid along the prevailing wind, farm mask, clear of the road)
   turbines: 1, // 0 hides them
   hubHeight: 100, // m (Golden South SK: 100 m; US 2023 average 103 m)
