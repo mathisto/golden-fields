@@ -10,8 +10,10 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, vec4, uint, int, sin, cos, mix, clamp, max, min, abs, pow, sign, smoothstep, select, step,
   normalize, cross, dot, length, dFdx, dFdy, reflect, attributeArray, storage, instanceIndex, positionLocal, positionGeometry,
-  positionWorld, cameraPosition, varying, color, Fn, exp, uv,
+  positionWorld, cameraPosition, varying, color, Fn, exp, uv, uniform, attribute,
 } from 'three/tsl';
+import { KITS } from './cars/kits.js';
+import { MAT } from './cars/mesh.js';
 import { shade } from './light.js';
 import { hash2 } from './noise.js';
 import { roadCenterXcpu, groundYcpu, roadOffCpu } from './road.js';
@@ -266,7 +268,9 @@ export function createCars(u) {
   const yaw = r0.w;
   const f = vec3(sin(yaw), 0, cos(yaw)), rgt = vec3(f.z.negate(), 0, f.x);
   const wp = r0.xyz.add(f.mul(along)).add(rgt.mul(lat)).add(vec3(0, yy, 0));
-  bodyMat.positionNode = wp;
+  // archetypes the part kit draws (overhaul, src/cars/): the tube folds them out of sight
+  const kitMask = uniform(0, 'uint');
+  bodyMat.positionNode = select(kitMask.shiftRight(arch).bitAnd(uint(1)).equal(uint(1)), vec3(0, -1e4, 0), wp);
   const vU = varying(uu), vY = varying(yy.div(H)), vLat = varying(abs(ex)), vTop = varying(top.div(H));
   const vPaint = varying(r2.xyz), vGlassOn = varying(glassOn), vX1 = varying(x1), vX4 = varying(x4), vBelt = varying(belt);
   const vDirt = varying(r2.w);
@@ -310,6 +314,74 @@ export function createCars(u) {
   })();
   const bodies = new THREE.Mesh(bodyTemplate(16, 16), bodyMat);
   bodies.name = 'car-bodies';
+
+  // ---------- part-kit bodies (overhaul lead review v2): every kit archetype in one mesh, one indirect draw per
+  // archetype bucket; records copied per bucket from the body records each frame ----------
+  const kitArch = Object.keys(KITS).map(Number), kitRange = {};
+  const kg = new THREE.BufferGeometry();
+  {
+    const P = [], N = [], M = [], I = [];
+    for (const a of kitArch) {
+      const B = KITS[a](), base = P.length / 3, first = I.length;
+      for (const x of B.pos) P.push(x);
+      for (const x of B.nrm) N.push(x);
+      for (const x of B.mat) M.push(x);
+      for (const i of B.idx) I.push(i + base);
+      kitRange[a] = [first, B.idx.length];
+    }
+    kg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    kg.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    kg.setAttribute('kmat', new THREE.Float32BufferAttribute(M, 1));
+    kg.setIndex(new THREE.Uint32BufferAttribute(I, 1));
+  }
+  const kitInd = new THREE.IndirectStorageBufferAttribute(kitArch.length * 5, 1);
+  kg.setIndirect(kitInd, kitArch.map((_, i) => i * 20));
+  const k0 = attributeArray(MAXB, 'vec4'), k1 = attributeArray(MAXB, 'vec4'), k2 = attributeArray(MAXB, 'vec4');
+  const K0 = rd(k0, MAXB), K1 = rd(k1, MAXB), K2 = rd(k2, MAXB);
+  const kitMat = new THREE.MeshBasicNodeMaterial();
+  {
+    const q0 = K0.element(instanceIndex), q1 = K1.element(instanceIndex), q2 = K2.element(instanceIndex);
+    // local x = up x forward, so the basis is a rotation (a mirrored basis flips every triangle's winding)
+    const kf = vec3(sin(q0.w), 0, cos(q0.w)), kr = vec3(kf.z, 0, kf.x.negate());
+    const lp = positionGeometry.mul(q1.y), ln = attribute('normal', 'vec3');
+    kitMat.positionNode = q0.xyz.add(kr.mul(lp.x)).add(vec3(0, lp.y, 0)).add(kf.mul(lp.z));
+    const vN = varying(kr.mul(ln.x).add(vec3(0, ln.y, 0)).add(kf.mul(ln.z)));
+    const vM = varying(attribute('kmat', 'float')), vH = varying(lp.y), vPaint = varying(q2.xyz), vDirt = varying(q2.w);
+    kitMat.colorNode = Fn(() => {
+      const p = positionWorld, V = normalize(cameraPosition.sub(p)), N = normalize(vN);
+      // material table (07-vehicle-shading section 3): albedo, F0, roughness
+      const is = (k) => abs(vM.sub(k)).lessThan(0.5);
+      let alb = vPaint, f0 = float(0.04), rough = float(0.03);
+      for (const [k, a, f, r] of [
+        [MAT.panel, vPaint.mul(0.82), 0.04, 0.18], [MAT.glass, vec3(0.03), 0.077, 0.015], [MAT.trim, vec3(0.03), 0.04, 0.35],
+        [MAT.rubber, vec3(0.03), 0.04, 0.6], [MAT.chrome, vec3(0.02), 0.6, 0.05], [MAT.alu, vec3(0.06), 0.55, 0.28],
+        [MAT.tail, vec3(0.25, 0.02, 0.02), 0.05, 0.05], [MAT.head, vec3(0.35), 0.05, 0.03], [MAT.under, vec3(0.025), 0.02, 0.7],
+        [MAT.galv, vec3(0.12), 0.35, 0.4], [MAT.tape, vec3(0.7), 0.04, 0.1], [MAT.amber, vec3(0.55, 0.25, 0.02), 0.05, 0.05],
+        [MAT.tarp, vec3(0.09, 0.09, 0.085), 0.03, 0.55],
+      ]) { const c = is(k); alb = select(c, a, alb); f0 = select(c, float(f), f0); rough = select(c, float(r), rough); }
+      // prairie dust on the lower body; it also dulls the gloss
+      const dust = smoothstep(1.4, 0.2, vH).mul(vDirt);
+      alb = mix(alb, vec3(0.42, 0.38, 0.31), dust.mul(0.6));
+      rough = mix(rough, float(0.6), dust);
+      const cosV = max(dot(N, V), 0);
+      const F = f0.add(float(1).sub(f0).mul(pow(float(1).sub(cosV), 5)).mul(float(1).sub(rough)));
+      // the environment: sky above the horizon, lit ground below it (the horizon line on every side panel); a rough
+      // surface looks along a direction bent toward its normal (a cheap blur)
+      const R = reflect(V.negate(), N), Rb = normalize(mix(R, N, rough));
+      const sky = u.atmo.skyRadiance(normalize(vec3(Rb.x, max(Rb.y, 0.02), Rb.z))).mul(u.skyGain);
+      const gnd = u.sunTint.mul(u.sunGain).mul(max(u.sunDir.y, 0)).add(u.skyTint.mul(u.ambientGain)).mul(0.13).mul(u.exposure);
+      const env = mix(gnd, sky, smoothstep(-0.08, 0.05, Rb.y));
+      const lobe = pow(max(dot(R, u.sunDir), 0), mix(float(600), float(6), rough)).mul(mix(float(40), float(0.4), rough));
+      const spec = F.mul(env.add(u.sunTint.mul(u.sunGain).mul(lobe)));
+      const c = shade(u, alb.mul(float(1).sub(F)), N, p, { spec, hemi: 1 });
+      // lamps: unlit lenses by day, lit at dusk (tails, the red ID row, amber markers)
+      const on = mix(float(0.15), float(2.4), u.lightsOn);
+      return c.add(vec3(1, 0.06, 0.02).mul(on).mul(select(is(MAT.tail), float(1), float(0))))
+        .add(vec3(1, 0.5, 0.05).mul(on).mul(select(is(MAT.amber), float(1), float(0))));
+    })();
+  }
+  const kitBodies = new THREE.Mesh(kg, kitMat);
+  kitBodies.name = 'car-kit-bodies';
 
   // ---------- wheels ----------
   const wheelMat = new THREE.MeshBasicNodeMaterial();
@@ -399,7 +471,7 @@ export function createCars(u) {
   glows.name = 'car-lamp-glows';
   glows.renderOrder = 2;
 
-  for (const m of [bodies, wheels, shadows, glows]) { m.frustumCulled = false; m.count = 0; group.add(m); }
+  for (const m of [bodies, kitBodies, wheels, shadows, glows]) { m.frustumCulled = false; m.count = 0; group.add(m); }
 
   // ---------- CPU: records for the vehicles near the camera ----------
   const stats = { vehicles: 0, bodies: 0, wheels: 0 };
@@ -440,7 +512,7 @@ export function createCars(u) {
         nb++;
         // wheels: axles at the front overhang and the wheelbase (trucks: tandems)
         const wr = P[12] * sz, fo = P[4] * Lb, wb = P[3] * Lb;
-        const axles = a === ARCH.tractor ? [fo, Lb - 1.9, Lb - 0.6] : a === ARCH.trailer ? [Lb - 2.9, Lb - 1.6]
+        const axles = a === ARCH.tractor ? [fo, Lb - 1.9, Lb - 0.6] : a === ARCH.trailer ? [Lb - 3.82, Lb - 2.58]
           : a === ARCH.hopper ? [Lb - 2.6, Lb - 1.3] : a === ARCH.rv ? [Lb * 0.58] : [fo, fo + wb];
         const wwid = a >= ARCH.tractor ? 0.55 : 0.24;
         const half = P[1] * sz / 2 - wwid / 2 - 0.02;
@@ -518,12 +590,25 @@ export function createCars(u) {
       u.carN.value = nc;
       stats.nearHead = nc ? [Math.round(u.carA.array[0].x), Math.round(u.carA.array[0].z), +u.carB.array[0].x.toFixed(2), +u.carB.array[0].y.toFixed(2)] : null;
     }
+    // kit buckets: copy each kit body's records into its archetype's run; one indirect draw per run
+    kitMask.value = p.carKit > 0.5 ? kitArch.reduce((m, a) => m | (1 << a), 0) : 0;
+    let nk = 0;
+    const KA = [k0.value.array, k1.value.array, k2.value.array], BA = [A0, A1, A2], ind = kitInd.array;
+    kitArch.forEach((a, i) => {
+      const first = nk;
+      if (kitMask.value) for (let j = 0; j < nb; j++) if (A1[j * 4] === a) { for (let q = 0; q < 3; q++) for (let k = 0; k < 4; k++) KA[q][nk * 4 + k] = BA[q][j * 4 + k]; nk++; }
+      ind[i * 5] = kitRange[a][1]; ind[i * 5 + 1] = nk - first; ind[i * 5 + 2] = kitRange[a][0]; ind[i * 5 + 3] = 0; ind[i * 5 + 4] = first;
+    });
+    kitInd.needsUpdate = true;
+    for (const a of [k0, k1, k2]) a.value.needsUpdate = true;
+    kitBodies.count = Math.max(nk, 1); kitBodies.visible = nk > 0;
+    stats.kit = nk;
     for (const a of [b0, b1, b2, w0, w1]) a.value.needsUpdate = true;
     bodies.count = shadows.count = nb;
     glows.count = nb * 4;
     wheels.count = nw;
     stats.vehicles = list.length; stats.bodies = nb; stats.wheels = nw;
   }
-  function dispose() { for (const m of [bodies, wheels, shadows, glows]) { m.geometry.dispose(); m.material.dispose(); } }
+  function dispose() { for (const m of [bodies, kitBodies, wheels, shadows, glows]) { m.geometry.dispose(); m.material.dispose(); } }
   return { group, follow, dispose, stats };
 }
