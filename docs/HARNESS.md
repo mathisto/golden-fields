@@ -15,6 +15,24 @@ Then open <http://localhost:5199>. In the Claude desktop app, `preview_start` wi
 Stack, pinned: three.js 0.187.0 (r187, `WebGPURenderer` + TSL), Vite 8.4.1, lil-gui 0.21.0; dev-only pngjs 7.0.0,
 `@modelcontextprotocol/sdk` 1.32.2 and zod 4.6.7 (the MCP tool). `npm audit`: 0 vulnerabilities on 2026-12-02.
 
+## Where it runs (2026-12-02)
+
+Everything runs on hopper; Lovelace only views. Vite is the Rex session `fields-dev` (localhost:5199). Two doors
+to the same live server, so every edit hot-reloads for everyone:
+
+- **Tailnet (the agent's view):** <https://hopper.<tailnet>.ts.net:8445/> (`tailscale serve`). Shots, RPC and the
+  MCP tools work here.
+- **Public:** <https://fields.mattkelly.io/>, through the Cloudflare tunnel `fields` (Rex session `fields-tunnel`,
+  `tools/public-tunnel.sh`). The public gate in `vite.config.js` serves only the app to requests that came through
+  Cloudflare: `/__fields/*`, `reference/`, `docs/`, `.scratch/` and config files are 404 there, and public pages never
+  become RPC targets. So the agent's pane must stay on the tailnet URL. Details: `~/projects/homelab/2026-12-02-fields-public-site.md`.
+
+Shot upload over the tailnet, measured 2026-12-02 (G1, 2560x720, `file.phases`): page gzip 170-205 ms, body receive
+137-192 ms for 1.96 MB (hopper is on Wi-Fi, ~10-14 MB/s from Lovelace), gunzip 11 ms, PNG encode 77 ms, request
+overhead ~60 ms: ~470-550 ms in all (it was ~145 ms with page and server on one machine). Deflate filters do not
+shrink the frame (~2 MB lossless is the floor), so the network share is ~140 ms on this link. Next: gzip in parallel
+workers overlapped with the upload; wired Ethernet on hopper is the biggest single win.
+
 ## What is where
 
 | File | Job |
