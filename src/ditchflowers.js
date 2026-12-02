@@ -10,7 +10,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, int, sin, cos, mix, max, min, normalize, cross, dot, length, smoothstep, select, step, hash,
-  vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, fract, abs, Discard, If, uniform, fwidth,
+  vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, fract, abs, Discard, If, uniform, fwidth, varyingProperty,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { windAt } from './wind.js';
@@ -111,11 +111,21 @@ export function createDitchFlowers(u, groundH) {
   const isSpike = isLeaf.or(isForb).not();
   const spikeP = base.add(axS.mul(cy.mul(0.5).add(0.5).mul(L))).add(sideS.mul(cu.mul(cw).mul(0.5)));
   const headP = select(isSpike, spikeP, at.add(sideV.mul(cu.mul(cw).mul(0.5))).add(upV.mul(cy.mul(ch).mul(0.5))));
-  const vStalk = varying(select(isSpike, float(1).sub(ch.div(L)).max(0), float(0))); // share of the card that is stalk
-  mat.positionNode = select(alive.and(isStem.or(used.greaterThan(0.5))), select(isStem, stemP, headP), vec3(0, -10000, 0));
+  // the cheap tests first (verge, band, species, thinning, card used); the ground, wind and card frame only for the
+  // vertices that pass them (as in ditchgrass.js and cereal.js); varyings that need them are set inside
+  const vStalk = varyingProperty('float', 'vFlowerStalk'); // share of the card that is stalk
+  const vN = varyingProperty('vec3', 'vFlowerN');
+  mat.positionNode = Fn(() => {
+    const out = vec3(0, -10000, 0).toVar();
+    If(alive.and(isStem.or(used.greaterThan(0.5))), () => {
+      out.assign(select(isStem, stemP, headP));
+      vStalk.assign(select(isSpike, float(1).sub(ch.div(L)).max(0), float(0)));
+      vN.assign(normalize(toC.add(vec3(0, 0.5, 0))));
+    });
+    return out;
+  })();
   const vUV = varying(vec2(cu, select(isStem, float(-2), cy)));
   const vSp = varying(sp), vSeed = varying(hc(7)), vLeaf = varying(select(isLeaf, float(1), float(0)));
-  const vN = varying(normalize(toC.add(vec3(0, 0.5, 0))));
   const leaf = color(0x3e5a22);
   mat.colorNode = Fn(() => {
     const p = positionWorld;
