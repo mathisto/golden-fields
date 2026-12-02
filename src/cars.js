@@ -262,7 +262,6 @@ export function createCars(u) {
     const dust = smoothstep(0.45, 0.1, vY).mul(vDirt);
     const paint = mix(vPaint, vec3(0.42, 0.38, 0.31), dust.mul(0.6));
     const base = mix(mix(paint, vec3(0.03), under), vec3(0.02, 0.025, 0.03), glass);
-    let c = shade(u, base, N, p);
     // clearcoat / glass: the sky in the mirror direction, Schlick Fresnel (F0 0.04 paint, 0.05 glass)
     const cosV = max(dot(N, V), 0);
     const fres = float(0.04).add(float(0.96).mul(pow(float(1).sub(cosV), 5)));
@@ -273,7 +272,8 @@ export function createCars(u) {
     const spec = fres.mul(mix(float(0.7), float(1.2), glass)).mul(smoothstep(-0.3, 0.05, R.y)).mul(float(1).sub(under));
     // a sun glint: the windshield flash that gives cars away kilometers off
     const sunSpec = pow(max(dot(R, u.sunDir), 0), 400).mul(30).mul(u.sunTint).mul(mix(0.3, 1, glass));
-    c = c.add(sky.mul(spec)).add(sunSpec.mul(fres));
+    // reflections go through shade() so haze dims them with distance like the paint (07-vehicle-shading)
+    let c = shade(u, base, N, p, { spec: sky.mul(spec).add(sunSpec.mul(fres)) });
     // tail and head lights: small masks at the ends at belt height
     const lamp = step(abs(vY.sub(vBelt.mul(0.85))), 0.06).mul(step(0.62, vLat)).mul(vGlassOn);
     const tail = lamp.mul(step(0.985, vU));

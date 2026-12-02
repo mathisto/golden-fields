@@ -5,7 +5,7 @@
 import { max, abs, dot, mix, cameraPosition, vec3, normalize, float } from 'three/tsl';
 import { displayKnee } from './atmosphere.js';
 
-export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null, transmit = 0, hemi = 0 } = {}) {
+export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null, transmit = 0, hemi = 0, spec = null } = {}) {
   const ndl = dot(N, u.sunDir);
   // translucent surfaces (petals) also catch light from behind
   const lambert = max(ndl, 0).add(max(ndl.negate(), 0).mul(translucent));
@@ -30,7 +30,8 @@ export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null, tr
   const c = base.mul(lit).mul(u.exposure);
   // aerial perspective from the same atmosphere that draws the sky: distant ground melts into the real horizon
   const ap = u.atmo.aerial(worldPos, cameraPosition);
-  return displayKnee(c.mul(ap.T).add(ap.L.mul(u.skyGain)));
+  // spec (opt-in): light the surface reflects (sky, sun glint), hazed like the rest of it before the knee
+  return displayKnee((spec ? c.add(spec) : c).mul(ap.T).add(ap.L.mul(u.skyGain)));
 }
 
 export { abs };
