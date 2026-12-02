@@ -11,6 +11,16 @@
       #stage canvas { display: block; outline: none; touch-action: none; }
       #hud { position: absolute; left: 8px; top: 8px; padding: 4px 8px; background: rgb(0 0 0 / 0.55);
         border-radius: 4px; white-space: pre; pointer-events: none; z-index: 2; }
+      #stats { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 2; pointer-events: none;
+        display: flex; flex-wrap: wrap; gap: 6px 28px; padding: 10px 14px 8px; border-radius: 4px;
+        background: rgb(12 13 12 / 0.86); color: #e8e4d0; font-variant-numeric: tabular-nums; }
+      #stats[hidden] { display: none; }
+      #stats h2 { margin: 0 0 4px; font-weight: 600; color: #e2bd3c; letter-spacing: 0.02em; }
+      #stats dl { margin: 0; display: grid; grid-template-columns: auto auto; gap: 0 12px; }
+      #stats dt { color: #aaa58f; }
+      #stats dd { margin: 0; text-align: right; }
+      #stats i { font-style: normal; color: #aaa58f; }
+      #stats p { flex-basis: 100%; margin: 2px 0 0; color: #aaa58f; }
       #fatal { position: absolute; inset: 0; display: none; place-items: center; z-index: 10; background: #1a0d0b; }
       #fatal div { max-width: 640px; padding: 24px; font-size: 15px; line-height: 1.5; white-space: pre-wrap; }
       #fatal h1 { font-size: 20px; margin: 0 0 12px; color: #ffb4a0; }
