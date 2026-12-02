@@ -1,0 +1,123 @@
+// Legume canopy tops (docs/research/legumes/SYNTHESIS.md): peas and lentils near the camera. As with the cereal
+// heads, the far shell is the crop's mass at its height; this adds what shows above it: tufts of leaf clusters,
+// drawn as small quads whose leaflets are analytic shapes in the fragment shader (no textures; research lane 3),
+// anti-aliased by their own pixel footprint.
+//   peas     semi-leafless vines (SaskPulse: nearly all varieties): a tangle of tendrils, a few stipules, white
+//            flowers and young pods in July; canopy ~0.55 m (lodged vines 0.75-1.3 m long)
+//   lentils  fine pinnate leaves (9-15 leaflets), small pale blue-white flowers; ~0.35 m
+// A camera-following 0.3 m grid (snapped), 6 cluster quads per tuft, thinned by distance (all, 1/2, 1/4 at 8, 16,
+// 26 m), sinking into the shell toward 26 m; the shared wind rocks them.
+import * as THREE from 'three/webgpu';
+import {
+  float, vec2, vec3, uint, int, sin, cos, mix, max, min, abs, normalize, cross, length, smoothstep, select, step,
+  sqrt, hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, dot, fract,
+  dFdx, dFdy, clamp,
+} from 'three/tsl';
+import { shade } from './light.js';
+import { palette } from './palette.js';
+import { windAt } from './wind.js';
+import { fieldAt, yardAt, gridDist } from './landcover.js';
+import { roadClear } from './road.js';
+
+const CELL = 0.3;
+const N = 200; // cells per side (60 m)
+const QUADS = 6;
+
+export function createLegumes(u, groundH) {
+  const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+  const inst = instanceIndex;
+  const ix = int(inst.mod(uint(N))), iz = int(inst.div(uint(N)));
+  const cx = int(floor(u.legumeX0.div(CELL).add(0.5))).add(ix), cz = int(floor(u.legumeZ0.div(CELL).add(0.5))).add(iz);
+  const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
+  const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
+  const f = fieldAt(u, xz);
+  const isLentil = step(2.5, f.crop).mul(step(f.crop, 3.5));
+  const isPea = step(3.5, f.crop).mul(step(f.crop, 4.5));
+  const dist = length(xz.sub(u.camPos.xz));
+  const keep = select(dist.lessThan(8), float(1), select(dist.lessThan(16), float(0.5), float(0.25)));
+  const clear = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(yardAt(u, xz).lessThan(0.5))
+    .and(gridDist(xz).greaterThan(10.5));
+  const alive = isLentil.add(isPea).greaterThan(0.5).and(hk(3).lessThan(keep)).and(dist.lessThan(26)).and(clear)
+    .and(u.legumes.greaterThan(0.5));
+  const widen = sqrt(float(1).div(keep));
+  const g = groundH(xz);
+  const top = mix(float(0.35), float(0.55), isPea).sub(smoothstep(14, 26, dist).mul(0.22));
+
+  // one leaf-cluster quad: corner from the vertex index, pose from the quad's hash
+  const vid = vertexIndex.toUint();
+  const q = vid.div(uint(4)), corner = vid.mod(uint(4));
+  const hq = (salt) => hash(uint(cx).mul(2654435761).bitXor(uint(cz).mul(40503)).bitXor(q.mul(97)).add(uint(salt)));
+  const yaw = hq(1).mul(6.283), tilt = mix(0.25, 1.1, hq(2)); // mostly facing up, some steep
+  const size = mix(float(0.12), float(0.2), hq(3)).mul(mix(1, 1.25, isPea)).mul(widen);
+  const w = windAt(u, xz, { h: 0.5, bands: 2 });
+  const sway = vec3(w.dir.x, 0, w.dir.y).mul(min(w.speed.mul(w.speed).mul(0.004), 0.06))
+    .add(vec3(sin(u.time.mul(2.1).add(hq(4).mul(6.28))), 0, cos(u.time.mul(1.7).add(hq(5).mul(6.28)))).mul(0.008));
+  // the clusters ride just above the shell (the crop's mass at its height), like the cereal heads
+  const center = vec3(xz.x.add(hq(6).sub(0.5).mul(CELL)), g.add(top).add(float(0.03).add(hq(7).mul(0.09))), xz.y.add(hq(8).sub(0.5).mul(CELL))).add(sway);
+  const ax = vec3(cos(yaw), 0, sin(yaw));
+  const up = normalize(vec3(cos(yaw.add(1.5708)).mul(sin(tilt)), cos(tilt), sin(yaw.add(1.5708)).mul(sin(tilt))));
+  const e2 = normalize(cross(up, ax));
+  const cxq = float(corner.mod(uint(2))).mul(2).sub(1), cyq = float(corner.div(uint(2))).mul(2).sub(1);
+  const pos = center.add(ax.mul(cxq.mul(size))).add(e2.mul(cyq.mul(size)));
+  mat.positionNode = select(alive, pos, vec3(0, -10000, 0));
+
+  const vUV = varying(vec2(cxq, cyq)), vPea = varying(isPea), vQ = varying(hq(9)), vN = varying(up);
+  const leafC = color(palette.cropLentils), peaC = color(palette.cropPeas);
+  // leaflet shapes, as signed distances in the quad (-1..1)
+  const ellipse = (p, c, r, a) => {
+    const d = p.sub(c);
+    const ca = cos(a), sa = sin(a);
+    const l = vec2(d.x.mul(ca).add(d.y.mul(sa)), d.y.mul(ca).sub(d.x.mul(sa))).div(r);
+    return length(l).sub(1).mul(min(r.x, r.y));
+  };
+  mat.colorNode = Fn(() => {
+    const N0 = normalize(vN);
+    const Nn = select(dot(N0, cameraPosition.sub(positionWorld)).lessThan(0), N0.negate(), N0);
+    const c = mix(leafC, peaC, vPea).mul(mix(0.8, 1.1, vQ));
+    // flowers: a few white (pea) or pale blue (lentil) dots per cluster
+    const fl = mix(vec3(0.72, 0.74, 0.82), vec3(0.85, 0.86, 0.82), vPea);
+    const p = vUV;
+    const flowerD = length(p.sub(vec2(vQ.mul(1.2).sub(0.6), fract(vQ.mul(7.1)).mul(1.2).sub(0.6)))).sub(0.16);
+    const isFl = step(flowerD, 0).mul(step(0.55, vQ));
+    return shade(u, mix(c, fl, isFl), Nn, positionWorld, { translucent: 0.4 });
+  })();
+  mat.opacityNode = Fn(() => {
+    const p = vUV;
+    // lentil: a pinnate leaf, 5 pairs of small leaflets along a midrib; pea: tendrils (thin arcs) and 2 stipules
+    let dLent = float(9);
+    for (let i = 0; i < 5; i++) {
+      const y = -0.75 + i * 0.35;
+      dLent = min(dLent, ellipse(p, vec2(-0.22, y), vec2(0.2, 0.09), float(0.4)));
+      dLent = min(dLent, ellipse(p, vec2(0.22, y), vec2(0.2, 0.09), float(-0.4)));
+    }
+    dLent = min(dLent, max(abs(p.x).sub(0.025), abs(p.y).sub(0.95)));
+    const r1 = length(p.sub(vec2(-0.35, 0.1))), r2 = length(p.sub(vec2(0.4, -0.3)));
+    const tendril = min(abs(r1.sub(0.45)).sub(0.03), abs(r2.sub(0.3)).sub(0.025));
+    const stip = min(ellipse(p, vec2(0.0, -0.45), vec2(0.42, 0.22), float(0.3)), ellipse(p, vec2(0.1, 0.45), vec2(0.35, 0.2), float(-0.5)));
+    const dPea = min(tendril, stip);
+    const sd = mix(dLent, dPea, vPea);
+    // analytic coverage from the shape's own footprint (research lane 3: no thin-leaf vanishing)
+    const fw = abs(dFdx(sd)).add(abs(dFdy(sd))).max(1e-4);
+    return clamp(float(0.5).sub(sd.div(fw)), 0, 1);
+  })();
+  mat.alphaTest = 0.5;
+  mat.alphaToCoverage = true;
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(QUADS * 4 * 3), 3));
+  const idx = [];
+  for (let a = 0; a < QUADS; a++) { const o = a * 4; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
+  geo.setIndex(idx);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'legume-tops';
+  mesh.frustumCulled = false;
+  mesh.count = N * N;
+
+  function follow(camera) {
+    u.legumeX0.value = Math.floor(camera.position.x / CELL) * CELL - (N / 2) * CELL;
+    u.legumeZ0.value = Math.floor(camera.position.z / CELL) * CELL - (N / 2) * CELL;
+  }
+  function apply(p) { mesh.visible = p.legumes > 0.5 && p.plants > 0.5 && p.cropMix > 0; }
+  function dispose() { geo.dispose(); mat.dispose(); }
+  return { mesh, follow, apply, dispose };
+}

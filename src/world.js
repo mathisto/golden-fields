@@ -23,6 +23,7 @@ import { createPowerLines } from './powerlines.js';
 import { createSloughs } from './slough.js';
 import { createFarmyards } from './farmyards.js';
 import { createCereal } from './cereal.js';
+import { createLegumes } from './legumes.js';
 import { shade } from './light.js';
 import { createTurbines } from './turbines.js';
 import { createTrees } from './trees.js';
@@ -65,7 +66,8 @@ export function createWorld(params, renderer) {
   u.floretSlots ??= uniform(24);
   u.camPos ??= uniform(new THREE.Vector3()); // the camera about to render, for compute passes
   u.roadOff ??= uniform(0); // m, carriageway offset (0 = undivided)
-  u.cerealX0 ??= uniform(0); u.cerealZ0 = uniform(0); // m, corner of the cereal-heads grid
+  u.legumeX0 ??= uniform(0); u.legumeZ0 ??= uniform(0); // m, corner of the legume-tops grid
+  u.cerealX0 ??= uniform(0); u.cerealZ0 ??= uniform(0); // m, corner of the cereal-heads grid
   u.poleZ0 ??= uniform(0); // m, first power pole along the road (camera-following)
   u.bluffShadowLen ??= uniform(20); // m, reach of bluff shadows on the canola
   u.grassZ0 ??= uniform(0); // m, first ditch-grass row along the road (camera-following, grid-snapped)
@@ -136,6 +138,7 @@ export function createWorld(params, renderer) {
   const sloughs = hot(createSloughs, D, () => createSloughs(u, H));
   const yards = hot(createFarmyards, D, () => createFarmyards(u));
   const cereal = hot(createCereal, D, () => createCereal(u, H));
+  const legumes = hot(createLegumes, D, () => createLegumes(u, H));
   road.mesh.name = 'road';
   scene.add(road.mesh);
   scene.add(ditch.mesh);
@@ -144,6 +147,7 @@ export function createWorld(params, renderer) {
   scene.add(sloughs.mesh);
   scene.add(yards.group);
   scene.add(cereal.mesh);
+  scene.add(legumes.mesh);
   const turbines = hot(createTurbines, D, () => createTurbines(u));
   scene.add(turbines.group);
   const trees = hot(createTrees, D, () => createTrees(u));
@@ -193,6 +197,7 @@ export function createWorld(params, renderer) {
     bluffs.apply(p);
     ditch.apply(p);
     cereal.apply(p);
+    legumes.apply(p);
   }
 
   // Sun and sky tints for surfaces: the sun reddens and dims toward the horizon (Preetham extinction along the sun
@@ -227,12 +232,13 @@ export function createWorld(params, renderer) {
     sloughs.follow(camera, lastParams);
     yards.follow(camera, lastParams);
     cereal.follow(camera);
+    legumes.follow(camera);
     trees.follow(camera, lastParams, bluffs.list);
   }
 
   function dispose() {
     mat.dispose();
-    for (const sys of [skyDome, ditch, cars, power, sloughs, yards, cereal, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
+    for (const sys of [skyDome, ditch, cars, power, sloughs, yards, cereal, legumes, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
   }
 
   // passes that must run before the scene renders at a given size (the half-resolution clouds); every render path

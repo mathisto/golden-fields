@@ -82,6 +82,7 @@ export const DEFAULTS = {
   roadEmbank: 0.8, // m, shoulder above the field (grid roads: 0.8-1.0)
   ditchDepth: 0.6, // m, ditch bottom below the field
   fieldEdge: 19, // m from the centerline where the canola starts
+  legumes: 1, // leaf-cluster tops of peas and lentils near the camera
   cereal: 1, // upper stems and heads of wheat, durum and flax near the camera
   gridRoads: 1, // gravel roads on the section lines (N-S every mile, E-W every 2 miles)
   farmyards: 1, // farmsteads: shelterbelts, bins, quonset, house, shed
