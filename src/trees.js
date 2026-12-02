@@ -269,13 +269,14 @@ export function createTrees(u) {
     // the quake no longer shows the underside (it strobed every card at twice the quake rate)
     const flip = smoothstep(rc(15).sub(0.2), rc(15).add(0.2), smoothstep(1.0, 1.45, gustHere).mul(u.leafSilver));
     const vUnder = varying(flip.mul(0.8));
-    // Leaves: two offset, differently rotated grids of leaf ellipses (5 x 5 per 1.4 m card, ~17 cm leaves), each leaf
+    // Leaves: two offset, differently rotated grids of leaf ellipses (LG x LG per 1.4 m card), each leaf
     // rotated and jittered, the second layer filling the first one's gaps, so a crown reads as overlapping leaves
     // rather than one regular halftone of dots (nine 38 cm disks read as polka dots, one grid as a dot screen); all
     // inside a ragged round card. The same cost per pixel however many leaves.
+    const LG = 9; // leaves per card side: ~9 cm leaves on a 1.4 m card (real aspen blades 3-7 cm: trees-near/03; 17 cm read as cartoon)
     const leafAt = (uv, fw, layer) => {
       const q = layer === 0 ? uv : vec2(uv.x.mul(0.8).sub(uv.y.mul(0.6)), uv.x.mul(0.6).add(uv.y.mul(0.8))).add(0.31);
-      const g = q.mul(0.5).add(0.5).mul(5);
+      const g = q.mul(0.5).add(0.5).mul(LG);
       const id = floor(g), f = fract(g).sub(0.5);
       const h = fract(sin(id.x.mul(12.9898).add(id.y.mul(78.233)).add(vCard.mul(0.731)).add(layer * 3.17)).mul(43758.5453));
       const h2 = fract(h.mul(97.13).add(0.31));
@@ -285,10 +286,10 @@ export function createTrees(u) {
       const r = vec2(j.x.mul(ca).add(j.y.mul(sa)), j.y.mul(ca).sub(j.x.mul(sa)));
       // a leaf: rounder at the stem end, pointed at the tip (aspen leaves are round-ovate with a short point)
       const e = length(vec2(r.x.div(mix(0.42, 0.5, smoothstep(-0.4, 0.3, r.y))), r.y.div(0.4)));
-      const fe = fw.mul(5 * 2.4);
+      const fe = fw.mul(LG * 2.4);
       // fewer leaves toward the card's rim (by the leaf's own center), so a card's round outline dissolves into
       // scattered leaves instead of reading as a plate
-      const qc = id.add(0.5).add(jit).div(2.5).sub(1).sub(layer === 0 ? 0 : 0.31); // the leaf's center (layer two: rotated)
+      const qc = id.add(0.5).add(jit).div(LG / 2).sub(1).sub(layer === 0 ? 0 : 0.31); // the leaf's center (layer two: rotated)
       const rim = smoothstep(1.0, 0.35, length(qc));
       const m = smoothstep(float(1).add(fe), float(1).sub(fe), e).mul(step(h, rim.mul(layer === 0 ? 0.97 : 0.75)));
       return { m, h, h2 };
@@ -313,11 +314,11 @@ export function createTrees(u) {
       // far away the leaves are sub-pixel: one soft opaque blob (a translucent one dithered as a gray ghost)
       const blob = smoothstep(0.95, 0.75, length(vUV));
       const facing = abs(dot(normalize(vN), normalize(cameraPosition.sub(vPos))));
-      const alpha = mix(m, max(blob, m), smoothstep(0.06, 0.12, fw)).mul(smoothstep(0.1, 0.16, facing)); // narrow: a wide fade dithered whole cards into gray ghosts
+      const alpha = mix(m, max(blob, m), smoothstep(0.3 / LG, 0.6 / LG, fw)).mul(smoothstep(0.1, 0.16, facing)); // narrow: a wide fade dithered whole cards into gray ghosts
       If(alpha.lessThan(0.02), () => { Discard(); });
       const c0 = mix(cLeaf, cLeafUnder.mul(1.15), vUnder.mul(0.75)).mul(vAO).mul(L.shade); // leaf to leaf
       // the tilt fades with the leaves themselves (sub-pixel leaves must not sparkle)
-      const tilt = L.tilt.mul(1.1).mul(float(1).sub(smoothstep(0.04, 0.1, fw)));
+      const tilt = L.tilt.mul(1.1).mul(float(1).sub(smoothstep(0.2 / LG, 0.5 / LG, fw)));
       return vec4(shade(u, c0, normalize(normalize(vN).mul(faceDirection).add(tilt)), vPos, { translucent: 0.45, sunMul: vSunT, transmit: u.leafGlow }), alpha);
     })();
     leafMat.alphaTest = 0;
