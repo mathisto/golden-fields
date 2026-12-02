@@ -20,7 +20,7 @@ import { unitHeight } from './noise.js';
 export const TRACK_SEP = 4.3; // m between the two track centers
 export const GAUGE = 1.435;
 const SEG = 8, N = 1500; // segments (12 km of line around the camera)
-const TOP_HALF = TRACK_SEP / 2 + 2.6; // ballast top half width
+export const TOP_HALF = TRACK_SEP / 2 + 2.6; // ballast top half width
 const GIRDER = 2.2; // plate girder depth over the trestle
 const TOWER = 30; // m between trestle towers
 const NT = 300; // towers drawn (9 km)

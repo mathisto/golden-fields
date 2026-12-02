@@ -37,6 +37,7 @@ import { createMachinery } from './machinery.js';
 import { createDust } from './dust.js';
 import { createNightLights } from './nightlights.js';
 import { createRoadside } from './roadside.js';
+import { createCrossings } from './crossings.js';
 import { createShelterbelts } from './shelterbelts.js';
 import { createCattle } from './cattle.js';
 import { createWaterfowl } from './waterfowl.js';
@@ -217,6 +218,7 @@ export function createWorld(params, renderer) {
   const dust = hot(createDust, D, () => createDust(u));
   const nightLights = hot(createNightLights, D, () => createNightLights(u));
   const roadside = hot(createRoadside, D, () => createRoadside(u));
+  const crossings = hot(createCrossings, D, () => createCrossings(u, H));
   const belts = hot(createShelterbelts, D, () => createShelterbelts(u));
   const cattle = hot(createCattle, D, () => createCattle(u));
   const fowl = hot(createWaterfowl, D, () => createWaterfowl(u));
@@ -243,6 +245,7 @@ export function createWorld(params, renderer) {
   scene.add(dust.group);
   scene.add(nightLights.group);
   scene.add(roadside.group);
+  scene.add(crossings.group);
   scene.add(belts.group);
   scene.add(cattle.group);
   scene.add(fowl.group);
@@ -454,6 +457,7 @@ export function createWorld(params, renderer) {
       u.stormSunTint.value.multiplyScalar(adaptNow.A * x * x * (3 - 2 * x));
     }
     roadside.follow(camera, lastParams);
+    crossings.follow(camera, lastParams, lastT);
     belts.follow(camera, lastParams);
     cattle.follow(camera, lastParams, lastT);
     fowl.follow(camera, lastParams, lastT);
@@ -463,12 +467,12 @@ export function createWorld(params, renderer) {
 
   function dispose() {
     mat.dispose();
-    for (const sys of [skyDome, ditch, flowers, cars, power, sloughs, yards, cereal, legumes, hay, lakes, rail, trains, birds, insects, forage, cattails, machines, dust, nightLights, roadside, belts, cattle, fowl, farTrees, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
+    for (const sys of [skyDome, ditch, flowers, cars, power, sloughs, yards, cereal, legumes, hay, lakes, rail, trains, birds, insects, forage, cattails, machines, dust, nightLights, roadside, crossings, belts, cattle, fowl, farTrees, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
   }
 
   // passes that must run before the scene renders at a given size (the half-resolution clouds); every render path
   // calls it: the live loop (main.js) and shots and benches (shot.js)
   scene.userData.prerender = (r, cam, w, h) => u.clouds.prerender(r, cam, w, h);
 
-  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind, clouds: u.clouds, cars, sloughs, yards, hay, trains, birds, insects, machines, dust, nightLights, roadside, belts, cattle, fowl, farTrees, storms: () => stormList };
+  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind, clouds: u.clouds, cars, sloughs, yards, hay, trains, birds, insects, machines, dust, nightLights, roadside, crossings, belts, cattle, fowl, farTrees, storms: () => stormList };
 }
