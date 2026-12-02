@@ -105,7 +105,9 @@ function hash01(seed, i, j, k) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-export function placeTurbines(p, cx, cz, out) {
+// lit (optional): per placed turbine, 1 if it is on the farm's edge (a grid neighbor is not a turbine): the turbines
+// Transport Canada Standard 621 lights (perimeter and corners, night research lane 3, OPENED)
+export function placeTurbines(p, cx, cz, out, lit = null) {
   let n = 0;
   if (p.turbines < 0.5) return 0;
   const D = p.rotorDiameter;
@@ -118,6 +120,17 @@ export function placeTurbines(p, cx, cz, out) {
   const ca = cx * ax + cz * az, cb = cx * bx + cz * bz;
   const i0 = Math.floor((ca - R) / sAlong), i1 = Math.ceil((ca + R) / sAlong);
   const j0 = Math.floor((cb - R) / sAcross), j1 = Math.ceil((cb + R) / sAcross);
+  // whether grid cell (i, j) holds a turbine (the farm mask, clear of the road and the valley)
+  function keep(i, j, x, z) {
+    if (x === undefined) {
+      const al = i * sAlong + (hash01(p.seed, i, j, 1) - 0.5) * 0.35 * sAlong, ac = j * sAcross + (hash01(p.seed, i, j, 2) - 0.5) * 0.25 * sAcross;
+      x = al * ax + ac * bx; z = al * az + ac * bz;
+    }
+    const m = unitHeight(p.seed + 4040, p.farmScale, x, z) * 0.5 + 0.5;
+    if (m < 1 - p.farmCover) return false;
+    if (p.road > 0.5 && roadClearCpu(p, x, z) < Math.max(80, D)) return false;
+    return valleyClearCpu(p, x, z, D); // turbines stand on the prairie, not in the valley
+  }
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
     const ja = (hash01(p.seed, i, j, 1) - 0.5) * 0.35 * sAlong;
     const jb = (hash01(p.seed, i, j, 2) - 0.5) * 0.25 * sAcross;
@@ -125,11 +138,9 @@ export function placeTurbines(p, cx, cz, out) {
     const x = al * ax + ac * bx, z = al * az + ac * bz;
     if (Math.hypot(x - cx, z - cz) > R) continue;
     // farm mask: big patches of turbines, open prairie between
-    const m = unitHeight(p.seed + 4040, p.farmScale, x, z) * 0.5 + 0.5;
-    if (m < 1 - p.farmCover) continue;
-    if (p.road > 0.5 && roadClearCpu(p, x, z) < Math.max(80, D)) continue;
-    if (!valleyClearCpu(p, x, z, D)) continue; // turbines stand on the prairie, not in the valley
+    if (!keep(i, j, x, z)) continue;
     if (n >= MAX_TURBINES) break;
+    if (lit) lit[n] = keep(i + 1, j) && keep(i - 1, j) && keep(i, j + 1) && keep(i, j - 1) ? 0 : 1;
     const o = n * 4;
     out[o] = x; out[o + 1] = groundYcpu(p, x, z); out[o + 2] = z;
     out[o + 3] = hash01(p.seed, i, j, 3); // phase + yaw jitter source

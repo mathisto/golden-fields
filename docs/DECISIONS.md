@@ -88,6 +88,8 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Dust plumes as capsule segments (1 s each, 70 s long), Gaussian across, erf along; wake sigma 1.5 m growing ~0.3 m/s^0.85, rising to ~10 m; coarse/fine decay 4 s / 40 s; no depth read (it split the render pass and broke the GPU timer): a fade toward the ground under each segment instead | `dust.js` | `dust` param off; constants in `follow` |
 | 2026-12-02 | Power-line pole bases come from the CPU twins (records), with CPU hashes for the jitter, lean and tint: pole positions moved slightly; shade()'s sun and skylight gains became params with the same values | `powerlines.js`, `light.js` | — |
 | 2026-12-02 | Night: below -0.5 deg the skylight floor (0.22) and the flat palette share of `lighting` fade to ~2% by -12 deg (`u.nightFade`); sunset views (Matt's 0.3 deg) are byte-identical | `world.js` sunTints, `light.js` | the ramp in sunTints |
+| 2026-12-02 | Night lights: red beacons on perimeter turbines flashing together at 30/min (Standard 621 allows 20-40); a yard light in 70% of farmyards (70% amber sodium, 30% white LED); three rows of warm streetlights in each rail town; on from 3 deg above the horizon to fully on at -2 (photocells; so Matt's 0.3 deg sunset shows them at ~56%) | `nightlights.js`, `world.js` sunTints | `nightLights` param off |
+| 2026-12-02 | Aerial applicators never dip below their field's ground in a turn over the valley | `machinery.js` | — |
 
 ## Open (needs Matt eventually, not blocking)
 

@@ -31,6 +31,7 @@ import { createTrains } from './trains.js';
 import { createBirds } from './birds.js';
 import { createMachinery } from './machinery.js';
 import { createDust } from './dust.js';
+import { createNightLights } from './nightlights.js';
 import { valleyCoverAt, yardAt, fieldMemoFrame } from './landcover.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { shade } from './light.js';
@@ -96,6 +97,7 @@ export function createWorld(params, renderer) {
   const D = [u, u.atmo, u.clouds]; // what a cached system may hold on to
   const myAtmo = u.atmo, myClouds = u.clouds; // this world's own references (u is shared with the next world) // the cumulus slab and its shadows, shared the same way
   u.sunTint ??= uniform(new THREE.Color(1, 1, 1));
+  u.nightLights ??= uniform(0); // 0 by day .. 1 after sunset: photocell lights (yard lights, beacons; sunTints)
   u.nightFade ??= uniform(1); // 1 by day and at sunset, ~0 at night (sunTints): fades the flat palette share
   u.lightsOn ??= uniform(0); // 0 day .. 1 dusk: car lamps (sunTints)
   u.flaxBloom ??= uniform(0); // 0..1 flax flowers open (morning), from the sun's azimuth (sunTints)
@@ -175,6 +177,7 @@ export function createWorld(params, renderer) {
   const birds = hot(createBirds, D, () => createBirds(u));
   const machines = hot(createMachinery, D, () => createMachinery(u));
   const dust = hot(createDust, D, () => createDust(u));
+  const nightLights = hot(createNightLights, D, () => createNightLights(u));
   road.mesh.name = 'road';
   scene.add(road.mesh);
   scene.add(ditch.mesh);
@@ -191,6 +194,7 @@ export function createWorld(params, renderer) {
   scene.add(birds.group);
   scene.add(machines.group);
   scene.add(dust.group);
+  scene.add(nightLights.group);
   const turbines = hot(createTurbines, D, () => createTurbines(u));
   scene.add(turbines.group);
   const trees = hot(createTrees, D, () => createTrees(u));
@@ -272,6 +276,7 @@ export function createWorld(params, renderer) {
     const s = Math.min(1, Math.max(0, (p.sunElevation + 2) / 27));
     // night: below the horizon the skylight floor and the flat palette share fade out (1 down to -0.5 deg, so sunset
     // views keep their look; about starlight by -12 deg)
+    { const x = Math.min(1, Math.max(0, (3 - p.sunElevation) / 5)); u.nightLights.value = x * x * (3 - 2 * x); }
     { const x = Math.min(1, Math.max(0, (p.sunElevation + 12) / 11.5)); u.nightFade.value = 0.02 + 0.98 * x * x * (3 - 2 * x); }
     const a = (0.22 + 0.78 * s * s * (3 - 2 * s)) * u.nightFade.value;
     u.skyTint.value.setRGB(a * (0.92 + 0.08 * ex[0]), a * (0.95 + 0.05 * ex[1]), a);
@@ -306,17 +311,18 @@ export function createWorld(params, renderer) {
     birds.follow(camera, lastParams, lastT);
     machines.follow(camera, lastParams, lastT);
     dust.follow(camera, lastParams, lastT, u.windVec.value);
+    nightLights.follow(camera, lastParams);
     trees.follow(camera, lastParams, bluffs.list);
   }
 
   function dispose() {
     mat.dispose();
-    for (const sys of [skyDome, ditch, cars, power, sloughs, yards, cereal, legumes, hay, lakes, rail, trains, birds, machines, dust, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
+    for (const sys of [skyDome, ditch, cars, power, sloughs, yards, cereal, legumes, hay, lakes, rail, trains, birds, machines, dust, nightLights, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
   }
 
   // passes that must run before the scene renders at a given size (the half-resolution clouds); every render path
   // calls it: the live loop (main.js) and shots and benches (shot.js)
   scene.userData.prerender = (r, cam, w, h) => u.clouds.prerender(r, cam, w, h);
 
-  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind, clouds: u.clouds, cars, sloughs, yards, hay, trains, birds, machines, dust };
+  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind, clouds: u.clouds, cars, sloughs, yards, hay, trains, birds, machines, dust, nightLights };
 }

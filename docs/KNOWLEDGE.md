@@ -17,6 +17,7 @@ Everything we have learned, so no research is done twice. Each topic folder hold
 | Birds over the fields | `docs/research/birds/` | built: hawks, swallows, blackbird flocks as a closed-form field; gulls behind machinery, perched birds and dusk roost flights open |
 | Farm machinery at work | `docs/research/machinery/` | built: sprayers on the tramlines, aerial applicators, balers with bales on schedule, gulls behind them; windrowers, dust behind machines and spray open |
 | Grid-road traffic and dust plumes | `docs/research/dust/` | built: pickups and grain trucks on the gravel grid roads, stateless capsule-segment plumes with forward-scattering light; plume tuning against photos open |
+| The prairie night | `docs/research/night/` | building: turbine beacons, yard and town lights; stars and Milky Way next; moon, aurora and light domes open |
 
 Other records:
 

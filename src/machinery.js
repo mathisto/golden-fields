@@ -320,7 +320,9 @@ export function createMachinery(u) {
           const x = ns ? C : A, z = ns ? A : C;
           if (Math.hypot(x - cx, z - cz) > PR) continue;
           const hx = ns ? hc : ha, hz = ns ? ha : hc;
-          const mm = { x, z, y: groundYcpu(p, x, z) + 1.2 + alt, basis: basis(hx, hz, climb, bank) };
+          // over its field's ground, never down into a valley the turn swings over
+          const fg = groundYcpu(p, (f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2);
+          const mm = { x, z, y: Math.max(groundYcpu(p, x, z), fg - 2) + 1.2 + alt, basis: basis(hx, hz, climb, bank) };
           plane(mm, h01(f.id | 0, 17, p.seed) < 0.6 ? [0.86, 0.7, 0.12] : [0.86, 0.86, 0.84]); // yellow or white
           planes++;
           const d = Math.hypot(x - cx, z - cz);
