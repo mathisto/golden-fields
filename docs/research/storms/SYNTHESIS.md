@@ -24,7 +24,9 @@ the rendering lane opened no slide decks.
    it reads as a mushroom, and at sunset as a flat salmon panel with hard edges. Needed before it is on by default:
    real shape variety (several turrets, not one cylinder), a much finer march near the skin (or an impostor rendered
    once and reused, since a storm barely changes in seconds), proper sunset lighting of the anvil vs a dark base,
-   and lightning checked on screen (not yet looked at).
+   and lightning checked on screen (not yet looked at). Second pass (same day): the towers are now a smooth union of
+   12 CPU-placed bubbles with a noise-displaced surface (real cauliflower billows); still to do: flanking towers need
+   bases (stack bubbles down to the cloud base), and the fine noise still sparkles at the march's step length.
 
 ## Open questions
 

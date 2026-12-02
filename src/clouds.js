@@ -11,7 +11,7 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, vec3, vec4, ivec2, ivec3, int, uint, exp, sqrt, max, min, clamp, dot, mix, pow, fract, floor,
   smoothstep, select, texture, texture3D, textureStore, instanceIndex, Loop, If, Break, screenCoordinate, hash, length,
-  uniform, normalize, screenUV, step,
+  uniform, normalize, screenUV, step, uniformArray,
 } from 'three/tsl';
 import { fbmNode } from './noise-gpu.js';
 
@@ -230,49 +230,42 @@ export function createClouds(u) {
     u[`stormA${k}`] ??= uniform(new THREE.Vector4()); // x, z, top (m), stage 0..1
     u[`stormB${k}`] ??= uniform(new THREE.Vector4()); // anvil direction x, z, tower radius (m), on
     u[`stormF${k}`] ??= uniform(new THREE.Vector4()); // lightning: x, y, z, intensity
+    u[`stormBlobs${k}`] ??= uniformArray(Array.from({ length: 12 }, () => new THREE.Vector4(0, -1e6, 0, 1)), 'vec4'); // the towers' bubbles (x, y, z offset from the center; radius)
   }
   u.stormSunTint ??= uniform(new THREE.Color(1, 1, 1));
   const STORM_BASE = 1500;
   // density of storm k at P (world, h = height above the curved ground): tower, anvil, rain curtain
-  function stormDensity(A, B, P, h) {
+  function stormDensity(A, B, blobs, P, h) {
     const q = P.xz.sub(A.xy);
     const top = A.z, stage = A.w;
     const hf = h.sub(STORM_BASE).div(top.sub(STORM_BASE));
     const ad = vec2(B.x, B.y), along = dot(q, ad), across = dot(q, vec2(ad.y.negate(), ad.x));
-    // the tower: a broad mass of towering cumulus, widest in its middle, its outline broken into cauliflower lumps
-    const big = texture3D(noise, vec3(q.x, h.mul(0.7), q.y).div(NOISE_TILE * 4.5), 0).r;
-    const prof = mix(float(0.85), float(1.1), smoothstep(0.0, 0.5, hf)).mul(mix(float(1), float(0.75), smoothstep(0.6, 0.9, hf)));
-    const rT = B.z.mul(prof).mul(stage.mul(0.4).add(0.6)).mul(mix(0.65, 1.25, big));
-    // a domed top: the radius shrinks like a half-ellipse over the top 45% of each tower's height
-    const capR = (ht) => sqrt(max(float(1).sub(max(hf.sub(ht * 0.55), 0).div(ht * 0.45).pow(2)), 0));
-    // the main updraft climbs into the anvil (narrowing a little); only the flanking towers end in domes
-    const tower0 = float(1).sub(length(q).div(rT.max(1))).mul(smoothstep(-0.02, 0.03, hf)).mul(smoothstep(0.97, 0.9, hf));
-    // the flanking line: smaller towers stepping down on the upwind side (new cells feeding the storm)
-    const flank = (k, s2, ht) => {
-      const c = ad.mul(B.z.mul(-1.15 * k)).add(vec2(ad.y.negate(), ad.x).mul(B.z.mul(0.35 * (k % 2 ? 1 : -1))));
-      const r = B.z.mul(s2).mul(mix(0.7, 1.2, big)).mul(capR(ht));
-      return float(1).sub(length(q.sub(c)).div(r.max(1))).mul(smoothstep(-0.02, 0.03, hf));
-    };
-    const tower = max(tower0, max(flank(1, 0.7, 0.62), flank(2, 0.5, 0.42)));
-    // the overshooting top: a dome above the updraft, poking through the anvil
-    const dome = float(1).sub(length(vec3(q.x, h.sub(top.mul(0.97)).mul(2.5), q.y)).div(B.z.mul(0.45))).mul(stage);
+    // the towers: a smooth union of rising bubbles (CPU, storms.js), the surface displaced into cauliflower billows
+    const p3 = vec3(q.x, h, q.y);
+    const sd = float(1e6).toVar();
+    Loop({ start: int(0), end: int(12), type: 'int', name: 'bi' }, ({ bi }) => {
+      const bl = blobs.element(bi);
+      const d = length(p3.sub(bl.xyz)).sub(bl.w);
+      const k = float(900);
+      const hh = clamp(float(0.5).add(float(0.5).mul(d.sub(sd)).div(k)), 0, 1);
+      sd.assign(mix(d, sd, hh).sub(k.mul(hh).mul(float(1).sub(hh))));
+    });
+    const n = texture3D(noise, p3.div(NOISE_TILE * 2.2), 0).r;
+    const nf = texture3D(noise, p3.div(NOISE_TILE * 0.9).add(0.21), 0).r;
+    const disp = n.sub(0.55).mul(1400).add(nf.sub(0.5).mul(500));
+    const tower = clamp(sd.add(disp).negate().div(300), 0, 1).mul(smoothstep(STORM_BASE - 120, STORM_BASE + 200, h));
     // the anvil: a thin flat-topped sheet streaming downwind, ~1.5 km thick, fraying at its far end
     const aL = B.z.mul(float(1).add(stage.mul(3)));
     const ax = along.sub(aL.mul(0.55)).div(aL), ay = across.div(aL.mul(0.45).add(B.z.mul(0.5)));
     const wedge = float(1).sub(sqrt(ax.mul(ax).add(ay.mul(ay))));
-    const anvil = wedge.mul(smoothstep(0.84, 0.89, hf)).mul(smoothstep(0.985, 0.955, hf)).mul(stage);
-    // (noise coarser than the march step: finer detail would sparkle from pixel to pixel at these step lengths)
-    const n = texture3D(noise, vec3(q.x, h, q.y).div(NOISE_TILE * 6), 0).r;
-    const nf = texture3D(noise, vec3(q.x, h.mul(1.3), q.y).div(NOISE_TILE * 3).add(0.21), 0).r;
-    const shape = max(max(tower.mul(3.0), anvil.mul(5.0)), dome.mul(3.0));
-    const cloud = clamp(shape.sub(float(1).sub(n).mul(0.6)).sub(float(1).sub(nf).mul(0.15)).mul(2), 0, 1);
-    // rain below the base, under the tower's downwind side: a gray curtain
-    const rain = float(1).sub(length(q.sub(ad.mul(rT.mul(0.3)))).div(rT.mul(0.75))).max(0)
+    const anvil = clamp(wedge.mul(smoothstep(0.84, 0.89, hf)).mul(smoothstep(0.985, 0.955, hf)).mul(stage).mul(5).sub(float(1).sub(n).mul(0.6)), 0, 1);
+    // rain below the base, under the main tower's downwind side: a gray curtain
+    const rain = float(1).sub(length(q.sub(ad.mul(B.z.mul(0.3)))).div(B.z.mul(0.75))).max(0)
       .mul(smoothstep(STORM_BASE, STORM_BASE * 0.6, h)).mul(nf.mul(0.6).add(0.4)).mul(0.25).mul(stage);
-    return max(cloud, rain);
+    return max(max(tower, anvil), rain);
   }
   // march storm k along a view ray inside its bounding cylinder; returns (light, transmittance)
-  function stormMarch(A, B, F, dir, camPos, sunCol, amb) {
+  function stormMarch(A, B, F, blobs, dir, camPos, sunCol, amb) {
     const out = vec4(0, 0, 0, 1).toVar();
     If(B.w.greaterThan(0.5).and(dir.y.greaterThan(-0.02)), () => {
       const Rb = B.z.mul(float(1).add(A.w.mul(3))).mul(1.6).add(B.z.mul(2.6));
@@ -293,7 +286,7 @@ export function createClouds(u) {
             const t = t0.add(float(i).add(0.5).mul(dtc));
             const h = heightAt(camPos.y, dir.y, t);
             const P = camPos.add(dir.mul(t));
-            If(stormDensity(A, B, vec3(P.x, h, P.z), h).greaterThan(0.02), () => { tEnter.assign(max(t.sub(dtc), t0)); Break(); });
+            If(stormDensity(A, B, blobs, vec3(P.x, h, P.z), h).greaterThan(0.02), () => { tEnter.assign(max(t.sub(dtc), t0)); Break(); });
           });
           const sc = screenCoordinate;
           const jit = hash(uint(sc.x).add(uint(sc.y).mul(8191)).add(uint(777)));
@@ -309,13 +302,13 @@ export function createClouds(u) {
               const h = heightAt(camPos.y, dir.y, t);
               If(h.greaterThan(0).and(h.lessThan(A.z.add(600))), () => {
                 const Pw = vec3(P.x, h, P.z);
-                const d = stormDensity(A, B, Pw, h);
+                const d = stormDensity(A, B, blobs, Pw, h);
                 If(d.greaterThan(0.002), () => {
                   If(tHit.lessThan(0), () => { tHit.assign(t); });
                   // light: two taps toward the sun (light scatters deep into a storm: a low extinction that way),
                   // and the sky's light by height (dark base, bright top)
-                  const tau = stormDensity(A, B, Pw.add(u.sunDir.mul(600)), h.add(u.sunDir.y.mul(600))).mul(600)
-                    .add(stormDensity(A, B, Pw.add(u.sunDir.mul(2200)), h.add(u.sunDir.y.mul(2200))).mul(1600)).mul(0.004);
+                  const tau = stormDensity(A, B, blobs, Pw.add(u.sunDir.mul(600)), h.add(u.sunDir.y.mul(600))).mul(600)
+                    .add(stormDensity(A, B, blobs, Pw.add(u.sunDir.mul(2200)), h.add(u.sunDir.y.mul(2200))).mul(1600)).mul(0.004);
                   const hf = clamp(h.sub(STORM_BASE).div(A.z.sub(STORM_BASE)), 0, 1);
                   const X = sunCol.mul(phase.mul(exp(tau.negate())).mul(0.25).add(exp(tau.mul(-0.3)).mul(0.3)))
                     .add(mix(amb.low.mul(0.2), amb.top.mul(0.8), hf).mul(0.6));
@@ -376,8 +369,8 @@ export function createClouds(u) {
     const slab = march(dir, u.cloudCamPos, u.cloudSunTint.mul(2.9), amb);
     // distant storms behind the slab (the far one first)
     const sSun = u.stormSunTint.mul(2.9);
-    const s1 = stormMarch(u.stormA1, u.stormB1, u.stormF1, dir, u.cloudCamPos, sSun, amb);
-    const s0 = stormMarch(u.stormA0, u.stormB0, u.stormF0, dir, u.cloudCamPos, sSun, amb);
+    const s1 = stormMarch(u.stormA1, u.stormB1, u.stormF1, u.stormBlobs1, dir, u.cloudCamPos, sSun, amb);
+    const s0 = stormMarch(u.stormA0, u.stormB0, u.stormF0, u.stormBlobs0, dir, u.cloudCamPos, sSun, amb);
     const st = vec4(s0.rgb.add(s0.a.mul(s1.rgb)), s0.a.mul(s1.a));
     return vec4(slab.rgb.add(slab.a.mul(st.rgb)), slab.a.mul(st.a));
   })();

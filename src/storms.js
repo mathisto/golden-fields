@@ -75,6 +75,18 @@ export function stormsFollow(u, p, t, camera) {
     if (!s) { B.set(0, 0, 0, 0); F.set(0, 0, 0, 0); continue; }
     A.set(s.x, s.z, s.top, s.stage);
     B.set(ad[0], ad[1], s.towerR, 1);
+    // the towers as rising bubbles: 8 stacked in the main updraft, an overshooting dome, 3 stepping down upwind
+    const blobs = u[`stormBlobs${k}`].array, base = 1500, R = s.towerR, st = 0.4 + 0.6 * s.stage;
+    const rr = (j) => h01(s.seed, j, 41);
+    for (let i = 0; i < 8; i++) {
+      const t = i / 7, a = rr(i) * Math.PI * 2, o = R * 0.28 * (1 - t * 0.5) * rr(i + 20);
+      blobs[i].set(Math.cos(a) * o, base + 700 + t * (s.top - base - 2200) * st, Math.sin(a) * o, R * (0.62 + 0.25 * t) * (0.85 + 0.3 * rr(i + 40)) * st);
+    }
+    blobs[8].set(0, s.top - 700, 0, R * 0.42 * st);
+    for (let f = 1; f <= 3; f++) {
+      const side = (rr(60 + f) - 0.5) * R * 0.8;
+      blobs[8 + f].set(-ad[0] * R * 1.15 * f - ad[1] * side, base + 600 + (s.top - base) * (0.46 - 0.12 * f) * st, -ad[1] * R * 1.15 * f + ad[0] * side, R * (0.6 - 0.09 * f) * st);
+    }
     const f = flashAt(s, t);
     F.set(f.x, f.y, f.z, f.I * s.stage);
   }
