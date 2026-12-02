@@ -86,6 +86,21 @@ export const DEFAULTS = {
   hubWindFactor: 2.2, // hub wind / canopy wind (log profile, UNVERIFIED)
   tsr: 7.5, // tip-speed ratio (UNVERIFIED typical)
   maxRpm: 11, // large rotors turn ~6-11 rpm
+  // trees (T1: one aspen and a contact sheet; bluffs come in T2). docs/research/trees/SYNTHESIS.md
+  trees: 1, // 0 hides them
+  treeLayout: 0, // 0 = none, 1 = one tree at the origin, 2 = row of 10 (contact sheet)
+  treeSeed: 0,
+  treeHeightMin: 11, // m (forest aspen 20-25 m; prairie bluffs shorter, PROPOSED start)
+  treeHeightMax: 16,
+  treeCrownWidth: 1.4, // crown radius multiplier
+  treeBend: 0.0015, // whole-tree lean per (m/s)^2
+  treeSwayHz: 0.35, // whole-tree sway (no sourced aspen value)
+  leafFlutterHz: 4, // aspen quaking (3-5 Hz is UNVERIFIED)
+  leafFlutter: 0.35, // radians of leaf spin per 3 m/s
+  leafCardSize: 0.9, // m, one card = a cluster of ~9 leaves
+  leafScatter: 0.7, // m, how far clusters scatter off their twig
+  crownNormals: 0.7, // 0 = card normals, 1 = crown-ellipsoid normals (spike S-T7)
+  crownAO: 0.7, // darkening deep inside the crown (spike S-T7)
   // LOD rings around the camera (layout 3): full density to R0, 1/4 to R1, 1/16 to R2, then the far canopy
   lodR0: 24, // m; the canola starts 19 m from the road, so the car-window view needs full density past that
   lodR1: 45,

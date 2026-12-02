@@ -16,6 +16,8 @@ import { createRoad } from './roadmesh.js';
 import { createSky, updateSkyUniforms } from './sky.js';
 import { shade } from './light.js';
 import { createTurbines } from './turbines.js';
+import { createTrees } from './trees.js';
+import { groundYcpu } from './road.js';
 
 const SIZE = 8000; // m
 const SEGS = 800; // 10 m quads
@@ -107,6 +109,8 @@ export function createWorld(params, renderer) {
   scene.add(road.mesh);
   const turbines = createTurbines(u);
   scene.add(turbines.group);
+  const trees = createTrees(u);
+  scene.add(trees.group);
 
   // --- sky dome (atmosphere + clouds), follows the camera ---
   const skyDome = createSky(u);
@@ -129,6 +133,7 @@ export function createWorld(params, renderer) {
     canopy.apply(p);
     road.apply(p);
     turbines.apply(p, t);
+    trees.apply(p, (x, z) => groundYcpu(p, x, z));
   }
 
   // Sun and sky tints for surfaces: the sun reddens and dims toward the horizon (Preetham extinction along the sun
@@ -161,8 +166,8 @@ export function createWorld(params, renderer) {
   }
 
   function dispose() {
-    mat.dispose(); skyDome.dispose(); canola.dispose(); canopy.dispose(); road.dispose(); turbines.dispose();
+    mat.dispose(); skyDome.dispose(); canola.dispose(); canopy.dispose(); road.dispose(); turbines.dispose(); trees.dispose();
   }
 
-  return { scene, apply, follow, dispose, canola, turbines };
+  return { scene, apply, follow, dispose, canola, turbines, trees };
 }

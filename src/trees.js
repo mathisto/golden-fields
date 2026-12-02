@@ -1,0 +1,285 @@
+// Trembling aspen, T1 of docs/research/trees/SYNTHESIS.md. One tree is a pure function of its seed, built in the
+// vertex shader like the canola (nothing stored per tree). Weber-Penn-style levels:
+//   L0 trunk   pale bark, dark lenticels, darker base; bare below the crown (aspen self-prunes)
+//   L1         12 main branches angled up, envelope gives a narrow ovoid crown; apical dominance shortens the top
+//   L2         3 twigs per branch
+//   leaves     cluster cards (one card ~ a cluster of round aspen leaves, cut in the fragment shader)
+// Shading through shade(): crown-sphere normals and a crown-depth AO ramp make the crown read as one volume (spike
+// S-T7 toggles). Wind through windAt(): whole-tree lean, per-branch sway, fast leaf quaking (flutter Hz is a free
+// parameter: no sourced value, research lane 5).
+// Sizes: aspen 20-25 m in forests (USDA Silvics, NRCan), prairie bluffs likely shorter: start 11-16 m, tune by photo.
+// Records: per tree vec4 (root.xyz, seed), filled by the CPU for the T1 layouts (later by the bluff compute pass).
+import * as THREE from 'three/webgpu';
+import {
+  uint, float, vec2, vec3, cos, sin, max, min, clamp, mix, normalize, cross, dot, length, abs, pow, step, smoothstep,
+  select, varying, vertexIndex, instanceIndex, cameraPosition, faceDirection, color, Fn, floor, fract, attributeArray,
+  storage,
+} from 'three/tsl';
+import { palette } from './palette.js';
+import { shade } from './light.js';
+import { windAt } from './wind.js';
+
+const N1 = 12; // main branches
+const N2 = 4; // twigs per branch
+const AXES = 1 + N1 + N1 * N2; // trunk + branches + twigs = 49
+const SEG = 6; // segments per axis
+const CARDS_PER_TWIG = 6;
+const CARDS_PER_BRANCH = 6; // clusters along the main branch itself, so the crown fills inward
+const TOP_CARDS = 12;
+const TWIG_CARDS = N1 * N2 * CARDS_PER_TWIG;
+const BRANCH_CARDS = N1 * CARDS_PER_BRANCH;
+const CARDS = TWIG_CARDS + BRANCH_CARDS + TOP_CARDS; // 372
+const GOLDEN_ANGLE = 2.399963;
+export const MAX_TREES = 4096;
+
+function mix32(x) {
+  let h = x.bitXor(x.shiftRight(uint(16))).mul(uint(0x7feb352d));
+  h = h.bitXor(h.shiftRight(uint(15))).mul(uint(0x846ca68b));
+  return h.bitXor(h.shiftRight(uint(16)));
+}
+const toUnit = (h) => float(h).mul(1 / 4294967296);
+const bez = (P0, P1, P2, t) => {
+  const a = float(1).sub(t);
+  return P0.mul(a.mul(a)).add(P1.mul(a.mul(t).mul(2))).add(P2.mul(t.mul(t)));
+};
+const bezT = (P0, P1, P2, t) => P1.sub(P0).mul(float(1).sub(t).mul(2)).add(P2.sub(P1).mul(t.mul(2)));
+
+// camera-facing ribbon (same as canola): position p, direction T, half width w, side -1/+1
+function ribbon(p, T, w, side) {
+  const V = normalize(cameraPosition.sub(p));
+  const S = normalize(cross(T, V));
+  const Vp = normalize(V.sub(T.mul(dot(V, T))));
+  return { pos: p.add(S.mul(w.mul(side))), N: normalize(Vp.mul(0.6).add(S.mul(side.mul(0.8)))) };
+}
+
+// --- the tree function: everything derives from the record (root, seed) ---
+function treeOf(u, rec) {
+  const t = rec.element(instanceIndex);
+  const root = t.xyz;
+  const seed = uint(t.w);
+  const r = (k) => toUnit(mix32(seed.add(uint((k * 0x632be5ab) >>> 0))));
+  const H = mix(u.treeHeightMin, u.treeHeightMax, r(1));
+  const cb = mix(0.4, 0.55, r(2)); // crown base, fraction of height
+  const crownR = H.mul(mix(0.16, 0.24, r(3))).mul(u.treeCrownWidth);
+  const yaw = r(4).mul(Math.PI * 2);
+  const lean = vec2(r(5).sub(0.5), r(6).sub(0.5)).mul(H.mul(0.04));
+  const T0 = vec3(0, 0, 0);
+  const T2 = vec3(lean.x, H, lean.y);
+  const T1 = vec3(lean.x.mul(0.25).add(r(7).sub(0.5).mul(0.3)), H.mul(0.5), lean.y.mul(0.25).add(r(8).sub(0.5).mul(0.3)));
+
+  // wind (shared field): whole-tree lean on a y^2 profile, a slow sway near the tree's own frequency
+  const w = windAt(u, root.xz);
+  const wdir = vec3(u.windVec.x, 0, u.windVec.y);
+  const sway = sin(u.time.mul(u.treeSwayHz).mul(Math.PI * 2).add(r(9).mul(6.283))).mul(0.25).add(1);
+  const theta = w.speed.mul(w.speed).mul(u.treeBend).mul(sway);
+  const bend = (p) => {
+    const s = clamp(p.y.div(H), 0, 1.3);
+    return p.add(wdir.mul(H.mul(theta).mul(s.mul(s))));
+  };
+
+  // axis a: 0 trunk, 1..N1 branches, N1+1.. twigs. Returns control points in tree space (before bend).
+  function axis(a) {
+    const isTrunk = a.equal(uint(0));
+    const isBranch = a.greaterThanEqual(uint(1)).and(a.lessThanEqual(uint(N1)));
+    const bi = select(isBranch, a.sub(uint(1)), a.sub(uint(N1 + 1)).div(uint(N2))); // branch index for branch/twig
+    const tj = a.sub(uint(N1 + 1)).mod(uint(N2)); // twig index on its branch
+    const biF = float(bi);
+    const rb = (k) => toUnit(mix32(seed.add(bi.mul(uint(0x27d4eb2d))).add(uint(k))));
+    // L1 branch from the trunk
+    const s = biF.add(0.5).div(N1);
+    const tA = mix(cb, 0.96, s).add(rb(11).sub(0.5).mul(0.03));
+    const A = bez(T0, T1, T2, tA);
+    const az = biF.mul(GOLDEN_ANGLE).add(yaw).add(rb(12).mul(0.5));
+    const elev = mix(0.45, 0.85, rb(13)).add(s.mul(0.3)); // radians above horizontal: aspen branches angle up
+    const dir = vec3(cos(az).mul(cos(elev)), sin(elev), sin(az).mul(cos(elev)));
+    const env = pow(sin(mix(0.15, 1.0, s).mul(Math.PI)), 0.7).mul(mix(1.0, 0.55, s)); // ovoid, shorter at the top
+    const L = crownR.mul(env).mul(mix(0.8, 1.2, rb(14))).div(max(cos(elev), 0.35));
+    const B0 = A;
+    const B1 = A.add(dir.mul(L.mul(0.5)));
+    const B2 = A.add(dir.mul(L)).add(vec3(0, L.mul(0.12), 0));
+    // L2 twig on that branch
+    const tjF = float(tj);
+    const rt = (k) => toUnit(mix32(seed.add(a.mul(uint(0x165667b1))).add(uint(k))));
+    const uT = mix(0.35, 0.95, tjF.add(0.5).div(N2));
+    const TA = bez(B0, B1, B2, uT);
+    const side = select(tj.mod(uint(2)).equal(uint(0)), float(1), float(-1));
+    const taz = az.add(side.mul(mix(0.7, 1.2, rt(1))));
+    const tdir = normalize(vec3(cos(taz), mix(0.4, 0.9, rt(2)), sin(taz)));
+    const tL = L.mul(mix(0.28, 0.42, rt(3)));
+    const W0 = TA;
+    const W1 = TA.add(tdir.mul(tL.mul(0.5)));
+    const W2 = TA.add(tdir.mul(tL)).add(vec3(0, tL.mul(0.15), 0));
+    const P0 = select(isTrunk, T0, select(isBranch, B0, W0));
+    const P1 = select(isTrunk, T1, select(isBranch, B1, W1));
+    const P2 = select(isTrunk, T2, select(isBranch, B2, W2));
+    // radii: trunk taper with a root flare; branches and twigs thinner (pipe-model intent, not Leonardo's exponent)
+    const rTrunk = H.mul(0.011).add(0.04);
+    const r0 = select(isTrunk, rTrunk, select(isBranch, rTrunk.mul(0.35).mul(mix(1.0, 0.5, s)), float(0.012)));
+    const r1 = select(isTrunk, rTrunk.mul(0.18), select(isBranch, float(0.015), float(0.004)));
+    return { P0, P1, P2, r0, r1, isTrunk, isBranch, bi, rb, L, dir, az,
+      at: (q) => bend(bez(P0, P1, P2, q)), tan: (q) => normalize(bezT(P0, P1, P2, q)) };
+  }
+  const crownC = vec3(lean.x.mul(0.8), H.mul(cb.add(1).mul(0.5)), lean.y.mul(0.8));
+  const crownRy = H.mul(float(1).sub(cb)).mul(0.55);
+  return { root, seed, r, H, cb, crownR, crownC, crownRy, axis, bend, theta, wdir, w, T0, T1, T2 };
+}
+
+function templateGeometry(verts, index) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts * 3), 3));
+  g.setIndex(index);
+  return g;
+}
+
+export const TREE_COUNTS = { axes: AXES, cards: CARDS, verts: AXES * (SEG + 1) * 2 + CARDS * 4 };
+
+export function createTrees(u) {
+  const group = new THREE.Group();
+  const recAttr = attributeArray(MAX_TREES, 'vec4');
+  const rec = storage(recAttr.value, 'vec4', MAX_TREES).toReadOnly();
+  const cBark = color(palette.aspenBark);
+  const cLeaf = color(palette.aspenLeaf);
+  const cLeafUnder = color(palette.aspenLeafUnder);
+
+  // ---------- wood: trunk, branches, twigs as camera-facing ribbons ----------
+  const woodMat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+  {
+    const T = treeOf(u, rec);
+    const vid = vertexIndex.toUint();
+    const per = uint((SEG + 1) * 2);
+    const a = vid.div(per);
+    const k = vid.mod(per);
+    const q = float(k.div(uint(2))).div(SEG);
+    const side = float(k.mod(uint(2))).mul(2).sub(1);
+    const ax = T.axis(a);
+    const flare = select(ax.isTrunk, float(1).add(smoothstep(0.08, 0, q).mul(0.6)), float(1));
+    const wR = mix(ax.r0, ax.r1, q).mul(flare);
+    const p = T.root.add(ax.at(q));
+    const rb = ribbon(p, ax.tan(q), wR, side);
+    woodMat.positionNode = rb.pos;
+    const vN = varying(rb.N);
+    const vPos = varying(rb.pos);
+    const vAlong = varying(q.mul(select(ax.isTrunk, T.H, float(3))));
+    const vSide = varying(side);
+    const vTrunk = varying(select(ax.isTrunk, float(1), float(0)));
+    const vSeed = varying(float(T.seed.mod(uint(9973))));
+    woodMat.colorNode = Fn(() => {
+      // lenticels: short dark horizontal dashes on the trunk; darker base; branches a bit darker than the trunk
+      const cell = floor(vec2(vAlong.div(0.12), vSide.mul(2).add(vSeed)));
+      const hv = fract(sin(dot(cell, vec2(12.9898, 78.233))).mul(43758.5453));
+      const lent = step(0.82, hv).mul(vTrunk).mul(0.65);
+      const base = float(1).sub(smoothstep(1.4, 0.0, vAlong).mul(vTrunk).mul(0.6));
+      const c = cBark.mul(float(1).sub(lent)).mul(base).mul(mix(0.7, 1.0, vTrunk));
+      return shade(u, c, normalize(vN).mul(faceDirection), vPos);
+    })();
+  }
+  const wood = new THREE.Mesh(templateGeometry(AXES * (SEG + 1) * 2, stripIndex(AXES, SEG)), woodMat);
+
+  // ---------- leaves: cluster cards along twigs and around the top ----------
+  const leafMat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+  {
+    const T = treeOf(u, rec);
+    const vid = vertexIndex.toUint();
+    const q = vid.div(uint(4));
+    const corner = vid.mod(uint(4));
+    const isTop = q.greaterThanEqual(uint(TWIG_CARDS + BRANCH_CARDS));
+    const isBranchCard = q.greaterThanEqual(uint(TWIG_CARDS)).and(isTop.not());
+    const twig = q.div(uint(CARDS_PER_TWIG)); // twig cards: 0 .. N1*N2-1
+    const bq = q.sub(uint(TWIG_CARDS)); // branch cards: index past the twig cards
+    const c = select(isBranchCard, bq.mod(uint(CARDS_PER_BRANCH)), q.mod(uint(CARDS_PER_TWIG)));
+    const axisId = select(isBranchCard, uint(1).add(bq.div(uint(CARDS_PER_BRANCH))), uint(N1 + 1).add(twig));
+    const ax = T.axis(select(isTop, uint(0), axisId));
+    const rc = (k) => toUnit(mix32(T.seed.add(q.mul(uint(0x8da6b343))).add(uint(k))));
+    // twig and branch cards along their axis with a radial scatter; top cards cluster around the leader's tip
+    const per = select(isBranchCard, float(CARDS_PER_BRANCH), float(CARDS_PER_TWIG));
+    const u0 = select(isBranchCard, float(0.3), float(0.15));
+    const uq = mix(u0, 1.0, float(c).add(rc(1)).div(per));
+    const onTwig = ax.at(uq).add(vec3(rc(2).sub(0.5), rc(3).sub(0.5), rc(4).sub(0.5)).mul(u.leafScatter));
+    const ta = rc(5).mul(6.283);
+    const topP = T.bend(T.T2.sub(vec3(0, rc(6).mul(1.6), 0)).add(vec3(cos(ta), 0, sin(ta)).mul(rc(7).mul(T.crownR.mul(0.35)))));
+    const local = select(isTop, topP, onTwig);
+    // leaf quaking: the card spins about a tilted axis, fast, scaled by the wind (flattened petioles, research lane 5)
+    const quake = sin(u.time.mul(u.leafFlutterHz.mul(mix(0.8, 1.25, rc(8)))).mul(Math.PI * 2).add(rc(9).mul(6.283)))
+      .mul(u.leafFlutter).mul(T.w.speed.div(3).min(2));
+    const nA = normalize(vec3(rc(10).sub(0.5), rc(11).mul(0.8).add(0.2), rc(12).sub(0.5)));
+    const e1a = normalize(cross(nA, vec3(0.3, 0, 1)));
+    const e2a = cross(nA, e1a);
+    const rot = rc(13).mul(6.283).add(quake);
+    const e1 = e1a.mul(cos(rot)).add(e2a.mul(sin(rot)));
+    const e2 = e2a.mul(cos(rot)).sub(e1a.mul(sin(rot)));
+    const size = u.leafCardSize.mul(mix(0.8, 1.2, rc(14)));
+    const cx = float(corner.mod(uint(2))).mul(2).sub(1);
+    const cy = float(corner.div(uint(2))).mul(2).sub(1);
+    const pos = T.root.add(local).add(e1.mul(cx.mul(size).mul(0.5))).add(e2.mul(cy.mul(size).mul(0.5)));
+    leafMat.positionNode = pos;
+    // crown-volume shading: normals bent toward the crown ellipsoid, darker deep inside it
+    const toC = local.sub(T.crownC).div(vec3(T.crownR, T.crownRy, T.crownR));
+    const depth = clamp(length(toC), 0, 1.2);
+    const nCrown = normalize(toC);
+    const n = normalize(mix(normalize(cross(e1, e2)), nCrown, u.crownNormals));
+    const vN = varying(n);
+    const vPos = varying(pos);
+    const vUV = varying(vec2(cx, cy));
+    const vAO = varying(mix(float(1), smoothstep(0.1, 1.0, depth).mul(0.7).add(0.3), u.crownAO));
+    const vCard = varying(float(q.mod(uint(9973))));
+    const vUnder = varying(clamp(abs(quake).mul(0.8), 0, 1)); // a quaking leaf shows its pale underside
+    leafMat.colorNode = Fn(() => {
+      const c0 = mix(cLeaf, cLeafUnder, vUnder.mul(0.6)).mul(vAO);
+      return shade(u, c0, normalize(vN).mul(faceDirection), vPos, { translucent: 0.45 });
+    })();
+    // a cluster of round leaves on the card: ~9 disks at hashed spots
+    leafMat.opacityNode = Fn(() => {
+      let m = float(0);
+      for (let i = 0; i < 9; i++) {
+        const hx = fract(sin(vCard.mul(12.9898 + i * 7.1).add(i * 3.7)).mul(43758.5453));
+        const hy = fract(sin(vCard.mul(78.233 + i * 5.3).add(i * 1.9)).mul(24634.6345));
+        const cpos = vec2(hx, hy).mul(1.4).sub(0.7);
+        const rr = mix(0.22, 0.32, fract(hx.mul(7.3).add(hy)));
+        m = max(m, float(1).sub(step(rr, length(vUV.sub(cpos)))));
+      }
+      return m;
+    })();
+    leafMat.alphaTest = 0.5;
+    leafMat.alphaToCoverage = true;
+  }
+  const leaves = new THREE.Mesh(templateGeometry(CARDS * 4, quadIndex(CARDS)), leafMat);
+
+  wood.name = 'aspen-wood'; leaves.name = 'aspen-leaves';
+  for (const m of [wood, leaves]) { m.frustumCulled = false; m.count = 0; group.add(m); }
+
+  let layoutKey = '';
+  function apply(p, groundY) {
+    group.visible = p.trees > 0.5;
+    // T1 layouts: one tree at the origin, or a row of 10 (contact sheet); seeds from treeSeed
+    const n = p.treeLayout < 0.5 ? 0 : p.treeLayout < 1.5 ? 1 : 10;
+    const key = `${n}|${p.treeSeed}|${p.seed}|${p.hillAmp}|${p.hillWavelength}|${p.road}`;
+    if (key !== layoutKey) {
+      layoutKey = key;
+      const a = recAttr.value.array;
+      for (let i = 0; i < n; i++) {
+        const x = n === 1 ? 0 : (i - 4.5) * 18;
+        a[i * 4] = x; a[i * 4 + 1] = groundY(x, 0); a[i * 4 + 2] = 0;
+        a[i * 4 + 3] = ((p.treeSeed * 7919 + i * 104729 + 1) % 16777216); // exact in f32
+      }
+      recAttr.value.needsUpdate = true;
+    }
+    wood.count = leaves.count = n;
+    wood.visible = leaves.visible = n > 0;
+  }
+  function dispose() { for (const m of [wood, leaves]) { m.geometry.dispose(); m.material.dispose(); } }
+  return { group, apply, dispose, counts: TREE_COUNTS };
+}
+
+function stripIndex(axes, seg) {
+  const idx = [];
+  for (let a = 0; a < axes; a++) {
+    const b = a * (seg + 1) * 2;
+    for (let s = 0; s < seg; s++) { const i = b + s * 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
+  }
+  return idx;
+}
+function quadIndex(quads) {
+  const idx = [];
+  for (let q = 0; q < quads; q++) { const i = q * 4; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
+  return idx;
+}

@@ -16,6 +16,11 @@ export const palette = {
   lineWhite: 0xd9d9d2, // not measured
   lineYellow: 0xc9a227, // not measured; Canadian centerline color UNVERIFIED
   turbine: 0xe6e8e6, // light gray, UNVERIFIED
+  // aspen (July): leaf top dark green, underside paler (NRCan); bark pale greenish white (NRCan). Placeholders, tuned
+  // against the measured bluff values in reference/README.md (bluff ~0.10 of sky luminance at photo exposure)
+  aspenLeaf: 0x3d5a24,
+  aspenLeafUnder: 0x8a9a62,
+  aspenBark: 0xc9c9b4,
   skyHorizon: 0xc4ced6, // placeholder, not measured
   skyZenith: 0x6d8fb4, // placeholder, not measured
 };

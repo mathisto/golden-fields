@@ -73,6 +73,22 @@ export function createPanel(app) {
   add(road, 'ditchDepth', 0, 2.5, 0.05).name('ditch depth (m)');
   add(road, 'fieldEdge', 12, 40, 0.5).name('canola starts at (m)');
 
+  const tr = gui.addFolder('Trees (aspen)');
+  tr.add(p, 'treeLayout', { none: 0, 'one tree': 1, 'row of 10': 2 }).name('layout').onChange(on);
+  add(tr, 'trees', 0, 1, 1).name('show trees');
+  add(tr, 'treeSeed', 0, 500, 1).name('tree seed');
+  add(tr, 'treeHeightMin', 4, 30, 0.5).name('height min (m)');
+  add(tr, 'treeHeightMax', 4, 30, 0.5).name('height max (m)');
+  add(tr, 'treeCrownWidth', 0.3, 2.5, 0.01).name('crown width');
+  add(tr, 'leafCardSize', 0.1, 1.5, 0.01).name('leaf cluster (m)');
+  add(tr, 'leafScatter', 0, 2, 0.01).name('cluster scatter (m)');
+  add(tr, 'crownNormals', 0, 1, 0.01).name('crown normals');
+  add(tr, 'crownAO', 0, 1, 0.01).name('crown depth dark');
+  add(tr, 'treeBend', 0, 0.01, 0.0001).name('sway bend');
+  add(tr, 'treeSwayHz', 0, 2, 0.01).name('sway Hz');
+  add(tr, 'leafFlutter', 0, 1.5, 0.01).name('leaf quake');
+  add(tr, 'leafFlutterHz', 0, 10, 0.1).name('quake Hz');
+
   const tb = gui.addFolder('Wind turbines');
   add(tb, 'turbines', 0, 1, 1).name('show turbines');
   add(tb, 'hubHeight', 40, 180, 1).name('hub height (m)');
