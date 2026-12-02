@@ -133,7 +133,7 @@ reloads), clouds lit at their own height.
 
 **Loop (the open pillar breach):** an edit inside one system reloads in ~100-170 ms (`src/hot.js` keeps every other
 system and its pipelines). An edit to shared shading that changes the WGSL (`light.js`, `atmosphere.js`, `wind.js`,
-the ground) rebuilds every material: **2.1 s at G1** (1.87 s of it pipeline compiles; 1.82 s before today's systems).
+the ground) rebuilds every material: **2.1 s at G1** (1.87 s of it pipeline compiles; 1.82 s before today's systems); remeasured late 2026-12-02 with a WGSL-changing edit to `shade()`: **1.49 s** (1.15 s compiles, already `compileAsync` in parallel), so the deferred-lite pass is still the only route to ~0.5 s.
 There are 47 distinct programs (~1 MB of WGSL); materials with the same code already share a pipeline, so merging
 them buys nothing. The only fix that reaches ~0.5 s for `light.js`/`atmosphere.js` edits is a deferred-lite pass
 (materials write albedo, normal and flags; one full-screen pass lights and adds aerial perspective). It touches every
