@@ -13,7 +13,7 @@ import * as THREE from 'three/webgpu';
 import {
   uint, float, vec2, vec3, cos, sin, max, min, clamp, mix, normalize, cross, dot, length, abs, pow, step, smoothstep,
   select, varying, vertexIndex, instanceIndex, cameraPosition, faceDirection, color, Fn, floor, fract, attributeArray,
-  storage, dFdx, dFdy, fwidth, atan, sqrt, exp, uniform,
+  storage, dFdx, dFdy, fwidth, atan, sqrt, exp, uniform, vec4, If, Discard,
 } from 'three/tsl';
 import { palette } from './palette.js';
 import { shade } from './light.js';
@@ -299,26 +299,26 @@ export function createTrees(u) {
       const hA = mix(vec3(A.h, A.h2, fract(A.h.mul(7.31))), vec3(B.h, B.h2, fract(B.h.mul(7.31))), B.m);
       return { m: max(A.m, B.m), shade: mix(mix(0.82, 1.18, A.h2), mix(0.72, 1.08, B.h2), B.m), tilt: hA.sub(0.5) }; // layer two sits deeper
     };
+    // One pass for color and coverage (the leaf pattern ran twice per pixel as separate color and opacity nodes), and
+    // empty pixels leave before any lighting. Edges a pixel wide (alpha to coverage antialiases them; the old hard
+    // cutout with alphaTest crawled as the cards moved). When the leaves fall below ~2.5 px the card fades to one soft
+    // round blob of the same coverage: a far crown reads as foliage, not glitter. Cards seen edge-on fade out (they
+    // drew dark streaks across a crown).
     leafMat.colorNode = Fn(() => {
       const fw = fwidth(vUV.x).add(fwidth(vUV.y)).mul(0.5).max(1e-4);
       const L = leafPair(fw);
-      const c0 = mix(cLeaf, cLeafUnder.mul(1.15), vUnder.mul(0.75)).mul(vAO).mul(L.shade); // leaf to leaf
-      // the tilt fades with the leaves themselves (sub-pixel leaves must not sparkle)
-      const tilt = L.tilt.mul(1.1).mul(float(1).sub(smoothstep(0.04, 0.1, fw)));
-      return shade(u, c0, normalize(normalize(vN).mul(faceDirection).add(tilt)), vPos, { translucent: 0.45, sunMul: vSunT, transmit: u.leafGlow });
-    })();
-    // Edges a pixel wide (alpha to coverage antialiases them; the old hard cutout with alphaTest crawled as the
-    // cards moved). When the leaves fall below ~2.5 px the card fades to one soft round blob of the same coverage: a
-    // far crown reads as foliage, not glitter. Cards seen edge-on fade out (they drew dark streaks across a crown).
-    leafMat.opacityNode = Fn(() => {
-      const fw = fwidth(vUV.x).add(fwidth(vUV.y)).mul(0.5).max(1e-4);
       const rag = mix(0.82, 1.0, fract(sin(floor(atan(vUV.y, vUV.x).mul(2.5)).add(vCard)).mul(9631.3)));
       const card = smoothstep(rag.add(fw), rag.sub(fw), length(vUV));
-      const m = leafPair(fw).m.mul(card);
+      const m = L.m.mul(card);
       // far away the leaves are sub-pixel: one soft opaque blob (a translucent one dithered as a gray ghost)
       const blob = smoothstep(0.95, 0.75, length(vUV));
       const facing = abs(dot(normalize(vN), normalize(cameraPosition.sub(vPos))));
-      return mix(m, max(blob, m), smoothstep(0.06, 0.12, fw)).mul(smoothstep(0.1, 0.16, facing)); // narrow: a wide fade dithered whole cards into gray ghosts
+      const alpha = mix(m, max(blob, m), smoothstep(0.06, 0.12, fw)).mul(smoothstep(0.1, 0.16, facing)); // narrow: a wide fade dithered whole cards into gray ghosts
+      If(alpha.lessThan(0.02), () => { Discard(); });
+      const c0 = mix(cLeaf, cLeafUnder.mul(1.15), vUnder.mul(0.75)).mul(vAO).mul(L.shade); // leaf to leaf
+      // the tilt fades with the leaves themselves (sub-pixel leaves must not sparkle)
+      const tilt = L.tilt.mul(1.1).mul(float(1).sub(smoothstep(0.04, 0.1, fw)));
+      return vec4(shade(u, c0, normalize(normalize(vN).mul(faceDirection).add(tilt)), vPos, { translucent: 0.45, sunMul: vSunT, transmit: u.leafGlow }), alpha);
     })();
     leafMat.alphaTest = 0;
     leafMat.alphaToCoverage = true;
