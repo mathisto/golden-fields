@@ -88,14 +88,16 @@ Later the same day: the minivan (Toyota Sienna) and cargo van (Transit 148 mediu
 profiles with measured lamp centers (`hl`, `tl`); the Super B from lane 13's Doepker geometry (lead box 8.48 m on an
 11.7 m frame with the tridem at 8.13-11.18 and its fifth wheel at 10.24, the pup 1.3 m behind the box, walls 1.58 to
 3.48 m under a hood to 3.66 m); wheel tubs close every light vehicle's arches; the truck mix from lane 13's Highway 1
-counts (Super B 21% of trucks -> 6%, vans up).
+counts (Super B 21% of trucks -> 6%, vans up). The long-hood conventional (Peterbilt 389 from lane 13 section 3:
+8.45 m tractor, level hood to 2.07 m, upright grille and 15 degree windshield, 72 in flat-top sleeper to 3.31 m, polished
+tanks, twin stacks, sweeping fenders) as a sleeper and a day cab, in four kinds that take about 10% of tractors and
+about 30% of flatbeds (`KINDS` 12-15).
 
 Left, in order:
 1. Turnpike doubles (12 per 100 trucks, folded into vans for now): a converter dolly body and a 53 ft + 53 ft chain.
-2. Long-hood conventional (Peterbilt 389, lane 13 section 3, an OPENED drawing), about 10% of tractors, 30% on flats.
-3. Tankers (5 per 100), livestock pot (1.5), straight grain truck (2), dump (3): lane 13 sections 2, 4, 5 (weaker
+2. Tankers (5 per 100), livestock pot (1.5), straight grain truck (2), dump (3): lane 13 sections 2, 4, 5 (weaker
    sources).
-4. Photo checks from `reference/drive/` (cab gap, mix, skirt share): blocked until the photos are on hopper.
+3. Photo checks from `reference/drive/` (cab gap, mix, skirt share): blocked until the photos are on hopper.
 
 ### Phases (sequencing, not durations)
 

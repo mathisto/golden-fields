@@ -129,6 +129,59 @@ export function tractor({ day = false } = {}) {
   return B;
 }
 
+// Long-hood conventional (Peterbilt 389-131 from the OPENED body-builder drawing, cars lane 13 section 3; the W900L
+// reads the same at range): a long level hood behind an upright chrome grille, an upright windshield (15 deg) under a
+// visor with five lamps, sweeping front fenders, polished tanks, a chrome stack beside the cab; a day cab or a flat-top
+// 72 in sleeper (roof 3.31 m). Owner-operators: flats, hoppers, tankers, pots
+export const LONGHOOD = { L: 8.45, fifth: 6.85, axles: [0.787, 6.30, 7.68], r: 0.52 };
+export function longhood({ sleeper = true } = {}) {
+  const T = LONGHOOD, L = T.L, B = new Builder(), Z = (d) => L / 2 - d, P = (pts) => pts.map(([d, y, s]) => [Z(d), y, s]);
+  // chrome bumper, the grille shell standing 8 cm behind it with a dark core and vertical bars
+  box(B, [0, 0.72, Z(0.06)], [1.2, 0.17, 0.06], { b: 0.04, mat: MAT.chrome });
+  box(B, [0, 1.455, Z(0.11)], [0.625, 0.545, 0.03], { b: 0.03, mat: MAT.chrome });
+  box(B, [0, 1.455, Z(0.08)], [0.56, 0.49, 0.01], { b: 0, mat: MAT.under });
+  for (let k = -7; k <= 7; k++) box(B, [k * 0.072, 1.455, Z(0.075)], [0.01, 0.49, 0.008], { b: 0, mat: MAT.chrome });
+  // the hood: level (2.04 -> 2.07 m over 1.9 m), a little wider at the cowl
+  sheet(B, P([[0.13, 0.95], [0.13, 2.0], [0.17, 2.04, true], [0.6, 2.05], [1.2, 2.06], [1.93, 2.07], [1.93, 0.95]]),
+    (z) => 0.66 + 0.12 * Math.min(1, Math.max(0, (Z(0.13) - z) / 1.8)), { b: 0.05 });
+  // the cab (2.03 m wide), and the flat-top sleeper 6 cm behind it
+  sheet(B, P([[1.93, 1.06], [1.93, 2.07], [2.1, 2.7], [2.14, 2.8, true], [2.3, 2.85, true], [3.2, 2.86], [3.3, 2.84, true], [3.34, 2.75], [3.34, 1.06]]), 1.015, { b: 0.05 });
+  if (sleeper) sheet(B, P([[3.4, 1.06], [3.4, 3.06], [3.47, 3.25, true], [3.6, 3.31, true], [4.85, 3.31, true], [5.0, 3.2, true], [5.0, 1.06]]), 1.015, { b: 0.05 });
+  // upright windshield (two panes on a center post), door windows, the visor and its five amber lamps
+  const ta = Math.tan((15 * Math.PI) / 180), n15 = [0, Math.sin((15 * Math.PI) / 180), Math.cos((15 * Math.PI) / 180)];
+  for (const sx of [-1, 1]) {
+    const x0 = sx * 0.03, x1 = sx * 0.95, za = Z(1.94) + 0.012, zb = Z(1.94 + 0.56 * ta) + 0.012;
+    panel(B, sx > 0 ? [[x0, 2.1, za], [x1, 2.1, za], [x1, 2.66, zb], [x0, 2.66, zb]] : [[x1, 2.1, za], [x0, 2.1, za], [x0, 2.66, zb], [x1, 2.66, zb]], n15);
+    panel(B, [[sx * 1.02, 2.12, Z(2.15)], [sx * 1.02, 2.66, Z(2.15)], [sx * 1.02, 2.66, Z(3.05)], [sx * 1.02, 2.12, Z(3.05)]], [sx, 0, 0]);
+  }
+  box(B, [0, 2.72, Z(2.01)], [0.98, 0.025, 0.12], { b: 0.01, mat: MAT.paint });
+  for (const x of [-0.71, -0.225, 0, 0.225, 0.71]) lamp(B, [x, 2.77, Z(1.94)], [0.035, 0.02, 0.03], LAMP.amber, FWD, 0.005);
+  // sweeping front fenders: an arch over the steer wheel (r 0.80, top 1.35 m) running back to the step at d 2.0
+  const arch = [];
+  for (let k = 0; k <= 12; k++) { const a = Math.PI * (0.97 - 0.82 * k / 12); arch.push([0.787 + Math.cos(a) * 0.9, 0.54 + Math.sin(a) * 0.9]); }
+  arch.push([2.0, 0.68], [2.0, 0.6]);
+  for (let k = 12; k >= 0; k--) { const a = Math.PI * (0.97 - 0.82 * k / 12); arch.push([0.787 + Math.cos(a) * 0.8, 0.54 + Math.sin(a) * 0.8]); }
+  for (const sx of [-1, 1]) {
+    sheet(B, P(arch), 0.1, { b: 0.02, x0: sx * 1.1, mat: MAT.paint });
+    lamp(B, [sx * 0.96, 1.26, Z(0.2)], [0.14, 0.09, 0.06], LAMP.head, FWD, 0.03);
+    lamp(B, [sx * 1.2, 1.15, Z(1.35)], [0.012, 0.03, 0.05], LAMP.amber, [sx, 0, 0], 0.005);
+    // polished tanks under the doors (26 in), a step ahead of them, door mirrors on tube arms, mud flaps
+    lathe(B, [sx * 0.9, 0.66, Z(2.72)], [[0, -0.6], [0.31, -0.6], [0.33, -0.55], [0.33, 0.55], [0.31, 0.6], [0, 0.6]], { axis: 'z', seg: 18, mat: MAT.chrome, cap: false });
+    box(B, [sx * 1.0, 0.5, Z(2.04)], [0.14, 0.03, 0.08], { b: 0.01, mat: MAT.alu });
+    box(B, [sx * 1.48, 2.38, Z(2.0)], [0.06, 0.26, 0.085], { b: 0.02, mat: MAT.trim });
+    box(B, [sx * 1.25, 2.3, Z(2.0)], [0.22, 0.012, 0.012], { b: 0, mat: MAT.chrome });
+    box(B, [sx * 0.95, 0.62, Z(L - 0.15)], [0.3, 0.3, 0.01], { b: 0, mat: MAT.rubber });
+    // twin chrome stacks: beside the cab on a day cab, in the gap on a sleeper; air horns on the roof
+    lathe(B, [sx * 1.1, 0, Z(sleeper ? 3.37 : 3.28)], [[0.1, 1.1], [0.1, 1.8], [0.065, 1.85], [0.065, sleeper ? 3.75 : 3.13]], { axis: 'y', seg: 12, mat: MAT.chrome });
+    lathe(B, [sx * 0.3, 2.93, Z(2.65)], [[0.035, -0.35], [0.06, 0.35]], { axis: 'z', seg: 8, mat: MAT.chrome });
+  }
+  // the DPF/SCR can at the cab's front corner (passenger side), frame rails, the fifth wheel
+  lathe(B, [-1.13, 0, Z(2.1)], [[0.165, 1.2], [0.165, 2.05]], { axis: 'y', seg: 14, mat: MAT.chrome });
+  for (const sx of [-1, 1]) box(B, [sx * 0.43, 0.92, Z((0.5 + L) / 2)], [0.05, 0.14, (L - 0.5) / 2], { b: 0.01, mat: MAT.under });
+  box(B, [0, 1.2, Z(T.fifth)], [0.7, 0.07, 0.45], { b: 0.02, mat: MAT.under });
+  return B;
+}
+
 // 53 ft combo flatbed (Utility / Manac; 05: 12% of single trailers): deck 1.52 m up on two I-beams, aluminum side
 // rails with stake pockets, a front bulkhead, the van's landing gear and spread-ready tandem. Loaded, it carries
 // three tarped bundles strapped down (the common sight); empty, the bare deck. The record's paint is the deck.
@@ -394,4 +447,4 @@ export function lightVehicle(sp) {
 // archetype -> generator (ARCH ids from cars.js); the kit covers only these, the old tube draws the rest
 export const KITS = { 0: () => lightVehicle(LIGHT[0]), 1: () => lightVehicle(LIGHT[1]), 2: () => lightVehicle(LIGHT[2]),
   3: () => lightVehicle(LIGHT[3]), 4: () => lightVehicle(LIGHT[4]), 5: () => tractor(), 6: () => van53(), 7: () => hopper(true), 8: () => rv(), 9: () => hopper(false),
-  10: () => van53({ reefer: true }), 11: () => tractor({ day: true }), 12: () => flatbed(), 13: () => flatbed({ load: false }) };
+  10: () => van53({ reefer: true }), 11: () => tractor({ day: true }), 12: () => flatbed(), 13: () => flatbed({ load: false }), 14: () => longhood(), 15: () => longhood({ sleeper: false }) };

@@ -12,7 +12,7 @@ import {
   reflect, attributeArray, storage, instanceIndex, positionLocal, positionGeometry, positionWorld,
   cameraPosition, normalGeometry, varying, Fn, exp, uv, attribute, If, Loop, int, dFdx, dFdy, fwidth, fract, sqrt, min,
 } from 'three/tsl';
-import { KITS, TRACTOR, DAYCAB, HOPPER, LIGHT, RV } from './cars/kits.js';
+import { KITS, TRACTOR, DAYCAB, LONGHOOD, HOPPER, LIGHT, RV } from './cars/kits.js';
 import { MAT } from './cars/mesh.js';
 import { shade } from './light.js';
 import { hash2 } from './noise.js';
@@ -26,10 +26,10 @@ const LANE = 1.85; // m, lane center from the centerline (3.7 m lanes)
 
 export const ARCH = {
   sedan: 0, crossover: 1, pickup: 2, minivan: 3, van: 4, tractor: 5, trailer: 6, hopper: 7, rv: 8, pup: 9,
-  reefer: 10, daycab: 11, flatbed: 12, flatbedEmpty: 13,
+  reefer: 10, daycab: 11, flatbed: 12, flatbedEmpty: 13, longhood: 14, longday: 15,
 };
 const TOWED = new Set([ARCH.trailer, ARCH.hopper, ARCH.rv, ARCH.pup, ARCH.reefer, ARCH.flatbed, ARCH.flatbedEmpty]);
-const TRACTORS = { [ARCH.tractor]: TRACTOR, [ARCH.daycab]: DAYCAB };
+const TRACTORS = { [ARCH.tractor]: TRACTOR, [ARCH.daycab]: DAYCAB, [ARCH.longhood]: LONGHOOD, [ARCH.longday]: LONGHOOD };
 // per archetype: [length, width, height, truck wheel radius] in m (the shapes live in the kits)
 const PRESET = [
   [4.75, 1.82, 1.43, 0], // sedan
@@ -46,6 +46,8 @@ const PRESET = [
   [7.30, 2.44, 3.08, 0.52], // day cab tractor
   [16.15, 2.60, 2.9, 0.50], // 53 ft flatbed, loaded
   [16.15, 2.60, 2.9, 0.50], // 53 ft flatbed, empty
+  [8.45, 2.41, 3.75, 0.52], // long-hood with a 72 in flat-top sleeper (stacks to 3.75)
+  [8.45, 2.41, 3.13, 0.52], // long-hood day cab
 ];
 // vehicle kinds: chains of bodies, weights from the July Highway 1 mix (05 section 2: light vehicles 0.62 by sales and
 // Saskatchewan's pickup share; trucks 0.38 by cars/13-prairie-heavies.md section 7.2, the Maranchuk 2016 Highway 1
@@ -58,13 +60,18 @@ const KINDS = [
   { w: 0.20, chain: [ARCH.pickup] },
   { w: 0.04, chain: [ARCH.minivan] },
   { w: 0.03, chain: [ARCH.van] },
-  { w: 0.189, chain: [ARCH.tractor, ARCH.trailer] },
-  { w: 0.024, chain: [ARCH.tractor, ARCH.hopper, ARCH.pup] },
+  { w: 0.180, chain: [ARCH.tractor, ARCH.trailer] },
+  { w: 0.016, chain: [ARCH.tractor, ARCH.hopper, ARCH.pup] },
   { w: 0.03, chain: [ARCH.pickup, ARCH.rv] },
   { w: 0.053, chain: [ARCH.daycab, ARCH.trailer] },
   { w: 0.048, chain: [ARCH.tractor, ARCH.reefer] },
-  { w: 0.040, chain: [ARCH.tractor, ARCH.flatbed] },
-  { w: 0.026, chain: [ARCH.daycab, ARCH.flatbedEmpty] },
+  { w: 0.028, chain: [ARCH.tractor, ARCH.flatbed] },
+  { w: 0.018, chain: [ARCH.daycab, ARCH.flatbedEmpty] },
+  // long-hoods (13 section 3: about a tenth of tractors, three in ten on flats; UNVERIFIED for Highway 1)
+  { w: 0.012, chain: [ARCH.longhood, ARCH.flatbed] },
+  { w: 0.008, chain: [ARCH.longday, ARCH.flatbedEmpty] },
+  { w: 0.009, chain: [ARCH.longhood, ARCH.trailer] },
+  { w: 0.008, chain: [ARCH.longhood, ARCH.hopper, ARCH.pup] },
 ];
 // chains hang from hitches: the next body's front is this tractor's fifth wheel less the trailer's kingpin distance
 // (08-truck-anatomy; replaces a fixed 0.9 m overlap that put the sleeper inside the trailer)
