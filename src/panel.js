@@ -65,6 +65,7 @@ export function createPanel(app) {
   add(plant, 'podLength', 0, 0.12, 0.002).name('pod length (m)');
 
   const sound = gui.addFolder('Sound');
+  sound.add(app.audio, 'testTone').name('test tone (1 kHz)');
   sound.add(app.audio, 'gainDb', 0, 50, 1).name('listening gain (dB)');
   add(sound, 'rustleLevel', 25, 65, 0.5).name('wind bed dB(A) at 3 m/s');
   add(sound, 'rustleSlope', 0, 4, 0.1).name('bed dB per m/s');
