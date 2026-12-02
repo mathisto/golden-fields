@@ -46,7 +46,14 @@ export function fieldAtCpu(p, x, z) {
 // bush", OPENED): north-facing walls (south of the centerline) are aspen woods with a few grassy openings; south-
 // facing walls are native grass with wooded draws here and there. The steep band is where the valley profile P (0
 // floor .. 1 prairie) is between 4% and 96%; coulees and the road coulee fall inside it too.
-function coverPatch(x, z) { return 0.5 * Math.sin(x / 310 + z / 170) + 0.5 * Math.sin(x / 97 - z / 131); }
+// (two finer terms ragged the patch edges: the clearings were perfect ovals; keep the GPU copies below in step)
+function coverPatch(x, z) {
+  return 0.5 * Math.sin(x / 310 + z / 170) + 0.5 * Math.sin(x / 97 - z / 131) + 0.2 * Math.sin(x / 37 + z / 53) + 0.12 * Math.sin(x / 23 - z / 29);
+}
+export function coverPatchNode(xz) {
+  return sin(xz.x.div(310).add(xz.y.div(170))).mul(0.5).add(sin(xz.x.div(97).sub(xz.y.div(131))).mul(0.5))
+    .add(sin(xz.x.div(37).add(xz.y.div(53))).mul(0.2)).add(sin(xz.x.div(23).sub(xz.y.div(29))).mul(0.12));
+}
 export function valleyCoverCpu(p, x, z) {
   const v = valleyCpu(p, x, z, roadCenterXcpu(p, z));
   if (!(v.P > 0.04 && v.P < 0.96)) return v.lake > 0.03 ? NATIVE : -1; // the marshy floor around a lake: no crop
@@ -149,7 +156,7 @@ function makeFieldFn(withCover) {
   let cropV = crop;
   if (withCover) {
     const v = valleyAt({ seed, valleyZ: vp.x, valleyDepth: vp.y, valleyWidth: vp.z, valleyFloor: vp.w, valley: vOn, road: roadOn }, xz, roadCx);
-    const n = sin(xz.x.div(310).add(xz.y.div(170))).mul(0.5).add(sin(xz.x.div(97).sub(xz.y.div(131))).mul(0.5));
+    const n = coverPatchNode(xz);
     const woods = select(v.d.lessThan(0), n.greaterThan(-0.55), n.greaterThan(0.45));
     const onWall = v.P.greaterThan(0.04).and(v.P.lessThan(0.96));
     cropV = select(onWall, select(woods, float(WOODS), float(NATIVE)), select(v.lake.greaterThan(0.03), float(NATIVE), crop)); // (and no crop on the lake floor: plants poked through the water)
@@ -245,7 +252,7 @@ export function valleyWallAt(u, xz) {
 // canopy's 100 m-long triangles from drawing them as sawteeth
 export function valleyWoods(xz, w) {
   const p = vec2(xz);
-  const n = sin(p.x.div(310).add(p.y.div(170))).mul(0.5).add(sin(p.x.div(97).sub(p.y.div(131))).mul(0.5));
+  const n = coverPatchNode(p);
   return mix(smoothstep(0.35, 0.6, n), smoothstep(-0.7, -0.4, n), w.y).mul(w.x);
 }
 
