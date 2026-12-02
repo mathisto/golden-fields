@@ -1,0 +1,188 @@
+// Sloughs (prairie potholes; docs/research/landcover/SYNTHESIS.md): small wetlands in low ground, open water ringed
+// by cattails and sedges, the crops seeded around them. A field like the bluffs: one per cell at most, weighted to
+// low ground; an elliptical outline with periodic noise. sloughSD(x, z) is the signed distance to the outer edge of
+// the reed ring (negative inside). Saskatchewan's inventory counts ~25 wetlands per km2, mostly tiny (mean 0.4 ha);
+// we place the visible ones (R 15-55 m). CPU and GPU twins.
+//   rendering   one instanced disk per slough: open water (sky mirror, Fresnel, sun glint) inside, a reed ring of
+//               sloughReed m that rises to ~1.6 m at its inner edge (cattails) and falls to the ground outside
+import * as THREE from 'three/webgpu';
+import {
+  Fn, float, int, uint, vec2, vec3, cos, sin, atan, min, max, abs, mix, pow, select, floor, sqrt, smoothstep, clamp,
+  dot, normalize, reflect, positionLocal, positionWorld, instanceIndex, cameraPosition, varying, color, attributeArray,
+  storage, length, cross, dFdx, dFdy, hash,
+} from 'three/tsl';
+import { hash2, gnoise } from './noise.js';
+import { hash2Node, gnoiseNode } from './noise-gpu.js';
+import { roadClearCpu, roadD } from './road.js';
+import { shade } from './light.js';
+import { displayKnee } from './atmosphere.js';
+
+const SALT = 70117;
+const U32 = 4294967296;
+export const MAX_SLOUGHS = 256;
+
+// ---------- CPU ----------
+export function sloughCellCpu(p, ci, cj) {
+  const S = p.sloughCell;
+  const seed = p.seed + SALT;
+  const r = (k) => hash2(seed + k * 7919, ci, cj) / U32;
+  const moist = gnoise(p.seed, ((ci + 0.5) * S) / p.hillWavelength, ((cj + 0.5) * S) / p.hillWavelength);
+  const prob = p.sloughDensity * Math.min(Math.max(1 - 1.4 * moist, 0.05), 2.2);
+  if (r(1) >= prob) return null;
+  const cx = (ci + 0.5 + (r(2) - 0.5) * 0.6) * S, cz = (cj + 0.5 + (r(3) - 0.5) * 0.6) * S;
+  const R = 15 + 40 * Math.pow(r(4), 2);
+  const aspect = 1 + r(5) * 0.8;
+  const rot = r(6) * Math.PI;
+  if (p.road > 0.5 && roadClearCpu(p, cx, cz) < R * aspect + p.fieldEdge + 10) return null;
+  return { cx, cz, R, aspect, rot, id: hash2(seed + 99991, ci, cj) % 65521 };
+}
+function edgeCpu(id, th) { return 1 + 0.18 * gnoise(SALT + id, Math.cos(th) * 1.6 + id * 0.31, Math.sin(th) * 1.6); }
+export function listSloughs(p, x, z, range, out) {
+  const S = p.sloughCell;
+  out.length = 0;
+  if (p.sloughs < 0.5) return out;
+  const i0 = Math.floor((x - range) / S), i1 = Math.floor((x + range) / S);
+  const j0 = Math.floor((z - range) / S), j1 = Math.floor((z + range) / S);
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+    const b = sloughCellCpu(p, i, j);
+    if (b && Math.hypot(b.cx - x, b.cz - z) < range) out.push(b);
+  }
+  return out;
+}
+
+// ---------- GPU ----------
+const cellFn = Fn(({ xz, ci, cj, seed, S, density, hillWl, road, roadX, curve, curveLen, edgeMin, off }) => {
+  const s2 = seed.add(SALT);
+  const r = (k) => float(hash2Node(s2.add(k * 7919), ci, cj)).mul(1 / U32);
+  const moist = gnoiseNode(seed, vec2(float(ci).add(0.5).mul(S), float(cj).add(0.5).mul(S)).div(hillWl));
+  const prob = density.mul(clamp(float(1).sub(moist.mul(1.4)), 0.05, 2.2));
+  const cx = float(ci).add(0.5).add(r(2).sub(0.5).mul(0.6)).mul(S);
+  const cz = float(cj).add(0.5).add(r(3).sub(0.5).mul(0.6)).mul(S);
+  const R = float(15).add(pow(r(4), 2).mul(40));
+  const aspect = float(1).add(r(5).mul(0.8));
+  const rot = r(6).mul(Math.PI);
+  const id = hash2Node(s2.add(99991), ci, cj).mod(uint(65521));
+  const dRoad = abs(roadD({ roadX, roadCurve: curve, roadCurveLen: curveLen }, vec2(cx, cz))).sub(off).max(0);
+  const present = r(1).lessThan(prob).and(road.lessThan(0.5).or(dRoad.greaterThanEqual(R.mul(aspect).add(edgeMin))));
+  const d0 = xz.sub(vec2(cx, cz));
+  const c = cos(rot.negate()), sn = sin(rot.negate());
+  const lx = d0.x.mul(c).sub(d0.y.mul(sn)).div(R.mul(aspect));
+  const lz = d0.x.mul(sn).add(d0.y.mul(c)).div(R);
+  const th = atan(lz, lx);
+  const idF = float(id);
+  const edge = float(1).add(gnoiseNode(int(id).add(SALT), vec2(cos(th).mul(1.6).add(idF.mul(0.31)), sin(th).mul(1.6))).mul(0.18));
+  const sd = sqrt(lx.mul(lx).add(lz.mul(lz))).sub(edge).mul(R);
+  return select(present, sd, float(1e9));
+}, {
+  xz: 'vec2', ci: 'int', cj: 'int', seed: 'int', S: 'float', density: 'float', hillWl: 'float', road: 'float',
+  roadX: 'float', curve: 'float', curveLen: 'float', edgeMin: 'float', off: 'float', return: 'float',
+});
+const sdFn = Fn(({ xz, seed, S, density, hillWl, road, roadX, curve, curveLen, edgeMin, off, on }) => {
+  const ci0 = int(floor(xz.x.div(S).sub(0.5))), cj0 = int(floor(xz.y.div(S).sub(0.5)));
+  let best = float(1e9);
+  for (let di = 0; di < 2; di++) for (let dj = 0; dj < 2; dj++) {
+    best = min(best, cellFn({ xz, ci: ci0.add(di), cj: cj0.add(dj), seed, S, density, hillWl, road, roadX, curve, curveLen, edgeMin, off }));
+  }
+  return select(on.greaterThan(0.5), best, float(1e9));
+}, {
+  xz: 'vec2', seed: 'int', S: 'float', density: 'float', hillWl: 'float', road: 'float', roadX: 'float',
+  curve: 'float', curveLen: 'float', edgeMin: 'float', off: 'float', on: 'float', return: 'float',
+});
+export function sloughSD(u, xz) {
+  return sdFn({
+    xz: vec2(xz), seed: int(u.seed), S: u.sloughCell, density: u.sloughDensity, hillWl: u.hillWavelength,
+    road: u.road, roadX: u.roadX, curve: u.roadCurve, curveLen: u.roadCurveLen, edgeMin: u.fieldEdge.add(10),
+    off: u.roadOff, on: u.sloughs,
+  });
+}
+
+// ---------- the mesh: water disk and reed ring ----------
+const RINGS = [0, 0.35, 0.6, 0.78, 0.86, 0.9, 0.94, 0.97, 1.0];
+const NA = 64;
+function disk() {
+  const pos = [];
+  for (const f of RINGS) for (let j = 0; j <= NA; j++) pos.push(f, 0, j / NA);
+  const idx = [];
+  const w = NA + 1;
+  for (let i = 0; i < RINGS.length - 1; i++) for (let j = 0; j < NA; j++) {
+    const a = i * w + j, b = a + 1, c = a + w, d = c + 1;
+    idx.push(a, b, c, b, d, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+export function createSloughs(u, groundH) {
+  const r0 = attributeArray(MAX_SLOUGHS, 'vec4'), r1 = attributeArray(MAX_SLOUGHS, 'vec4');
+  const R0 = storage(r0.value, 'vec4', MAX_SLOUGHS).toReadOnly(), R1 = storage(r1.value, 'vec4', MAX_SLOUGHS).toReadOnly();
+  const mat = new THREE.MeshBasicNodeMaterial();
+  const a0 = R0.element(instanceIndex), a1 = R1.element(instanceIndex);
+  const center = a0.xy, R = a0.z, id = a0.w, aspect = a1.x, rot = a1.y;
+  const f = positionLocal.x, th = positionLocal.z.mul(Math.PI * 2);
+  const edge = float(1).add(gnoiseNode(int(id).add(SALT), vec2(cos(th).mul(1.6).add(id.mul(0.31)), sin(th).mul(1.6))).mul(0.18));
+  const lx = cos(th).mul(edge).mul(f).mul(R.mul(aspect)), lz = sin(th).mul(edge).mul(f).mul(R);
+  const c = cos(rot), s = sin(rot);
+  const xz = center.add(vec2(lx.mul(c).sub(lz.mul(s)), lx.mul(s).add(lz.mul(c))));
+  // meters in from the outer edge; the reed band is the outer u.sloughReed meters
+  const din = float(1).sub(f).mul(edge).mul(R);
+  const reedTop = smoothstep(0, 1.5, din).mul(smoothstep(u.sloughReed.add(1), u.sloughReed.mul(0.6), din)).mul(1.6);
+  const isWater = din.greaterThan(u.sloughReed);
+  const g = groundH(xz);
+  // the water follows the ground just above it (terrain slopes of 2-4 % across a pond do not read); the reeds rise
+  // from the ground to ~1.6 m at the water's edge
+  const y = select(isWater, g.add(0.15), g.add(reedTop));
+  mat.positionNode = vec3(xz.x, y, xz.y);
+  const vWater = varying(select(isWater, float(1), float(0)));
+  const vRid = varying(id);
+  const water = color(0x2a3a3c), reed = color(0x3f5226), reedTip = color(0x6b6a3a);
+  mat.colorNode = Fn(() => {
+    const p = positionWorld;
+    const V = normalize(cameraPosition.sub(p));
+    // water: the sky in the mirror direction (Schlick, F0 0.02), a dark body, a sun glint; haze from the atmosphere
+    const Nw = vec3(0, 1, 0);
+    const cosV = max(dot(Nw, V), 0);
+    const F = float(0.02).add(float(0.98).mul(pow(float(1).sub(cosV), 5)));
+    const Rv = reflect(V.negate(), Nw);
+    const sky = u.atmo.skyRadiance(normalize(vec3(Rv.x, max(Rv.y, 0.01), Rv.z))).mul(u.skyGain);
+    const glint = pow(max(dot(Rv, u.sunDir), 0), 300).mul(25).mul(u.sunTint);
+    const body = water.mul(u.skyTint).mul(0.5);
+    const lin = mix(body, sky, F).add(glint.mul(F));
+    const ap = u.atmo.aerial(p, cameraPosition);
+    const waterC = displayKnee(lin.mul(ap.T).add(ap.L.mul(u.skyGain)));
+    // reeds: faceted, dark at the base, a straw tint on the tips
+    const nF = normalize(cross(dFdx(p), dFdy(p)));
+    const Nr = select(nF.y.lessThan(0), nF.negate(), nF);
+    const hc = hash(uint(vRid).add(uint(floor(p.x.mul(3)).add(floor(p.z.mul(3)).mul(57)))));
+    const reedC = shade(u, mix(reed, reedTip, hc.mul(0.5)), normalize(Nr.add(vec3(0, 0.6, 0))), p, { translucent: 0.3 });
+    return select(vWater.greaterThan(0.5), waterC, reedC);
+  })();
+  const mesh = new THREE.Mesh(disk(), mat);
+  mesh.name = 'sloughs';
+  mesh.frustumCulled = false;
+  mesh.count = 0;
+
+  const list = [];
+  let key = '';
+  function follow(camera, p) {
+    const cx = Math.round(camera.position.x / 200) * 200, cz = Math.round(camera.position.z / 200) * 200;
+    const k = [cx, cz, p.seed, p.sloughs, p.sloughCell, p.sloughDensity, p.road, p.roadX, p.roadCurve, p.roadCurveLen,
+      p.fieldEdge, p.hillWavelength, p.roadDivided, p.roadMedian].join('|');
+    if (k === key) return;
+    key = k;
+    listSloughs(p, cx, cz, 5000, list);
+    const n = Math.min(list.length, MAX_SLOUGHS);
+    const A0 = r0.value.array, A1 = r1.value.array;
+    for (let i = 0; i < n; i++) {
+      const b = list[i];
+      A0[i * 4] = b.cx; A0[i * 4 + 1] = b.cz; A0[i * 4 + 2] = b.R; A0[i * 4 + 3] = b.id;
+      A1[i * 4] = b.aspect; A1[i * 4 + 1] = b.rot; A1[i * 4 + 2] = 0; A1[i * 4 + 3] = 0;
+    }
+    r0.value.needsUpdate = true; r1.value.needsUpdate = true;
+    mesh.count = n;
+    mesh.visible = n > 0 && p.sloughs > 0.5;
+  }
+  function dispose() { mesh.geometry.dispose(); mat.dispose(); }
+  return { mesh, follow, dispose, list };
+}

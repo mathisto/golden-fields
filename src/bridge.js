@@ -256,7 +256,7 @@ export function createBridge(app) {
     state, goldens: GOLDEN, adapter: app.adapterInfo,
     set, camera, time, render, metrics, shot, diff, bench, compileStats, determinism, calibrate,
     photos: photoMetric,
-    status: () => ({ hmr: app.hmr, frame: app.frameStats(), golden: state.golden, t: state.t, cam: { ...state.cam }, wind: { ...app.world.wind, rpm: app.world.turbines.stats.rpm, hubWind: app.world.turbines.stats.hubWind }, cars: { ...(app.world.cars?.stats || {}) }, shaderErrors: window.__fieldsShaderErrors || [] }),
+    status: () => ({ hmr: app.hmr, frame: app.frameStats(), golden: state.golden, t: state.t, cam: { ...state.cam }, wind: { ...app.world.wind, rpm: app.world.turbines.stats.rpm, hubWind: app.world.turbines.stats.hubWind }, cars: { ...(app.world.cars?.stats || {}) }, sloughs: (app.world.sloughs?.list || []).slice(0, 3).map((b) => [Math.round(b.cx), Math.round(b.cz), Math.round(b.R)]), shaderErrors: window.__fieldsShaderErrors || [] }),
     step: (dt = 1 / 60) => app.step(dt),
     help: () => `fields bridge:
   set({param: value})        params: ${Object.keys(state.params).join(', ')}

@@ -15,6 +15,8 @@ import { windAt } from '../wind.js';
 import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
 import { fieldAt } from '../landcover.js';
+import { gnoiseNode } from '../noise-gpu.js';
+import { sloughSD } from '../slough.js';
 
 const NR = 96; // rings, log-spaced
 const NA = 384; // segments around
@@ -109,9 +111,9 @@ export function createCanopy(u, groundH) {
     const weed = smoothstep(float(2).add(fwE), float(0.5), f.edge).mul(clamp(float(1).sub(fwE.div(6)), 0, 1));
     // life in the carpet: fine mottling (faded with distance), the heads' pale sheen at grazing angles (cereals and
     // flax), and the shared wind's lean, so gusts sweep through every crop as they do through the canola
-    const mc = floor(p.xz.div(0.7));
-    const mott = hash(int(mc.x).mul(73856093).bitXor(int(mc.y).mul(19349663)).add(int(u.seed).mul(7)));
-    const mot = mix(mott, float(0.5), smoothstep(30, 200, dist)).mul(0.16).add(0.92);
+    // smooth two-scale mottling (gradient noise; hashed cells read as tiles up close)
+    const mott = gnoiseNode(int(u.seed).add(611), p.xz.div(1.6)).mul(0.6).add(gnoiseNode(int(u.seed).add(613), p.xz.div(7)).mul(0.4));
+    const mot = float(1).add(mott.mul(0.35).mul(float(1).sub(smoothstep(40, 300, dist))));
     const cereal = step(0.5, f.crop).mul(step(f.crop, 2.5)).add(pick(5));
     const headC = mix(cropC, vec3(0.6, 0.64, 0.4), cereal.mul(0.35));
     const sheenC = mix(cropC, headC, pow(grazing, 2).mul(0.6));
@@ -123,7 +125,7 @@ export function createCanopy(u, groundH) {
   const hDist = length(positionWorld.xz.sub(cameraPosition.xz));
   const canolaHole = step(fieldAt(u, positionWorld.xz).crop, 0.5).mul(step(hDist, inner));
   mat.opacityNode = Fn(() => float(1).sub(u.road.mul(float(1).sub(step(u.fieldEdge, roadClear(u, positionWorld.xz)))))
-    .mul(step(0, bluffSD(u, positionWorld.xz))).mul(float(1).sub(canolaHole)))(); // and none inside bluffs
+    .mul(step(0, bluffSD(u, positionWorld.xz))).mul(step(0, sloughSD(u, positionWorld.xz))).mul(float(1).sub(canolaHole)))(); // and none inside bluffs or sloughs
   mat.alphaTest = 0.5;
   const mesh = new THREE.Mesh(annulus(), mat);
   mesh.frustumCulled = false;

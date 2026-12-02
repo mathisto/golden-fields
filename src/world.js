@@ -19,6 +19,7 @@ import { createClouds } from './clouds.js';
 import { createDitchGrass } from './ditchgrass.js';
 import { createCars } from './cars.js';
 import { createPowerLines } from './powerlines.js';
+import { createSloughs } from './slough.js';
 import { shade } from './light.js';
 import { createTurbines } from './turbines.js';
 import { createTrees } from './trees.js';
@@ -125,11 +126,13 @@ export function createWorld(params, renderer) {
   const ditch = createDitchGrass(u, H);
   const cars = createCars(u);
   const power = createPowerLines(u, H);
+  const sloughs = createSloughs(u, H);
   road.mesh.name = 'road';
   scene.add(road.mesh);
   scene.add(ditch.mesh);
   scene.add(cars.group);
   scene.add(power.group);
+  scene.add(sloughs.mesh);
   const turbines = createTurbines(u);
   scene.add(turbines.group);
   const trees = createTrees(u);
@@ -209,16 +212,17 @@ export function createWorld(params, renderer) {
     ditch.follow(camera);
     cars.follow(camera, lastParams, lastT);
     power.follow(camera, lastParams);
+    sloughs.follow(camera, lastParams);
     trees.follow(camera, lastParams, bluffs.list);
   }
 
   function dispose() {
-    mat.dispose(); skyDome.dispose(); u.atmo.dispose(); u.clouds.dispose(); ditch.dispose(); cars.dispose(); power.dispose(); canola.dispose(); canopy.dispose(); road.dispose(); turbines.dispose(); trees.dispose(); bluffs.dispose();
+    mat.dispose(); skyDome.dispose(); u.atmo.dispose(); u.clouds.dispose(); ditch.dispose(); cars.dispose(); power.dispose(); sloughs.dispose(); canola.dispose(); canopy.dispose(); road.dispose(); turbines.dispose(); trees.dispose(); bluffs.dispose();
   }
 
   // passes that must run before the scene renders at a given size (the half-resolution clouds); every render path
   // calls it: the live loop (main.js) and shots and benches (shot.js)
   scene.userData.prerender = (r, cam, w, h) => u.clouds.prerender(r, cam, w, h);
 
-  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind, clouds: u.clouds, cars };
+  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind, clouds: u.clouds, cars, sloughs };
 }
