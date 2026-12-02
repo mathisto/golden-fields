@@ -34,7 +34,7 @@ const PRESET = [
   [5.89, 2.03, 1.95, 0.625, 0.15, 0.26, 0.28, 0.06, 0.01, 0.58, 0.56, 0.23, 0.40, 6.5, 1, 0.62], // pickup
   [5.19, 1.99, 1.77, 0.595, 0.17, 0.15, 0.62, 0.12, 0.04, 0.92, 0.52, 0.16, 0.34, 5.5, 1, 0.52], // minivan
   [6.70, 2.07, 2.80, 0.56, 0.16, 0.13, 0.80, 0.08, 0.02, 1.00, 0.42, 0.20, 0.36, 7.0, 1, 0.38], // cargo van
-  [7.20, 2.48, 3.90, 0.80, 0.08, 0.36, 0.40, 0.04, 0.02, 0.95, 0.45, 0.45, 0.52, 6.0, 1, 0.42], // tractor (sleeper)
+  [7.20, 2.48, 3.90, 0.80, 0.08, 0.36, 0.40, 0.04, 0.02, 0.33, 0.45, 0.45, 0.52, 6.0, 1, 0.42], // tractor (sleeper; frame-height deck behind it)
   [16.15, 2.60, 4.11, 0.80, 0.03, 0.00, 1.00, 0.00, 0.00, 1.00, 0.30, 1.05, 0.50, 9.0, 0, 1.00], // 53 ft van
   [11.0, 2.55, 3.60, 0.80, 0.03, 0.00, 1.00, 0.00, 0.00, 1.00, 0.30, 0.95, 0.50, 7.0, 0, 1.00], // grain hopper
   [8.00, 2.44, 3.20, 0.60, 0.20, 0.00, 1.00, 0.02, 0.00, 1.00, 0.35, 0.40, 0.33, 7.0, 1, 0.80], // travel trailer
@@ -229,8 +229,9 @@ export function createCars(u) {
   const top = mix(H.mul(noseH), beltH.add(0.05), seg(uu, float(0), x1))
     .add(H.sub(beltH.add(0.05)).mul(seg(uu, x1, x2)))
     .sub(H.sub(H.mul(rearH)).mul(seg(uu, x3, x4)));
-  const bottom = clr.add(smoothstep(0.06, 0, uu).add(smoothstep(0.94, 1, uu)).mul(0.12));
-  const halfW = Wd.mul(0.5).mul(mix(float(0.86), float(1), smoothstep(0, 0.1, uu))).mul(mix(float(0.94), float(1), smoothstep(1, 0.92, uu)));
+  // rounded ends for cars; windowless boxes (van trailers, hoppers) keep square ends, or the tractor shows through
+  const bottom = clr.add(smoothstep(0.06, 0, uu).add(smoothstep(0.94, 1, uu)).mul(0.12).mul(glassOn));
+  const halfW = Wd.mul(0.5).mul(mix(float(1).sub(glassOn.mul(0.14)), float(1), smoothstep(0, 0.1, uu))).mul(mix(float(1).sub(glassOn.mul(0.06)), float(1), smoothstep(1, 0.92, uu)));
   // superellipse ring: |cos|^(2/n), |sin|^(2/n) with signs; tumblehome narrows the greenhouse
   const ct = cos(th), stt = sin(th);
   const e = float(2).div(nExp);
