@@ -129,8 +129,8 @@ pipeline (`docs/HARNESS.md`, "Shared-module reloads"): the driver compiles pipel
 cost is total shader volume; JS node builds are ~120-250 ms and yields cost nothing. Next cuts: fewer canola plant
 pipelines (the near/mid/far rings share code), smaller fragments.
 
-**Known issues:** from inside the road coulee near its top (e.g. x 30, z 1580, looking at the wall), thin slivers of
-the far canopy's woods layer float above the coulee wall (pre-existing; V1 further down is clean). Field sides along
+**Known issues:** (fixed 2026-12-02: the dark ribbons in the sky from inside the road coulee were the far canopy's
+woods crown layer seen from below; the crowns now settle onto the slope where the camera looks up at them.) Field sides along
 the highway follow the right-of-way, but grid roads still run through some pasture fences' corners at T-junctions.
 
 **Next, in order:** the diagonal road descent if Matt wants curves, (twilight shipped: see the Twilight row), the canola plant pipelines for the G1 reload, soybeans for a Manitoba stretch, the grade

@@ -19,6 +19,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision | Where | How to change |
 | --- | --- | --- | --- |
+| 2026-12-02 | The valley woods' crown layer settles onto the slope where the camera looks up at it more steeply than ~2 deg (it is a shell with no trunks: from below, it hung in the sky) | `plant/canopy.js` | the smoothstep(0.02, 0.06) on upSlope |
 | 2026-12-02 | Twilight exposure adaptation: below the horizon the scene is lifted by rel^-0.8 (rel = our measured sky curve), capped at 15 stops; nothing changes with the sun up | `world.js` twilightAdapt | adaptation 0 = fixed exposure; adaptMaxEV |
 | 2026-12-02 | At dusk the land falls 1.1 x sqrt(depression) stops below the sky (2.8 stops at -4 deg, 4.4 at -9); the flat palette share follows it | `world.js` | landDusk |
 | 2026-12-02 | Low-light color loss: dim pixels drift to a cool gray from -2 to -10 deg (strength 0.6), bright lamps exempt; the land's skylight turns blue | `atmosphere.js` displayKnee, `world.js` | mesopic, duskBlue (0 = off) |

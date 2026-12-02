@@ -80,9 +80,16 @@ export function createCanopy(u, groundH) {
   const woodsH = gnoiseNode(int(u.seed).add(707), xz.div(22)).mul(0.25).add(gnoiseNode(int(u.seed).add(709), xz.div(7)).mul(0.1)).add(1).mul(11);
   const vc = valleyCoverAt(u, xz);
   const vVC = varying(vc); // smooth over tens of meters: the fragment interpolates it instead of re-evaluating the valley
-  const cropHV = mix(mix(cropH, float(0.35), vc.y), woodsH, vc.x);
+  // the woods are a crown shell with nothing under it (real aspens stand only within treeRange): from above it reads
+  // as a forest, but from below (down in a coulee, looking up at its wall) the sky showed between the slope and the
+  // crowns, as dark ribbons hanging in the air. So the crowns settle onto the slope where the camera looks up at them
+  // more steeply than ~2 deg (the ribbons were 5-15 deg up); far woods on a rim keep their skyline.
+  const h0 = H(xz);
+  const upSlope = h0.add(woodsH).sub(cameraPosition.y).div(max(rad, 1));
+  const woodsLift = woodsH.mul(float(1).sub(smoothstep(0.02, 0.06, upSlope)));
+  const cropHV = mix(mix(cropH, float(0.35), vc.y), woodsLift, vc.x);
   // (grid roads keep the shell's height and only change its color: lowering it per vertex smears into sawteeth)
-  const y = H(xz).add(cropHV);
+  const y = h0.add(cropHV);
   mat.positionNode = vec3(xz.x, y, xz.y);
   const dx = H(xz.add(vec2(e, 0))).sub(H(xz.sub(vec2(e, 0))));
   const dz = H(xz.add(vec2(0, e))).sub(H(xz.sub(vec2(0, e))));
