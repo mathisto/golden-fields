@@ -7,7 +7,8 @@
 // Cross-section (06-real-prairie.md 5.2, 7): 3.7 m lanes, paved shoulder, gravel shoulder 0.8-1.0 m above the
 // field, then the ditch; canola starts at fieldEdge. Ditch slopes and marking colors are UNVERIFIED (5.2, 5.3).
 // CPU and GPU twins: change both together.
-import { float, vec2, abs, sin, cos, atan, clamp, mix, smoothstep, select } from 'three/tsl';
+import { Fn, float, int, vec2, abs, sin, cos, atan, clamp, mix, smoothstep, select } from 'three/tsl';
+import { unitHeightNode } from './noise-gpu.js';
 import { unitHeight } from './noise.js';
 
 // distances from the centerline (m)
@@ -44,27 +45,43 @@ export function groundYcpu(p, x, z) {
 }
 
 // ---------- GPU twin ----------
+// As WGSL functions (Fn with layouts), so every material calls them instead of inlining them (see noise-gpu.js).
+const centerX = Fn(({ z, roadX, curve, curveLen }) => roadX.add(curve.mul(sin(z.mul(2 * Math.PI).div(curveLen)))),
+  { z: 'float', roadX: 'float', curve: 'float', curveLen: 'float', return: 'float' });
+
+const signedD = Fn(({ xz, roadX, curve, curveLen }) => {
+  const k = float(2 * Math.PI).div(curveLen);
+  const slope = curve.mul(k).mul(cos(xz.y.mul(k)));
+  return xz.x.sub(centerX({ z: xz.y, roadX, curve, curveLen })).mul(cos(atan(slope)));
+}, { xz: 'vec2', roadX: 'float', curve: 'float', curveLen: 'float', return: 'float' });
+
+const ground = Fn(({ xz, seed, wavelength, amp, road, roadX, curve, curveLen, embank, ditch }) => {
+  const terr = unitHeightNode(seed, wavelength, xz).mul(amp);
+  const ad = abs(signedD({ xz, roadX, curve, curveLen }));
+  const cx = centerX({ z: xz.y, roadX, curve, curveLen });
+  const base = unitHeightNode(seed, wavelength, vec2(cx, xz.y)).mul(amp);
+  const fore = mix(embank, ditch.negate(), smoothstep(XS.gravelEnd, XS.ditchStart, ad));
+  const back = ditch.negate().mul(float(1).sub(smoothstep(XS.ditchEnd, XS.backTop, ad)));
+  const prof = select(ad.lessThan(XS.ditchStart), fore, back);
+  const w = smoothstep(XS.backTop, XS.blendEnd, ad);
+  const roadY = mix(base.add(prof), terr, w);
+  return select(road.greaterThan(0.5), roadY, terr);
+}, {
+  xz: 'vec2', seed: 'int', wavelength: 'float', amp: 'float', road: 'float', roadX: 'float', curve: 'float',
+  curveLen: 'float', embank: 'float', ditch: 'float', return: 'float',
+});
+
 export function roadCenterX(u, z) {
-  return u.roadX.add(u.roadCurve.mul(sin(z.mul(2 * Math.PI).div(u.roadCurveLen))));
+  return centerX({ z: float(z), roadX: u.roadX, curve: u.roadCurve, curveLen: u.roadCurveLen });
 }
 export function roadD(u, xz) {
-  const k = float(2 * Math.PI).div(u.roadCurveLen);
-  const slope = u.roadCurve.mul(k).mul(cos(xz.y.mul(k)));
-  return xz.x.sub(roadCenterX(u, xz.y)).mul(cos(atan(slope)));
+  return signedD({ xz: vec2(xz), roadX: u.roadX, curve: u.roadCurve, curveLen: u.roadCurveLen });
 }
-function profile(u, ad) {
-  const fore = mix(u.roadEmbank, u.ditchDepth.negate(), smoothstep(XS.gravelEnd, XS.ditchStart, ad));
-  const back = u.ditchDepth.negate().mul(float(1).sub(smoothstep(XS.ditchEnd, XS.backTop, ad)));
-  return select(ad.lessThan(XS.ditchStart), fore, back);
-}
-// terrainH(xz): the plain terrain function; returns the composite ground height function
-export function makeGround(u, terrainH) {
-  return (xz) => {
-    const terr = terrainH(xz);
-    const ad = abs(roadD(u, xz));
-    const base = terrainH(vec2(roadCenterX(u, xz.y), xz.y));
-    const w = smoothstep(XS.backTop, XS.blendEnd, ad);
-    const roadY = mix(base.add(profile(u, ad)), terr, w);
-    return select(u.road.greaterThan(0.5), roadY, terr);
-  };
+// the composite ground: terrain with the road prism cut in (terrainH is kept for the signature; the function
+// evaluates the terrain itself)
+export function makeGround(u) {
+  return (xz) => ground({
+    xz: vec2(xz), seed: int(u.seed), wavelength: u.hillWavelength, amp: u.hillAmp, road: u.road, roadX: u.roadX,
+    curve: u.roadCurve, curveLen: u.roadCurveLen, embank: u.roadEmbank, ditch: u.ditchDepth,
+  });
 }

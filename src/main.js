@@ -1,5 +1,6 @@
-// Boot + loop. This module self-accepts HMR: any edit under src/ re-runs it, it disposes the previous app and
-// rebuilds the scene against the same GPU device and the same state (seed, params, camera, time).
+// Boot + loop. This module self-accepts HMR: any edit under src/ re-runs it, builds and compiles the new scene
+// while the previous app keeps rendering, then swaps, keeping the same GPU device and the same state (seed,
+// params, camera, time).
 import * as THREE from 'three/webgpu';
 import { state, syncURL } from './state.js';
 import { getGPU } from './gpu.js';
@@ -9,7 +10,8 @@ import { createPanel } from './panel.js';
 import { createBridge } from './bridge.js';
 import './rpc.js';
 
-window.__fieldsApp?.dispose();
+// The previous app (if this is a hot reload) keeps rendering until the new scene's pipelines are compiled.
+const prevApp = window.__fieldsApp;
 
 const { renderer, adapterInfo } = await getGPU();
 const stage = document.getElementById('stage');
@@ -19,6 +21,19 @@ renderer.domElement.tabIndex = 0;
 
 const world = createWorld(state.params);
 const camera = new THREE.PerspectiveCamera(state.params.fov, 32 / 9, 0.1, 20000);
+
+// Compile every pipeline the current view needs off-screen (async, so the browser can build them in parallel)
+// while the old scene stays on screen; then swap. A hot reload never freezes the view on shader compilation.
+{
+  const el = renderer.domElement;
+  applyCamera(camera, state.cam, state.params, el.width && el.height ? el.width / el.height : 32 / 9);
+  world.apply(state.params, state.t);
+  world.follow(camera);
+  const t0 = performance.now();
+  try { await renderer.compileAsync(world.scene, camera); } catch (e) { console.warn('[fields] compileAsync', e); }
+  window.__fieldsCompileMs = +(performance.now() - t0).toFixed(0);
+}
+prevApp?.dispose();
 
 let raf = 0, lastTs = 0, dirty = true, disposed = false;
 const frame = { gpuMs: null, cpuMs: 0, fps: 0, source: adapterInfo.timestampQuery ? 'gpu-timestamp-query' : 'cpu' };
@@ -207,7 +222,8 @@ window.fields ??= new Proxy({}, {
 const hmr = (window.__fieldsHMR ??= { pending: 0, count: 0, lastMs: null, t0: 0 });
 if (hmr.pending) { hmr.count++; hmr.lastMs = +(performance.now() - hmr.t0).toFixed(1); hmr.pending = 0; }
 app.hmr = { ...hmr };
-console.info(`[fields] ready (hot reload #${hmr.count}${hmr.lastMs != null ? `, ${hmr.lastMs} ms from file change` : ''}). Try: await fields.help()`);
+app.hmr.compileMs = window.__fieldsCompileMs;
+console.info(`[fields] ready (hot reload #${hmr.count}${hmr.lastMs != null ? `, ${hmr.lastMs} ms from file change` : ''}, pipelines ${window.__fieldsCompileMs} ms). Try: await fields.help()`);
 
 if (import.meta.hot) {
   import.meta.hot.on('vite:beforeUpdate', () => { hmr.pending = 1; hmr.t0 = performance.now(); });

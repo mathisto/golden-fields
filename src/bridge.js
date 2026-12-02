@@ -7,6 +7,7 @@ import { GOLDEN, applyCamera } from './cameras.js';
 import { goldStats, photoMetric } from './metric.js';
 import { capture, renderOnly, sha256, upload } from './shot.js';
 import { palette } from './palette.js';
+import { createWorld } from './world.js';
 
 export const SHOT_SIZES = { half: [2560, 720], full: [5120, 1440], small: [1280, 360] };
 
@@ -202,6 +203,39 @@ export function createBridge(app) {
     });
   }
 
+  // compileStats(): build a throwaway world with fresh materials and time how long its pipelines take to compile,
+  // plus the generated WGSL size per material. The number to watch when shaders get slow to hot reload.
+  async function compileStats({ sizes = true } = {}) {
+    const w = createWorld(state.params);
+    const cam = new THREE.PerspectiveCamera();
+    applyCamera(cam, state.cam, state.params, 32 / 9);
+    cam.near = 0.1; cam.far = 20000; cam.updateProjectionMatrix();
+    w.apply(state.params, state.t);
+    w.follow(cam);
+    const t0 = performance.now();
+    await renderer.compileAsync(w.scene, cam);
+    const compileMs = performance.now() - t0;
+    const t1 = performance.now();
+    renderer.setRenderTarget(null);
+    renderer.render(w.scene, cam);
+    const firstRenderMs = performance.now() - t1;
+    const mats = [];
+    if (sizes) {
+      const meshes = [];
+      w.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
+      for (const o of meshes) {
+        try {
+          const sh = await renderer.debug.getShaderAsync(w.scene, cam, o);
+          mats.push({ name: o.name || o.material.name || o.parent?.type, vsKB: +(sh.vertexShader.length / 1024).toFixed(1), fsKB: +(sh.fragmentShader.length / 1024).toFixed(1) });
+        } catch (e) { mats.push({ err: String(e).slice(0, 100) }); }
+      }
+    }
+    w.dispose();
+    app.requestRender();
+    const totalKB = mats.reduce((t, m) => t + (m.vsKB || 0) + (m.fsKB || 0), 0);
+    return { compileMs: +compileMs.toFixed(0), firstRenderMs: +firstRenderMs.toFixed(0), materials: mats.length, totalKB: +totalKB.toFixed(0), mats };
+  }
+
   // diff('a', 'b'): changed pixels between two shots already on disk, plus a heatmap PNG.
   async function diff(a, b) {
     const r = await fetch(`/__fields/diff?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`);
@@ -211,7 +245,7 @@ export function createBridge(app) {
 
   return {
     state, goldens: GOLDEN, adapter: app.adapterInfo,
-    set, camera, time, render, metrics, shot, diff, bench, determinism, calibrate,
+    set, camera, time, render, metrics, shot, diff, bench, compileStats, determinism, calibrate,
     photos: photoMetric,
     status: () => ({ hmr: app.hmr, frame: app.frameStats(), golden: state.golden, t: state.t, cam: { ...state.cam } }),
     step: (dt = 1 / 60) => app.step(dt),

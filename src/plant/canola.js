@@ -324,7 +324,7 @@ function createPartSet(u, groundH, cfg, tiles) {
     meshes.push(new THREE.Mesh(templateGeometry(AXES * PMAX * 4, quadIndex(AXES * PMAX)), mat));
   }
 
-  for (const m of meshes) { m.frustumCulled = false; m.count = 0; }
+  meshes.forEach((m, i) => { m.frustumCulled = false; m.count = 0; m.name = `${cfg.name}-${['stems', 'florets', 'pods'][i]}`; });
   return { meshes, cfg, verts: vertsPerPlant(cfg) };
 }
 

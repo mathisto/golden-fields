@@ -10,8 +10,8 @@
 // thing, and the shadows slide across the canola at the cloud's speed.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, int, exp, pow, acos, cos, max, min, clamp, dot, mix, normalize, smoothstep, positionWorld,
-  cameraPosition, Fn,
+  Fn, float, vec2, vec3, int, exp, pow, acos, cos, max, min, clamp, dot, mix, normalize, smoothstep, positionWorld,
+  cameraPosition,
 } from 'three/tsl';
 import { fbmNode } from './noise-gpu.js';
 
@@ -31,25 +31,32 @@ export function updateSkyUniforms(u, p) {
 }
 
 // ---------- GPU: atmosphere radiance in a direction ----------
-export function atmosphere(u, dir) {
+function atmosphereCore(dir, sunDir, betaR, betaM, sunE, g) {
   const pi = Math.PI;
   const zenith = acos(max(dir.y, 0));
   const inv = float(1).div(cos(zenith).add(float(0.15).mul(pow(float(93.885).sub(zenith.mul(180 / pi)), -1.253))));
-  const Fex = exp(u.skyBetaR.mul(inv.mul(8.4e3)).add(u.skyBetaM.mul(inv.mul(1.25e3))).negate());
-  const cosTheta = dot(dir, u.sunDir);
+  const Fex = exp(betaR.mul(inv.mul(8.4e3)).add(betaM.mul(inv.mul(1.25e3))).negate());
+  const cosTheta = dot(dir, sunDir);
   const cc = cosTheta.mul(0.5).add(0.5);
-  const betaRTheta = u.skyBetaR.mul(float(3 / (16 * pi)).mul(float(1).add(cc.mul(cc))));
-  const g = u.mieG;
+  const betaRTheta = betaR.mul(float(3 / (16 * pi)).mul(float(1).add(cc.mul(cc))));
   const g2 = g.mul(g);
   const mPhase = float(1 / (4 * pi)).mul(float(1).sub(g2)).div(pow(float(1).sub(g.mul(2).mul(cosTheta)).add(g2), 1.5));
-  const betaMTheta = u.skyBetaM.mul(mPhase);
-  const ratio = betaRTheta.add(betaMTheta).div(u.skyBetaR.add(u.skyBetaM));
-  let Lin = pow(u.skySunE.mul(ratio).mul(float(1).sub(Fex)), vec3(1.5));
-  Lin = Lin.mul(mix(vec3(1), pow(u.skySunE.mul(ratio).mul(Fex), vec3(0.5)), clamp(pow(float(1).sub(u.sunDir.y), 5), 0, 1)));
+  const betaMTheta = betaM.mul(mPhase);
+  const ratio = betaRTheta.add(betaMTheta).div(betaR.add(betaM));
+  let Lin = pow(sunE.mul(ratio).mul(float(1).sub(Fex)), vec3(1.5));
+  Lin = Lin.mul(mix(vec3(1), pow(sunE.mul(ratio).mul(Fex), vec3(0.5)), clamp(pow(float(1).sub(sunDir.y), 5), 0, 1)));
   const L0 = Fex.mul(0.1);
   const color = Lin.add(L0).mul(0.04).add(vec3(0, 0.0003, 0.00075));
   return { color, Fex, Lin, cosTheta };
 }
+
+export function atmosphere(u, dir) {
+  return atmosphereCore(dir, u.sunDir, u.skyBetaR, u.skyBetaM, u.skySunE, u.mieG);
+}
+
+// the color-only version as a WGSL function: every surface's fog calls it
+const atmosphereColor = Fn(({ dir, sunDir, betaR, betaM, sunE, g }) => atmosphereCore(dir, sunDir, betaR, betaM, sunE, g).color,
+  { dir: 'vec3', sunDir: 'vec3', betaR: 'vec3', betaM: 'vec3', sunE: 'float', g: 'float', return: 'vec3' });
 
 // Sky radiance to display: Preetham radiance runs well above 1 near the sun and horizon, and we have no tone
 // mapping yet (the grade layer will own that, docs/STYLE.md). Until then the sky and the haze, and only they, get a
@@ -62,22 +69,29 @@ export function skyToDisplay(u, c) {
 // sky color seen at the horizon toward a direction: the haze color for aerial perspective
 export function hazeColor(u, dirToPoint) {
   const d = normalize(vec3(dirToPoint.x, max(dirToPoint.y, 0.02), dirToPoint.z));
-  return skyToDisplay(u, atmosphere(u, d).color);
+  return skyToDisplay(u, atmosphereColor({ dir: d, sunDir: u.sunDir, betaR: u.skyBetaR, betaM: u.skyBetaM, sunE: u.skySunE, g: u.mieG }));
 }
 
 // ---------- GPU: cloud density field ----------
 // xz: world position on the cloud layer. octaves trades detail for cost (shadows use fewer).
+const CLOUD = {};
+function cloudFn(octaves, warp) {
+  return (CLOUD[`${octaves}${warp}`] ??= Fn(({ xz, seed, drift, scale, cover, density }) => {
+    const q = xz.sub(drift).div(scale);
+    const w = warp
+      ? vec2(fbmNode(seed.add(311), q.mul(0.5), 2), fbmNode(seed.add(733), q.mul(0.5).add(5.2), 2)).mul(0.55)
+      : vec2(0, 0);
+    const n = fbmNode(seed.add(997), q.add(w), octaves).mul(0.5).add(0.5);
+    const region = fbmNode(seed.add(1999), q.mul(0.13), 2).mul(0.3);
+    const cov = clamp(cover.add(region), 0, 1);
+    return clamp(n.sub(float(1).sub(cov)).div(0.16), 0, 1).mul(density);
+  }, { xz: 'vec2', seed: 'int', drift: 'vec2', scale: 'float', cover: 'float', density: 'float', return: 'float' }));
+}
 export function cloudDensity(u, xz, { octaves = 4, warp = true } = {}) {
-  const seed = int(u.seed);
-  const drift = u.windVec.mul(u.cloudSpeed).mul(u.time);
-  const q = xz.sub(drift).div(u.cloudScale);
-  const w = warp
-    ? vec2(fbmNode(seed.add(311), q.mul(0.5), 2), fbmNode(seed.add(733), q.mul(0.5).add(5.2), 2)).mul(0.55)
-    : vec2(0, 0);
-  const n = fbmNode(seed.add(997), q.add(w), octaves).mul(0.5).add(0.5);
-  const region = fbmNode(seed.add(1999), q.mul(0.13), 2).mul(0.3);
-  const cov = clamp(u.cloudCover.add(region), 0, 1);
-  return clamp(n.sub(float(1).sub(cov)).div(0.16), 0, 1).mul(u.cloudDensity);
+  return cloudFn(octaves, warp)({
+    xz: vec2(xz), seed: int(u.seed), drift: u.windVec.mul(u.cloudSpeed).mul(u.time), scale: u.cloudScale,
+    cover: u.cloudCover, density: u.cloudDensity,
+  });
 }
 
 function cirrusDensity(u, xz) {

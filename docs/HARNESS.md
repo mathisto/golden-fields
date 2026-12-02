@@ -65,6 +65,7 @@ await fields.photos()        // pixel metric on the reference crops
 await fields.calibrate()     // S14 color check
 await fields.determinism()   // S1: same shot twice, hashes
 await fields.status()        // last hot-reload time, frame stats
+await fields.compileStats()  // pipeline compile time + WGSL size per material (when hot reloads get slow)
 await fields.help()
 ```
 
@@ -118,6 +119,21 @@ original boxes were lost):
 An independent Python/Pillow implementation gives the same numbers to 0.01 points, and the distant-band median color
 (`#a48f10`) matches the README's `#a5900f`. Photo 2's interior reads slightly above 98%; the original crops must have
 included a few band-edge rows.
+
+## Shader compile time (2026-12-02)
+
+Hot reloads that touch shared shading had grown to ~3.2 s, stalled in the first frame. Two fixes:
+
+- **Helpers are real WGSL functions.** TSL pastes plain JS helpers inline at every call, so the terrain vertex
+  shader alone was 219 KB (about 50 inlined copies of the noise). Noise, fbm, terrain height, the road ground,
+  road distance, cloud density and the haze color are now `Fn` with layouts: emitted once, called. Total WGSL for
+  the 15 materials went from 1.9 MB to 483 KB. Shots before and after are byte-identical.
+- **Compile before swapping.** On a hot reload, `main.js` builds the new scene and runs `renderer.compileAsync`
+  while the old scene keeps rendering, then swaps. Nothing freezes.
+
+Result: an uncached shader change goes from file save to the new scene on screen in ~470 ms (pipelines ~400 ms);
+cached ~260 ms. The plant parts are now the biggest shaders (~30 KB of vertex code each); making the plant
+function itself a WGSL function is the next lever if compiles creep up again. `fields.compileStats()` measures it.
 
 ## Gotchas
 

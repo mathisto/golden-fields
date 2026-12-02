@@ -87,6 +87,7 @@ export function createWorld(params) {
     return shade(u, base, N, positionWorld);
   })();
   const terrain = new THREE.Mesh(flatGrid(), mat);
+  terrain.name = 'terrain';
   terrain.frustumCulled = false;
   scene.add(terrain);
 
@@ -94,13 +95,16 @@ export function createWorld(params) {
   const canola = createCanola(u, H);
   scene.add(canola.group);
   const canopy = createCanopy(u, H);
+  canopy.mesh.name = 'far-canopy';
   scene.add(canopy.mesh);
   const road = createRoad(u, H);
+  road.mesh.name = 'road';
   scene.add(road.mesh);
 
   // --- sky dome (atmosphere + clouds), follows the camera ---
   const skyDome = createSky(u);
   const sky = skyDome.mesh;
+  sky.name = 'sky';
   scene.add(sky);
 
   let lastParams = params;
