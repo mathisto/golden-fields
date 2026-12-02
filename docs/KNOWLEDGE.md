@@ -23,6 +23,7 @@ Everything we have learned, so no research is done twice. Each topic folder hold
 | Distant thunderstorms | `docs/research/storms/` | experimental, off: analytic storms in the cloud pass with lightning; shape and sunset lighting not yet convincing |
 | Twilight and adaptation | `docs/research/twilight/` | built: partial exposure adaptation below the horizon on our measured LUT curve, land below the sky, Earth's shadow on clouds, fp16-safe sky LUTs, mesopic color loss; view T1 |
 | Crepuscular rays | `docs/research/rays/` | built (sky): shaded air under the slab loses its in-scatter, marched in the cloud pass; subtle with fair-weather cumulus; ground rays and true-sunset rays open; view C1 |
+| Cattle | `docs/research/cattle/` | built: herds on half the grazed pastures as a closed-form field (drifting herd, wandering cows, calves at foot, lying share by sun), one posed template with a pixel clamp; water and shade schedules open; view K1 |
 
 Other records:
 
