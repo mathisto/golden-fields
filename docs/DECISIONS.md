@@ -159,3 +159,4 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 - Photographic vs painterly look (the grade layer keeps it reversible).
 - Lean-sign answer for the gold effect (spike S8).
+| 2026-12-02 | AUTO: every vehicle is a part kit (`cars/kits.js`); the superellipse tube is deleted. Fleet mix per `cars/05-fleet-silhouettes.md` section 2, with the unbuilt tanker, livestock and straight trucks folded into dry vans, reefers, flatbeds and Super Bs; day cabs pull a fifth of the dry vans and the empty flatbeds | `cars.js`, `cars/kits.js` | tube, sedan 0.20, van 0.26 |
