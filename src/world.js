@@ -291,7 +291,7 @@ export function createWorld(params, renderer) {
     yards.follow(camera, lastParams);
     cereal.follow(camera);
     legumes.follow(camera);
-    hay.follow(camera, lastParams);
+    hay.follow(camera, lastParams, lastT);
     lakes.follow(camera);
     rail.follow(camera);
     trains.follow(camera, lastParams, lastT);

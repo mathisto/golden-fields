@@ -82,6 +82,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Twilight clouds left physically dim (no boost): the fix is exposure adaptation in the grade layer | `world.js` sunTints | — |
 | 2026-12-02 | Farm machinery: sprayers on canola tramlines first (one canola field in eight, at work 45% of the time, 20 km/h, generic paint), then an aerial applicator and a baler; windrowers deferred | `machinery.js`, `docs/research/machinery/SYNTHESIS.md` | `machinery` param off |
 | 2026-12-02 | Aerial applicator: a yellow or white Air Tractor-class plane in ~3% of canola fields, a third of the time; 55 m/s, 4.5 m over the crop, 20 m swath, passes in a skip-7 order so each turn is a ~70 m pull-up semicircle (to ~50 m) | `machinery.js` | constants in the plane block |
+| 2026-12-02 | Balers: half of the windrowed hay fields are being baled (10 km/h, line by line, a ~11 h cycle, busy 60%); bales appear at their drop time (GPU, no CPU rebuild); near windrow ribbons end on baled lines for the nearest baling field only; the far shell keeps its stripes | `hay.js` balerPlan, `machinery.js` | `BALER` in `hay.js` |
 
 ## Open (needs Matt eventually, not blocking)
 

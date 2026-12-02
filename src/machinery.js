@@ -14,6 +14,7 @@ import {
 import { shade } from './light.js';
 import { groundYcpu } from './road.js';
 import { fieldsOfQuarterCpu, Q, BOOM, GAUGE } from './landcover.js';
+import { balerPlan, balerAt, BALER } from './hay.js';
 
 const U32 = 4294967296;
 const MAXP = 512, MAXW = 256; // box parts, wheels
@@ -183,7 +184,27 @@ export function createMachinery(u) {
     for (const sx of [-1.3, 1.3]) part(m, sx, -1.25, 2.4, 0.18, 1.3, 0.35, 0, dark); // landing gear legs
   }
 
-  const stats = { sprayers: 0, planes: 0, parts: 0, near: null, nearPlane: null }; // near: the closest machine [x, z, yaw deg], for cameras
+  // a row-crop tractor (~175 hp: 2.79 m wheelbase, 3.2 m tall, lane 2 SNIPPET) and a round baler behind it
+  function tractor(m, paint) {
+    const dark = [0.1, 0.1, 0.1];
+    for (const sx of [-0.98, 0.98]) { wheel(m, sx, -1.1, 0.95, 0.55); wheel(m, sx, 1.7, 0.6, 0.38); }
+    part(m, 0, 1.15, 0.9, 1.0, 1.05, 2.5, 0, paint); // hood
+    part(m, 0, 0.9, -0.4, 1.1, 0.6, 1.6, 0, dark); // transmission
+    part(m, 0, 2.3, -0.95, 1.55, 1.55, 1.6, 0, paint); // cab
+    part(m, 0, 2.45, -0.95, 1.6, 1.05, 1.45, 1, paint); // cab glass
+    part(m, 0, 3.13, -0.95, 1.75, 0.12, 1.85, 0, [0.85, 0.85, 0.82]); // roof
+    for (const sx of [-0.98, 0.98]) part(m, sx, 1.85, -1.1, 0.6, 0.12, 1.5, 0, paint); // rear fenders
+    part(m, 0.35, 2.3, 1.6, 0.1, 1.2, 0.1, 0, dark); // exhaust stack
+  }
+  function baler(m, paint) {
+    const dark = [0.1, 0.1, 0.1];
+    for (const sx of [-1.3, 1.3]) wheel(m, sx, -0.2, 0.48, 0.32);
+    part(m, 0, 1.55, -0.1, 2.4, 2.15, 2.5, 3, paint); // the chamber, rounded on top
+    part(m, 0, 0.45, 1.35, 2.3, 0.35, 0.6, 0, dark); // pickup
+    part(m, 0, 1.0, 2.6, 0.18, 0.18, 2.4, 0, dark); // tongue
+  }
+
+  const stats = { sprayers: 0, planes: 0, balers: 0, parts: 0, near: null, nearPlane: null }; // near: the closest machine [x, z, yaw deg], for cameras
   const PAINTS = [[0.55, 0.12, 0.08], [0.16, 0.34, 0.14], [0.78, 0.62, 0.12], [0.8, 0.8, 0.78]]; // red, green, yellow, white (generic)
   function follow(camera, p, t) {
     group.visible = (p.machinery ?? 1) > 0.5;
@@ -222,6 +243,35 @@ export function createMachinery(u) {
         sprayer(m, PAINTS[Math.floor(h01(f.id | 0, 7, p.seed) * PAINTS.length)]);
         sprayers++;
       }
+    }
+    // ---------- balers: in about a third of the windrowed hay fields (hay.js balerPlan; bales drop on its schedule) ----------
+    {
+      let balers = 0, nbf = Infinity;
+      stats.baleField = null;
+      for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
+        for (const f of fieldsOfQuarterCpu(p, qi, qj)) {
+          const pl = balerPlan(p, f);
+          if (!pl) continue;
+          const fd = Math.hypot((f.x0 + f.x1) / 2 - cx, (f.z0 + f.z1) / 2 - cz);
+          if (fd < nbf) { nbf = fd; stats.baleField = [Math.round((f.x0 + f.x1) / 2), Math.round((f.z0 + f.z1) / 2)]; }
+          const g = balerAt(pl, t), gt = balerAt(pl, t + 5.6 / BALER.v);
+          if (!g || !gt) continue;
+          const pos = (h) => (pl.alongX ? [h.along, h.c] : [h.c, h.along]);
+          const hd = (h) => (pl.alongX ? [h.ha, h.hc] : [h.hc, h.ha]);
+          const [bx, bz] = pos(g), [tx, tz] = pos(gt);
+          if (Math.hypot(bx - cx, bz - cz) > RANGE) continue;
+          const paint = PAINTS[Math.floor(h01(f.id | 0, 19, p.seed) * 3)];
+          const [thx, thz] = hd(gt);
+          tractor({ x: tx, z: tz, y: groundYcpu(p, tx, tz), basis: basis(thx, thz), yaw: Math.atan2(thx, thz), dist: g.s + 5.6 }, paint);
+          // the baler points at the tractor's hitch
+          const dx = tx - bx, dz = tz - bz;
+          baler({ x: bx, z: bz, y: groundYcpu(p, bx, bz), basis: basis(dx, dz), yaw: Math.atan2(dx, dz), dist: g.s }, PAINTS[Math.floor(h01(f.id | 0, 23, p.seed) * 3)]);
+          balers++;
+          const d = Math.hypot(bx - cx, bz - cz);
+          if (d < nd) { nd = d; stats.near = [Math.round(bx), Math.round(bz), Math.round(Math.atan2(dx, dz) * 180 / Math.PI)]; }
+        }
+      }
+      stats.balers = balers;
     }
     // ---------- aerial applicators: one plane in about 3% of canola fields, working a third of the time ----------
     {

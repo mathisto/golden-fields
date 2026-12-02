@@ -12,7 +12,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, int, sin, cos, mix, max, min, abs, normalize, length, smoothstep, select, step, fract,
   hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, positionGeometry, normalLocal,
-  floor, dot, dFdx, dFdy, clamp, atan, storage, attributeArray,
+  floor, dot, dFdx, dFdy, clamp, atan, storage, attributeArray, uniform,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
@@ -28,8 +28,42 @@ const XS = 5; // cross-section points
 const BALE_R = 4000; // m, bale range
 const BALE_CAP = 8192;
 
+// A baler at work (docs/research/machinery/SYNTHESIS.md, item 5): about half of the windrowed fields are being
+// baled. The baler takes the windrow lines in order across the field, alternating direction, with a U-turn between
+// lines; arc length s = v t' on a cycle (t' = (t + off) mod period, busy 60% of it). A bale drops where the static
+// bales of a baled field sit (the same per-line hash), at the moment the baler passes that point.
+export const BALER = { v: 2.8, R: WINDROW / 2, share: 0.5, busy: 0.6 }; // 10 km/h (UNVERIFIED)
+export function balerPlan(p, f) {
+  if (f.crop !== PASTURE || f.hay !== HAY.windrows) return null;
+  if (hash2(f.id % 1000003, 21, 5) / U32 >= BALER.share) return null;
+  const alongX = f.ns === 0;
+  const c0 = alongX ? f.z0 : f.x0, c1 = alongX ? f.z1 : f.x1;
+  const b0 = (alongX ? f.x0 : f.z0) + 12, b1 = (alongX ? f.x1 : f.z1) - 12;
+  const lis = [];
+  for (let li = Math.ceil((c0 + 12) / WINDROW - 0.5); (li + 0.5) * WINDROW < c1 - 12; li++) lis.push(li);
+  const L = b1 - b0 + Math.PI * BALER.R;
+  const period = (lis.length * L) / BALER.v / BALER.busy;
+  const off = (hash2(f.id % 1000003, 23, 7) / U32) * period;
+  return { alongX, b0, b1, lis, L, period, off };
+}
+// where the baler is at time t: { k (line slot), along, c, ha, hc (heading along/across), s } or null when idle
+export function balerAt(pl, t) {
+  const tl = ((((t + pl.off) % pl.period) + pl.period) % pl.period);
+  const s = tl * BALER.v;
+  const k = Math.floor(s / pl.L);
+  if (k >= pl.lis.length) return null;
+  const u = s - k * pl.L, st = pl.b1 - pl.b0, fwd = k % 2 === 0, R = BALER.R;
+  const c = (pl.lis[k] + 0.5) * WINDROW;
+  if (u <= st) return { k, s, along: fwd ? pl.b0 + u : pl.b1 - u, c, ha: fwd ? 1 : -1, hc: 0 };
+  if (k === pl.lis.length - 1) return null;
+  const th = (u - st) / R, sg = fwd ? 1 : -1;
+  return { k, s, along: (fwd ? pl.b1 : pl.b0) + sg * R * Math.sin(th), c: c + R - R * Math.cos(th), ha: sg * Math.cos(th), hc: Math.sin(th), turn: true };
+}
+
 export function createHay(u, groundH) {
   const group = new THREE.Group();
+  u.baleRect ??= uniform(new THREE.Vector4(0, 0, 0, 0));
+  u.baleProg ??= uniform(new THREE.Vector4(-1e9, 0, 1, 0));
 
   // ---------- windrows ----------
   const wMat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
@@ -51,8 +85,12 @@ export function createHay(u, groundH) {
     const mid = toXZ(a0.add(SEG / 2), c);
     const f = fieldAt(u, mid);
     const want = select(alongX, float(0), float(1));
+    // the nearest field being baled (CPU, follow): rect, and progress (current line's across coordinate, along, dir)
+    const inRect = mid.x.greaterThan(u.baleRect.x).and(mid.x.lessThan(u.baleRect.z)).and(mid.y.greaterThan(u.baleRect.y)).and(mid.y.lessThan(u.baleRect.w));
+    const midA = a0.add(SEG / 2);
+    const baled = inRect.and(c.lessThan(u.baleProg.x.sub(1)).or(abs(c.sub(u.baleProg.x)).lessThan(1).and(midA.sub(u.baleProg.y).mul(u.baleProg.z).lessThan(0))));
     const alive = f.crop.equal(float(PASTURE)).and(f.hay.equal(float(HAY.windrows))).and(f.ns.equal(want))
-      .and(f.edge.greaterThan(10)).and(u.hay.greaterThan(0.5));
+      .and(f.edge.greaterThan(10)).and(u.hay.greaterThan(0.5)).and(baled.not());
     // a windrow wanders a little and its crest is lumpy (rake and swather), all from noise along the row
     const n1 = gnoiseNode(int(811).add(k.mul(7)), vec2(a.div(6), c.mul(0.13)));
     const n2 = gnoiseNode(int(823), vec2(a.div(1.7), c.mul(0.29)));
@@ -108,16 +146,20 @@ export function createHay(u, groundH) {
   group.add(windrows);
 
   // ---------- bales (CPU records: rec0 x, y, z, yaw; rec1 width, radius, weather, seed) ----------
-  const A0 = attributeArray(BALE_CAP, 'vec4'), A1 = attributeArray(BALE_CAP, 'vec4');
+  const A0 = attributeArray(BALE_CAP, 'vec4'), A1 = attributeArray(BALE_CAP, 'vec4'), A2 = attributeArray(BALE_CAP, 'vec4');
   const R0 = storage(A0.value, 'vec4', BALE_CAP).toReadOnly(), R1 = storage(A1.value, 'vec4', BALE_CAP).toReadOnly();
   const r0 = R0.element(instanceIndex), r1 = R1.element(instanceIndex);
+  // rec2: drop time on its field's cycle (-1: always there), period, offset; a bale exists once the baler has passed
+  const r2 = storage(A2.value, 'vec4', BALE_CAP).toReadOnly().element(instanceIndex);
+  const tl = u.time.add(r2.z).mod(max(r2.y, 1));
+  const exists = r2.x.lessThan(0).or(tl.greaterThanEqual(r2.x));
   const yaw = r0.w, cy = cos(yaw), sy = sin(yaw);
   const rot = (v) => vec3(v.x.mul(cy).add(v.z.mul(sy)), v.y, v.z.mul(cy).sub(v.x.mul(sy)));
   const bMat = new THREE.MeshBasicNodeMaterial();
   {
     // template: a unit cylinder, axis along x (-0.5..0.5), radius 1
     const lp = positionGeometry.mul(vec3(r1.x, r1.y, r1.y));
-    bMat.positionNode = r0.xyz.add(rot(lp));
+    bMat.positionNode = select(exists, r0.xyz.add(rot(lp)), vec3(0, -1e5, 0));
     const nl = normalLocal;
     const vN = varying(normalize(rot(nl)));
     const vL = varying(positionGeometry), vNL = varying(nl), vB = varying(r1); // the template, not the displaced position
@@ -165,7 +207,7 @@ export function createHay(u, groundH) {
     const q = positionGeometry; // plane template [-0.5, 0.5]^2 in x, z
     const along = vec3(dir.x, 0, dir.y), across = vec3(dir.y.negate(), 0, dir.x);
     const ctr = r0.xyz.sub(vec3(0, r1.y.sub(0.05), 0)).add(along.mul(L.mul(0.5).sub(0.4)));
-    sMat.positionNode = ctr.add(along.mul(q.z.mul(L.add(1.2)))).add(across.mul(q.x.mul(r1.x.add(0.6)))).add(vec3(0, 0.1, 0));
+    sMat.positionNode = select(exists, vec3(0), vec3(0, -1e5, 0)).add(ctr).add(along.mul(q.z.mul(L.add(1.2)))).add(across.mul(q.x.mul(r1.x.add(0.6)))).add(vec3(0, 0.1, 0));
     const vQ = varying(vec2(q.x, q.z));
     sMat.colorNode = vec3(0, 0, 0);
     sMat.opacityNode = Fn(() => {
@@ -184,19 +226,45 @@ export function createHay(u, groundH) {
 
   let key = '';
   const stats = { bales: 0, fields: 0 };
-  function follow(camera, p) {
+  function follow(camera, p, t = 0) {
+    // the nearest field being baled: its rectangle and the baler's progress, for the windrow ribbons (every frame)
+    {
+      const px = camera.position.x, pz = camera.position.z;
+      let best = null, bd = Infinity;
+      if (p.hay > 0.5) {
+        const qi0 = Math.floor(px / Q), qj0 = Math.floor(pz / Q);
+        for (let qi = qi0 - 1; qi <= qi0 + 1; qi++) for (let qj = qj0 - 1; qj <= qj0 + 1; qj++) {
+          for (const f of fieldsOfQuarterCpu(p, qi, qj)) {
+            const pl = balerPlan(p, f);
+            if (!pl) continue;
+            const d = Math.hypot(Math.max(f.x0 - px, 0, px - f.x1), Math.max(f.z0 - pz, 0, pz - f.z1));
+            if (d < bd) { bd = d; best = { f, pl }; }
+          }
+        }
+      }
+      if (best && bd < 200) {
+        const { f, pl } = best, g = balerAt(pl, t);
+        u.baleRect.value.set(f.x0, f.z0, f.x1, f.z1);
+        // idle: before the first line (nothing baled) or done (everything baled) depending on the cycle phase
+        const tl = ((((t + pl.off) % pl.period) + pl.period) % pl.period);
+        if (g) u.baleProg.value.set((pl.lis[g.k] + 0.5) * WINDROW, g.along, g.k % 2 === 0 ? 1 : -1, 0);
+        else if (tl * BALER.v > pl.lis.length * pl.L - 1) u.baleProg.value.set(1e9, 0, 1, 0);
+        else u.baleProg.value.set(-1e9, 0, 1, 0);
+      } else u.baleRect.value.set(0, 0, 0, 0);
+    }
     const cx = Math.round(camera.position.x / 200) * 200, cz = Math.round(camera.position.z / 200) * 200;
     const kk = [cx, cz, p.seed, p.cropMix, p.hay, p.hillAmp, p.hillWavelength, p.road, p.roadDivided].join('|');
     if (kk === key) return;
     key = kk;
     let n = 0, fields = 0;
-    const a0 = A0.value.array, a1 = A1.value.array;
+    const a0 = A0.value.array, a1 = A1.value.array, a2 = A2.value.array;
     if (p.hay > 0.5) {
       const q0 = Math.floor((cx - BALE_R) / Q), q1 = Math.floor((cx + BALE_R) / Q);
       const s0 = Math.floor((cz - BALE_R) / Q), s1 = Math.floor((cz + BALE_R) / Q);
       for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
         for (const f of fieldsOfQuarterCpu(p, qi, qj)) {
-          if (f.crop !== PASTURE || f.hay !== HAY.baled) continue;
+          const pl = balerPlan(p, f);
+          if (f.crop !== PASTURE || (f.hay !== HAY.baled && !pl)) continue;
           const fx = (f.x0 + f.x1) / 2, fz = (f.z0 + f.z1) / 2;
           if (Math.hypot(fx - cx, fz - cz) > BALE_R + Q) continue;
           fields++;
@@ -204,7 +272,7 @@ export function createHay(u, groundH) {
           const alongX = f.ns === 0; // ns 0: windrows run along x at constant z
           const c0 = alongX ? f.z0 : f.x0, c1 = alongX ? f.z1 : f.x1;
           const b0 = (alongX ? f.x0 : f.z0) + 12, b1 = (alongX ? f.x1 : f.z1) - 12;
-          for (let li = Math.ceil((c0 + 12) / WINDROW - 0.5); (li + 0.5) * WINDROW < c1 - 12; li++) {
+          for (let li = Math.ceil((c0 + 12) / WINDROW - 0.5), slot = 0; (li + 0.5) * WINDROW < c1 - 12; li++, slot++) {
             const c = (li + 0.5) * WINDROW;
             const rh = (s) => hash2(f.id % 1000003, li, s) / U32;
             let along = b0 + rh(1) * 110;
@@ -217,6 +285,10 @@ export function createHay(u, groundH) {
                 // axis across the line (the template's axis is x): rows along x need the axis along z
                 a0[n * 4 + 3] = (alongX ? Math.PI / 2 : 0) + (rh(s * 3 + 2) - 0.5) * 0.35;
                 a1[n * 4] = W; a1[n * 4 + 1] = R; a1[n * 4 + 2] = rh(s * 5) * 0.8; a1[n * 4 + 3] = rh(s * 7) * 6.28;
+                if (pl) { // dropped when the baler passes: line slot k, distance into the line in its direction
+                  const fwd = slot % 2 === 0, into = fwd ? along - pl.b0 : pl.b1 - along;
+                  a2[n * 4] = (slot * pl.L + into) / BALER.v; a2[n * 4 + 1] = pl.period; a2[n * 4 + 2] = pl.off;
+                } else { a2[n * 4] = -1; a2[n * 4 + 1] = 1; a2[n * 4 + 2] = 0; }
                 n++;
               }
               along += 90 + rh(s * 11) * 60;
@@ -225,7 +297,7 @@ export function createHay(u, groundH) {
         }
       }
     }
-    A0.value.needsUpdate = true; A1.value.needsUpdate = true;
+    A0.value.needsUpdate = true; A1.value.needsUpdate = true; A2.value.needsUpdate = true;
     bales.count = shadows.count = n;
     bales.visible = shadows.visible = n > 0;
     stats.bales = n; stats.fields = fields;
