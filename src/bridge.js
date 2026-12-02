@@ -5,7 +5,7 @@ import * as THREE from 'three/webgpu';
 import { color } from 'three/tsl';
 import { GOLDEN, applyCamera } from './cameras.js';
 import { goldStats, photoMetric } from './metric.js';
-import { capture, sha256, upload } from './shot.js';
+import { capture, renderOnly, sha256, upload } from './shot.js';
 import { palette } from './palette.js';
 
 export const SHOT_SIZES = { half: [2560, 720], full: [5120, 1440], small: [1280, 360] };
@@ -171,6 +171,37 @@ export function createBridge(app) {
 
   function render() { app.renderNow(); return app.frameStats(); }
 
+  // bench(opts): GPU time of the scene pass at a size (default the 5120x1440 target), median of N frames.
+  // Uses timestamp queries around each frame; the live loop holds still meanwhile.
+  async function bench(opts = {}) {
+    return withOpts(opts, async () => {
+      const [w, h] = Array.isArray(opts.size) ? opts.size : SHOT_SIZES[opts.size || 'full'];
+      const cam = new THREE.PerspectiveCamera();
+      applyCamera(cam, state.cam, state.params, w / h);
+      cam.near = 0.1; cam.far = 20000; cam.updateProjectionMatrix();
+      app.world.apply(state.params, state.t);
+      app.world.follow(cam);
+      await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER); // drain the live loop's queries
+      const ms = [];
+      const frames = opts.frames || 12;
+      for (let i = 0; i < frames + 2; i++) {
+        renderOnly(renderer, app.world.scene, cam, w, h);
+        const d = await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER);
+        if (i >= 2 && d !== undefined) ms.push(d); // skip warm-up frames (pipeline compile)
+      }
+      ms.sort((a, b) => a - b);
+      const plants = app.world.canola.apply(state.params);
+      const c = app.world.canola.counts;
+      const vertsPerPlant = c.stemVerts + c.floretVerts + c.podVerts;
+      return {
+        size: [w, h], frames: ms.length, gpuMsMedian: +ms[ms.length >> 1].toFixed(3),
+        gpuMsMin: +ms[0].toFixed(3), gpuMsMax: +ms[ms.length - 1].toFixed(3),
+        plants: state.params.plants > 0.5 ? plants : 0, vertsPerPlant,
+        mVerts: +((state.params.plants > 0.5 ? plants : 0) * vertsPerPlant / 1e6).toFixed(2),
+      };
+    });
+  }
+
   // diff('a', 'b'): changed pixels between two shots already on disk, plus a heatmap PNG.
   async function diff(a, b) {
     const r = await fetch(`/__fields/diff?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`);
@@ -180,7 +211,7 @@ export function createBridge(app) {
 
   return {
     state, goldens: GOLDEN, adapter: app.adapterInfo,
-    set, camera, time, render, metrics, shot, diff, determinism, calibrate,
+    set, camera, time, render, metrics, shot, diff, bench, determinism, calibrate,
     photos: photoMetric,
     status: () => ({ hmr: app.hmr, frame: app.frameStats(), golden: state.golden, t: state.t, cam: { ...state.cam } }),
     step: (dt = 1 / 60) => app.step(dt),
