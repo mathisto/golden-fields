@@ -15,7 +15,8 @@ Everything we have learned, so no research is done twice. Each topic folder hold
 | Valley country (Qu'Appelle-like) | `docs/research/valleys/` | built: valley field, road coulee, lakes, woods and native grass on the walls; real trees near, diagonal descent open |
 | Rail line, trains, grain elevators | `docs/research/rail/` | built: two tracks with ties and rails, a trestle over the valley, freight trains as a traffic field, towns with elevators; sidings and intermodal open |
 | Birds over the fields | `docs/research/birds/` | built: hawks, swallows, blackbird flocks as a closed-form field; gulls behind machinery, perched birds and dusk roost flights open |
-| Farm machinery at work | `docs/research/machinery/` | building: sprayers on the tramlines; aerial applicator and baler next; windrowers, dust and spray open |
+| Farm machinery at work | `docs/research/machinery/` | built: sprayers on the tramlines, aerial applicators, balers with bales on schedule, gulls behind them; windrowers, dust behind machines and spray open |
+| Grid-road traffic and dust plumes | `docs/research/dust/` | built: pickups and grain trucks on the gravel grid roads, stateless capsule-segment plumes with forward-scattering light; plume tuning against photos open |
 
 Other records:
 

@@ -78,6 +78,7 @@ export function createPanel(app) {
   road.add(p, 'trainHeadway', 5, 120, 1).name('train headway (min)').onChange(on);
   road.add(p, 'birds', { off: 0, on: 1 }).name('birds').onChange(on);
   road.add(p, 'machinery', { off: 0, on: 1 }).name('farm machinery').onChange(on);
+  road.add(p, 'dust', { off: 0, on: 1 }).name('grid-road dust').onChange(on);
   road.add(p, 'valley', { off: 0, on: 1 }).name('valley').onChange(on);
   road.add(p, 'valleyZ', 2600, 8000, 10).name('valley centerline z (m)').onChange(on);
   road.add(p, 'valleyDepth', 30, 180, 1).name('valley depth (m)').onChange(on);

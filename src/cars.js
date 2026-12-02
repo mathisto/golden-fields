@@ -15,6 +15,8 @@ import {
 import { shade } from './light.js';
 import { hash2 } from './noise.js';
 import { roadCenterXcpu, groundYcpu, roadOffCpu } from './road.js';
+import { GRID_NS, GRID_EW } from './landcover.js';
+import { valleyClearCpu } from './valley.js';
 
 const MAXB = 256, MAXW = 1536;
 const SLOT = 9; // s
@@ -113,6 +115,57 @@ export function trafficAt(p, t, camX, camZ, R) {
   }
   return vehicles;
 }
+
+// ---------- the grid roads (docs/research/dust/SYNTHESIS.md): gravel section-line roads, a stream per road and
+// direction at one speed (no overlaps), a vehicle every ~20 km on average (AUTO: real roads carry 5-40 a day, which
+// would leave the view empty), driving on the right 2.2 m off the centerline; none in the valley band ----------
+const GRID_KINDS = [
+  { w: 0.6, chain: [ARCH.pickup], dust: 1 },
+  { w: 0.14, chain: [ARCH.crossover], dust: 0.8 },
+  { w: 0.2, chain: [ARCH.tractor, ARCH.hopper], dust: 1.8 },
+  { w: 0.06, chain: [ARCH.sedan], dust: 0.7 },
+];
+const GSLOT = 240, GPRES = 0.25, GLANE = 2.2;
+export function gridTrafficAt(p, t, camX, camZ, R) {
+  const out = [];
+  if (p.traffic < 0.5 || p.gridRoads < 0.5) return out;
+  const seed = p.seed * 53 + 7717;
+  for (const ns of [true, false]) {
+    const P = ns ? GRID_NS : GRID_EW, cC = ns ? camX : camZ, cA = ns ? camZ : camX;
+    for (let k = Math.ceil((cC - R) / P - 0.5); (k + 0.5) * P <= cC + R; k++) {
+      const c = (k + 0.5) * P;
+      for (const d of [1, -1]) {
+        const r = (j, q = 0) => rnd(seed, k * 4 + (ns ? 0 : 2) + (d > 0 ? 0 : 1), q, j);
+        const v = 19 + 6 * r(1), o = (r(2) - 0.5) * 40000;
+        // front along = o + d v (t - tk): the entry times that put it within camA +- R
+        const tA = d > 0 ? t - (cA + R - o) / v : t + (cA - R - o) / v;
+        const tB = d > 0 ? t - (cA - R - o) / v : t + (cA + R - o) / v;
+        for (let j = Math.floor(tA / GSLOT) - 1; j <= Math.floor(tB / GSLOT) + 1; j++) {
+          if (r(3, j) > GPRES) continue;
+          const tk = (j + 0.6 * r(4, j)) * GSLOT;
+          const along = o + d * v * (t - tk);
+          if (Math.abs(along - cA) > R) continue;
+          const hx = ns ? 0 : d, hz = ns ? d : 0;
+          // drive on the right: the right of heading (hx, hz) is (-hz, hx)
+          const x = (ns ? c : along) - hz * GLANE, z = (ns ? along : c) + hx * GLANE;
+          if (!valleyClearCpu(p, x, z, 40)) continue;
+          const u = r(5, j);
+          let kind = GRID_KINDS.length - 1;
+          for (let q = 0, acc = 0; q < GRID_KINDS.length; q++) { acc += GRID_KINDS[q].w; if (u < acc) { kind = q; break; } }
+          out.push({ ns, c, d, v, tk, along, x, z, hx, hz, kind, id: j * 131 + k * 7 + (ns ? 1 : 2), seed: seed + k, s: v * (t - tk) });
+        }
+      }
+    }
+  }
+  return out;
+}
+// a grid vehicle's rear (the wake) at an earlier time tb: the stream is a straight line at one speed
+export function gridRearAt(g, t, tb) {
+  const L = GRID_KINDS[g.kind].chain.reduce((a, c) => a + PRESET[c][0], 0) - 0.9 * (GRID_KINDS[g.kind].chain.length - 1);
+  const back = g.v * (t - tb) + L;
+  return [g.x - g.hx * back, g.z - g.hz * back];
+}
+export const gridDust = (g) => GRID_KINDS[g.kind].dust * (g.v / 22);
 
 // ---------- the renderer ----------
 function bodyTemplate(S, R) {
@@ -374,6 +427,47 @@ export function createCars(u) {
         back += Lb + (ci < chain.length - 1 ? (chain[ci + 1] === ARCH.rv ? 1.4 : -0.9) : 0);
       }
     }
+    // grid-road vehicles: straight chains along the section lines
+    const gl = gridTrafficAt(p, t, cam.x, cam.z, Math.min(p.trafficRange, 4000));
+    for (const v of gl) {
+      const chain = GRID_KINDS[v.kind].chain;
+      const pr = (k) => rnd(v.seed, v.id, k, 5);
+      let pc = PAINT[PAINT.length - 1];
+      { const x = pr(1); let c = 0; for (const q of PAINT) { c += q[3]; if (x < c) { pc = q; break; } } }
+      const dirt = 0.5 + 0.5 * pr(2); // gravel roads: dusty
+      const yaw = Math.atan2(v.hx, v.hz);
+      const fx = v.hx, fz = v.hz, rx = -fz, rz = fx;
+      let back = 0;
+      for (let ci = 0; ci < chain.length && nb < MAXB; ci++) {
+        const a = chain[ci], P = PRESET[a];
+        const sz = a >= ARCH.trailer ? 1 : 0.97 + 0.06 * pr(10 + ci);
+        const Lb = P[0] * sz;
+        const x = v.x - fx * (back + Lb / 2), z = v.z - fz * (back + Lb / 2);
+        const y = groundYcpu(p, x, z);
+        A0[nb * 4] = x; A0[nb * 4 + 1] = y; A0[nb * 4 + 2] = z; A0[nb * 4 + 3] = yaw;
+        A1[nb * 4] = a; A1[nb * 4 + 1] = sz; A1[nb * 4 + 2] = (ci === 0 ? 1 : 0) + (ci === chain.length - 1 ? 2 : 0); A1[nb * 4 + 3] = 0;
+        const col = a === ARCH.hopper ? [0.5, 0.42, 0.3] : pc;
+        A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = dirt;
+        nb++;
+        const wr = P[12] * sz, fo = P[4] * Lb, wb = P[3] * Lb;
+        const axles = a === ARCH.tractor ? [fo, Lb - 1.9, Lb - 0.6] : a === ARCH.hopper ? [Lb - 2.6, Lb - 1.3] : [fo, fo + wb];
+        const wwid = a >= ARCH.tractor ? 0.55 : 0.24;
+        const half = P[1] * sz / 2 - wwid / 2 - 0.02;
+        const spin = (v.s - back) / wr;
+        for (const ax of axles) {
+          const along = Lb / 2 - ax;
+          for (const sd of [-1, 1]) {
+            if (nw >= MAXW) break;
+            Q0[nw * 4] = x + fx * along + rx * sd * half; Q0[nw * 4 + 1] = y + wr; Q0[nw * 4 + 2] = z + fz * along + rz * sd * half;
+            Q0[nw * 4 + 3] = yaw;
+            Q1[nw * 4] = wr; Q1[nw * 4 + 1] = wwid; Q1[nw * 4 + 2] = -spin % (Math.PI * 2); Q1[nw * 4 + 3] = 0;
+            nw++;
+          }
+        }
+        back += Lb - 0.9;
+      }
+    }
+    stats.grid = gl.length;
     for (const a of [b0, b1, b2, w0, w1]) a.value.needsUpdate = true;
     bodies.count = shadows.count = nb;
     glows.count = nb * 4;

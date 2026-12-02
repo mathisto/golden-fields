@@ -32,6 +32,7 @@ export const GOLDEN = {
   M1: { label: 'M1 machinery: a sprayer on the canola tramlines, boom out', cam: { x: 975, z: 250, h: 2.2, yaw: -40, pitch: -3 }, t: 60, set: { plantLayout: 3, road: 1 } },
   M2: { label: 'M2 machinery: an aerial applicator low over the canola on a spray pass', cam: { x: 1995, z: 40, h: 1.7, yaw: 140, pitch: 6 }, t: 669.7, set: { plantLayout: 3, road: 1 } },
   M3: { label: 'M3 machinery: a tractor and round baler down the windrows, bales dropped behind', cam: { x: -6098, z: 1278, h: 2.0, yaw: 128, pitch: -4 }, t: 0, set: { plantLayout: 3, road: 1 } },
+  D1: { label: 'D1 dust: a pickup on a gravel grid road trailing its plume', cam: { x: -770, z: 1420, h: 1.7, yaw: 12, pitch: 1 }, t: 1100, set: { plantLayout: 3, road: 1 } },
   F2: { label: 'F2 patch at a grazing angle, car window', cam: { x: 0, z: 14, h: 1.35, yaw: 0, pitch: -2 }, t: 0, set: { plantLayout: 2, road: 0 } },
 };
 

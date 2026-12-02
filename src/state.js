@@ -92,6 +92,7 @@ export const DEFAULTS = {
   rail: 1, // the CP main line west of the highway, with trains and elevators (rail.js)
   railX: -650, // m, the line's centerline
   trains: 1, // freight trains on it (trains.js)
+  dust: 1, // dust plumes behind vehicles on the gravel grid roads (dust.js)
   machinery: 1, // sprayers, haying and crop dusters at work (machinery.js)
   birds: 1, // hawks, swallows and blackbird flocks (birds.js)
   trainHeadway: 20, // minutes between trains each way (real traffic ~23 a day; this is for the view)

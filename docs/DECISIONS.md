@@ -84,6 +84,8 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Aerial applicator: a yellow or white Air Tractor-class plane in ~1.5% of canola fields, a third of the time; 55 m/s, 4.5 m over the crop, 20 m swath, passes in a skip-7 order so each turn is a ~70 m pull-up semicircle (to ~50 m) | `machinery.js` | constants in the plane block |
 | 2026-12-02 | Balers: half of the windrowed hay fields are being baled (10 km/h, line by line, a ~11 h cycle, busy 60%); bales appear at their drop time (GPU, no CPU rebuild); near windrow ribbons end on baled lines for the nearest baling field only; the far shell keeps its stripes | `hay.js` balerPlan, `machinery.js` | `BALER` in `hay.js` |
 | 2026-12-02 | Franklin's gulls (12-40) wheel low behind every working baler; per-quarter field lists are memoized (cleared when a field param changes) so machinery and birds scan quarters cheaply (machinery 0.52 -> 0.13 ms CPU) | `birds.js`, `landcover.js` fieldsOfQuarterMemo | — |
+| 2026-12-02 | Grid-road traffic for the view: a stream per grid road and direction, a vehicle every ~20 km (real roads: 5-40 a day), 68-90 km/h, pickups 60%, grain trucks 20%; none in the valley | `cars.js` gridTrafficAt | `GSLOT`, `GPRES` |
+| 2026-12-02 | Dust plumes as capsule segments (1 s each, 70 s long), Gaussian across, erf along; wake sigma 1.5 m growing ~0.3 m/s^0.85, rising to ~10 m; coarse/fine decay 4 s / 40 s; no depth read (it split the render pass and broke the GPU timer): a fade toward the ground under each segment instead | `dust.js` | `dust` param off; constants in `follow` |
 
 ## Open (needs Matt eventually, not blocking)
 
