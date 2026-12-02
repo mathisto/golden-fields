@@ -160,8 +160,8 @@ bound (alpha to coverage on MSAA), which is where Track E should look next.
 **Next, in order (refreshed late 2026-12-02):**
 1. Matt's verdict on the trees (near leaves, bluff walk-up, far crowns, glow): every piece has a slider (`nearLeaves`,
    `leafGlow`, `crownDensity`, `farTrees`) for a quick A/B.
-2. Twigs and petioles for the real near leaves (they float a little in sparse crowns), and leaf flutter at aspen's
-   3-5 Hz with a pixel budget (trees-near SYNTHESIS, open items).
+2. Leaf flutter at aspen's 3-5 Hz with a pixel budget (trees-near SYNTHESIS, open items); sprigs under the near
+   leaves shipped late 12-02 (four per card).
 3. The shared-shading reload (1.49 s): the deferred-lite pass, Matt's call (AUTO row in DECISIONS).
 4. The ditch wildflowers, off since Matt's verdict: they need real raceme geometry before they come back.
 5. The diagonal road descent if Matt wants curves; soybeans for a Manitoba stretch; the grade layer.

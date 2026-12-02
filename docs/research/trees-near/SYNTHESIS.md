@@ -53,3 +53,7 @@ rate. Each card and its leaves swap whole at the card's own distance between 12 
 dithered both into ghosts). Only the trees in a slot run the leaf shader (If), so the cost is ~0.1 ms per near tree;
 looking up into a grove at 6 m, crown flicker 25.6% with or without them (it was 34% while the leaves orbited their
 quaking card). `nearLeaves` 0 returns to cards only.
+
+**Sprigs (2026-12-02):** four thin twigs per near card (1.2 cm tapering, bark-dark, camera-facing) from its attachment
+out through the leaf cluster, so the real leaves hang on something; same per-card swap as the leaves; crown flicker
+24.5% looking up into a grove (unchanged).
