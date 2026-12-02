@@ -473,3 +473,12 @@ layer 75%). Aspen, ash and poplar hand over from the real trees at 300-350 m; sp
 - The valley woods were 170 m sawteeth at 2 km: the far canopy's 96 log-spaced rings left 9% radial steps, and the
   woods layer rises 11 m. Now 256 rings (+0.26 ms) and the woods patches are drawn per pixel from an interpolated
   wall mask.
+- Near bluffs (within the real-tree range, from about eye level): the shell's wall stops at the edge trees' crown
+  base (~40% of the height), so between their trunks we see into the grove (the far side's trunks, the floor)
+  instead of a black hill; the shell is double-sided there (its underside is the shaded leaf ceiling, hidden when the
+  camera stands inside the outline) and lighter. From above the crowns the wall stays down (a ring of trees around a
+  sunken middle otherwise), and the inside's far crowns come in from 60 m (real trees stand only in the edge band).
+- The real-to-far hand-over: each crown switches on whole at its own distance (near + 5..50 m) instead of an alpha
+  fade, which dithered gray ghosts over the real trees.
+- Leaves thin out toward each card's rim and hang at static hashed tilts (lighting variety, no shimmer: the tilt
+  fades out with the leaves).
