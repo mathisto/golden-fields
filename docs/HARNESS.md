@@ -44,6 +44,33 @@ hash are unchanged, and the PNG decodes to exactly the hashed pixels. Streaming 
 `http://localhost` the page falls back to one POST after all strips are done (`phases.streamed: false`). The gzip
 worker pool lives on `window` across hot reloads, so an edit to its `WORKER` source needs a page reload.
 
+## Audio shots (sound M0, 2026-12-02)
+
+The twin of pixel shots (plan: `docs/research/sound/SYNTHESIS.md`). `await fields.listen(name, opts)` or the MCP tool
+`listen` renders the world's sound offline (OfflineAudioContext, 48 kHz, the same mixer worklet that plays live) and
+returns LAeq, LAmax (85 ms frames), flat Leq, octave bands 63 Hz-8 kHz, spectral centroid, peak, a SHA-256 of the
+PCM and the audio-thread cost per 128-frame quantum; it writes `.scratch/shots/<name>.wav` (float, 1.0 = 2 Pa),
+`<name>.spec.png` (log frequency 20 Hz-20 kHz, gridlines at 100 Hz, 1 kHz, 10 kHz; dark to gold = 0-100 dB SPL) and
+`<name>.audio.json`. Options: `golden`, `cam`, `set`, `t` as for `shot`, plus `secs` and
+`probe: {kind: 'sine' | 'pink', freq, db}`. Levels are physical dB SPL at the listener: the mixer works in pascals.
+
+| Check (headless Chrome on hopper's M1 Max) | Result |
+| --- | --- |
+| Sine probe 1 kHz at 60 dB | LAeq 60.00, Leq 60.00, peak 63.01 |
+| Pink probe at 60 dB | Leq 60.0, flat per octave (calibrated) |
+| Determinism (A5) | same PCM hash (`cc50703a`) twice, after live hot swaps, and after a page reload |
+| A 4 s shot | render 5-7 ms, analysis 60-80 ms, upload 15-75 ms; the MCP `listen` call 167 ms end to end |
+| Live | first click starts the context (running, 0 underruns, ~69 ms latency); `M` mutes, remembered per browser |
+| Worklet hot swap | an edit to `src/audio/worklet/` swaps in `mixer@N+1` with a 30 ms crossfade while playing, no page reload |
+
+Not yet measured on Lovelace's pane (it was asleep): the cost there (spike S-A2) and the sound itself. The page
+sends COOP/COEP headers on all three doors and reports `crossOriginIsolated` in `status().isolated`.
+
+Gotchas: `URL` does not exist in the worklet scope (parse `import.meta.url` with a regex); re-registering a processor
+name throws inside the worklet while `addModule` resolves, so the name carries the version; Vite drops a module's
+`import.meta.hot.on` listeners when the module re-executes, so register them at module level, never behind a
+window guard; `touch` does not trigger Vite (it compares content).
+
 ## What is where
 
 | File | Job |

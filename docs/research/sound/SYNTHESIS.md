@@ -41,8 +41,11 @@ CC recording; analysis only, nothing stored). L3's measurements are VERIFIED (me
   - Audio golden views: G1 plus a highway ditch, a slough edge and a spot under a turbine; a rail crossing joins
     with M7. Matt can move any.
   - Turbines keep 104 dB(A) sound power as a param.
-- **Still Matt's:** headphones or speakers as the reference for listening checks (question 3), and whether the
-  road-trip videos have usable field audio for the wind-in-canola numbers L4 could not find (question 4).
+- **Answered by Matt (2026-12-02):** either headphones or speakers; we tune on headphones and confirm on speakers
+  (question 3). There is no usable road-trip audio (question 4), so wind in canola is tuned by ear against the
+  vegetation-noise numbers, and its absolute level stays UNVERIFIED.
+- **M0 done (2026-12-02):** audio shots, MCP `listen`, gesture start, `M` mute, versioned hot swap, COOP/COEP; A5
+  passes. Measured in headless Chrome on hopper; S-A2 (cost on Lovelace) still open. Next: M1, the wind bed.
 - **Gaps the draft found in the code, now plan items:** gusts exist only on the GPU (M1 builds the CPU twin from
   `gnoise`, checked by S-A5); records built inside `follow` closures (trains, birds, insects, cattle, waterfowl,
   machinery) move to exported `xxxAt()` functions as each source is added; rail crossings are not drawn (the horn uses
