@@ -17,7 +17,10 @@ downwind side. Shading on the plane's frame: sphere normals per bubble plus lobe
 scales (one strong cellular scale shaded as a golf ball), wrapped diffuse from the sun at 9 km (pink at sunset), the
 lower tower in its own shadow, a silver rim when backlit, skylight by height, lightning glow. No grain (no march),
 0.065 ms with a storm in view (S2). Still off by default (`storms` 0): on, they would join Matt's G1 horizon, and that
-is his call. Next: mammatus under the anvil, an overshooting dome, lightning checked on screen at night.
+is his call. Night (checked on screen): the tops leave the Earth's shadow ~3 deg after sunset (the tint is cut and
+lifted by the twilight adaptation), so at -2 deg the thunderhead glows orange over a dusky land and by -10 it is a
+silhouette among the stars; in-cloud lightning lights the body from inside, ~5 km wide, through the billows (the
+first version was a white disc that read as the moon). Next: mammatus under the anvil, an overshooting dome.
 
 1. **What**: one or two cumulonimbus 30-190 km off: a broad tower to 11-13 km, a flanking line of smaller towers
    upwind, a thin flat anvil streaming downwind, an overshooting dome, a rain curtain under the downwind side

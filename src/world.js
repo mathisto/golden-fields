@@ -409,6 +409,11 @@ export function createWorld(params, renderer) {
     dust.follow(camera, lastParams, lastT, u.windVec.value);
     nightLights.follow(camera, lastParams);
     stormList = stormsFollow(u, lastParams, lastT, camera);
+    // the storm tops (~9 km) fall into the Earth's shadow ~3 deg after sunset; the twilight adaptation lifts them too
+    if (adaptNow.on) {
+      const d = -lastParams.sunElevation, x = Math.min(1, Math.max(0, (3.6 - d) / 1.2));
+      u.stormSunTint.value.multiplyScalar(adaptNow.A * x * x * (3 - 2 * x));
+    }
     roadside.follow(camera, lastParams);
     belts.follow(camera, lastParams);
     cattle.follow(camera, lastParams, lastT);

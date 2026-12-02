@@ -308,7 +308,8 @@ export function createClouds(u) {
           const sunL = sunCol.mul(wrap.mul(deep).mul(float(1).sub(back.mul(0.6))).mul(0.55).add(rim));
           const skyL = mix(amb.low.mul(0.35), amb.top.mul(0.9), hf).mul(0.75);
           const fd = length(pq.sub(vec2(dot(F.xz.sub(A.xy), rgt), F.y)));
-          const glow = F.w.mul(exp(fd.mul(fd).div(-4e6))).mul(30);
+          // in-cloud lightning lights the cloud body from inside: wide (~5 km), modest, and through the billows
+          const glow = F.w.mul(exp(fd.mul(fd).div(-2.5e7))).mul(n1.mul(0.9).add(0.3)).mul(n0.mul(0.6).add(0.6)).mul(2.2);
           const cloudC = sunL.add(skyL).add(vec3(0.75, 0.8, 1.0).mul(glow));
           // rain below the base on the downwind side: streaks falling from the base
           const ru = uu.sub(au.mul(R).mul(0.3)).div(R.mul(0.75));
