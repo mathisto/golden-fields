@@ -19,6 +19,8 @@ import { listBluffs, edgeCpu } from './bluff.js';
 import { beltsAt, BELT_SPECIES, beltPoint } from './shelterbelts.js';
 import { yardOfCpu, Q, YARD } from './landcover.js';
 import { hash2 } from './noise.js';
+import { valleyCoverSmoothCpu } from './landcover.js';
+import { valleyBandCpu } from './valley.js';
 import { palette } from './palette.js';
 
 const MAXT = 32768;
@@ -131,7 +133,29 @@ export function createFarTrees(u) {
   mesh.count = 0;
   group.add(mesh);
 
-  const stats = { trees: 0, bluffs: 0, belts: 0, yards: 0 };
+  const stats = { trees: 0, bluffs: 0, belts: 0, yards: 0, woods: 0 };
+  // the valley woods (the far canopy's crown layer): clumps of aspens on a world-aligned 24 m grid where the woods
+  // mask is high, within 4 km; sampled only when the camera moves 400 m (valleyCoverSmoothCpu is not cheap)
+  const woods = []; let wKey = '';
+  function sampleWoods(p, cx, cz) {
+    const kk = [Math.round(cx / 400), Math.round(cz / 400), p.seed, p.valley, p.valleyZ, p.valleyWidth, p.valleyDepth, p.road, p.roadX].join('|');
+    if (kk === wKey) return;
+    wKey = kk;
+    woods.length = 0;
+    if (!(p.valley > 0.5)) return;
+    const G = 15, R = 3500, half = p.valleyWidth / 2 + 50;
+    for (let gx = Math.floor((cx - R) / G); gx <= Math.ceil((cx + R) / G); gx++) {
+      for (let gz = Math.floor((cz - R) / G); gz <= Math.ceil((cz + R) / G); gz++) {
+        const x0 = gx * G, z0 = gz * G;
+        if (valleyBandCpu(p, x0, z0) > half) continue;
+        const r = h01(gx, gz, 8811);
+        const x = x0 + (r - 0.5) * 10, z = z0 + (h01(gx, gz, 8813) - 0.5) * 10;
+        const w = valleyCoverSmoothCpu(p, x, z).woods;
+        if (w < 0.55) continue;
+        woods.push([x, z, r]);
+      }
+    }
+  }
   const bl = [];
   let key = '';
   function follow(camera, p) {
@@ -218,6 +242,13 @@ export function createFarTrees(u) {
       }
       stats.yards = yards;
     }
+    // valley woods: clumps of a few aspens each (a wider, lumpier crown), from beyond the real woods' 140 m
+    sampleWoods(p, camera.position.x, camera.position.z);
+    for (const [x, z, r] of woods) {
+      const H = 9 + 5 * r;
+      put(x, z, H, H * (0.2 + 0.08 * h01(Math.round(x), Math.round(z), 5)), 0, r, 140);
+    }
+    stats.woods = woods.length;
     for (const a of arrs) a.value.needsUpdate = true;
     mesh.count = n;
     stats.trees = n;

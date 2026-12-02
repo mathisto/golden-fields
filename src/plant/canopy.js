@@ -7,7 +7,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, int, uint, mix, step, clamp, dot, normalize, abs, pow, max, length, smoothstep, floor, hash, cos, sin,
-  cameraPosition, positionLocal, positionWorld, varying, color, Fn, select, fract, dFdx, dFdy, cross,
+  uniform, cameraPosition, positionLocal, positionWorld, varying, color, Fn, select, fract, dFdx, dFdy, cross,
 } from 'three/tsl';
 import { palette } from '../palette.js';
 import { shade } from '../light.js';
@@ -79,7 +79,10 @@ export function createCanopy(u, groundH) {
         // forage: grazed pasture 0.3 m, standing hay 0.55 m, cut fields a stubble of 0.08 m
         select(fvHay.lessThan(0.5), float(0.3), select(fvHay.lessThan(1.5), float(0.55), float(0.08))))))));
   // valley cover (landcover.js): native grass, and woods as a crown layer ~11 m up with a lumpy top
-  const woodsH = gnoiseNode(int(u.seed).add(707), xz.div(22)).mul(0.25).add(gnoiseNode(int(u.seed).add(709), xz.div(7)).mul(0.1)).add(1).mul(11);
+  u.farTrees ??= uniform(1);
+  // (under the far crowns of fartrees.js the woods layer is fill: 75% of its height, the crowns make the skyline)
+  const woodsH = gnoiseNode(int(u.seed).add(707), xz.div(22)).mul(0.25).add(gnoiseNode(int(u.seed).add(709), xz.div(7)).mul(0.1)).add(1).mul(11)
+    .mul(mix(float(1), float(0.75), step(0.5, u.farTrees)));
   const vc = valleyCoverAt(u, xz);
   const vVC = varying(vc); // smooth over tens of meters: the fragment interpolates it instead of re-evaluating the valley
   // the woods are a crown shell with nothing under it (real aspens stand only within treeRange): from above it reads
