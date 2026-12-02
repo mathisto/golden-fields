@@ -86,6 +86,9 @@ export const DEFAULTS = {
   roadMedian: 30, // m between the inner pavement edges (UNVERIFIED; a wide depressed grass median)
   ditchGrass: 1, // grass blades on the verge (M5)
   traffic: 1, // cars on the highway (track D)
+  powerLines: 1, // a rural power line along the highway
+  poleSpan: 90, // m between poles (SaskPower rural, ~90 m)
+  poleOffset: 18, // m from the outer carriageway's center (verge back edge; AUTO)
   trafficDensity: 0.3, // fraction of 9 s slots holding a vehicle cluster (~180 veh/h per direction)
   trafficSpeed: 110, // km/h, posted limit
   trafficRange: 3000, // m, vehicles drawn out to this distance along the road

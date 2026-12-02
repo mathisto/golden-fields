@@ -73,6 +73,9 @@ export function createPanel(app) {
   road.add(p, 'ditchGrass', { off: 0, on: 1 }).name('ditch grass').onChange(on);
   add(road, 'grassHeight', 0.1, 1.5, 0.01).name('grass height (m)');
   road.add(p, 'traffic', { off: 0, on: 1 }).name('traffic').onChange(on);
+  road.add(p, 'powerLines', { off: 0, on: 1 }).name('power line').onChange(on);
+  add(road, 'poleSpan', 40, 150, 1).name('pole span (m)');
+  add(road, 'poleOffset', 6, 60, 0.5).name('pole offset (m)');
   add(road, 'trafficDensity', 0, 1, 0.01).name('traffic density');
   add(road, 'trafficSpeed', 30, 140, 1).name('traffic speed (km/h)');
   add(road, 'trafficRange', 200, 8000, 50).name('traffic range (m)');

@@ -18,6 +18,7 @@ import { createAtmosphere, sunTintCpu } from './atmosphere.js';
 import { createClouds } from './clouds.js';
 import { createDitchGrass } from './ditchgrass.js';
 import { createCars } from './cars.js';
+import { createPowerLines } from './powerlines.js';
 import { shade } from './light.js';
 import { createTurbines } from './turbines.js';
 import { createTrees } from './trees.js';
@@ -59,6 +60,7 @@ export function createWorld(params, renderer) {
   u.floretSlots = uniform(24);
   u.camPos = uniform(new THREE.Vector3()); // the camera about to render, for compute passes
   u.roadOff = uniform(0); // m, carriageway offset (0 = undivided)
+  u.poleZ0 = uniform(0); // m, first power pole along the road (camera-following)
   u.bluffShadowLen = uniform(20); // m, reach of bluff shadows on the canola
   u.grassZ0 = uniform(0); // m, first ditch-grass row along the road (camera-following, grid-snapped)
   u.podSlots = uniform(8);
@@ -122,10 +124,12 @@ export function createWorld(params, renderer) {
   const road = createRoad(u, H);
   const ditch = createDitchGrass(u, H);
   const cars = createCars(u);
+  const power = createPowerLines(u, H);
   road.mesh.name = 'road';
   scene.add(road.mesh);
   scene.add(ditch.mesh);
   scene.add(cars.group);
+  scene.add(power.group);
   const turbines = createTurbines(u);
   scene.add(turbines.group);
   const trees = createTrees(u);
@@ -204,11 +208,12 @@ export function createWorld(params, renderer) {
     bluffs.follow(camera, lastParams);
     ditch.follow(camera);
     cars.follow(camera, lastParams, lastT);
+    power.follow(camera, lastParams);
     trees.follow(camera, lastParams, bluffs.list);
   }
 
   function dispose() {
-    mat.dispose(); skyDome.dispose(); u.atmo.dispose(); u.clouds.dispose(); ditch.dispose(); cars.dispose(); canola.dispose(); canopy.dispose(); road.dispose(); turbines.dispose(); trees.dispose(); bluffs.dispose();
+    mat.dispose(); skyDome.dispose(); u.atmo.dispose(); u.clouds.dispose(); ditch.dispose(); cars.dispose(); power.dispose(); canola.dispose(); canopy.dispose(); road.dispose(); turbines.dispose(); trees.dispose(); bluffs.dispose();
   }
 
   // passes that must run before the scene renders at a given size (the half-resolution clouds); every render path
