@@ -12,6 +12,7 @@ import {
 } from 'three/tsl';
 import { palette } from '../palette.js';
 import { shade } from '../light.js';
+import { windAt } from '../wind.js';
 
 const AXES = 7; // main + up to 6 side racemes
 const SEG = 8; // stem segments per axis
@@ -53,6 +54,21 @@ function plantOf(u, groundH) {
   const mainP2 = vec3(lean.x, Hp, lean.y);
   const mainP1 = vec3(lean.x.mul(0.3), Hp.mul(0.5), lean.y.mul(0.3));
 
+  // Wind response, stateless (S10 decides later whether plants need memory): tilt ~ drag ~ speed^2, y^2 bend
+  // profile, plus a per-plant flutter near the plant's own frequency. Same wind for every vertex of a plant.
+  const w = windAt(u, xz);
+  const phase = r(9).mul(Math.PI * 2);
+  const f0 = u.waveFreq.mul(mix(0.85, 1.15, r(10)));
+  const flutter = sin(u.time.mul(f0).mul(Math.PI * 2).add(phase)).mul(u.flutter).mul(w.speed.div(max(u.windSpeed, 0.5)));
+  const theta = min(w.speed.mul(w.speed).mul(u.bendGain).add(flutter), 1.2); // tip lean, radians-ish
+  const wdir = vec3(w.dir.x, 0, w.dir.y);
+  const bend = (p) => {
+    const s = clamp(p.y.div(Hp), 0, 1.2);
+    const a = theta.mul(s); // local lean grows with height
+    const off = Hp.mul(theta).mul(s.mul(s)).mul(0.5);
+    return vec3(p.x, p.y.mul(float(1).sub(a.mul(a).mul(0.25))), p.z).add(wdir.mul(off));
+  };
+
   const bez = (P0, P1, P2, t) => {
     const a = float(1).sub(t);
     return P0.mul(a.mul(a)).add(P1.mul(a.mul(t).mul(2))).add(P2.mul(t.mul(t)));
@@ -79,9 +95,9 @@ function plantOf(u, groundH) {
     const active = select(isMain, float(1), step(aF, nb)); // branch a is on when a <= nb
     const len = length(P1.sub(P0)).add(length(P2.sub(P1))).add(length(P2.sub(P0))).mul(0.5);
     return { P0, P1, P2, active, len, isMain, ra,
-      at: (t) => bez(P0, P1, P2, t), tan: (t) => normalize(bezT(P0, P1, P2, t)) };
+      at: (t) => bend(bez(P0, P1, P2, t)), tan: (t) => normalize(bezT(P0, P1, P2, t).add(wdir.mul(theta.mul(t)))) };
   }
-  return { root, r, axis, Hp };
+  return { root, r, axis, Hp, wind: w, theta };
 }
 
 // camera-facing ribbon offset: position p, direction T, half width w, side -1/+1

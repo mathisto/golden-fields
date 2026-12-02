@@ -43,6 +43,15 @@ export const DEFAULTS = {
   flowerTilt: 40, // degrees from facing straight up
   podsPerRaceme: 8,
   podLength: 0.05, // m
+  // wind (M3). Physics rules from 05-wind-physics.md: c = 1.4-2.0 x Uh, lambda = c / f0. f0 for canola UNVERIFIED.
+  windSpeed: 3, // m/s at canopy top (Uh)
+  gustStrength: 0.45, // 0 = steady wind
+  gustScale: 45, // m, size of gust cells
+  waveAmp: 0.35, // canopy wave (honami) strength
+  waveSpeedRatio: 1.7, // c / Uh
+  waveFreq: 1.2, // Hz, plant natural frequency f0
+  bendGain: 0.03, // tip lean per (m/s)^2; canola is stiff
+  flutter: 0.04, // per-plant oscillation
 };
 
 export const CAM_DEFAULT = { x: 0, z: 0, h: 1.35, yaw: 0, pitch: 0 };

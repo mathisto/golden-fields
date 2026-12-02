@@ -11,6 +11,20 @@ When an entry turns into real research or a decision, link it from the topic's f
 
 ---
 
+## 2026-12-02 — Rapeseed close-up photo (pasted image, no link)
+
+`grass` `look` · looked at in full
+
+- A stock-style macro of rapeseed racemes in a sunlit field, shallow depth of field. Matt's verdict against our
+  first plant: the stalks are right (maybe a little less dense); the flowers are too flat, real ones are cupped,
+  though that will not read at field scale.
+- What our plant lacks: **pods run a long way down each raceme** (20-30 cm, ladder-like), each a long thin silique
+  (5-8 cm) on a short stalk, **arching upward** at 40-60 degrees from the stem. Ours are short and bunched near the
+  top. The open flowers are a **loose cluster** at the very top with a few buds above, not a dense dome.
+- Stems and pods are a clean bright green in full sun; the field behind dissolves into pure yellow. Backlit petals
+  glow (translucency matters in G7).
+- Follow-ups: pod zone length and pod curvature as parameters; cupped petals only if a close view ever needs them.
+
 ## 2026-12-01 — "Three.js Particle-Based Fluids" (Dan Greenheck, 2026-09-28)
 
 <https://www.youtube.com/watch?v=LF8G4DJAgV0> · demo <https://dgreenheck.github.io/threejs-particle-fluids/> ·

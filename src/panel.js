@@ -38,7 +38,6 @@ export function createPanel(app) {
   add(mat, 'gustAmp', 0, 1, 0.01);
   add(mat, 'gustWavelength', 5, 400, 1).name('gust wavelength (m)');
   add(mat, 'gustSpeed', 0, 30, 0.1).name('gust speed (m/s)');
-  add(mat, 'windDir', 0, 360, 1).name('wind toward (deg)');
 
   const plant = gui.addFolder('Canola');
   plant.add(p, 'plantLayout', { 'one plant': 0, 'row of 10': 1, patch: 2 }).name('layout').onChange(on);
@@ -61,6 +60,17 @@ export function createPanel(app) {
   add(plant, 'flowerTilt', 0, 90, 1).name('flower tilt (deg)');
   add(plant, 'podsPerRaceme', 0, 10, 1).name('pods / raceme');
   add(plant, 'podLength', 0, 0.12, 0.002).name('pod length (m)');
+
+  const wind = gui.addFolder('Wind');
+  add(wind, 'windSpeed', 0, 15, 0.1).name('speed (m/s)');
+  add(wind, 'windDir', 0, 360, 1).name('toward (deg)');
+  add(wind, 'gustStrength', 0, 1.5, 0.01).name('gusts');
+  add(wind, 'gustScale', 5, 200, 1).name('gust size (m)');
+  add(wind, 'waveAmp', 0, 1, 0.01).name('wave (honami)');
+  add(wind, 'waveSpeedRatio', 0.5, 3, 0.01).name('wave speed / wind');
+  add(wind, 'waveFreq', 0.2, 4, 0.01).name('plant freq f0 (Hz)');
+  add(wind, 'bendGain', 0, 0.15, 0.001).name('bendiness');
+  add(wind, 'flutter', 0, 0.3, 0.005).name('flutter');
 
   const light = gui.addFolder('Light');
   add(light, 'sunElevation', 0, 90, 0.5);
