@@ -19,6 +19,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision | Where | How to change |
 | --- | --- | --- | --- |
+| 2026-12-02 | Legume tops: peas semi-leafless (stipules, tendrils, white flowers), lentils pinnate (pale blue flowers); 0.3 m grid to 26 m, 6 SDF quads per tuft, A2C; tufts ride 3-12 cm above the shell | `legumes.js` | Land panel: legumes |
 | 2026-12-02 | Clouds: volumetric cumulus slab 1.9-2.8 km, cover 0.35, feature scale 700 m, 48 steps marched at half resolution before the scene; dome heights from an edge-distance estimate (round shoulders, no cones); white-noise per-pixel offsets, no history | `clouds.js` | Sky panel |
 | 2026-12-02 | Cloud shadows: one tap of the same dome map projected along the sun; their contrast is limited by Matt's `lighting` 0.67 mix | `clouds.js` shadowAt | cloud shadows, lighting |
 | 2026-12-02 | Cirrus stays a 2D layer at 8.5 km | `sky.js` | later |
