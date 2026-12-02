@@ -136,6 +136,8 @@ export const DEFAULTS = {
   sloughs: 1, // prairie potholes: open water ringed by reeds
   sloughCell: 350, // m, at most one visible slough per cell
   sloughDensity: 0.35, // chance per cell, weighted to low ground
+  sloughOpen: 0.45, // share of sloughs holding open water in July (the rest: wet meadow, then dry basin; wet-lows)
+  sloughMeadow: 0.35, // share that are wet meadows (green sedge, no water)
   sloughReed: 5, // m, width of the cattail and sedge ring
   cropMix: 1, // 0 = every field canola, 1 = the July crop mix along Highway 1 (landcover.js)
   roadDivided: 1, // Highway 1 is four-lane divided in SK and MB (cars research lane 1)

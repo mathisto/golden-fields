@@ -51,7 +51,7 @@ export function createCattails(u, groundH) {
     const out = vec3(0, -10000, 0).toVar();
     If(pre, () => {
       // meters in from the reed belt's outer edge (slough.js: the belt is the outer sloughReed m, water inside)
-      const din = sloughSD(u, xz).negate();
+      const din = sloughSD(u, xz, { openOnly: true }).negate(); // cattails ring open water only
       If(din.greaterThan(0.2).and(din.lessThan(u.sloughReed.add(0.4))), () => {
         // the band's own height there (slough.js reedTop), so the blades stand out of it
         const band = smoothstep(0, 1.5, din).mul(smoothstep(u.sloughReed.add(1), u.sloughReed.mul(0.6), din)).mul(1.6);
@@ -128,8 +128,8 @@ export function createCattails(u, groundH) {
     u.cattailX0.value = Math.floor(camera.position.x / CELL) * CELL - (N / 2) * CELL;
     u.cattailZ0.value = Math.floor(camera.position.z / CELL) * CELL - (N / 2) * CELL;
     if (p) {
-      const k = [Math.round(camera.position.x / 10), Math.round(camera.position.z / 10), p.seed, p.sloughs, p.sloughCell, p.sloughDensity].join('|');
-      if (k !== key) { key = k; near = listSloughs(p, camera.position.x, camera.position.z, 65 + 110, found).length > 0; }
+      const k = [Math.round(camera.position.x / 10), Math.round(camera.position.z / 10), p.seed, p.sloughs, p.sloughCell, p.sloughDensity, p.sloughOpen, p.sloughMeadow].join('|');
+      if (k !== key) { key = k; near = listSloughs(p, camera.position.x, camera.position.z, 65 + 110, found).some((b) => b.state === 0); }
     }
     mesh.visible = on && near;
   }

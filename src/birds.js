@@ -340,13 +340,13 @@ export function createBirds(u) {
     {
       let ducks = 0;
       const RNG = 2200;
-      const kk = [Math.round(cx / 200), Math.round(cz / 200), p.seed, p.sloughCell, p.sloughDensity, p.road, p.sloughs].join('|');
+      const kk = [Math.round(cx / 200), Math.round(cz / 200), p.seed, p.sloughCell, p.sloughDensity, p.road, p.sloughs, p.sloughOpen, p.sloughMeadow].join('|');
       if (kk !== sKey) { sKey = kk; listSloughs(p, cx, cz, RNG + 1500, sloughs); }
       if ((p.waterfowl ?? 1) > 0) for (const b of sloughs) {
-        if (Math.hypot(b.cx - cx, b.cz - cz) > RNG) continue;
+        if (b.state !== 0 || Math.hypot(b.cx - cx, b.cz - cz) > RNG) continue; // flights between open water
         // the route: to the nearest other slough within 1.5 km
         let c = null, dc = 1500;
-        for (const o of sloughs) { if (o === b) continue; const d = Math.hypot(o.cx - b.cx, o.cz - b.cz); if (d < dc) { dc = d; c = o; } }
+        for (const o of sloughs) { if (o === b || o.state !== 0) continue; const d = Math.hypot(o.cx - b.cx, o.cz - b.cz); if (d < dc) { dc = d; c = o; } }
         if (!c) continue;
         const r = (k) => h01(b.id, k, seed + 4093);
         const v = 17 + 4 * r(1), P = 240 + 360 * r(2), Dur = dc / v + 6;

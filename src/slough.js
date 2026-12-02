@@ -9,7 +9,7 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, Loop, float, int, uint, vec2, vec3, cos, sin, atan, min, max, abs, mix, pow, select, floor, sqrt, smoothstep, clamp,
   dot, normalize, reflect, positionLocal, positionWorld, instanceIndex, cameraPosition, varying, color, attributeArray,
-  storage, length, cross, dFdx, dFdy, hash,
+  storage, length, cross, dFdx, dFdy, hash, fwidth, fract, step,
 } from 'three/tsl';
 import { hash2, gnoise } from './noise.js';
 import { hash2Node, gnoiseNode } from './noise-gpu.js';
@@ -37,7 +37,13 @@ export function sloughCellCpu(p, ci, cj) {
   if (p.road > 0.5 && roadClearCpu(p, cx, cz) < R * aspect + p.fieldEdge + 10) return null;
   if (!valleyClearCpu(p, cx, cz, R * aspect + 60)) return null; // none in the valley (valley.js)
   if (p.rail > 0.5 && Math.abs(cx - p.railX) < R * aspect + 25) return null; // none on the rail line
-  return { cx, cz, R, aspect, rot, id: hash2(seed + 99991, ci, cj) % 65521 };
+  // July state (docs/research/wet-lows/SYNTHESIS.md): 0 open water, 1 wet meadow (no water), 2 dry basin (mud, a
+  // foxtail ring, sometimes a salt rim); wetter cells (lower moist) lean toward open water
+  const st = r(7) + 0.3 * moist - 0.25 * (R - 15) / 40; // (bigger basins are the more permanent ones)
+  const open = p.sloughOpen ?? 0.45, meadow = p.sloughMeadow ?? 0.35;
+  const state = st < open ? 0 : st < open + meadow ? 1 : 2;
+  const salt = state === 2 && r(8) < 0.3 ? 1 : 0;
+  return { cx, cz, R, aspect, rot, id: hash2(seed + 99991, ci, cj) % 65521, state, salt };
 }
 export function edgeCpu(id, th) { return 1 + 0.18 * gnoise(SALT + id, Math.cos(th) * 1.6 + id * 0.31, Math.sin(th) * 1.6); }
 export function listSloughs(p, x, z, range, out) {
@@ -54,7 +60,7 @@ export function listSloughs(p, x, z, range, out) {
 }
 
 // ---------- GPU ----------
-const cellFn = Fn(({ xz, ci, cj, vz, vw, von, vfar, rp, seed, S, density, hillWl, road, roadX, curve, curveLen, edgeMin, off }) => {
+const cellFn = Fn(({ xz, ci, cj, vz, vw, von, vfar, rp, seed, S, density, hillWl, road, roadX, curve, curveLen, edgeMin, off, openOnly, openShare }) => {
   const s2 = seed.add(SALT);
   const r = (k) => float(hash2Node(s2.add(k * 7919), ci, cj)).mul(1 / U32);
   const moist = gnoiseNode(seed, vec2(float(ci).add(0.5).mul(S), float(cj).add(0.5).mul(S)).div(hillWl));
@@ -68,7 +74,9 @@ const cellFn = Fn(({ xz, ci, cj, vz, vw, von, vfar, rp, seed, S, density, hillWl
   const dRoad = abs(roadD({ roadX, roadCurve: curve, roadCurveLen: curveLen }, vec2(cx, cz))).sub(off).max(0);
   const present = r(1).lessThan(prob).and(road.lessThan(0.5).or(dRoad.greaterThanEqual(R.mul(aspect).add(edgeMin))))
     .and(vfar.greaterThan(0.5).or(valleyClear({ valleyZ: vz, valleyWidth: vw, valley: von }, vec2(cx, cz), R.mul(aspect).add(60))))
-    .and(rp.y.lessThan(0.5).or(abs(cx.sub(rp.x)).greaterThan(R.mul(aspect).add(25))));
+    .and(rp.y.lessThan(0.5).or(abs(cx.sub(rp.x)).greaterThan(R.mul(aspect).add(25))))
+    // (openOnly: only the sloughs holding water, as sloughCellCpu's state 0)
+    .and(openOnly.lessThan(0.5).or(r(7).add(moist.mul(0.3)).sub(R.sub(15).div(40).mul(0.25)).lessThan(openShare)));
   const d0 = xz.sub(vec2(cx, cz));
   const c = cos(rot.negate()), sn = sin(rot.negate());
   const lx = d0.x.mul(c).sub(d0.y.mul(sn)).div(R.mul(aspect));
@@ -80,9 +88,9 @@ const cellFn = Fn(({ xz, ci, cj, vz, vw, von, vfar, rp, seed, S, density, hillWl
   return select(present, sd, float(1e9));
 }, {
   xz: 'vec2', ci: 'int', cj: 'int', vz: 'float', vw: 'float', von: 'float', vfar: 'float', rp: 'vec2', seed: 'int', S: 'float', density: 'float', hillWl: 'float', road: 'float',
-  roadX: 'float', curve: 'float', curveLen: 'float', edgeMin: 'float', off: 'float', return: 'float',
+  roadX: 'float', curve: 'float', curveLen: 'float', edgeMin: 'float', off: 'float', openOnly: 'float', openShare: 'float', return: 'float',
 });
-const sdFn = Fn(({ n, vz, vw, von, rp, xz, seed, S, density, hillWl, road, roadX, curve, curveLen, edgeMin, off, on }) => {
+const sdFn = Fn(({ n, vz, vw, von, rp, xz, seed, S, density, hillWl, road, roadX, curve, curveLen, edgeMin, off, on, openOnly, openShare }) => {
   const ci0 = int(floor(xz.x.div(S).sub(0.5))), cj0 = int(floor(xz.y.div(S).sub(0.5)));
   // a real loop over the 2x2 cells, its bound a uniform (n = 4): the compiler cannot unroll it, so the cell code is
   // compiled once instead of four times (hot-reload compile time, docs/HARNESS.md)
@@ -91,18 +99,19 @@ const sdFn = Fn(({ n, vz, vw, von, rp, xz, seed, S, density, hillWl, road, roadX
   const best = float(1e9).toVar();
   Loop({ start: int(0), end: n }, ({ i }) => {
     const di = i.shiftRight(int(1)), dj = i.bitAnd(int(1));
-    best.assign(min(best, cellFn({ xz, ci: ci0.add(di), cj: cj0.add(dj), vz, vw, von, vfar, rp, seed, S, density, hillWl, road, roadX, curve, curveLen, edgeMin, off })));
+    best.assign(min(best, cellFn({ xz, ci: ci0.add(di), cj: cj0.add(dj), vz, vw, von, vfar, rp, seed, S, density, hillWl, road, roadX, curve, curveLen, edgeMin, off, openOnly, openShare })));
   });
   return select(on.greaterThan(0.5), best, float(1e9));
 }, {
   n: 'int', vz: 'float', vw: 'float', von: 'float', rp: 'vec2', xz: 'vec2', seed: 'int', S: 'float', density: 'float', hillWl: 'float', road: 'float', roadX: 'float',
-  curve: 'float', curveLen: 'float', edgeMin: 'float', off: 'float', on: 'float', return: 'float',
+  curve: 'float', curveLen: 'float', edgeMin: 'float', off: 'float', on: 'float', openOnly: 'float', openShare: 'float', return: 'float',
 });
-export function sloughSD(u, xz) {
+// openOnly: the distance to the nearest slough holding open water (cattails); otherwise to any basin (keep-outs)
+export function sloughSD(u, xz, { openOnly = false } = {}) {
   return sdFn({
     n: u.cells4, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, rp: vec2(u.railX, u.rail), xz: vec2(xz), seed: int(u.seed), S: u.sloughCell, density: u.sloughDensity, hillWl: u.hillWavelength,
     road: u.road, roadX: u.roadX, curve: u.roadCurve, curveLen: u.roadCurveLen, edgeMin: u.fieldEdge.add(10),
-    off: u.roadOff, on: u.sloughs,
+    off: u.roadOff, on: u.sloughs, openOnly: float(openOnly ? 1 : 0), openShare: u.sloughOpen,
   });
 }
 
@@ -137,17 +146,26 @@ export function createSloughs(u, groundH) {
   const xz = center.add(vec2(lx.mul(c).sub(lz.mul(s)), lx.mul(s).add(lz.mul(c))));
   // meters in from the outer edge; the reed band is the outer u.sloughReed meters
   const din = float(1).sub(f).mul(edge).mul(R);
+  const state = a1.z, salt = a1.w; // 0 open water, 1 wet meadow, 2 dry basin (sloughCellCpu)
+  const isMeadow = step(0.5, state).mul(step(state, 1.5)), isDry = step(1.5, state);
   const reedTop = smoothstep(0, 1.5, din).mul(smoothstep(u.sloughReed.add(1), u.sloughReed.mul(0.6), din)).mul(1.6);
-  const isWater = din.greaterThan(u.sloughReed);
+  const isWater = din.greaterThan(u.sloughReed).and(state.lessThan(0.5));
+  // wet meadow: a short sedge rim (~0.55 m) and a lush sedge island ~0.25 m high; dry basin: a foxtail-barley ring
+  // (~0.4 m) on its outer 35%, cracked mud at ground level inside
+  const frac = float(1).sub(f); // 0 at the outer edge, 1 at the center
+  const meadowY = mix(reedTop.mul(0.35), float(0.25), smoothstep(u.sloughReed.mul(0.6), u.sloughReed, din));
+  const dryY = smoothstep(0, 1.5, din).mul(0.4).mul(float(1).sub(smoothstep(0.3, 0.38, frac))).add(0.03);
   const g = groundH(xz);
   // the water follows the ground just above it (terrain slopes of 2-4 % across a pond do not read); the reeds rise
   // from the ground to ~1.6 m at the water's edge
   // near the camera the cattail blades (cattails.js, to 65 m) carry the rim: the band sinks to 40% under them, as a
   // mass of stems (at full height it read as a smooth box with sticks on top)
   const nearRim = smoothstep(45, 65, length(xz.sub(cameraPosition.xz))).mul(0.6).add(0.4);
-  const y = select(isWater, g.add(0.15), g.add(reedTop.mul(select(u.cattails.greaterThan(0.5), nearRim, float(1)))));
+  const openY = reedTop.mul(select(u.cattails.greaterThan(0.5), nearRim, float(1)));
+  const y = select(isWater, g.add(0.15), g.add(mix(mix(openY, meadowY, isMeadow), dryY, isDry)));
   mat.positionNode = vec3(xz.x, y, xz.y);
   const vWater = varying(select(isWater, float(1), float(0)));
+  const vState = varying(state), vSalt = varying(salt), vFrac = varying(frac), vDin = varying(din);
   const vRid = varying(id);
   const water = color(0x2a3a3c), reed = color(0x3f5226), reedTip = color(0x6b6a3a);
   mat.colorNode = Fn(() => {
@@ -171,7 +189,28 @@ export function createSloughs(u, groundH) {
     const Nr = select(nF.y.lessThan(0), nF.negate(), nF);
     const hc = hash(uint(floor(vRid.add(0.5))).add(uint(floor(p.x.mul(3)).add(floor(p.z.mul(3)).mul(57)))));
     const reedC = shade(u, mix(reed, reedTip, hc.mul(0.5)), normalize(Nr.add(vec3(0, 0.6, 0))), p, { translucent: 0.3 });
-    return select(vWater.greaterThan(0.5), waterC, reedC);
+    // wet meadow: lush sedge green, darker toward the wet center, mottled; dry basin: a straw foxtail ring, a white
+    // salt rim on some, pale cracked mud in the middle (cracks band-limited by the pixel footprint)
+    const mot = gnoiseNode(int(1801), p.xz.div(2.5)).mul(0.6).add(gnoiseNode(int(1803), p.xz.div(0.7)).mul(0.4));
+    const meadowC = mix(color(0x4f7a3a), color(0x3b5a32), smoothstep(0.3, 0.8, vFrac)).mul(float(1).add(mot.mul(0.22))).mul(0.82);
+    const rimC = mix(reed, reedTip, hc.mul(0.4));
+    const meadowAll = mix(rimC, meadowC, smoothstep(u.sloughReed.mul(0.5), u.sloughReed, vDin));
+    const cq = p.xz.div(0.6).add(vec2(gnoiseNode(int(1805), p.xz.div(1.3)), gnoiseNode(int(1807), p.xz.div(1.3))).mul(0.5));
+    const cf = abs(fract(cq).sub(0.5));
+    const fwc = fwidth(cq.x).add(fwidth(cq.y));
+    const crack = smoothstep(float(0.04).add(fwc), float(0.04), min(cf.x, cf.y)).mul(float(1).sub(clamp(fwc.mul(2), 0, 1)));
+    // mud: damp and darker at the center, paler and dry toward the rim, broad mottling, weeds (kochia, foxtail) creeping
+    // in from the edge in patches (a flat pale disc read as a concrete pad)
+    const big = gnoiseNode(int(1809), p.xz.div(6)).mul(0.6).add(gnoiseNode(int(1811), p.xz.div(2.2)).mul(0.4));
+    const mud0 = mix(color(0x6f6656), color(0x9e9480), smoothstep(0.95, 0.45, vFrac)).mul(float(1).add(big.mul(0.16)));
+    const weeds = smoothstep(0.1, 0.45, gnoiseNode(int(1813), p.xz.div(3.2)).add(float(1).sub(smoothstep(0.35, 0.75, vFrac)).mul(0.5)).sub(0.3));
+    const mudC = mix(mud0.mul(float(1).sub(crack.mul(0.3))), color(0x5f6b34).mul(float(1).add(mot.mul(0.2))), weeds.mul(0.85));
+    const saltBand = vSalt.mul(smoothstep(0.3, 0.36, vFrac)).mul(float(1).sub(smoothstep(0.42, 0.5, vFrac)));
+    const foxC = mix(color(0x9c9150), color(0xc4b77a), hc.mul(0.6)).mul(float(1).add(mot.mul(0.12)));
+    const dryC = mix(mix(foxC, mudC, smoothstep(0.33, 0.39, vFrac)), color(0xe8e4d8), saltBand);
+    const N0 = normalize(Nr.add(vec3(0, 1.5, 0)));
+    const landC = shade(u, select(vState.lessThan(1.5), meadowAll, dryC), N0, p, { translucent: 0.2 });
+    return select(vWater.greaterThan(0.5), waterC, select(vState.lessThan(0.5), reedC, landC));
   })();
   const mesh = new THREE.Mesh(disk(), mat);
   mesh.name = 'sloughs';
@@ -183,7 +222,7 @@ export function createSloughs(u, groundH) {
   function follow(camera, p) {
     const cx = Math.round(camera.position.x / 200) * 200, cz = Math.round(camera.position.z / 200) * 200;
     const k = [cx, cz, p.seed, p.sloughs, p.sloughCell, p.sloughDensity, p.road, p.roadX, p.roadCurve, p.roadCurveLen,
-      p.fieldEdge, p.hillWavelength, p.roadDivided, p.roadMedian].join('|');
+      p.fieldEdge, p.hillWavelength, p.roadDivided, p.roadMedian, p.sloughOpen, p.sloughMeadow].join('|');
     if (k === key) return;
     key = k;
     listSloughs(p, cx, cz, 5000, list);
@@ -192,7 +231,7 @@ export function createSloughs(u, groundH) {
     for (let i = 0; i < n; i++) {
       const b = list[i];
       A0[i * 4] = b.cx; A0[i * 4 + 1] = b.cz; A0[i * 4 + 2] = b.R; A0[i * 4 + 3] = b.id;
-      A1[i * 4] = b.aspect; A1[i * 4 + 1] = b.rot; A1[i * 4 + 2] = 0; A1[i * 4 + 3] = 0;
+      A1[i * 4] = b.aspect; A1[i * 4 + 1] = b.rot; A1[i * 4 + 2] = b.state; A1[i * 4 + 3] = b.salt;
     }
     r0.value.needsUpdate = true; r1.value.needsUpdate = true;
     mesh.count = n;
