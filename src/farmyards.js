@@ -1,0 +1,171 @@
+// Farmyards (docs/research/landcover/02-farmyards-lines.md): the lived-in prairie. One yard on ~1 quarter in 10
+// (landcover.js yardOfCpu), a 170 m lot in a corner of the quarter:
+//   shelterbelt  three rows along the lot's two outer sides, 5 m apart (PFRA farmstead rules): spruce 18 m outside,
+//                a deciduous row (poplar, elm, maple) 14 m, caragana 4.5 m inside; lumpy tops from noise
+//   bins         a row of 4-7 galvanized hopper bins (18-27 ft, roof 30-35 deg), one or two big flat-bottom bins
+//   buildings    a house, a quonset (arch shed, galvanized), a colored machine shed
+// A kit of instanced shapes (box, gable roof, lathe bin, half-cylinder, hedge), each placed from CPU records
+// refreshed when the camera crosses a 200 m cell. Everything sits on the ground field.
+import * as THREE from 'three/webgpu';
+import {
+  float, vec3, sin, cos, normalize, positionLocal, normalLocal, instanceIndex, varying, attributeArray, storage,
+  Fn, positionWorld, cameraPosition, dot, max, pow, reflect, mix, smoothstep, select, int, vec2,
+} from 'three/tsl';
+import { shade } from './light.js';
+import { yardOfCpu, Q, YARD } from './landcover.js';
+import { groundYcpu } from './road.js';
+import { gnoiseNode } from './noise-gpu.js';
+import { hash2 } from './noise.js';
+
+const U32 = 4294967296;
+
+function gableGeometry() {
+  // a unit prism: base 1 x 1 at y = 0, ridge along x at y = 1
+  const g = new THREE.BufferGeometry();
+  const v = [
+    -0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 1, 0, -0.5, 1, 0, // south slope
+    0.5, 0, 0.5, -0.5, 0, 0.5, -0.5, 1, 0, 0.5, 1, 0, // north slope
+    -0.5, 0, 0.5, -0.5, 0, -0.5, -0.5, 1, 0, // west gable
+    0.5, 0, -0.5, 0.5, 0, 0.5, 0.5, 1, 0, // east gable
+  ];
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 11, 12, 13]);
+  g.computeVertexNormals();
+  return g;
+}
+function binGeometry() {
+  // unit radius, wall 0..1, a 32 deg roof cone above (lathe profile), a dark hopper skirt below the wall
+  const pts = [[0.001, 0], [1, 0], [1, 1], [0.08, 1 + 0.62], [0.001, 1.64]].map(([r, y]) => new THREE.Vector2(r, y));
+  return new THREE.LatheGeometry(pts, 20);
+}
+
+export function createFarmyards(u) {
+  const group = new THREE.Group();
+  const kinds = {};
+  // instanced kit: rec0 (x, y, z, yaw), rec1 (sx, sy, sz, metal), rec2 (r, g, b, lumps)
+  function kit(name, geo, cap) {
+    const a0 = attributeArray(cap, 'vec4'), a1 = attributeArray(cap, 'vec4'), a2 = attributeArray(cap, 'vec4');
+    const R0 = storage(a0.value, 'vec4', cap).toReadOnly(), R1 = storage(a1.value, 'vec4', cap).toReadOnly();
+    const R2 = storage(a2.value, 'vec4', cap).toReadOnly();
+    const r0 = R0.element(instanceIndex), r1 = R1.element(instanceIndex), r2 = R2.element(instanceIndex);
+    const mat = new THREE.MeshBasicNodeMaterial();
+    const yaw = r0.w, c = cos(yaw), s = sin(yaw);
+    const rot = (v) => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
+    let lp = positionLocal.mul(r1.xyz);
+    // hedges: lumpy tops (crowns) and ragged sides from noise in world space
+    const wpre = r0.xyz.add(rot(lp));
+    const lump = gnoiseNode(int(7101), wpre.xz.div(4.5)).mul(0.5).add(gnoiseNode(int(7103), wpre.xz.div(1.6)).mul(0.25));
+    const top = smoothstep(0.3, 1, positionLocal.y.add(0.5));
+    // crowns: lumps up to ~35% of the height on top; ragged sides (tree crowns stick out of the row by ~1.5 m)
+    const side = gnoiseNode(int(7109), wpre.xz.div(3.2).add(positionLocal.y.mul(2.3))).mul(1.6).mul(r2.w);
+    lp = lp.add(vec3(0, lump.mul(r1.y).mul(0.35).mul(top).mul(r2.w), positionLocal.z.sign().mul(side).mul(smoothstep(0.15, 0.5, positionLocal.y.add(0.5)))));
+    const wp = r0.xyz.add(rot(lp));
+    mat.positionNode = wp;
+    const vN = varying(normalize(rot(normalLocal.div(r1.xyz))));
+    const vCol = varying(r2.xyz), vMetal = varying(r1.w), vHedge = varying(r2.w);
+    mat.colorNode = Fn(() => {
+      const p = positionWorld;
+      const V = normalize(cameraPosition.sub(p));
+      const N0 = normalize(vN);
+      const N = normalize(mix(N0, vec3(0, 1, 0), vHedge.mul(0.5)));
+      let col = shade(u, vCol, N, p, { translucent: vHedge.mul(0.2) });
+      // galvanized steel: the sky in the mirror direction, a soft sun sheen
+      const R = reflect(V.negate(), N0);
+      const sky = u.atmo.skyRadiance(normalize(vec3(R.x, max(R.y, 0.02), R.z))).mul(u.skyGain);
+      const fres = float(0.5).add(float(0.5).mul(pow(float(1).sub(max(dot(N0, V), 0)), 3)));
+      const sun = pow(max(dot(R, u.sunDir), 0), 40).mul(2).mul(u.sunTint);
+      col = col.add(sky.mul(fres).mul(0.22).add(sun.mul(0.6)).mul(vMetal));
+      return col;
+    })();
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = `yard-${name}`;
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    group.add(mesh);
+    kinds[name] = { mesh, a0, a1, a2, cap, n: 0 };
+  }
+  const box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, 0.5, 0);
+  const hedge = new THREE.BoxGeometry(1, 1, 1, 24, 3, 2); hedge.translate(0, 0.5, 0);
+  const quon = new THREE.CylinderGeometry(1, 1, 1, 18, 1, false, -Math.PI / 2, Math.PI);
+  quon.rotateZ(Math.PI / 2); // axis along x, arch upward
+  kit('box', box, 512);
+  kit('roof', gableGeometry(), 512);
+  kit('bin', binGeometry(), 1024);
+  kit('quonset', quon, 256);
+  kit('hedge', hedge, 1024);
+
+  const put = (name, x, z, yaw, sx, sy, sz, rgb, metal = 0, lumps = 0, yOff = 0, p) => {
+    const k = kinds[name];
+    if (k.n >= k.cap) return;
+    const i = k.n++;
+    const A0 = k.a0.value.array, A1 = k.a1.value.array, A2 = k.a2.value.array;
+    A0[i * 4] = x; A0[i * 4 + 1] = groundYcpu(p, x, z) + yOff; A0[i * 4 + 2] = z; A0[i * 4 + 3] = yaw;
+    A1[i * 4] = sx; A1[i * 4 + 1] = sy; A1[i * 4 + 2] = sz; A1[i * 4 + 3] = metal;
+    A2[i * 4] = rgb[0]; A2[i * 4 + 1] = rgb[1]; A2[i * 4 + 2] = rgb[2]; A2[i * 4 + 3] = lumps;
+  };
+
+  let key = '';
+  const stats = { yards: 0 };
+  function follow(camera, p) {
+    group.visible = p.farmyards > 0.5;
+    const cx = Math.round(camera.position.x / 200) * 200, cz = Math.round(camera.position.z / 200) * 200;
+    const k = [cx, cz, p.seed, p.farmDensity, p.farmyards, p.hillAmp, p.hillWavelength, p.road, p.roadDivided].join('|');
+    if (k === key) return;
+    key = k;
+    for (const kd of Object.values(kinds)) kd.n = 0;
+    const R = 6000;
+    const q0 = Math.floor((cx - R) / Q), q1 = Math.floor((cx + R) / Q);
+    const r0 = Math.floor((cz - R) / Q), r1 = Math.floor((cz + R) / Q);
+    let yards = 0;
+    if (p.farmyards > 0.5) for (let qi = q0; qi <= q1; qi++) for (let qj = r0; qj <= r1; qj++) {
+      const y = yardOfCpu(p, qi, qj);
+      if (!y) continue;
+      if (Math.hypot(y.ox - cx, y.oz - cz) > R) continue;
+      yards++;
+      const rnd = (n) => hash2(y.id % 1000003, n, 7) / U32;
+      // lot-local (a, b) meters inward from the outer corner -> world
+      const W = (a, b) => [y.ox + y.sx * a, y.oz + y.sz * b];
+      // shelterbelts along the two outer sides: spruce outside, deciduous, caragana inside
+      // a shelterbelt seen whole is mostly shadowed interior foliage: dark, like the bluffs
+      const rows = [[3, 16 + 4 * rnd(1), [0.035, 0.06, 0.035]], [9, 12 + 3 * rnd(2), [0.07, 0.1, 0.045]], [15, 4.5, [0.1, 0.13, 0.06]]];
+      for (const [d, h, col] of rows) {
+        let [x, z] = W(YARD / 2, d); put('hedge', x, z, 0, YARD, h, 4.5, col, 0, 1, 0, p);
+        [x, z] = W(d, YARD / 2); put('hedge', x, z, Math.PI / 2, YARD, h, 4.5, col, 0, 1, 0, p);
+      }
+      // house with a gable roof
+      const houseC = [[0.82, 0.8, 0.74], [0.78, 0.74, 0.62], [0.6, 0.66, 0.7], [0.85, 0.85, 0.85]][Math.floor(rnd(3) * 4)];
+      let [x, z] = W(58, 62);
+      put('box', x, z, 0, 12, 3.2, 9, houseC, 0, 0, 0, p);
+      put('roof', x, z, 0, 12.6, 2.4, 9.6, [0.18, 0.16, 0.15], 0, 0, 3.2, p);
+      // quonset: arch shed, galvanized
+      [x, z] = W(110, 55);
+      const qw = 14 + 6 * rnd(4);
+      put('quonset', x, z, 0, 30 + 20 * rnd(5), qw * 0.5, qw * 0.5, [0.4, 0.41, 0.42], 1, 0, 0, p);
+      // machine shed: colored steel with a low gable roof
+      const shedC = [[0.45, 0.09, 0.07], [0.2, 0.34, 0.2], [0.82, 0.82, 0.8], [0.55, 0.56, 0.57], [0.2, 0.3, 0.45]][Math.floor(rnd(6) * 5)];
+      [x, z] = W(60, 118);
+      put('box', x, z, Math.PI / 2, 30, 5.5, 18, shedC, 0.3, 0, 0, p);
+      put('roof', x, z, Math.PI / 2, 30.6, 2.2, 18.6, [0.5, 0.5, 0.5], 0.5, 0, 5.5, p);
+      // a row of hopper bins and one or two big flat-bottom bins
+      const nb = 4 + Math.floor(rnd(7) * 4);
+      const dia = [5.5, 7.3, 8.2][Math.floor(rnd(8) * 3)];
+      for (let i = 0; i < nb; i++) {
+        [x, z] = W(100 + i * (dia + 2.2), 120);
+        put('bin', x, z, 0, dia / 2, dia * 0.6, dia / 2, [0.42, 0.43, 0.44], 1, 0, 1.6, p);
+        put('box', x, z, 0, dia * 0.6, 1.6, dia * 0.6, [0.12, 0.12, 0.12], 0, 0, 0, p); // hopper and legs, dark
+      }
+      for (let i = 0; i < 1 + Math.floor(rnd(9) * 2); i++) {
+        [x, z] = W(132 + i * 13, 148);
+        put('bin', x, z, 0, 5.5, 8.5, 5.5, [0.44, 0.45, 0.46], 1, 0, 0, p);
+      }
+    }
+    for (const kd of Object.values(kinds)) {
+      for (const a of [kd.a0, kd.a1, kd.a2]) a.value.needsUpdate = true;
+      kd.mesh.count = kd.n;
+      kd.mesh.visible = kd.n > 0;
+    }
+    stats.yards = yards;
+  }
+  function dispose() { for (const kd of Object.values(kinds)) { kd.mesh.geometry.dispose(); kd.mesh.material.dispose(); } }
+  return { group, follow, dispose, stats };
+}

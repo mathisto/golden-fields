@@ -14,7 +14,7 @@ import { shade } from '../light.js';
 import { windAt } from '../wind.js';
 import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
-import { fieldAt } from '../landcover.js';
+import { fieldAt, yardAt } from '../landcover.js';
 import { gnoiseNode } from '../noise-gpu.js';
 import { sloughSD } from '../slough.js';
 
@@ -125,7 +125,7 @@ export function createCanopy(u, groundH) {
   const hDist = length(positionWorld.xz.sub(cameraPosition.xz));
   const canolaHole = step(fieldAt(u, positionWorld.xz).crop, 0.5).mul(step(hDist, inner));
   mat.opacityNode = Fn(() => float(1).sub(u.road.mul(float(1).sub(step(u.fieldEdge, roadClear(u, positionWorld.xz)))))
-    .mul(step(0, bluffSD(u, positionWorld.xz))).mul(step(0, sloughSD(u, positionWorld.xz))).mul(float(1).sub(canolaHole)))(); // and none inside bluffs or sloughs
+    .mul(step(0, bluffSD(u, positionWorld.xz))).mul(step(0, sloughSD(u, positionWorld.xz))).mul(float(1).sub(canolaHole)).mul(float(1).sub(yardAt(u, positionWorld.xz))))(); // and none inside bluffs or sloughs
   mat.alphaTest = 0.5;
   const mesh = new THREE.Mesh(annulus(), mat);
   mesh.frustumCulled = false;

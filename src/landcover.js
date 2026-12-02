@@ -3,7 +3,7 @@
 // split north-south (20%) or east-west (20%); each field draws a crop by weight. CPU and GPU twins (same integer
 // hash), so tiles, plants and the far shell agree. The quarters east of the highway at the origin stay canola: the
 // golden views and the pixel metric are canola views.
-import { Fn, float, int, vec2, vec4, floor, select, min, abs } from 'three/tsl';
+import { Fn, float, int, uint, vec2, vec4, floor, select, min, abs } from 'three/tsl';
 import { hash2 } from './noise.js';
 import { hash2Node } from './noise-gpu.js';
 
@@ -34,6 +34,20 @@ export function fieldAtCpu(p, x, z) {
 }
 export function cropAtCpu(p, x, z) { return fieldAtCpu(p, x, z).crop; }
 
+// Farmyards (landcover research lane 2: ~13 farm operations per township in SK, so ~1 quarter in 10 holds a yard):
+// a square lot of YARD m in one corner of the quarter, inset by the road allowance; the golden quarters stay open.
+export const YARD = 170, INSET = 25;
+export function yardOfCpu(p, qi, qj) {
+  const seed = p.seed + SALT + 101;
+  const h = hash2(seed, qi, qj) / U32;
+  const hero = qi >= 0 && qi <= 1 && qj >= -2 && qj <= 1;
+  if (hero || h >= p.farmDensity) return null;
+  const c = hash2(seed + 3, qi, qj) % 4; // corner: bit 0 east, bit 1 north
+  const sx = c & 1 ? -1 : 1, sz = c & 2 ? -1 : 1; // inward directions
+  const ox = qi * Q + (c & 1 ? Q - INSET : INSET), oz = qj * Q + (c & 2 ? Q - INSET : INSET);
+  return { qi, qj, ox, oz, sx, sz, id: hash2(seed + 9, qi, qj) };
+}
+
 // ---------- GPU ----------
 // vec4(crop, edge distance (m), field id hash in 0..1, 0); a WGSL function, uniforms passed in
 const fieldFn = Fn(({ xz, seed, mixAmt }) => {
@@ -56,6 +70,22 @@ const fieldFn = Fn(({ xz, seed, mixAmt }) => {
   const id = float(hash2Node(s.add(13), qi.mul(5).add(sub), qj)).div(U32);
   return vec4(crop, edge, id, 0);
 }, { xz: 'vec2', seed: 'int', mixAmt: 'float', return: 'vec4' });
+
+// 1 inside a farmyard lot (crops keep out), GPU twin of yardOfCpu
+const yardFn = Fn(({ xz, seed, dens }) => {
+  const qi = int(floor(xz.x.div(Q))), qj = int(floor(xz.y.div(Q)));
+  const s = seed.add(SALT + 101);
+  const h = float(hash2Node(s, qi, qj)).div(U32);
+  const hero = qi.greaterThanEqual(0).and(qi.lessThanEqual(1)).and(qj.greaterThanEqual(-2)).and(qj.lessThanEqual(1));
+  const c = hash2Node(s.add(3), qi, qj).mod(uint(4));
+  const east = c.bitAnd(uint(1)).equal(uint(1)), north = c.bitAnd(uint(2)).equal(uint(2));
+  const lx = xz.x.sub(float(qi).mul(Q)), lz = xz.y.sub(float(qj).mul(Q));
+  const ix = select(east, float(Q - INSET).sub(lx), lx.sub(INSET)); // meters into the lot from its outer corner
+  const iz = select(north, float(Q - INSET).sub(lz), lz.sub(INSET));
+  const inside = ix.greaterThan(-8).and(ix.lessThan(YARD)).and(iz.greaterThan(-8)).and(iz.lessThan(YARD));
+  return select(hero.not().and(h.lessThan(dens)).and(inside), float(1), float(0));
+}, { xz: 'vec2', seed: 'int', dens: 'float', return: 'float' });
+export function yardAt(u, xz) { return yardFn({ xz: vec2(xz), seed: int(u.seed), dens: u.farmDensity }); }
 
 // { crop (0 = canola), edge (m to the nearest field edge), id (0..1 per field) }
 export function fieldAt(u, xz) {

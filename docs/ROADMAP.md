@@ -90,7 +90,7 @@ Stop starting big work near the deadline; leave everything committed with a hand
 | C sky | Hillaire LUT atmosphere and aerial perspective (replaces Preetham and fog); volumetric cumulus at half resolution; cloud shadows from the same weather map | near-bluff view 8.8 -> 5.3 ms; clouds 2.3 ms in a sky-heavy view |
 | F ditch grass | Tsushima blades in tufts on the verge, one wind | 0.46 ms at G1 |
 | D cars | traffic field (no overlaps, any t), 8 kinds incl. semis and B-trains, wheels, shadows, clearcoat and glints; the four-lane divided highway with a grass median and a passing lane | 0.3 ms |
-| Land cover | a July crop patchwork on the survey grid (canola, wheat, durum, lentils, peas, flax, pasture; shell-only for non-canola), sloughs with reeds and open water, a power line along the highway | G2 5.6 ms |
+| Land cover | a July crop patchwork on the survey grid (canola, wheat, durum, lentils, peas, flax, pasture; shell-only for non-canola), sloughs with reeds and open water, farmyards (shelterbelts, bins, quonset, house, shed), a power line along the highway | G2 5.6 ms |
 
 Whole frame: G1 (car window) 4.7 ms, divided highway from 12 m 3.7 ms, near a bluff 5.6 ms, sky-heavy 4.7 ms. Golden shots byte-identical on repeat
 (`fields.determinism`) after every system.
@@ -106,7 +106,7 @@ gust bands stretched 4:1 along the wind (the far canopy now shows streaks, not b
 mostly the inlined four-band wind). Making `windAt` an Fn layout with its uniforms passed as parameters is the next
 cut if it grows. The far canopy now closes in under a flying camera (no more bare disk).
 
-**Next, in order:** farmyards (bins, quonsets, shelterbelts) and grid roads (landcover research lane 2), cereal and
+**Next, in order:** grid roads every mile (landcover research lane 2), cereal and
 legume plant kinds for near non-canola fields, canola pixel
 cost (E), trees T4 near tier and T5 light (crown normals, gust silvering, bluff shadows), cloud lighting at low sun
 and the grade layer, then the backlog (sloughs, parcels, power poles, grain bins).

@@ -82,6 +82,8 @@ export const DEFAULTS = {
   roadEmbank: 0.8, // m, shoulder above the field (grid roads: 0.8-1.0)
   ditchDepth: 0.6, // m, ditch bottom below the field
   fieldEdge: 19, // m from the centerline where the canola starts
+  farmyards: 1, // farmsteads: shelterbelts, bins, quonset, house, shed
+  farmDensity: 0.1, // share of quarter sections holding a yard (~13 farms per township in SK)
   sloughs: 1, // prairie potholes: open water ringed by reeds
   sloughCell: 350, // m, at most one visible slough per cell
   sloughDensity: 0.35, // chance per cell, weighted to low ground
