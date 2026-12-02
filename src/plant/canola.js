@@ -145,6 +145,24 @@ function createRecordPass(u, groundH, tiles, perTile, capacity, cull, ring) {
     const id = globalId.x;
     const lid = localId.x;
     const c = plantCore(u, groundH, { tiles, perTile: P }, id);
+    // T5 bluff shadows: a plant within shadow reach of a bluff marches the sun ray at 2.5, 5.5 and 8.5 m (all
+    // below a bluff's edge crown, ~8.4 m); inside a bluff's outline there means no direct sun. Packed into the
+    // record as 16 levels on top of widen (< 8): widen + 8 * level.
+    const lit = float(1).toVar();
+    If(c.fade.greaterThan(0).and(u.bluffs.greaterThan(0.5)).and(u.sunDir.y.greaterThan(0.01)), () => {
+      If(bluffSD(u, c.root.xz).lessThan(u.bluffShadowLen), () => {
+        const hz = max(length(u.sunDir.xz), 1e-3);
+        const dirXZ = u.sunDir.xz.div(hz);
+        const tanE = u.sunDir.y.div(hz);
+        let occ = float(0);
+        for (const h of [2.5, 5.5, 8.5]) {
+          const s = float(h - 1).div(tanE).min(400);
+          occ = max(occ, smoothstep(1.5, -2.5, bluffSD(u, c.root.xz.add(dirXZ.mul(s)))));
+        }
+        lit.assign(float(1).sub(occ));
+      });
+    });
+    const litLevel = floor(lit.mul(15).add(0.5));
     const center = c.root.add(vec3(0, c.Hp.mul(0.5), 0));
     const radius = c.Hp.mul(0.6).add(u.branchSpread).add(0.3);
     let inside = c.fade.greaterThan(0);
@@ -166,7 +184,7 @@ function createRecordPass(u, groundH, tiles, perTile, capacity, cull, ring) {
     }
     const incl = sh.element(lid).toVar();
     stage0.element(id).assign(vec4(c.root, c.Hp));
-    stage1.element(id).assign(vec4(c.theta, c.fade, c.widen, uintBitsToFloat(c.pseed)));
+    stage1.element(id).assign(vec4(c.theta, c.fade, c.widen.add(litLevel.mul(8)), uintBitsToFloat(c.pseed)));
     rank.element(id).assign(select(inside, incl.sub(uint(1)), uint(DEAD)));
     If(lid.equal(uint(P - 1)), () => { tileCount.element(workgroupId.x).assign(incl); });
   })(), [P]);
@@ -230,9 +248,11 @@ function plantOf(u, groundH, src) {
   let c;
   if (src.records) {
     const a0 = src.records.rec0.element(id), a1 = src.records.rec1.element(id);
-    c = { root: a0.xyz, Hp: a0.w, theta: a1.x, fade: a1.y, widen: a1.z, pseed: floatBitsToUint(a1.w) };
+    const lvl = floor(a1.z.div(8)); // the sunlit level packed on top of widen (bluff shadows)
+    c = { root: a0.xyz, Hp: a0.w, theta: a1.x, fade: a1.y, widen: a1.z.sub(lvl.mul(8)), pseed: floatBitsToUint(a1.w), lit: lvl.div(15) };
   } else {
     c = plantCore(u, groundH, src, id);
+    c.lit = float(1);
   }
   const { root, Hp, theta, fade, widen } = c;
   const pseedBase = c.pseed;
@@ -280,7 +300,7 @@ function plantOf(u, groundH, src) {
     return { P0, P1, P2, active, len, isMain, ra,
       at: (t) => bend(bez(P0, P1, P2, t)), tan: (t) => normalize(bezT(P0, P1, P2, t).add(wdir.mul(theta.mul(t)))) };
   }
-  return { root, r, axis, Hp, widen };
+  return { root, r, axis, Hp, widen, lit: c.lit };
 }
 
 // camera-facing ribbon offset: position p, direction T, half width w, side -1/+1
@@ -343,7 +363,8 @@ function createPartSet(u, groundH, cfg, tiles, records) {
     mat.positionNode = rb.pos;
     const vN = varying(rb.N);
     const vPos = varying(rb.pos);
-    mat.colorNode = Fn(() => shade(u, cStem, normalize(vN).mul(faceDirection), vPos))();
+    const vLit = varying(P.lit);
+    mat.colorNode = Fn(() => shade(u, cStem, normalize(vN).mul(faceDirection), vPos, { sunMul: vLit }))();
     meshes.push(new THREE.Mesh(templateGeometry(AXES * (cfg.seg + 1) * 2, stripIndex(AXES, cfg.seg)), mat));
   }
 
@@ -399,11 +420,12 @@ function createPartSet(u, groundH, cfg, tiles, records) {
     const vN = varying(n);
     const vPos = varying(pos);
     const vBud = varying(select(isBud, float(1), float(0)));
+    const vLitF = varying(P.lit);
     mat.colorNode = Fn(() => {
       const rr = length(vUV);
       const dark = float(1).sub(step(0.18, rr)).mul(0.25); // darker flower center
       const c = mix(cGold.mul(float(1).sub(dark)), cBud, vBud);
-      return shade(u, c, normalize(vN).mul(faceDirection), vPos, { translucent: 0.5 });
+      return shade(u, c, normalize(vN).mul(faceDirection), vPos, { translucent: 0.5, sunMul: vLitF });
     })();
     mat.opacityNode = Fn(() => {
       const rr = length(vUV);
@@ -449,7 +471,8 @@ function createPartSet(u, groundH, cfg, tiles, records) {
     mat.positionNode = rb.pos;
     const vN = varying(rb.N);
     const vPos = varying(rb.pos);
-    mat.colorNode = Fn(() => shade(u, cPod, normalize(vN).mul(faceDirection), vPos))();
+    const vLitP = varying(P.lit);
+    mat.colorNode = Fn(() => shade(u, cPod, normalize(vN).mul(faceDirection), vPos, { sunMul: vLitP }))();
     meshes.push(new THREE.Mesh(templateGeometry(AXES * PMAX * 4, quadIndex(AXES * PMAX)), mat));
   }
 

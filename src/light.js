@@ -5,11 +5,12 @@
 import { max, abs, dot, mix, cameraPosition, vec3 } from 'three/tsl';
 import { displayKnee } from './atmosphere.js';
 
-export function shade(u, base, N, worldPos, { translucent = 0 } = {}) {
+export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null } = {}) {
   const ndl = dot(N, u.sunDir);
   // translucent surfaces (petals) also catch light from behind
   const lambert = max(ndl, 0).add(max(ndl.negate(), 0).mul(translucent));
-  const sun = lambert.mul(0.75).mul(u.clouds.shadow(worldPos)).mul(u.sunTint);
+  let sun = lambert.mul(0.75).mul(u.clouds.shadow(worldPos)).mul(u.sunTint);
+  if (sunMul) sun = sun.mul(sunMul); // extra direct-sun occlusion a caller knows about (bluff shadows on plants)
   const lit = mix(vec3(1), sun.add(u.skyTint.mul(0.45)), u.lighting);
   const c = base.mul(lit).mul(u.exposure);
   // aerial perspective from the same atmosphere that draws the sky: distant ground melts into the real horizon

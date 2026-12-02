@@ -59,6 +59,7 @@ export function createWorld(params, renderer) {
   u.floretSlots = uniform(24);
   u.camPos = uniform(new THREE.Vector3()); // the camera about to render, for compute passes
   u.roadOff = uniform(0); // m, carriageway offset (0 = undivided)
+  u.bluffShadowLen = uniform(20); // m, reach of bluff shadows on the canola
   u.grassZ0 = uniform(0); // m, first ditch-grass row along the road (camera-following, grid-snapped)
   u.podSlots = uniform(8);
   u.rotorAngle = uniform(0);
@@ -149,6 +150,8 @@ export function createWorld(params, renderer) {
     const el = (p.sunElevation * Math.PI) / 180, az = (p.sunAzimuth * Math.PI) / 180;
     u.sunDir.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
     u.roadOff.value = roadOffCpu(p);
+    // how far (m) a bluff's ~8.5 m edge crown throws its shadow at this sun (plants beyond it skip the march)
+    u.bluffShadowLen.value = Math.min(8.5 / Math.tan(Math.max(p.sunElevation, 2) * Math.PI / 180), 250) + 4;
     const wd = (p.windDir * Math.PI) / 180;
     u.windVec.value.set(Math.sin(wd), Math.cos(wd));
     const clock = windClock(p, t);

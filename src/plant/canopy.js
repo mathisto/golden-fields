@@ -41,7 +41,10 @@ export function createCanopy(u, groundH) {
   // as the camera climbs, the plants thin out (3D LOD) and the shell closes in underneath
   const hAbove = max(cameraPosition.y.sub(groundH(cameraPosition.xz)), 0);
   const innerFlat = u.lodR2.mul(u.canopyInner);
-  const inner = max(innerFlat.mul(innerFlat).sub(hAbove.mul(hAbove)), 0.25).sqrt();
+  // from above, the plant rings thin to their sparse survivors (rings use 3D distance), so the shell comes in much
+  // sooner than the geometry alone says: x2.5 on the height closes the bare disk under a flying camera
+  const hk = hAbove.mul(2.5);
+  const inner = max(innerFlat.mul(innerFlat).sub(hk.mul(hk)), 0.25).sqrt();
   const outer = float(6000);
   const rf = positionLocal.x;
   const af = positionLocal.z.mul(Math.PI * 2);
