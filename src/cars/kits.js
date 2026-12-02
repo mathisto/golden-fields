@@ -392,6 +392,46 @@ export function tanker(kind = 'semi') {
   return B;
 }
 
+// Livestock pot (13 section 5, Wilson Silverstar class, SNIPPET dimensions): a 53 ft x 102 in aluminum box to 4.11 m
+// whose middle drops into a belly 0.45 m off the road (nose floor 1.30 to d 3.05, belly 3.55 to 10.45, rear floor
+// 1.25 from 10.95), on a spread tandem 3.2 m apart (axles at 11.66 and 14.86, the 12.5 m wheelbase cap). The skin is
+// rows of dark air slots between formed posts every 21 in; a ramp gate at the rear. d is meters back from the nose.
+export const POT = { L: 16.15, pin: 0.76, axles: [11.66, 14.86] };
+export function pot() {
+  const B = new Builder(), L = POT.L, Z = (d) => L / 2 - d, hw = 1.295, top = 4.11;
+  const floor = [[0, 3.05, 1.3], [3.55, 10.45, 0.45], [10.95, L, 1.25]]; // [d from, to, floor y]
+  sheet(B, [[Z(0), 1.3], [Z(0), 3.96], [Z(0.15), top, true], [Z(L - 0.12), top, true], [Z(L), 3.99], [Z(L), 1.25],
+    [Z(10.95), 1.25], [Z(10.45), 0.45], [Z(3.55), 0.45], [Z(3.05), 1.3]], hw, { b: 0.05, mat: MAT.alu });
+  // air slots: dark rows on every section, between a solid bottom band and the top rail; formed posts over them
+  for (const [a, b, yf] of floor) for (let y = yf + 0.32; y < top - 0.3; y += 0.24) for (const sx of [-1, 1])
+    box(B, [sx * (hw + 0.004), y, Z((a + b) / 2)], [0.004, 0.035, (b - a) / 2 - 0.25], { b: 0, mat: MAT.under });
+  for (let d = 0.3; d < L - 0.2; d += 0.533) {
+    const yf = floor.find(([a, b]) => d < b + 0.25)[2];
+    for (const sx of [-1, 1]) box(B, [sx * (hw + 0.012), (yf + 0.2 + top - 0.2) / 2, Z(d)], [0.008, (top - yf - 0.4) / 2, 0.022], { b: 0, mat: MAT.alu });
+  }
+  for (const sx of [-1, 1]) box(B, [sx * (hw + 0.01), top - 0.1, Z(L / 2)], [0.012, 0.08, L / 2 - 0.1], { b: 0.005, mat: MAT.alu });
+  // rear frame rails over the tandem, landing gear under the nose, the gate's hinge seam and latch bars
+  for (const sx of [-1, 1]) box(B, [sx * 0.45, 1.05, Z((10.95 + L) / 2)], [0.06, 0.15, (L - 10.95) / 2 - 0.05], { b: 0.01, mat: MAT.under });
+  for (const sx of [-1, 1]) {
+    box(B, [sx * 0.9, 0.8, Z(2.4)], [0.07, 0.5, 0.07], { b: 0.01, mat: MAT.galv });
+    box(B, [sx * 0.9, 0.27, Z(2.4)], [0.14, 0.03, 0.14], { b: 0.01, mat: MAT.under });
+  }
+  box(B, [0, 2.62, Z(L) - 0.01], [hw - 0.05, 0.012, 0.01], { b: 0, mat: MAT.under });
+  for (const x of [-0.7, 0.7]) box(B, [x, 2.0, Z(L) - 0.02], [0.03, 0.55, 0.02], { b: 0, mat: MAT.chrome });
+  // fenders over the spread axles, mud flaps behind each
+  for (const sx of [-1, 1]) for (const d of POT.axles) box(B, [sx * 0.95, 0.55, Z(d + 0.65)], [0.3, 0.3, 0.01], { b: 0, mat: MAT.rubber });
+  // ICC bar, tape, tails on the rear sill; the red ID triplet and corner lamps up top; amber front corners
+  box(B, [0, 0.5, Z(L - 0.25)], [hw - 0.15, 0.06, 0.06], { b: 0.01, mat: MAT.trim });
+  for (const x of [-0.7, 0.7]) box(B, [x, 0.85, Z(L - 0.4)], [0.05, 0.33, 0.05], { b: 0.01, mat: MAT.under });
+  rearTape(B, hw, 0.5, Z(L - 0.186), top - 0.25, Z(L) - 0.005, hw - 0.15);
+  for (const x of [-0.95, 0.95]) lamp(B, [x, 1.12, Z(L) - 0.03], [0.17, 0.07, 0.03], LAMP.tail, BACK);
+  for (const x of [-0.2, 0, 0.2, -hw + 0.08, hw - 0.08]) lamp(B, [x, top - 0.12, Z(L) - 0.03], [0.04, 0.025, 0.02], LAMP.red, BACK, 0.005);
+  for (const x of [-hw + 0.1, hw - 0.1]) lamp(B, [x, top - 0.12, Z(0) + 0.02], [0.04, 0.025, 0.02], LAMP.amber, FWD, 0.005);
+  for (const sx of [-1, 1]) for (const [d, k, y] of [[0.35, LAMP.amber, 1.45], [7.0, LAMP.amber, 0.6], [L - 0.35, LAMP.red, 1.4]])
+    lamp(B, [sx * (hw + 0.02), y, Z(d)], [0.012, 0.03, 0.05], k, [sx, 0, 0], 0.005);
+  return B;
+}
+
 // Travel trailer, bumper pull (05 RV row; rvshare / Camping World dimension guides, SNIPPET): 8.0 m coupler to
 // bumper, a 6.8 m (22 ft) box 2.44 m wide, roof 3.05 m plus the A/C, a rounded front cap with its window, a tandem
 // just behind the box center, the A-frame tongue with twin propane bottles. The door and awning are on the curb side
@@ -559,4 +599,4 @@ export function lightVehicle(sp) {
 // archetype -> generator (ARCH ids from cars.js); the kit covers only these, the old tube draws the rest
 export const KITS = { 0: () => lightVehicle(LIGHT[0]), 1: () => lightVehicle(LIGHT[1]), 2: () => lightVehicle(LIGHT[2]),
   3: () => lightVehicle(LIGHT[3]), 4: () => lightVehicle(LIGHT[4]), 5: () => tractor(), 6: () => van53(), 7: () => hopper(true), 8: () => rv(), 9: () => hopper(false),
-  10: () => van53({ reefer: true }), 11: () => tractor({ day: true }), 12: () => flatbed(), 13: () => flatbed({ load: false }), 14: () => longhood(), 15: () => longhood({ sleeper: false }), 16: () => dolly(), 17: () => tanker('lead'), 18: () => tanker('pup'), 19: () => tanker('semi') };
+  10: () => van53({ reefer: true }), 11: () => tractor({ day: true }), 12: () => flatbed(), 13: () => flatbed({ load: false }), 14: () => longhood(), 15: () => longhood({ sleeper: false }), 16: () => dolly(), 17: () => tanker('lead'), 18: () => tanker('pup'), 19: () => tanker('semi'), 20: () => pot() };

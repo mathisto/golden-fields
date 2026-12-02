@@ -12,7 +12,7 @@ import {
   reflect, attributeArray, storage, instanceIndex, positionLocal, positionGeometry, positionWorld,
   cameraPosition, normalGeometry, varying, Fn, exp, uv, attribute, If, Loop, int, dFdx, dFdy, fwidth, fract, sqrt, min,
 } from 'three/tsl';
-import { KITS, TRACTOR, DAYCAB, LONGHOOD, HOPPER, DOLLY, TANK, LIGHT, RV } from './cars/kits.js';
+import { KITS, TRACTOR, DAYCAB, LONGHOOD, HOPPER, DOLLY, TANK, POT, LIGHT, RV } from './cars/kits.js';
 import { MAT } from './cars/mesh.js';
 import { shade } from './light.js';
 import { hash2 } from './noise.js';
@@ -27,9 +27,9 @@ const LANE = 1.85; // m, lane center from the centerline (3.7 m lanes)
 export const ARCH = {
   sedan: 0, crossover: 1, pickup: 2, minivan: 3, van: 4, tractor: 5, trailer: 6, hopper: 7, rv: 8, pup: 9,
   reefer: 10, daycab: 11, flatbed: 12, flatbedEmpty: 13, longhood: 14, longday: 15, dolly: 16,
-  tankLead: 17, tankPup: 18, tankSemi: 19,
+  tankLead: 17, tankPup: 18, tankSemi: 19, pot: 20,
 };
-const TOWED = new Set([ARCH.trailer, ARCH.hopper, ARCH.rv, ARCH.pup, ARCH.reefer, ARCH.flatbed, ARCH.flatbedEmpty, ARCH.dolly, ARCH.tankLead, ARCH.tankPup, ARCH.tankSemi]);
+const TOWED = new Set([ARCH.trailer, ARCH.hopper, ARCH.rv, ARCH.pup, ARCH.reefer, ARCH.flatbed, ARCH.flatbedEmpty, ARCH.dolly, ARCH.tankLead, ARCH.tankPup, ARCH.tankSemi, ARCH.pot]);
 const TRACTORS = { [ARCH.tractor]: TRACTOR, [ARCH.daycab]: DAYCAB, [ARCH.longhood]: LONGHOOD, [ARCH.longday]: LONGHOOD };
 // per archetype: [length, width, height, truck wheel radius] in m (the shapes live in the kits)
 const PRESET = [
@@ -53,6 +53,7 @@ const PRESET = [
   [11.70, 2.58, 3.17, 0.527], // B-train tanker lead
   [9.20, 2.58, 3.17, 0.527], // B-train tanker pup
   [13.40, 2.58, 3.17, 0.527], // semi tanker (9,500 gal)
+  [16.15, 2.60, 4.11, 0.527], // livestock pot
 ];
 // vehicle kinds: chains of bodies, weights from the July Highway 1 mix (05 section 2: light vehicles 0.62 by sales and
 // Saskatchewan's pickup share; trucks 0.38 by cars/13-prairie-heavies.md section 7.2, the Maranchuk 2016 Highway 1
@@ -65,7 +66,7 @@ const KINDS = [
   { w: 0.20, chain: [ARCH.pickup] },
   { w: 0.04, chain: [ARCH.minivan] },
   { w: 0.03, chain: [ARCH.van] },
-  { w: 0.111, chain: [ARCH.tractor, ARCH.trailer] },
+  { w: 0.105, chain: [ARCH.tractor, ARCH.trailer] },
   { w: 0.016, chain: [ARCH.tractor, ARCH.hopper, ARCH.pup] },
   { w: 0.03, chain: [ARCH.pickup, ARCH.rv] },
   { w: 0.053, chain: [ARCH.daycab, ARCH.trailer] },
@@ -83,11 +84,14 @@ const KINDS = [
   { w: 0.0043, chain: [ARCH.longhood, ARCH.tankLead, ARCH.tankPup] },
   { w: 0.005, chain: [ARCH.daycab, ARCH.tankSemi] },
   { w: 0.0037, chain: [ARCH.longday, ARCH.tankSemi] },
+  // livestock pots, 1.5 per 100 trucks, 40% behind long-hoods
+  { w: 0.0023, chain: [ARCH.longhood, ARCH.pot] },
+  { w: 0.0034, chain: [ARCH.tractor, ARCH.pot] },
 ];
 // chains hang from hitches: the next body's front is this tractor's fifth wheel less the trailer's kingpin distance
 // (08-truck-anatomy; replaces a fixed 0.9 m overlap that put the sleeper inside the trailer)
 const PIN = { [ARCH.trailer]: 0.91, [ARCH.reefer]: 0.91, [ARCH.flatbed]: 0.91, [ARCH.flatbedEmpty]: 0.91, [ARCH.hopper]: 0.762, [ARCH.pup]: HOPPER.pin,
-  [ARCH.tankLead]: TANK.lead.pin, [ARCH.tankPup]: TANK.pup.pin, [ARCH.tankSemi]: TANK.semi.pin }; // Super B kingpin settings (Doepker, 13 section 1, OPENED)
+  [ARCH.tankLead]: TANK.lead.pin, [ARCH.tankPup]: TANK.pup.pin, [ARCH.tankSemi]: TANK.semi.pin, [ARCH.pot]: POT.pin }; // Super B kingpin settings (Doepker, 13 section 1, OPENED)
 function nextFront(a, next, Lb, sz = 1) {
   if (next === undefined) return Lb;
   if (TRACTORS[a]) return TRACTORS[a].fifth * sz - (PIN[next] ?? 0.9);
@@ -107,6 +111,7 @@ function axlesOf(a, Lb, sz) {
   if (a === ARCH.tankLead) return [TANK.lead.axles, P[3]];
   if (a === ARCH.tankPup) return [TANK.pup.axles, P[3]];
   if (a === ARCH.tankSemi) return [TANK.semi.axles, P[3]];
+  if (a === ARCH.pot) return [POT.axles, P[3]];
   if (a === ARCH.rv) return [RV.axles, RV.r];
   return [LIGHT[a].axles.map((d) => d * sz), LIGHT[a].r * sz];
 }
