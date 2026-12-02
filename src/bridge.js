@@ -9,6 +9,7 @@ import { goldStats, photoMetric, boxValue } from './metric.js';
 import { capture, renderOnly, sha256, upload } from './shot.js';
 import { palette } from './palette.js';
 import { listen as listenOffline } from './audio/engine.js';
+import { garageCam } from './cars.js';
 
 export const SHOT_SIZES = { half: [2560, 720], full: [5120, 1440], small: [1280, 360] };
 
@@ -270,6 +271,11 @@ export function createBridge(app) {
     return { compileMs: +compileMs.toFixed(0), materials: mats.length, totalKB: +totalKB.toFixed(0), mats };
   }
 
+  // garage(name, {kind, view, fov, size, t}): shot of one parked vehicle kind (p.garage) from side, front, rear, top or 34
+  async function garage(name, { kind = 0, view = 'side', fov = 8, ...opts } = {}) {
+    return shot(name, { ...garageCam(state.params, kind, view, fov), t: 0, ...opts });
+  }
+
   // windTwin(n): the CPU wind twin (windAtCpu, used by sound) against the GPU windAt at n random points around the
   // camera, at the live time. Returns the largest differences in speed, gust and wave.
   async function windTwin(n = 256, range = 2000) {
@@ -305,7 +311,7 @@ export function createBridge(app) {
 
   return {
     state, goldens: GOLDEN, adapter: app.adapterInfo,
-    set, camera, time, render, metrics, shot, diff, bench, compileStats, shader, determinism, calibrate, windTwin,
+    set, camera, time, render, metrics, shot, garage, diff, bench, compileStats, shader, determinism, calibrate, windTwin,
     // listen(name, opts): offline audio shot -> numbers + .scratch/shots/<name>.wav, .spec.png, .audio.json;
     // opts: golden, cam, set, t (as shot) plus secs, probe {kind: 'sine' | 'pink', freq, db}, kind (every ring voice
     // on one cover: 'canola', 'cereal', 'pulse', 'grass', 'stubble', 'woods') and bed (false = probe alone)
@@ -329,6 +335,8 @@ export function createBridge(app) {
   await calibrate()          S14 color-accuracy swatches
   await determinism(name)    S1 same shot twice
   await status()             hot-reload count and ms, frame stats, audio state
+  await garage(name, opts)   shot of one parked vehicle (kind 0-7: sedan, crossover, pickup, minivan, van, semi,
+                             Super B, pickup+RV); opts: view side|front|rear|top|34, fov (8 = near ortho)
   await listen(name, opts)   audio shot: LAeq, octaves, hash + WAV and spectrogram; opts as shot plus secs, probe,
                              kind (one cover for the whole ring), bed (false = no wind bed), emit [point emitters]
   emit({kind, x, z, h, vx, vz, db, freq, on, off})   live point emitter (db = SPL at 1 m); emit(null) clears

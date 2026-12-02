@@ -97,6 +97,7 @@ function slotVehicles(p, d, lane, k) {
 export function trafficAt(p, t, camX, camZ, R) {
   const vehicles = [];
   if (p.traffic < 0.5 || p.road < 0.5) return vehicles;
+  if (p.garage > 0.5) { const row = garageRow(); return p.garage <= row.length ? [row[Math.round(p.garage) - 1]] : row; }
   for (let d = 0; d < 2; d++) for (let lane = 0; lane < (p.roadDivided > 0.5 ? 2 : 1); lane++) {
     const W = laneSpeed(p, d, lane);
     const z0 = (d === 0 ? 0 : 20000) + lane * 7000; // stream origins: z = +-(t - tk) W -/+ offset
@@ -116,6 +117,27 @@ export function trafficAt(p, t, camX, camZ, R) {
   return vehicles;
 }
 
+// ---------- the garage (p.garage = k parks kind k - 1 alone, more than the kind count parks the whole row): one of each
+// kind parked in a row on the near lane, fronts toward +z, 8 m apart,
+// for side, front and plan looks at a proportion edit (overhaul phase 0). garageCam frames one of them. ----------
+const chainLen = (chain) => chain.reduce((a, c, i) => a + PRESET[c][0] + (i ? (c === ARCH.rv ? 1.4 : -0.9) : 0), 0);
+function garageRow() {
+  let z = 0;
+  return KINDS.map((k, kind) => { const v = { tk: 0, kind, id: kind * 4, seed: 977 + kind, lane: 0, d: 0, z, s: 0, speed: 0 }; z -= chainLen(k.chain) + 8; return v; });
+}
+// view: side (from the median), front, rear, top, 34 (three-quarter front); fov in degrees (small = near ortho)
+export function garageCam(p, kind, view = 'side', fov = 8) {
+  const v = garageRow()[kind], L = chainLen(KINDS[kind].chain), x = roadCenterXcpu(p, v.z) - (roadOffCpu(p) + LANE);
+  const zc = v.z - L / 2, size = Math.max(L * 0.3, 3.5); // frame height, m (32:9 frame: width 3.6x)
+  const d = size / 2 / Math.tan((fov * Math.PI) / 360), h = 1.4; // h above the ground; yaw 0 looks toward -z
+  const cams = {
+    side: { x: x + d, z: zc, h, yaw: 90, pitch: 0 }, front: { x, z: v.z + d, h, yaw: 0, pitch: 0 },
+    rear: { x, z: v.z - L - d, h, yaw: 180, pitch: 0 }, top: { x: x + 0.01, z: zc, h: d, yaw: 90, pitch: -89.9 },
+    34: { x: x + d * 0.7, z: v.z + d * 0.7, h, yaw: 45, pitch: 0 },
+  };
+  return { cam: cams[view], set: { garage: kind + 1, fov, ditchGrass: 0 } };
+}
+
 // ---------- the grid roads (docs/research/dust/SYNTHESIS.md): gravel section-line roads, a stream per road and
 // direction at one speed (no overlaps), a vehicle every ~20 km on average (AUTO: real roads carry 5-40 a day, which
 // would leave the view empty), driving on the right 2.2 m off the centerline; none in the valley band ----------
@@ -128,7 +150,7 @@ const GRID_KINDS = [
 const GSLOT = 240, GPRES = 0.25, GLANE = 2.2;
 export function gridTrafficAt(p, t, camX, camZ, R) {
   const out = [];
-  if (p.traffic < 0.5 || p.gridRoads < 0.5) return out;
+  if (p.traffic < 0.5 || p.gridRoads < 0.5 || p.garage > 0.5) return out;
   const seed = p.seed * 53 + 7717;
   for (const ns of [true, false]) {
     const P = ns ? GRID_NS : GRID_EW, cC = ns ? camX : camZ, cA = ns ? camZ : camX;
