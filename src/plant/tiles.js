@@ -12,6 +12,11 @@ const lists = [0, 1, 2].map(() => ({ data: new Float32Array(MAX_TILES * 4), coun
 const frustum = new THREE.Frustum();
 const m4 = new THREE.Matrix4();
 const box = new THREE.Box3();
+// Whether a tile can hold canola (its crop and the road zone) depends only on the params: cached per tile, cleared
+// when any param changes. Without it the four crop and four road lookups per tile cost ~6 ms of CPU every frame at
+// the default 9 cm spacing (~7000 tiles inside lodR2 = 60 m).
+const keep = new Map();
+let keepKey = '';
 
 export function pickTiles(camera, p) {
   for (const l of lists) l.count = 0;
@@ -31,6 +36,8 @@ export function pickTiles(camera, p) {
   let x0, x1, z0, z1;
   if (patch) { x0 = z0 = -p.patchSize / 2; x1 = z1 = p.patchSize / 2; }
   else { x0 = cx - R[2]; x1 = cx + R[2]; z0 = cz - R[2]; z1 = cz + R[2]; }
+  const pk = JSON.stringify(p);
+  if (pk !== keepKey || keep.size > 200000) { keep.clear(); keepKey = pk; }
   const tx0 = Math.floor(x0 / tileW), tx1 = Math.floor(x1 / tileW);
   const tz0 = Math.floor(z0 / tileW), tz1 = Math.floor(z1 / tileW);
 
@@ -46,17 +53,26 @@ export function pickTiles(camera, p) {
         if (dn >= R[2]) continue;
         ring = dn < R[0] ? 0 : dn < R[1] ? 1 : 2;
       }
-      // no canola plants in other crops' fields (fields are hundreds of meters wide, so four corners decide a tile)
-      if (!patch && cropAtCpu(p, wx0, wz0) && cropAtCpu(p, wx1, wz0) && cropAtCpu(p, wx0, wz1) && cropAtCpu(p, wx1, wz1)) continue;
-      if (!patch && p.road > 0.5) {
-        // skip tiles that lie wholly inside the road zone (every plant there is masked anyway)
-        const m = Math.max(roadClearCpu(p, wx0, wz0), roadClearCpu(p, wx1, wz0),
-          roadClearCpu(p, wx0, wz1), roadClearCpu(p, wx1, wz1));
-        if (m < p.fieldEdge - 0.6) continue; // |d| peaks at a corner, so every plant in the tile is masked
-      }
       box.min.set(wx0 - pad, yMin, wz0 - pad);
       box.max.set(wx1 + pad, yMax, wz1 + pad);
       if (!frustum.intersectsBox(box)) continue;
+      if (!patch) {
+        const k = tx * 1048576 + tz;
+        let ok = keep.get(k);
+        if (ok === undefined) {
+          ok = true;
+          // no canola plants in other crops' fields (fields are hundreds of meters wide, so four corners decide a tile)
+          if (cropAtCpu(p, wx0, wz0) && cropAtCpu(p, wx1, wz0) && cropAtCpu(p, wx0, wz1) && cropAtCpu(p, wx1, wz1)) ok = false;
+          else if (p.road > 0.5) {
+            // skip tiles that lie wholly inside the road zone (every plant there is masked anyway)
+            const m = Math.max(roadClearCpu(p, wx0, wz0), roadClearCpu(p, wx1, wz0),
+              roadClearCpu(p, wx0, wz1), roadClearCpu(p, wx1, wz1));
+            if (m < p.fieldEdge - 0.6) ok = false; // |d| peaks at a corner, so every plant in the tile is masked
+          }
+          keep.set(k, ok);
+        }
+        if (!ok) continue;
+      }
       const l = lists[ring];
       if (l.count >= MAX_TILES) continue;
       const o = l.count * 4;
