@@ -9,8 +9,11 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, vec3, int, exp, pow, acos, cos, max, min, clamp, dot, mix, normalize, smoothstep, positionWorld,
-  cameraPosition, If, uniform,
+  cameraPosition, If, uniform, color, select, floor, fract, sin,
 } from 'three/tsl';
+import { shade } from './light.js';
+import { palette } from './palette.js';
+import { gnoiseNode } from './noise-gpu.js';
 import { fbmNode } from './noise-gpu.js';
 import { displayKnee } from './atmosphere.js';
 import { skyAmbient } from './clouds.js';
@@ -33,6 +36,7 @@ function cirrusDensity(u, xz) {
 
 // ---------- the sky dome ----------
 export function createSky(u) {
+  u.camGround ??= uniform(0); // set by world.follow
   u.aurora ??= uniform(0);
   u.auroraDist ??= uniform(500);
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false });
@@ -67,7 +71,24 @@ export function createSky(u) {
 
     // volumetric cumulus over everything (clouds.js, marched at half resolution before the scene)
     col = u.clouds.overSky(col);
-    return displayKnee(col);
+    const out = displayKnee(col).toVar();
+    // Below the horizon, past the edge of the land meshes (~4-6 km), the dome showed the dark under-sky as a navy band
+    // at the horizon (a sea, from the air: the horizon is ~39 km off at 120 m). There, the far land: where the ray
+    // meets the ground (the Earth's curvature lowers it d^2 / 2R), a patchwork of canola gold and greens on the survey
+    // scale, lit and hazed by the same shade() as every surface, so it melts into the horizon.
+    If(dir.y.lessThan(0), () => {
+      const h = max(cameraPosition.y.sub(u.camGround), 1);
+      const t = min(h.div(max(dir.y.negate(), 1e-4)), 60000);
+      const pg = cameraPosition.add(dir.mul(t));
+      // quarter sections (~805 m) on the survey grid, each one crop: canola, cereal green or pasture tan
+      const cell = floor(pg.xz.div(804.7));
+      const hq = fract(sin(cell.x.mul(127.1).add(cell.y.mul(311.7)).add(float(u.seed).mul(0.173))).mul(43758.5453));
+      const crop = select(hq.lessThan(0.4), color(palette.canolaGold), select(hq.lessThan(0.75), color(palette.cropWheat), color(palette.cropPasture)));
+      const mott = gnoiseNode(int(u.seed).add(993), pg.xz.div(230)).mul(0.5).add(0.5);
+      const land = crop.mul(mix(0.85, 1.1, mott));
+      out.assign(shade(u, land.mul(0.85), vec3(0, 1, 0), pg));
+    });
+    return out;
   })();
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(15000, 64, 32), mat);
   mesh.renderOrder = -1;
