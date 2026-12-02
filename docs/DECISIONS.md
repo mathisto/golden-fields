@@ -19,6 +19,9 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision | Where | How to change |
 | --- | --- | --- | --- |
+| 2026-12-02 | Clouds: volumetric cumulus slab 1.9-2.8 km, cover 0.35, feature scale 700 m, 48 steps marched at half resolution before the scene; dome heights from an edge-distance estimate (round shoulders, no cones); white-noise per-pixel offsets, no history | `clouds.js` | Sky panel |
+| 2026-12-02 | Cloud shadows: one tap of the same dome map projected along the sun; their contrast is limited by Matt's `lighting` 0.67 mix | `clouds.js` shadowAt | cloud shadows, lighting |
+| 2026-12-02 | Cirrus stays a 2D layer at 8.5 km | `sky.js` | later |
 | 2026-12-02 | Sky: Hillaire 2020 LUTs in TSL compute (our own port, no dependency); aerial perspective by direction and distance replaces fog (`fogDensity` removed) | `atmosphere.js` | sky SYNTHESIS |
 | 2026-12-02 | Sky radiance x pi x `skyGain` 3 against the ground: tuned so the horizon reads ~0.85 luminance like the photos (zenith #5e83b6, horizon #bfdae5 at 35 deg sun). Renamed from skyExposure so the Preetham value no longer applies | `state.js` | Sky panel |
 | 2026-12-02 | One display curve for sky and surfaces: identity below 0.75 linear, exponential shoulder above (canola and the pixel metric untouched) | `atmosphere.js` displayKnee | change the knee |
@@ -38,7 +41,6 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Aspen height 11-16 m to start (forest tables say 20-25 m; prairie bluffs shorter) | `state.js` treeHeight* | panel sliders |
 | 2026-12-02 | Wind turbines: 100 m hub, 136 m rotor (Golden South SK), TSR 7.5, max 11 rpm, farms on a 7D x 3.5D grid along a westerly prevailing wind (farmDir 100) | `state.js`, `turbines.js` | panel sliders |
 | 2026-12-02 | Turbine paint light gray `#e6e8e6` (UNVERIFIED) | `palette.js` | palette |
-| 2026-12-02 | Clouds: one world-space field (cumulus at cloudAlt + cirrus) that also casts the ground shadows | `sky.js` | track C |
 | 2026-12-02 | Road: two-lane, straight with a gentle 30 m curve over 1.6 km; yellow dashed centerline (Canadian convention UNVERIFIED); canola starts 19 m from the centerline | `state.js`, `roadmesh.js` | Road panel |
 | 2026-12-02 | Canola LOD rings 24/45/90 m by default (Matt's live session uses 12/30/60) | `state.js` | Canola panel |
 | 2026-12-02 | Plant culling is deterministic (ordered prefix sum), not atomic append | `canola.js` | none: required for byte-identical shots |

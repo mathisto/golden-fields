@@ -24,6 +24,7 @@ function getTargets(w, h) {
 // Render only, no readback (for GPU timing).
 export function renderOnly(renderer, scene, camera, w, h) {
   const { lin } = getTargets(w, h);
+  scene.userData.prerender?.(renderer, camera, w, h);
   const prev = renderer.getRenderTarget();
   renderer.setRenderTarget(lin);
   renderer.render(scene, camera);
@@ -32,6 +33,7 @@ export function renderOnly(renderer, scene, camera, w, h) {
 
 export async function capture(renderer, scene, camera, w, h) {
   const { lin, out, quad } = getTargets(w, h);
+  scene.userData.prerender?.(renderer, camera, w, h);
   const prev = renderer.getRenderTarget();
   renderer.setRenderTarget(lin);
   renderer.render(scene, camera);

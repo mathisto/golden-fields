@@ -31,6 +31,7 @@ const camera = new THREE.PerspectiveCamera(state.params.fov, 32 / 9, 0.1, 20000)
   world.follow(camera);
   const t0 = performance.now();
   try { await renderer.compileAsync(world.scene, camera); } catch (e) { console.warn('[fields] compileAsync', e); }
+  try { if (world.clouds) await renderer.compileAsync(world.clouds.quad, world.clouds.quad.camera); } catch (e) { console.warn('[fields] compileAsync clouds', e); }
   window.__fieldsCompileMs = +(performance.now() - t0).toFixed(0);
 }
 prevApp?.dispose();
@@ -160,6 +161,7 @@ function renderNow() {
   applyCamera(camera, state.cam, state.params);
   world.apply(state.params, state.t);
   world.follow(camera);
+  world.scene.userData.prerender?.(renderer, camera, renderer.domElement.width, renderer.domElement.height);
   renderer.setRenderTarget(null);
   renderer.render(world.scene, camera);
   frame.cpuMs = performance.now() - t0;

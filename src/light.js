@@ -3,14 +3,13 @@
 // Sun light is tinted by the atmosphere (warm at low sun) and blocked by the cloud field (cloud shadows); the fog
 // haze is the atmosphere's own in-scattering toward that point, so distant ground melts into the actual horizon.
 import { max, abs, dot, mix, cameraPosition, vec3 } from 'three/tsl';
-import { cloudShadow } from './sky.js';
 import { displayKnee } from './atmosphere.js';
 
 export function shade(u, base, N, worldPos, { translucent = 0 } = {}) {
   const ndl = dot(N, u.sunDir);
   // translucent surfaces (petals) also catch light from behind
   const lambert = max(ndl, 0).add(max(ndl.negate(), 0).mul(translucent));
-  const sun = lambert.mul(0.75).mul(cloudShadow(u, worldPos)).mul(u.sunTint);
+  const sun = lambert.mul(0.75).mul(u.clouds.shadow(worldPos)).mul(u.sunTint);
   const lit = mix(vec3(1), sun.add(u.skyTint.mul(0.45)), u.lighting);
   const c = base.mul(lit).mul(u.exposure);
   // aerial perspective from the same atmosphere that draws the sky: distant ground melts into the real horizon

@@ -20,18 +20,21 @@ export const DEFAULTS = {
   lighting: 0.6, // 0 = flat palette color, 1 = full lambert
   exposure: 1.0,
   hazeScale: 1, // x the physical aerial-perspective distance (2-3 for a hazy day)
-  // sky: Preetham atmosphere (three.js SkyMesh port) + a world-space cloud field that also casts the shadows
+  // sky: Hillaire LUT atmosphere (atmosphere.js) + a volumetric cumulus slab that also casts the shadows (clouds.js)
   atmoRayleigh: 1, // x Earth's Rayleigh scattering (the blue)
   atmoMie: 1, // x clean-air aerosol (1 clean, 3-10 smoke)
   mieG: 0.8, // aerosol forward scattering (glow around the sun)
   groundAlbedo: 0.3, // prairie bounce into the sky (multi-scatter LUT)
   skyGain: 3, // sky and haze radiance x this, against the ground (tuned to the photos: horizon ~0.85 luminance)
-  cloudCover: 0.45, // 0 = clear, 1 = overcast
-  cloudScale: 1100, // m, size of cloud features
-  cloudAlt: 1600, // m, cumulus base height
+  cloudCover: 0.35, // 0 = clear, 1 = overcast (fair-weather July: 0.2-0.4)
+  cloudScale: 700, // m, cloud feature size (fair-weather cumulus average ~1 km wide)
+  cloudBase: 1900, // m, flat cumulus base (July afternoon 1.6-2.3 km)
+  cloudTop: 2800, // m, tallest tops (2.0-2.7 km observed)
+  cloudErosion: 0.45, // 3D billow noise eating the edges
+  cloudLight: 1, // sunlit brightness of the clouds
+  cloudSteps: 48, // ray-march steps through the slab (cost scales with it)
   cloudWindScale: 1, // x the physical cloud-level wind (the profile at 1.9 km); raise for a time-lapse feel
   cloudDensity: 1,
-  cloudHaze: 14000, // m, how fast distant clouds fade into haze
   cirrus: 0.2, // high streaks
   cloudShadowStrength: 0.7, // how dark cloud shadows are on the ground
   fov: 30, // vertical degrees; at 32:9 that is about 87 degrees horizontal

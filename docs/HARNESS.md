@@ -162,6 +162,20 @@ At 1/16 of the pixels the same view is 2.0 ms, so the frame is now mostly pixel 
 `createShaderModule`). If the console fills with "Invalid ComputePipeline ... due to a previous error" after a hot
 reload, reload the page: a broken pipeline from an earlier edit can survive on the persistent device.
 
+## Sky, wind and clouds (2026-12-02, autonomous run)
+
+Bench at 5120x1440, near a bluff with half the frame sky (TG1 area, pitch 1): 8.8-9.2 ms with the Preetham sky and the
+2D cloud field evaluated per pixel; 8.8 ms after the LUT atmosphere replaced it; 5.3 ms once the volumetric clouds
+moved to a half-resolution pass (the old per-pixel cloud noise in the sky and in every surface's shadow was the cost).
+Sky-heavy view (pitch 12): 2.3 ms with no clouds, 4.65 ms with 48-step clouds at half resolution (full resolution was
+about 0.1 ms per step). LUT compute only reruns when the sun, camera height (10 m steps) or a constant changes; the
+cloud weather map re-centers every 8 km of drift.
+
+- Uniforms and the fragment coordinate are not visible inside a TSL `Fn` with a layout (errors "struct member
+  nodeUniformN not found", "unresolved value 'fragCoord'"). Pass them as parameters, or keep the function inline.
+- A dynamic `Loop` end (`Loop({ start: int(0), end: int(u.x) })`) lets a step count be a live slider.
+- `window.__fieldsShaderErrors` keeps old errors until the page reloads; clear it before judging a fix.
+
 ## Gotchas
 
 - A bare URL (for example after a dev-server restart reopens the page) restores the last session from

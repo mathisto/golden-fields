@@ -15,6 +15,7 @@ import { makeGround, roadD } from './road.js';
 import { createRoad } from './roadmesh.js';
 import { createSky } from './sky.js';
 import { createAtmosphere, sunTintCpu } from './atmosphere.js';
+import { createClouds } from './clouds.js';
 import { shade } from './light.js';
 import { createTurbines } from './turbines.js';
 import { createTrees } from './trees.js';
@@ -59,6 +60,8 @@ export function createWorld(params, renderer) {
   u.rotorAngle = uniform(0);
   u.atmoCamR = uniform(6360.01); // km, camera radius for the atmosphere LUTs
   u.atmo = createAtmosphere(u); // not a uniform: the LUTs and their lookups, shared by every material
+  u.weatherOrigin = uniform(new THREE.Vector2()); // m, cloud-space corner of the weather texture
+  u.clouds = createClouds(u); // the cumulus slab and its shadows, shared the same way
   u.sunTint = uniform(new THREE.Color(1, 1, 1));
   u.skyTint = uniform(new THREE.Color(1, 1, 1));
   u.fadeR1 = uniform(30);
@@ -175,6 +178,7 @@ export function createWorld(params, renderer) {
   function follow(camera) {
     sky.position.copy(camera.position);
     if (renderer) u.atmo.update(renderer, lastParams, camera.position.y);
+    if (renderer) u.clouds.update(renderer, lastParams, camera);
     u.camPos.value.copy(camera.position);
     canola.setCamera(camera);
     canola.setTiles(pickTiles(camera, lastParams));
@@ -186,8 +190,12 @@ export function createWorld(params, renderer) {
   }
 
   function dispose() {
-    mat.dispose(); skyDome.dispose(); u.atmo.dispose(); canola.dispose(); canopy.dispose(); road.dispose(); turbines.dispose(); trees.dispose(); bluffs.dispose();
+    mat.dispose(); skyDome.dispose(); u.atmo.dispose(); u.clouds.dispose(); canola.dispose(); canopy.dispose(); road.dispose(); turbines.dispose(); trees.dispose(); bluffs.dispose();
   }
 
-  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind };
+  // passes that must run before the scene renders at a given size (the half-resolution clouds); every render path
+  // calls it: the live loop (main.js) and shots and benches (shot.js)
+  scene.userData.prerender = (r, cam, w, h) => u.clouds.prerender(r, cam, w, h);
+
+  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind, clouds: u.clouds };
 }

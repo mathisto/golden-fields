@@ -8,7 +8,7 @@ Everything we have learned, so no research is done twice. Each topic folder hold
 | Grass, canola and wind | `docs/research/grass-wind/` | built through M3 first cut; M4 gold tuning open |
 | Trees (aspen bluffs, shelterbelts) | `docs/research/trees/` | T0-T2 done (aspen, bluff field and shell); T3-T5 open |
 | One universal wind (boundary layer, gusts, coupling) | `docs/research/wind/` | B built: clock, profile, veer, 4 gust bands, turbines, trees, clouds |
-| Physical sky and volumetric clouds | `docs/research/sky-clouds/` | C1-C2 built (LUT atmosphere, aerial perspective); C3 clouds, C4 shadow map open |
+| Physical sky and volumetric clouds | `docs/research/sky-clouds/` | C1-C4 built: LUT atmosphere, aerial perspective, volumetric cumulus, shadows |
 | Cars on Highway 1 | `docs/research/cars/` (planned) | track D |
 
 Other records:

@@ -140,12 +140,15 @@ export function createPanel(app) {
   const sky = gui.addFolder('Sky');
   add(sky, 'cloudCover', 0, 1, 0.01).name('cloud cover');
   add(sky, 'cloudScale', 200, 5000, 10).name('cloud size (m)');
-  add(sky, 'cloudAlt', 300, 5000, 10).name('cloud height (m)');
+  add(sky, 'cloudBase', 300, 5000, 10).name('cloud base (m)');
+  add(sky, 'cloudTop', 400, 8000, 10).name('cloud tops (m)');
+  add(sky, 'cloudErosion', 0, 0.9, 0.01).name('billow erosion');
+  add(sky, 'cloudLight', 0, 3, 0.01).name('cloud brightness');
+  add(sky, 'cloudSteps', 8, 128, 1).name('cloud steps');
   add(sky, 'cloudWindScale', 0, 10, 0.05).name('cloud wind x physical');
   add(sky, 'cloudDensity', 0, 3, 0.01).name('cloud density');
   add(sky, 'cirrus', 0, 1, 0.01).name('cirrus');
   add(sky, 'cloudShadowStrength', 0, 1, 0.01).name('cloud shadows');
-  add(sky, 'cloudHaze', 2000, 60000, 100).name('cloud haze (m)');
   add(sky, 'atmoMie', 0, 10, 0.01).name('aerosol haze (x clean)');
   add(sky, 'atmoRayleigh', 0, 4, 0.01).name('blue (x Rayleigh)');
   add(sky, 'groundAlbedo', 0, 1, 0.01).name('ground bounce');
