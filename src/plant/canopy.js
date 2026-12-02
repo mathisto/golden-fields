@@ -132,7 +132,6 @@ export function createCanopy(u, groundH) {
     const crown = gnoiseNode(int(u.seed).add(711), p.xz.div(4.5)).mul(0.6).add(gnoiseNode(int(u.seed).add(713), p.xz.div(1.7)).mul(0.25));
     const lumpT = gnoiseNode(int(u.seed).add(707), p.xz.div(22));
     const woodsC = cWoods.mul(u.bluffValue).mul(mix(0.55, 1.35, crown.mul(0.5).add(0.5))).mul(mix(0.8, 1.15, lumpT.mul(0.5).add(0.5)));
-    cropC = mix(mix(cropC, cNative, vcf.y), woodsC, vcf.x);
     // windrows: 1.5 m ribbons of drying hay every WINDROW m along the field (headlands left clear), band-limited
     // like the tramlines; far away they average to their area share. Baled fields keep a faint trace of them.
     const sW = select(f.ns.greaterThan(0.5), p.x, p.z).div(WINDROW);
@@ -169,6 +168,8 @@ export function createCanopy(u, groundH) {
     let c0 = select(f.crop.lessThan(0.5), canolaC, otherC);
     c0 = mix(c0, cWeed.mul(mot), ditchM);
     c0 = mix(c0, cGravel.mul(mot), gravelM);
+    // valley cover over whatever crop (canola included) the field would otherwise grow
+    c0 = mix(mix(c0, cNative.mul(mot), vcf.y), woodsC, vcf.x);
     const nF = normalize(cross(dFdx(p), dFdy(p)));
     const nWoods = normalize(mix(select(nF.y.lessThan(0), nF.negate(), nF), vec3(0, 1, 0), 0.35));
     return shade(u, c0, normalize(mix(N, nWoods, vcf.x.mul(0.8))), p, { translucent: vcf.x.mul(0.25) });
