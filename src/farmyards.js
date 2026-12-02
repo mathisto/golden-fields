@@ -36,6 +36,11 @@ function gableGeometry() {
   g.computeVertexNormals();
   return g;
 }
+function hopperGeometry() {
+  // a hopper bin's bottom: an inverted cone from the bin wall (y 1) down to its spout (y 0.2), unit radius
+  const pts = [[0.001, 0.12], [0.1, 0.12], [0.12, 0.22], [1, 1], [0.001, 1.001]].map(([r, y]) => new THREE.Vector2(r, y));
+  return new THREE.LatheGeometry(pts, 20);
+}
 function binGeometry() {
   // unit radius, wall 0..1, a 32 deg roof cone above (lathe profile), a dark hopper skirt below the wall
   const pts = [[0.001, 0], [1, 0], [1, 1], [0.08, 1 + 0.62], [0.001, 1.64]].map(([r, y]) => new THREE.Vector2(r, y));
@@ -155,6 +160,8 @@ export function createFarmyards(u) {
   kit('roof', gableGeometry(), 512);
   kit('bin', binGeometry(), 1024);
   kit('quonset', quon, 256);
+  kit('hopper', hopperGeometry(), 1024);
+  kit('leg', box, 4096);
   kit('hedge', hedge, 1024);
 
   const put = (name, x, z, yaw, sx, sy, sz, rgb, metal = 0, lumps = 0, yOff = 0, p) => {
@@ -216,7 +223,13 @@ export function createFarmyards(u) {
       for (let i = 0; i < nb; i++) {
         [x, z] = W(100 + i * (dia + 2.2), 120);
         put('bin', x, z, 0, dia / 2, dia * 0.6, dia / 2, [0.42, 0.43, 0.44], 1, 0, 1.6, p);
-        put('box', x, z, 0, dia * 0.6, 1.6, dia * 0.6, [0.12, 0.12, 0.12], 0, 0, 0, p); // hopper and legs, dark
+        // the hopper: a galvanized cone on four (six on the big ones) steel legs, the spout ~0.3 m up (a dark box stood in for it)
+        put('hopper', x, z, 0, dia / 2, 1.6, dia / 2, [0.4, 0.41, 0.42], 1, 0, 0, p);
+        const nl = dia > 7 ? 6 : 4;
+        for (let l = 0; l < nl; l++) {
+          const a = (l / nl) * Math.PI * 2 + 0.4, lr = dia / 2 * 0.86;
+          put('leg', x + Math.cos(a) * lr, z + Math.sin(a) * lr, a, 0.14, 1.7, 0.14, [0.35, 0.36, 0.37], 1, 0, -0.1, p);
+        }
       }
       for (let i = 0; i < 1 + Math.floor(rnd(9) * 2); i++) {
         [x, z] = W(132 + i * 13, 148);
