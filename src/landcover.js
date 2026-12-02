@@ -91,7 +91,8 @@ export function yardOfCpu(p, qi, qj) {
 
 // ---------- GPU ----------
 // vec4(crop, edge distance (m), field id hash in 0..1, 0); a WGSL function, uniforms passed in
-const fieldFn = Fn(({ xz, seed, mixAmt, vp, vOn, roadCx, roadOn }) => {
+function makeFieldFn(withCover) {
+  return Fn(({ xz, seed, mixAmt, vp, vOn, roadCx, roadOn }) => {
   const qi = int(floor(xz.x.div(Q))), qj = int(floor(xz.y.div(Q)));
   const s = seed.add(SALT);
   const m = float(hash2Node(s, qi, qj)).div(U32);
@@ -113,15 +114,21 @@ const fieldFn = Fn(({ xz, seed, mixAmt, vp, vOn, roadCx, roadOn }) => {
   const hh = hash2Node(s.add(17), qi.mul(5).add(sub), qj);
   const hv = float(hh.shiftRight(uint(1))).div(2147483648);
   const st = select(hv.lessThan(0.35), float(0), select(hv.lessThan(0.5), float(1), select(hv.lessThan(0.75), float(2), float(3))));
-  // valley walls: woods or native grass instead of the crop (valleyCoverCpu)
-  const v = valleyAt({ seed, valleyZ: vp.x, valleyDepth: vp.y, valleyWidth: vp.z, valleyFloor: vp.w, valley: vOn, road: roadOn }, xz, roadCx);
-  const n = sin(xz.x.div(310).add(xz.y.div(170))).mul(0.5).add(sin(xz.x.div(97).sub(xz.y.div(131))).mul(0.5));
-  const woods = select(v.d.lessThan(0), n.greaterThan(-0.55), n.greaterThan(0.45));
-  const onWall = v.P.greaterThan(0.04).and(v.P.lessThan(0.96));
-  const cropV = select(onWall, select(woods, float(WOODS), float(NATIVE)), crop);
+  // valley walls: woods or native grass instead of the crop (valleyCoverCpu); the variant without it carries no
+  // valley code at all (cover: false), which matters for compile time in the far canopy's fragment shader
+  let cropV = crop;
+  if (withCover) {
+    const v = valleyAt({ seed, valleyZ: vp.x, valleyDepth: vp.y, valleyWidth: vp.z, valleyFloor: vp.w, valley: vOn, road: roadOn }, xz, roadCx);
+    const n = sin(xz.x.div(310).add(xz.y.div(170))).mul(0.5).add(sin(xz.x.div(97).sub(xz.y.div(131))).mul(0.5));
+    const woods = select(v.d.lessThan(0), n.greaterThan(-0.55), n.greaterThan(0.45));
+    const onWall = v.P.greaterThan(0.04).and(v.P.lessThan(0.96));
+    cropV = select(onWall, select(woods, float(WOODS), float(NATIVE)), crop);
+  }
   const w = select(cropV.equal(float(PASTURE)), st, float(0)).add(float(hh.bitAnd(uint(1))).mul(4));
   return vec4(cropV, edge, id, w);
-}, { xz: 'vec2', seed: 'int', mixAmt: 'float', vp: 'vec4', vOn: 'float', roadCx: 'float', roadOn: 'float', return: 'vec4' });
+  }, { xz: 'vec2', seed: 'int', mixAmt: 'float', vp: 'vec4', vOn: 'float', roadCx: 'float', roadOn: 'float', return: 'vec4' });
+}
+const fieldFn = makeFieldFn(true), fieldFnPlain = makeFieldFn(false);
 
 // Grid roads (landcover research lane 2): gravel on the section lines, north-south every mile (2 quarters) and
 // east-west every 2 miles; meters to the nearest one's centerline
@@ -186,7 +193,7 @@ export function valleyCoverAt(u, xz) {
 // cover: false skips the valley-wall override (the far canopy's fragment blends its own smooth cover masks instead,
 // and the per-pixel valley evaluation cost ~0.9 ms at 5120x1440)
 export function fieldAt(u, xz, { cover = true } = {}) {
-  const f = fieldFn({
+  const f = (cover ? fieldFn : fieldFnPlain)({
     xz: vec2(xz), seed: int(u.seed), mixAmt: u.cropMix, vp: vec4(u.valleyZ, u.valleyDepth, u.valleyWidth, u.valleyFloor),
     vOn: cover ? u.valley : float(0), roadCx: roadCenterX(u, vec2(xz).y), roadOn: u.road,
   });

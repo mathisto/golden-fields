@@ -87,6 +87,8 @@ export function createCanopy(u, groundH) {
   const cHayStanding = color(palette.hayStanding), cStubble = color(palette.hayStubble), cWindrow = color(palette.hayWindrow);
   const cGravel = color(palette.gravel);
   const gap = color(palette.stalkGreen).mul(0.55);
+  // one field lookup per pixel, shared by the color and the opacity (separate calls are compiled separately)
+  const fFrag = fieldAt(u, positionWorld.xz, { cover: false });
   mat.colorNode = Fn(() => {
     const N = normalize(vN);
     const p = positionWorld;
@@ -108,14 +110,14 @@ export function createCanopy(u, groundH) {
     let canolaC = mix(gap, gold, sel).mul(sheen);
     // sprayer wheel tracks: thin dark lines, band-limited by the pixel footprint; at grazing angles the standing crop
     // hides them, so they show most when looking down the rows or from above
-    const fTr = fieldAt(u, p.xz, { cover: false });
+    const fTr = fFrag;
     const td = trackDist(p.xz, fTr);
     const fwT = abs(dFdx(td)).add(abs(dFdy(td)));
     const trk = smoothstep(float(0.3).add(fwT), float(0.3).sub(fwT).max(0), td).mul(clamp(float(1).sub(fwT.div(1.5)), 0, 1))
       .mul(float(1).sub(pow(grazing, 2).mul(0.75)));
     canolaC = mix(canolaC, gap.mul(0.8), trk.mul(0.85));
     // other crops: a per-field color with a tint, tramlines and a weedy edge band, band-limited by the pixel footprint
-    const f = fieldAt(u, p.xz, { cover: false });
+    const f = fFrag;
     const pick = (i) => step(float(i).sub(0.5), f.crop).mul(step(f.crop, float(i).add(0.5)));
     // forage by hay state (landcover.js): pasture, standing hay, or stubble once cut
     const hayC = select(f.hay.lessThan(0.5), cPasture, select(f.hay.lessThan(1.5), cHayStanding, cStubble));
@@ -175,7 +177,7 @@ export function createCanopy(u, groundH) {
   // canola fields: no shell inside `inner`, where the plants stand (other crops cover the near ground)
   const hDist = length(positionWorld.xz.sub(cameraPosition.xz));
   // (except on grid roads, where no plants stand: the shell draws the gravel there)
-  const canolaHole = step(fieldAt(u, positionWorld.xz, { cover: false }).crop, 0.5).mul(step(hDist, inner)).mul(float(1).sub(vVC.y))
+  const canolaHole = step(fFrag.crop, 0.5).mul(step(hDist, inner)).mul(float(1).sub(vVC.y))
     .mul(float(1).sub(step(gridDist(positionWorld.xz), 10).mul(u.gridRoads)));
   mat.opacityNode = Fn(() => float(1).sub(u.road.mul(float(1).sub(step(u.fieldEdge, roadClear(u, positionWorld.xz)))))
     .mul(step(0, bluffSD(u, positionWorld.xz))).mul(step(0, sloughSD(u, positionWorld.xz))).mul(float(1).sub(canolaHole)).mul(float(1).sub(yardAt(u, positionWorld.xz))))(); // and none inside bluffs or sloughs

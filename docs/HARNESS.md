@@ -200,6 +200,13 @@ cloud weather map re-centers every 8 km of drift.
   1.1-1.25 s) and ~1.45 s at G1, where the nine canola plant materials add their pipelines. A one-system edit reloads in
   ~90-170 ms. Next levers: fewer pipelines (merge the yard kit's five materials, the power line's three) and smaller
   fragments. `__fieldsHotStats.ms` holds each system's constructor time.
+- **After the valley (2026-12-02, measured).** A system edit still reloads in 110-135 ms (cars, hay, lakes). A
+  WGSL-changing `light.js` edit at G1 went from ~1.45 s to ~1.7 s: the valley lives in the ground function, so every
+  vertex shader that stands on the ground carries it. Cuts made: the coulee search is a uniform-bound loop, the field
+  function has a variant without the valley (`fieldAt(u, xz, { cover: false })`) for the far canopy's fragment,
+  which also shares one field lookup per pixel (separate calls compile separately), and the road prism (with its
+  centerline valley) is a real branch near the road. The far canopy's fragment compiles in ~0.55 s alone but ~1.3 s
+  in a reload, sharing the driver's pool with 25 other pipelines: the bound is total shader volume.
 - **Never build a second world in the page.** With the hot cache, a second `createWorld` reuses the live systems and
   `scene.add` moves their meshes into the new scene (an object has one parent); disposing it left the live view black.
   `fields.compileStats()` now measures the live world in place.

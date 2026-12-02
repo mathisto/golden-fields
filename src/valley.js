@@ -12,7 +12,7 @@
 //               floor sits a little above it, with a few marshy dips
 // Returns P (0 on the floor .. 1 on the prairie), the floor height, and wall/aspect data for cover rules.
 // CPU and GPU twins: change both together.
-import { Fn, float, vec2, vec4, abs, sin, cos, sqrt, clamp, min, max, mix, smoothstep, select, floor, int, uint, If } from 'three/tsl';
+import { Fn, float, vec2, vec4, abs, sin, cos, sqrt, clamp, min, max, mix, smoothstep, select, floor, int, uint, If, Loop } from 'three/tsl';
 import { hash2 } from './noise.js';
 import { hash2Node } from './noise-gpu.js';
 
@@ -108,8 +108,9 @@ const valleyFn = Fn(({ xz, seed, vp, on, roadCx, roadOn }) => {
       const side = select(d.greaterThanEqual(0), int(1), int(0));
       const c0 = floor(x.div(COULEE_S));
       const dir = select(x.sub(c0.add(0.5).mul(COULEE_S)).greaterThanEqual(0), float(1), float(-1));
-      for (let k = 0; k < 2; k++) {
-        const c = c0.add(dir.mul(k));
+      // a real loop over the two nearest cells, its bound from a uniform (1 + on = 2): compiled once, not twice
+      Loop({ start: int(0), end: int(on).add(1) }, ({ i }) => {
+        const c = c0.add(dir.mul(float(i)));
         const h1 = float(hash2Node(seed.add(SALT).add(side), int(c), int(1))).div(U32);
         const h2 = float(hash2Node(seed.add(SALT).add(side), int(c), int(2))).div(U32);
         const xc = c.add(0.25).add(h2.mul(0.5)).mul(COULEE_S);
@@ -120,7 +121,7 @@ const valleyFn = Fn(({ xz, seed, vp, on, roadCx, roadOn }) => {
         const v = abs(x.sub(xc)).div(wc);
         const Pn = min(P, Pc.add(P.sub(Pc).mul(v.mul(v))));
         P.assign(select(v.lessThan(1).and(h1.lessThanEqual(0.6)), Pn, P));
-      }
+      });
       const rc = float(1).sub(smoothstep(ROAD_HALF, ROAD_HALF + ROAD_SIDE, abs(x.sub(roadCx)))).mul(step01(roadOn));
       const tr = clamp(u.sub(Wf).div(D.mul(1.2 / GRADE)), 0, 1);
       const Pr = tr.mul(0.6).add(smoothstep(0, 1, tr).mul(0.4));
