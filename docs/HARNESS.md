@@ -131,6 +131,33 @@ it keeps); the weather gain by ear.
 Gotcha: `sampleRate` is a getter on the worklet's global scope. Read per sample, it made each noise voice cost
 12 us per quantum instead of 1.2; read it once at module level.
 
+### Wind in the wires and the aspen (sound M3, 2026-12-02)
+
+`src/audio/scene.js` adds the world's own emitters every frame, from the same fields the picture draws:
+- **Fence wire:** one Aeolian voice per fence side within 30 m (`fenceSidesCpu` in `roadside.js`, now shared with the drawn fences), at the nearest point on the side.
+- **Power line:** one voice for the line within 60 m (three 12 mm conductors at ~12 m).
+- **Aspen:** one voice per bluff within 300 m (`listBluffs`).
+
+An Aeolian voice is noise through constant-peak band-passes at f = 0.2 U / D, 3f and 5f, with powers 1 : 0.6 : 0.1, Q
+from the Reynolds number (about 100 on a fence) and intensity as U^6. U is the wind *across* the wire, so a fence
+parallel to the wind stays quiet. An aspen voice is Poisson leaf taps (1.5 ms decays) through 1.5-6 kHz, with a rate
+that follows the crown wind and a 3-4.5 Hz flutter; it sits at the bluff's center with its level set at the edge.
+`listen(name, {bed: 'emitters'})` keeps these and drops the rustle bed.
+
+| Check (headless, M1 Max) | Result | Bar |
+| --- | --- | --- |
+| A12 fence wire peak, 7 m/s, 3.51 m/s across | 281.8 Hz vs 0.2 U / D = 280.8 Hz (0.35%) | 10% |
+| Power line at G1, 5 m/s | 108.0 Hz vs 109.4 Hz (-1.3%) | 10% |
+| Aspen level 34 m from a bluff | 30.13 dB vs 30.29 expected | — |
+| Cost at G1-G4 (bed + line) | 23-28 us per quantum | 800 |
+| Determinism at G1 | same hash twice (`91dc4d4b`) | equal |
+| Live | 0 underruns | — |
+
+Not built: string-mode lock-in (the loud "singing"; needs wire tension), the u^8 wake noise, transformer hum (no
+transformer is drawn; it waits for a yard pole). Levels are UNVERIFIED and in the panel: `wireLevel` 40 dB SPL at
+1 m with 5 m/s across, `aspenLevel` 30 dB at the edge with 3 m/s at the crown. A page that was open while these
+params were added may still hold older values; the sliders show them.
+
 The panel's Sound folder holds the listening gain (dB over physical level, per browser, default +20) and the bed's
 level and slope params.
 

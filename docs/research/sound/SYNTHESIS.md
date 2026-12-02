@@ -55,6 +55,9 @@ CC recording; analysis only, nothing stored). L3's measurements are VERIFIED (me
   VERIFIED against ISO 9613-2 Table 2), weather gain, 256-voice pool. A7 passes to 0.01 dB, the sample and 0.006%;
   A1 281 us per quantum at 256 voices. Numbers in `docs/HARNESS.md`. Nothing new to hear until a system emits
   (M3 wires, M4 traffic).
+- **M3 built (2026-12-02):** Aeolian fence and power-line voices (A12 wire peak within 0.35%) and aspen patter per
+  bluff, as world emitters in the M2 pool. Deferred, with reasons in `docs/HARNESS.md`: string-mode lock-in, wake
+  noise, transformer hum (nothing drawn to hum). Aspen band darkened to 1.5-6 kHz after Matt's M1 note.
 - **S-A4 answered (2026-12-02):** broadband voices need a 3rd-order resonant shape (α·d grows as f², ~20 dB per
   octave skirts): an RBJ low-pass biquad with Q 1.3 (falling to 0.5 past 1.5 km) then a bilinear one-pole, fitted
   per distance, within 0.4-1 dB per octave for bands under 20-30 dB down (one-pole 7.8, two one-poles 5.0). The fit
