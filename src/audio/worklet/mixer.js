@@ -175,6 +175,12 @@ function hornChimes(id, a) {
   for (const c of out) c.h = c.h.map((h) => h / Math.sqrt(P));
   return out;
 }
+// Wingbeat buzz (kind 10, sound M6; research sound/06 B15, B18): a band-limited sawtooth at the wingbeat (rec freq)
+// whose pitch wanders as f (1 + w sin(2 pi fr t + ph)), the phase in closed form so Doppler stays exact. rec a picks
+// the insect: 0 honey bee (230 Hz, +-20 Hz at 1.2 Hz, harmonics to ~1 kHz), 1 mosquito (380 Hz, +-1.5% at 3 Hz,
+// harmonics -6 / -12 / -18 dB). Unit RMS.
+const BUZZ = [{ w: 0.087, fr: 1.2, h: [1, 0.5, 0.33, 0.25] }, { w: 0.015, fr: 3, h: [1, 0.5, 0.25, 0.125] }];
+for (const b of BUZZ) { const n = Math.sqrt(b.h.reduce((t, h) => t + h * h / 2, 0)); b.h = b.h.map((h) => h / n); }
 // Locomotive engine (kind 9, sound/05 R3): the firing frequency (rec freq) and harmonics 1-14 at k^-0.8, half-order
 // and sixth-order lines 14 dB down, and the radiator fan as noise through 250 Hz (Q 0.7) 6 dB under the stack.
 // Normalized so the record's dB is dB(A) at 1 m.
@@ -307,6 +313,15 @@ const BIRDS = [
       }
       return out;
     } },
+  // insects (M6) in the same scheduler. 9 field cricket (B16): a chirp of 4 pulses at 45 ms on a 4.7 kHz carrier,
+  // regular at (T - 5) / 8 per s (Dolbear; rec a carries the rate with S = 1), each singer its own carrier +-2%
+  { S: 1, fa: 4700, dur: 0.2, reg: true, types: [1, 1], call(r, rt) {
+      const f = 4700 * (0.98 + 0.04 * rt(1)), out = [];
+      for (let i = 0; i < 4; i++) out.push(tone(0.045 * i, [[0, f], [0.025, f]], [1, 0.05], 10 ** ((r(10 + i) - 0.5) * 0.1), { att: 0.006, rel: 0.012 }));
+      return out;
+    } },
+  { // 10 grasshopper stridulation (B17): 2-6 s phrases of 7-11 kHz band noise striated 45 per s
+    S: 8, fa: 8700, dur: 6, band: [8700, 2], call: (r) => [noise(0, 2 + 4 * r(1), 1, 0.05, 0.1, 45)] },
 ];
 for (const b of BIRDS) if (b.band) { b.bq = bandpass(b.band[0], b.band[1]); let m = 0; for (let k = 1; k < 2048; k++) m += power(b.bq, (k / 2048) * (SR / 2)); b.bu = 1 / Math.sqrt(m / 2048 / 3); }
 
@@ -455,7 +470,7 @@ class Mixer extends AudioWorkletProcessor {
       const comp = ((lx - A1.x) * Math.sin(wd) + (lz - A1.z) * Math.cos(wd)) / rhz; // +1: listener downwind
       const weather = ramp * ((comp >= 0 ? 3.5 : 7.5) * comp * Math.min(1, u10 / 5) + (sunEl < 0 ? 6 : 0));
       let db = q[8] - 20 * Math.log10(Math.max(r, 1)) - agr((hs + hl) / 2, r) + weather;
-      if (kind === 1 || kind === 3) db -= v.alpha * r; // a tonal voice loses exactly its own frequency's absorption
+      if (kind === 1 || kind === 3 || kind === 10) db -= v.alpha * r; // a tonal voice loses exactly its own frequency's absorption
       const amp = P0 * 10 ** (db / 20) * (kind === 1 ? Math.SQRT2 : kind === 2 ? Math.sqrt(3) : 1); // kind 5: bands carry the rest
       // pan by the bearing the sound arrives from, relative to where we look; sqrt 2 keeps the channel-mean power
       const th = ((Math.sin(Math.atan2(A1.x - lx, A1.z - lz) - yaw) + 1) * Math.PI) / 4;
@@ -527,7 +542,7 @@ class Mixer extends AudioWorkletProcessor {
             g += dg; gl += dgl; gr += dgr;
           }
         } else if (kind === 7) {
-          const sp = BIRDS[f | 0] ?? BIRDS[0], act = q[14], slot = sp.S / Math.max(1, q[13]), K = Math.min(8, Math.ceil(sp.dur / slot));
+          const sp = BIRDS[f | 0] ?? BIRDS[0], act = q[14], slot = sp.S / Math.max(sp.reg ? 0.25 : 1, q[13]), K = Math.min(8, Math.ceil(sp.dur / slot));
           const s = (seed * 2654435761) ^ (e.id * 40503), kab = 10 ** (-alphaDbPerM(sp.fa, tc, rh) * r / 20);
           // the notes sounding in this quantum, from the calls of the slots that can reach it
           const calls = (v.calls ??= new Map()), k1 = Math.floor(A1.we / slot), act0 = [];
@@ -538,7 +553,7 @@ class Mixer extends AudioWorkletProcessor {
               let rt = rk;
               if (sp.types) { const [a, b] = sp.types, ty = Math.floor(rs(100 + Math.floor(k / 4)) * (a + Math.floor(rs(1) * (b - a + 1)))); rt = (i) => rs(1000 + ty * 97 + i); }
               const sung = rk(0) < act && !(sp.bout && rs(500 + Math.floor(k / sp.bout)) < 0.25);
-              c = sung ? { start: k * slot + rk(999) * Math.max(slot - sp.dur, slot * 0.999), notes: sp.call(rk, rt) } : null;
+              c = sung ? { start: sp.reg ? (k + rs(7)) * slot + 0.02 * rk(999) : k * slot + rk(999) * Math.max(slot - sp.dur, slot * 0.999), notes: sp.call(rk, rt) } : null;
               calls.set(k, c);
             }
             if (c) for (const nt of c.notes) if (A1.we >= c.start + nt.t0 && A0.we < c.start + nt.t0 + nt.d) act0.push([c.start + nt.t0, nt]);
@@ -598,6 +613,17 @@ class Mixer extends AudioWorkletProcessor {
                 y += en * a;
               }
             }
+            if (!edge || (we >= on && we < off)) { const gy = g * y; L[i] += gl * gy; R[i] += gr * gy; }
+            g += dg; gl += dgl; gr += dgr;
+          }
+        } else if (kind === 10) {
+          const bz = BUZZ[q[13] | 0] ?? BUZZ[0], ph0 = TAU * rand((seed * 2654435761) ^ (e.id * 40503), 1), h = bz.h, kw = bz.w / (TAU * bz.fr);
+          let ae = A0.ae;
+          for (let i = 0; i < len; i++, we += dwe, ae += dae) {
+            const cyc = f * (ae - kw * Math.cos(TAU * bz.fr * ae + ph0)), ph = TAU * (cyc - Math.floor(cyc));
+            const s1 = Math.sin(ph), c2 = 2 * Math.cos(ph);
+            let y = h[0] * s1, sk = s1, sp0 = 0;
+            for (let m = 1; m < h.length; m++) { const sn = c2 * sk - sp0; sp0 = sk; sk = sn; y += h[m] * sn; }
             if (!edge || (we >= on && we < off)) { const gy = g * y; L[i] += gl * gy; R[i] += gr * gy; }
             g += dg; gl += dgl; gr += dgr;
           }

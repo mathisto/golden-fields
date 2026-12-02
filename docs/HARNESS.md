@@ -266,12 +266,43 @@ trains, turbines or wires) now reads LAeq 62.5 (was 65.4) with 8 kHz at 41 dB (w
 | Cars, 25 m beside track 0 (`cam -627.15, 4830`, t 140) | LAeq 82.0 dB(A); octaves relative to 1 kHz +4.2 / +1.3 / +0.8 / +0.8 / 0 / -3.3 / -8.5 / -16 | 05 R4: 82 +-3 |
 | Cars, 500 m (`cam -152, 4830`, t 160) | LAeq 65.0 | 05 R4 says 56 +-4, but that subtracts 20 lg (a point); its own line formula gives 69 before air and ground, so we keep the line |
 | Engines, 30 m, two lead units (t 126) | LAeq 87.8, LAmax 89.8 dB(A); lines 86-92 Hz | 05 R3: 86 +-3 per unit; 90 Hz |
-| Cost, G1 20 s, all sound | 78 voices 339-352 us per quantum | 800 |
-| Determinism | same hash twice (`eec605a7`) | equal |
+| Cost, G1 20 s, all sound | 339-352 us per quantum, but offline renders then kept only 64 world emitters (fixed in M6; with insects: 96 voices 394-402 us) | 800 |
+| Determinism | same hash twice (`eec605a7`, truncated; `90f7116b` after the fix) | equal |
 
 Not yet: crossing bells (no drawn signals), wheel-flat thumps, notch changes, a far-horn check at 1-5 km, the
 freight-band centroid (ours 496 Hz flat with the 63 Hz rumble we assumed; the card's 700-1,200 is UNVERIFIED), and
 Matt's ear.
+
+### Insects (sound M6, 2026-12-02)
+
+Research sound/06 B15-B18, every level UNVERIFIED. Air at the ground falls from `airTemp` by up to 10 C through the
+night (our guess), which sets the cricket rate and the gates.
+
+- **Bees** (kind 10, `buzz`): over blooming canola, the field hum as four voices 2 m out, one per quarter that is
+  canola 12 m away. Each carries the area integral L1 + 10 lg(2 pi rho ln(R / r0)) for the drawn 3 bees per 100 m2
+  out to 24 m (-1.4 dB) and follows `insects.js`'s daylight and wind gates. `beeLevel` is dB SPL at 1 m per bee,
+  default 36: the card's hole, to tune by ear.
+- **Crickets** (bird scheduler, species 9): one male per hashed 20 m cell within 45 m, 0.7 in grass and ditches, 0.1
+  in crop. Chirps of 4 pulses at 45 ms on 4.7 kHz +-2%, regular at Dolbear's (T - 5) / 8 per s with a free phase per
+  male; from sun +3 deg down, silent below 9 C; 60 dB at 1 m.
+- **Grasshoppers** (species 10): one per hashed 8 m cell within 12 m, stridulating in 2-6 s phrases of 7-11 kHz noise
+  striated 45 per s; sun above 15-25 deg and over 20 C; 50 dB at 1 m.
+- **Mosquito** (kind 10): one flier orbiting the listener at 0.5-2.5 m at dusk and dawn (sun -6 to +8), wind under
+  3 m/s, over 12 C, within 150 m of a slough; 380 Hz +2.5% per C from 23 C.
+
+Fixed in passing: offline renders (`engine.js listen`) left room for only 64 world emitters and dropped the highest
+ids. It now leaves 256.
+
+| Check (headless, M1 Max; traffic, turbines, wires, birds, trains off) | Result | Bar |
+| --- | --- | --- |
+| Night by the ditch (`cam -40, 0`, sun -12) | crickets at 1.3 chirps per s (T 15 C: 1.25), 4 pulses at 4.7 kHz, a near male over a free-running chorus; LAeq 43.9 | 06 B16: rate +-10%, carrier 4.3-5.1 kHz |
+| G1 by day, wind 1 | bee hum peaking at 223 Hz with harmonics to 1 kHz (88% of its power in 150-600 Hz by construction); grasshopper band at 8 kHz; LAeq 38.9 | 06 B15: >= 85%, 230 +-20 Hz; B17 centroid 8-9.5 kHz |
+| Dusk by the slough (`cam 760, -97`, sun 2, wind 0.8) | the mosquito's fundamental at 344 Hz (19.5 C) | 06 B18: 350-420 at 23 C |
+| Cost, G1 20 s, all sound | 96 voices 394-402 us per quantum | 800 |
+| Determinism | same hash twice (`90f7116b`) | equal |
+
+Not yet: crepitation (needs flight records), a dusk mosquito cloud bed, cricket season (the fall field cricket is a
+late-July and August sound; we sing it all July), and Matt's ear.
 
 ## What is where
 

@@ -114,7 +114,7 @@ export function createAudio(app) {
 export async function listen(app, name, { secs = 4, probe = null, kind = null, bed = true, emit = [] } = {}) {
   const frames = Math.round(secs * SR), steps = Math.ceil(frames / STEP);
   const { params, t, cam } = app.state;
-  const emitters = emit.map((e, i) => ({ id: i + 1, t, ...e })), stride = snapFloats(Math.min(512, emitters.length + 64)); // + room for the world's own
+  const emitters = emit.map((e, i) => ({ id: i + 1, t, ...e })), stride = snapFloats(Math.min(512, emitters.length + 256)); // + room for the world's own (64 dropped the highest ids)
   const timeline = new Float32Array(steps * stride);
   for (let i = 0; i < steps; i++) {
     const f = timeline.subarray(i * stride, (i + 1) * stride);

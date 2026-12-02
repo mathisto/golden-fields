@@ -32,7 +32,7 @@ export const NEAR = 4, FAR = 8, VOICES = NEAR + FAR, HEAD = 7, STRIDE = 4;
 export const EH = HEAD + VOICES * STRIDE, EHN = 16, REC = 16, MAX_REC = 512;
 export const snapFloats = (n = MAX_REC) => EH + EHN + n * REC;
 export const SNAP_FLOATS = snapFloats();
-export const EMIT_KIND = { tone: 1, noise: 2, aeolian: 3, aspen: 4, vehicle: 5, turbine: 6, bird: 7, horn: 8, loco: 9 };
+export const EMIT_KIND = { tone: 1, noise: 2, aeolian: 3, aspen: 4, vehicle: 5, turbine: 6, bird: 7, horn: 8, loco: 9, buzz: 10 };
 
 // The world's own emitters (M3), rebuilt every frame from the same fields the picture draws, in reserved id ranges
 // above anything the bridge places (ids are float32: exact below 2^24).
@@ -146,6 +146,44 @@ function worldEmitters(p, clock, cam, out, t) {
       }
     }
   }
+  // insects (M6, research sound/06 B15-B18), all UNVERIFIED in level. Air temperature at the ground falls from the
+  // afternoon's airTemp by up to 10 C through the night (our guess for a clear prairie night)
+  if (p.insects > 0.5) {
+    const e = p.sunElevation, T = p.airTemp - 10 * sm(10, -5, e), U = clock.U * windProfileCpu(p, 1.5);
+    const grassy = (x, z) => {
+      const f = fieldAtCpu(p, x, z);
+      return f.crop === NATIVE || f.crop === PASTURE || (p.road > 0.5 && Math.abs(Math.abs(roadDcpu(p, x, z)) - roadOffCpu(p)) < p.fieldEdge);
+    };
+    // bees over blooming canola: the field hum as four voices 2 m out, each a quarter of the area integral
+    // L1 + 10 lg(2 pi rho ln(R / r0)) for the drawn 3 per 100 m2 out to 24 m (-1.4 dB), present where its quarter is canola
+    const gBee = (e <= 0 ? 0 : 0.1 + 0.9 * sm(6, 22, e)) * sm(11, 8, U);
+    if (gBee > 0.01) for (let k = 0; k < 4; k++) {
+      const a = TAU * (k + 0.5) / 4, x = cam.x + 2 * Math.cos(a), z = cam.z + 2 * Math.sin(a);
+      if (fieldAtCpu(p, cam.x + 12 * Math.cos(a), cam.z + 12 * Math.sin(a)).crop !== 0) continue;
+      out.push({ id: 16.76e6 + k, kind: 'buzz', t, x, z, h: 1.2, db: p.beeLevel - 1.4 + 10 * Math.log10(gBee), freq: 230 * (0.95 + 0.1 * h01(k, 3, 911)), a: 0 });
+    }
+    // crickets at dusk and night in grass and the ditches (B16): one male per hashed 20 m cell, chirping at Dolbear's
+    // (T - 5) / 8 per s, silent below 9 C
+    const nightAct = sm(3, -3, e) * (T > 9 ? 1 : 0);
+    if (nightAct > 0) for (let i = Math.floor((cam.x - 45) / 20); i <= Math.floor((cam.x + 45) / 20); i++) for (let j = Math.floor((cam.z - 45) / 20); j <= Math.floor((cam.z + 45) / 20); j++) {
+      const r = (k) => h01(i, j, p.seed * 7919 + 500 + k), x = (i + r(1)) * 20, z = (j + r(2)) * 20;
+      if (Math.hypot(x - cam.x, z - cam.z) > 45 || r(3) >= (grassy(x, z) ? 0.7 : 0.1)) continue;
+      out.push({ id: 16.6e6 + ((Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 0) % 1e5, kind: 'bird', t, x, z, h: 0.1, db: 60, freq: 9, a: (T - 5) / 8, b: nightAct });
+    }
+    // grasshoppers stridulating by day in grass (B17): sun above 20 deg, over 20 C; one per hashed 8 m cell within 12 m
+    const dayAct = sm(15, 25, e) * (T > 20 ? 1 : 0);
+    if (dayAct > 0) for (let i = Math.floor((cam.x - 12) / 8); i <= Math.floor((cam.x + 12) / 8); i++) for (let j = Math.floor((cam.z - 12) / 8); j <= Math.floor((cam.z + 12) / 8); j++) {
+      const r = (k) => h01(i, j, p.seed * 7919 + 600 + k), x = (i + r(1)) * 8, z = (j + r(2)) * 8;
+      if (Math.hypot(x - cam.x, z - cam.z) > 12 || r(3) >= (grassy(x, z) ? 0.7 : 0.15)) continue;
+      out.push({ id: 16.7e6 + ((Math.imul(i, 83492791) ^ Math.imul(j, 2971215073)) >>> 0) % 5e4, kind: 'bird', t, x, z, h: 0.3, db: 50, freq: 10, a: 1, b: dayAct });
+    }
+    // a mosquito at dusk and dawn near a slough (B18): one whining flier orbiting the listener at 0.5-2.5 m
+    if (e > -6 && e < 8 && U < 3 && T > 12 && listSloughs(p, cam.x, cam.z, 150, sloughs).length) {
+      const th = 1.3 * t, rr = 1.5 + Math.sin(0.7 * t), dr = 0.7 * Math.cos(0.7 * t);
+      out.push({ id: 16.765e6, kind: 'buzz', t, x: cam.x + rr * Math.cos(th), z: cam.z + rr * Math.sin(th), h: 1.4,
+        vx: dr * Math.cos(th) - 1.3 * rr * Math.sin(th), vz: dr * Math.sin(th) + 1.3 * rr * Math.cos(th), db: 22, freq: 380 * (1 + 0.025 * (T - 23)), a: 1 });
+    }
+  }
   // unseen singers (M5 part 2) by habitat around the listener, perched and still: meadowlarks over grass and on the
   // highway fences, red-winged and yellow-headed blackbirds at the sloughs, killdeer anywhere open (06 B1-B3, B7)
   if (p.birds > 0.5) {
@@ -172,6 +210,7 @@ function worldEmitters(p, clock, cam, out, t) {
   return out.sort((m, n) => m.id - n.id);
 }
 const TAU = 2 * Math.PI, sloughs = [];
+const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function h01(a, b, c) {
   let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
@@ -181,7 +220,7 @@ const BIRD_R = [1500, 250, 1000, 1500, 1500], BIRD_DB = [98, 78, 78, 95, 98, 86,
 // call rate by the sun (06 Part C, design values): hawks and gulls by day; blackbirds full from dawn to midmorning,
 // a third at midday, half in the evening; ducks most at dawn and dusk; swallows chip all day
 function birdActivity(p) {
-  const e = p.sunElevation, am = ((p.sunAzimuth % 360) + 360) % 360 < 180, sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const e = p.sunElevation, am = ((p.sunAzimuth % 360) + 360) % 360 < 180;
   const bb = 0.8 * sm(-6, -2, e) * (e < 30 ? (am ? 1 : 0.5) : 0.3);
   const duck = sm(-8, -4, e) * (e < 10 ? (am ? 1 : 0.6) : 0.25);
   const lark = 0.5 * (am ? sm(-9, -4, e) * (e < 25 ? 1 : 0.2) : sm(-7, -3, e) * (e < 18 ? 0.5 : 0.2));

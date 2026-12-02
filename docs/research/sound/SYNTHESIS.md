@@ -80,6 +80,10 @@ CC recording; analysis only, nothing stored). L3's measurements are VERIFIED (me
   9-segment moving line with the bogie rhythm. Horn 108 dB(A) at 30.5 m with Doppler-exact chime lines; cars 82 dB(A)
   at 25 m. Vehicle and rail noise moved to shared octave-band tables, which fixed M4's +12 dB leak at 8 kHz.
   Deferred: crossing bells, wheel flats, notch changes.
+- **M6 built (2026-12-02):** insects from research sound/06 B15-B18: a bee hum over canola (four voices carrying the
+  area integral, `beeLevel` to tune), crickets on Dolbear's rate at dusk and night in grass, grasshopper
+  stridulation by day, a mosquito orbiting the listener at dusk near sloughs. No class x sector beds: point voices
+  near the listener cover what is audible. Deferred: crepitation, a mosquito cloud bed.
 - **S-A4 answered (2026-12-02):** broadband voices need a 3rd-order resonant shape (α·d grows as f², ~20 dB per
   octave skirts): an RBJ low-pass biquad with Q 1.3 (falling to 0.5 past 1.5 km) then a bilinear one-pole, fitted
   per distance, within 0.4-1 dB per octave for bands under 20-30 dB down (one-pole 7.8, two one-poles 5.0). The fit
