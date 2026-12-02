@@ -163,5 +163,6 @@ bound (alpha to coverage on MSAA), which is where Track E should look next.
 2. Leaf flutter at aspen's 3-5 Hz with a pixel budget (trees-near SYNTHESIS, open items); sprigs under the near
    leaves shipped late 12-02 (four per card).
 3. The shared-shading reload (1.49 s): the deferred-lite pass, Matt's call (AUTO row in DECISIONS).
-4. The ditch wildflowers, off since Matt's verdict: they need real raceme geometry before they come back.
+4. The ditch wildflowers: rebuilt late 12-02 (spikes of florets on stalks, leaf clusters, forb heads), still OFF until
+   Matt says yes (`roadFlowers` 1 to try; +0.7 ms in a ditch view when on).
 5. The diagonal road descent if Matt wants curves; soybeans for a Manitoba stretch; the grade layer.
