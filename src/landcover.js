@@ -3,12 +3,16 @@
 // split north-south (20%) or east-west (20%); each field draws a crop by weight. CPU and GPU twins (same integer
 // hash), so tiles, plants and the far shell agree. The quarters east of the highway at the origin stay canola: the
 // golden views and the pixel metric are canola views.
-import { Fn, float, int, uint, vec2, vec4, floor, select, min, abs, step, fract } from 'three/tsl';
+import { Fn, float, int, uint, vec2, vec4, floor, select, min, abs, step, fract, sin, smoothstep } from 'three/tsl';
+import { valleyCpu, valleyAt } from './valley.js';
+import { roadCenterXcpu, roadCenterX } from './road.js';
 import { hash2 } from './noise.js';
 import { hash2Node } from './noise-gpu.js';
 
 export const Q = 805; // m, a quarter section
 export const CROPS = ['canola', 'wheat', 'durum', 'lentils', 'peas', 'flax', 'pasture'];
+// cover classes the valley walls take instead of a crop (docs/research/valleys, lane 2)
+export const NATIVE = 7, WOODS = 8;
 const WEIGHTS = [0.34, 0.24, 0.14, 0.10, 0.06, 0.04, 0.08];
 const CUM = []; { let c = 0; for (const w of WEIGHTS) { c += w; CUM.push(c); } }
 const SALT = 50021;
@@ -31,7 +35,21 @@ export function fieldAtCpu(p, x, z) {
   const hero = qi >= 0 && qi <= 4 && qj >= -3 && qj <= 2;
   if (hero || r >= p.cropMix) crop = 0; // cropMix 0 = all canola; also scales how many fields leave canola
   const hs = hay(hash2(seed + 17, qi * 5 + sub, qj));
+  const cv = valleyCoverCpu(p, x, z);
+  if (cv >= 0) crop = cv;
   return { crop, edge, id: hash2(seed + 13, qi * 5 + sub, qj), hay: crop === PASTURE ? hs.state : 0, ns: hs.ns, sub };
+}
+
+// Valley walls are not cropped (lane 2: fields stop at ~8.5 deg, UNVERIFIED; slopes kept "from the plough by slope or
+// bush", OPENED): north-facing walls (south of the centerline) are aspen woods with a few grassy openings; south-
+// facing walls are native grass with wooded draws here and there. The steep band is where the valley profile P (0
+// floor .. 1 prairie) is between 4% and 96%; coulees and the road coulee fall inside it too.
+function coverPatch(x, z) { return 0.5 * Math.sin(x / 310 + z / 170) + 0.5 * Math.sin(x / 97 - z / 131); }
+export function valleyCoverCpu(p, x, z) {
+  const v = valleyCpu(p, x, z, roadCenterXcpu(p, z));
+  if (!(v.P > 0.04 && v.P < 0.96)) return -1;
+  const n = coverPatch(x, z);
+  return (v.d < 0 ? n > -0.55 : n > 0.45) ? WOODS : NATIVE;
 }
 
 // Pasture and hay (docs/research/legumes/SYNTHESIS.md, lane 2): in July a forage field is grazed pasture, standing
@@ -71,7 +89,7 @@ export function yardOfCpu(p, qi, qj) {
 
 // ---------- GPU ----------
 // vec4(crop, edge distance (m), field id hash in 0..1, 0); a WGSL function, uniforms passed in
-const fieldFn = Fn(({ xz, seed, mixAmt }) => {
+const fieldFn = Fn(({ xz, seed, mixAmt, vp, vOn, roadCx, roadOn }) => {
   const qi = int(floor(xz.x.div(Q))), qj = int(floor(xz.y.div(Q)));
   const s = seed.add(SALT);
   const m = float(hash2Node(s, qi, qj)).div(U32);
@@ -93,9 +111,15 @@ const fieldFn = Fn(({ xz, seed, mixAmt }) => {
   const hh = hash2Node(s.add(17), qi.mul(5).add(sub), qj);
   const hv = float(hh.shiftRight(uint(1))).div(2147483648);
   const st = select(hv.lessThan(0.35), float(0), select(hv.lessThan(0.5), float(1), select(hv.lessThan(0.75), float(2), float(3))));
-  const w = select(crop.equal(float(PASTURE)), st, float(0)).add(float(hh.bitAnd(uint(1))).mul(4));
-  return vec4(crop, edge, id, w);
-}, { xz: 'vec2', seed: 'int', mixAmt: 'float', return: 'vec4' });
+  // valley walls: woods or native grass instead of the crop (valleyCoverCpu)
+  const v = valleyAt({ seed, valleyZ: vp.x, valleyDepth: vp.y, valleyWidth: vp.z, valleyFloor: vp.w, valley: vOn, road: roadOn }, xz, roadCx);
+  const n = sin(xz.x.div(310).add(xz.y.div(170))).mul(0.5).add(sin(xz.x.div(97).sub(xz.y.div(131))).mul(0.5));
+  const woods = select(v.d.lessThan(0), n.greaterThan(-0.55), n.greaterThan(0.45));
+  const onWall = v.P.greaterThan(0.04).and(v.P.lessThan(0.96));
+  const cropV = select(onWall, select(woods, float(WOODS), float(NATIVE)), crop);
+  const w = select(cropV.equal(float(PASTURE)), st, float(0)).add(float(hh.bitAnd(uint(1))).mul(4));
+  return vec4(cropV, edge, id, w);
+}, { xz: 'vec2', seed: 'int', mixAmt: 'float', vp: 'vec4', vOn: 'float', roadCx: 'float', roadOn: 'float', return: 'vec4' });
 
 // Grid roads (landcover research lane 2): gravel on the section lines, north-south every mile (2 quarters) and
 // east-west every 2 miles; meters to the nearest one's centerline
@@ -141,9 +165,23 @@ export function trackDist(xz, f) {
   return abs(abs(m).sub(GAUGE / 2));
 }
 
+// Smooth valley cover for the far shell: vec2(woods 0..1, wall 0..1), the same rule as the crop override but ramped
+// over tens of meters, so the shell's woods rise in slopes instead of sawteeth between its coarse vertices
+export function valleyCoverAt(u, xz) {
+  const p = vec2(xz);
+  const v = valleyAt(u, p, roadCenterX(u, p.y));
+  const wall = smoothstep(0.02, 0.07, v.P).mul(smoothstep(0.98, 0.93, v.P));
+  const n = sin(p.x.div(310).add(p.y.div(170))).mul(0.5).add(sin(p.x.div(97).sub(p.y.div(131))).mul(0.5));
+  const woods = select(v.d.lessThan(0), smoothstep(-0.7, -0.4, n), smoothstep(0.35, 0.6, n));
+  return vec2(woods.mul(wall), wall);
+}
+
 // { crop (0 = canola), edge (m to the nearest field edge), id (0..1 per field) }
 export function fieldAt(u, xz) {
-  const f = fieldFn({ xz: vec2(xz), seed: int(u.seed), mixAmt: u.cropMix });
+  const f = fieldFn({
+    xz: vec2(xz), seed: int(u.seed), mixAmt: u.cropMix, vp: vec4(u.valleyZ, u.valleyDepth, u.valleyWidth, u.valleyFloor),
+    vOn: u.valley, roadCx: roadCenterX(u, vec2(xz).y), roadOn: u.road,
+  });
   const ns = step(4, f.w);
   return { crop: f.x, edge: f.y, id: f.z, hay: f.w.sub(ns.mul(4)), ns };
 }

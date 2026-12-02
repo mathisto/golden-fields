@@ -7,14 +7,14 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, int, uint, mix, step, clamp, dot, normalize, abs, pow, max, length, smoothstep, floor, hash, cos, sin,
-  cameraPosition, positionLocal, positionWorld, varying, color, Fn, select, fract, dFdx, dFdy,
+  cameraPosition, positionLocal, positionWorld, varying, color, Fn, select, fract, dFdx, dFdy, cross,
 } from 'three/tsl';
 import { palette } from '../palette.js';
 import { shade } from '../light.js';
 import { windAt } from '../wind.js';
 import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
-import { fieldAt, yardAt, gridDist, WINDROW, trackDist } from '../landcover.js';
+import { fieldAt, yardAt, gridDist, WINDROW, trackDist, valleyCoverAt } from '../landcover.js';
 import { gnoiseNode } from '../noise-gpu.js';
 import { sloughSD } from '../slough.js';
 
@@ -66,8 +66,12 @@ export function createCanopy(u, groundH) {
       select(fv.crop.lessThan(4.5), float(0.55), select(fv.crop.lessThan(5.5), float(0.6),
         // forage: grazed pasture 0.3 m, standing hay 0.55 m, cut fields a stubble of 0.08 m
         select(fv.hay.lessThan(0.5), float(0.3), select(fv.hay.lessThan(1.5), float(0.55), float(0.08))))))));
+  // valley cover (landcover.js): native grass, and woods as a crown layer ~11 m up with a lumpy top
+  const woodsH = gnoiseNode(int(u.seed).add(707), xz.div(22)).mul(0.25).add(gnoiseNode(int(u.seed).add(709), xz.div(7)).mul(0.1)).add(1).mul(11);
+  const vc = valleyCoverAt(u, xz);
+  const cropHV = mix(mix(cropH, float(0.35), vc.y), woodsH, vc.x);
   // (grid roads keep the shell's height and only change its color: lowering it per vertex smears into sawteeth)
-  const y = H(xz).add(cropH);
+  const y = H(xz).add(cropHV);
   mat.positionNode = vec3(xz.x, y, xz.y);
   const dx = H(xz.add(vec2(e, 0))).sub(H(xz.sub(vec2(e, 0))));
   const dz = H(xz.add(vec2(0, e))).sub(H(xz.sub(vec2(0, e))));
@@ -77,6 +81,7 @@ export function createCanopy(u, groundH) {
   const cWheat = color(palette.cropWheat), cDurum = color(palette.cropDurum), cLentils = color(palette.cropLentils);
   const cPeas = color(palette.cropPeas), cFlax = color(palette.cropFlax), cPasture = color(palette.cropPasture);
   const cWeed = color(palette.ditchGreen);
+  const cNative = color(palette.nativeGrass), cWoods = color(palette.aspenLeaf);
   const cFlaxBloom = color(palette.flaxBloom).mul(vec3(0.82, 0.92, 1.25)); // seen massed, the bloom reads more saturated
   const cHayStanding = color(palette.hayStanding), cStubble = color(palette.hayStubble), cWindrow = color(palette.hayWindrow);
   const cGravel = color(palette.gravel);
@@ -117,6 +122,14 @@ export function createCanopy(u, groundH) {
     const flaxC = mix(cFlax, cFlaxBloom, u.flaxBloom.mul(mix(0.15, 0.45, pow(grazing, 2))).mul(mix(0.6, 1.4, hv)));
     let cropC = cWheat.mul(pick(1)).add(cDurum.mul(pick(2))).add(cLentils.mul(pick(3))).add(cPeas.mul(pick(4)))
       .add(flaxC.mul(pick(5))).add(hayC.mul(pick(6)));
+    // valley cover, smooth (the same masks that raise the woods in the vertex stage)
+    const vcf = valleyCoverAt(u, p.xz);
+    // woods: as the bluff shells do it, a canopy seen from outside is mostly shadowed leaves (bluffValue); crowns
+    // ~5 m across catch light with dark gaps between them, and big lumps tint whole groups
+    const crown = gnoiseNode(int(u.seed).add(711), p.xz.div(4.5)).mul(0.6).add(gnoiseNode(int(u.seed).add(713), p.xz.div(1.7)).mul(0.25));
+    const lumpT = gnoiseNode(int(u.seed).add(707), p.xz.div(22));
+    const woodsC = cWoods.mul(u.bluffValue).mul(mix(0.55, 1.35, crown.mul(0.5).add(0.5))).mul(mix(0.8, 1.15, lumpT.mul(0.5).add(0.5)));
+    cropC = mix(mix(cropC, cNative, vcf.y), woodsC, vcf.x);
     // windrows: 1.5 m ribbons of drying hay every WINDROW m along the field (headlands left clear), band-limited
     // like the tramlines; far away they average to their area share. Baled fields keep a faint trace of them.
     const sW = select(f.ns.greaterThan(0.5), p.x, p.z).div(WINDROW);
@@ -132,10 +145,10 @@ export function createCanopy(u, groundH) {
     const dm = abs(fract(s).sub(0.5)).mul(24); // meters from the line's center
     const fw = abs(dFdx(s)).add(abs(dFdy(s))).mul(24); // meters per pixel along the row coordinate
     const tram = smoothstep(float(0.4).add(fw), float(0.4), dm).mul(clamp(float(1).sub(fw.div(4)), 0, 1)).mul(0.35)
-      .mul(float(1).sub(pick(6))); // no sprayer tramlines in forage
+      .mul(float(1).sub(pick(6)).sub(pick(7)).sub(pick(8))); // no sprayer tramlines in forage, grass or woods
     // weedy, darker edge band along field boundaries (hides the hand-off, lane 3)
     const fwE = abs(dFdx(f.edge)).add(abs(dFdy(f.edge)));
-    const weed = smoothstep(float(2).add(fwE), float(0.5), f.edge).mul(clamp(float(1).sub(fwE.div(6)), 0, 1));
+    const weed = smoothstep(float(2).add(fwE), float(0.5), f.edge).mul(clamp(float(1).sub(fwE.div(6)), 0, 1)).mul(float(1).sub(pick(7)).sub(pick(8)));
     // life in the carpet: fine mottling (faded with distance), the heads' pale sheen at grazing angles (cereals and
     // flax), and the shared wind's lean, so gusts sweep through every crop as they do through the canola
     // smooth two-scale mottling (gradient noise; hashed cells read as tiles up close)
@@ -153,7 +166,9 @@ export function createCanopy(u, groundH) {
     let c0 = select(f.crop.lessThan(0.5), canolaC, otherC);
     c0 = mix(c0, cWeed.mul(mot), ditchM);
     c0 = mix(c0, cGravel.mul(mot), gravelM);
-    return shade(u, c0, N, p);
+    const nF = normalize(cross(dFdx(p), dFdy(p)));
+    const nWoods = normalize(mix(select(nF.y.lessThan(0), nF.negate(), nF), vec3(0, 1, 0), 0.35));
+    return shade(u, c0, normalize(mix(N, nWoods, vcf.x.mul(0.8))), p, { translucent: vcf.x.mul(0.25) });
   })();
   // no canopy over the road and its ditch
   // canola fields: no shell inside `inner`, where the plants stand (other crops cover the near ground)
