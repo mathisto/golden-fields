@@ -149,6 +149,24 @@ export function placeTurbines(p, cx, cz, out, lit = null) {
   return n;
 }
 
+// rotor speed from the wind at hub height (shared profile), low-passed by rotor inertia (tau 15 s): the slow pulses
+// of the wind clock pass through scaled down, gusts do not. The angle is integrated in closed form, so it is
+// continuous and stateless (docs/research/wind/SYNTHESIS.md, R1). Turbine i's angle is angle + 2 pi phase_i (out[o + 3]);
+// sound (scene.js) locks the blade-pass swish to it.
+export function rotorCpu(p, t) {
+  const uHub = p.windSpeed * windProfileCpu(p, p.hubHeight);
+  const rpmOf = (U) => {
+    if (U < 3 || U > 25) return 0;
+    const lin = (p.tsr * U * 60) / (Math.PI * p.rotorDiameter);
+    return lin / Math.pow(1 + Math.pow(lin / p.maxRpm, 6), 1 / 6); // smooth knee into the rated cap
+  };
+  const rpm0 = rpmOf(uHub);
+  const slope = (rpmOf(uHub * 1.01) - rpmOf(uHub * 0.99)) / (uHub * 0.02); // rpm per m/s
+  const clk = windClock(p, t, 15);
+  return { rpm: rpm0 + slope * uHub * clk.mod, hubWind: uHub * (1 + clk.mod),
+    angle: ((Math.PI * 2) / 60 * (rpm0 * t + slope * uHub * clk.dmod)) % (Math.PI * 2) };
+}
+
 // ---------- rendering ----------
 export function createTurbines(u) {
   const group = new THREE.Group();
@@ -203,23 +221,10 @@ export function createTurbines(u) {
       body.geometry = bodyGeo = bodyGeometry(p.hubHeight);
       rotor.geometry = rotorGeo = rotorGeometry(p.rotorDiameter);
     }
-    // rotor speed from the wind at hub height (shared profile), low-passed by rotor inertia (tau 15 s): the slow
-    // pulses of the wind clock pass through scaled down, gusts do not. The angle is integrated in closed form,
-    // so it is continuous and stateless (docs/research/wind/SYNTHESIS.md, R1).
-    const prof = windProfileCpu(p, p.hubHeight);
-    const uHub = p.windSpeed * prof;
-    const rpmOf = (U) => {
-      if (U < 3 || U > 25) return 0;
-      const lin = (p.tsr * U * 60) / (Math.PI * p.rotorDiameter);
-      return lin / Math.pow(1 + Math.pow(lin / p.maxRpm, 6), 1 / 6); // smooth knee into the rated cap
-    };
-    const rpm0 = rpmOf(uHub);
-    const slope = (rpmOf(uHub * 1.01) - rpmOf(uHub * 0.99)) / (uHub * 0.02); // rpm per m/s
-    const clk = windClock(p, t, 15);
-    const rpm = rpm0 + slope * uHub * clk.mod;
-    stats.rpm = +rpm.toFixed(2);
-    stats.hubWind = +(uHub * (1 + clk.mod)).toFixed(2);
-    u.rotorAngle.value = ((Math.PI * 2) / 60 * (rpm0 * t + slope * uHub * clk.dmod)) % (Math.PI * 2);
+    const r = rotorCpu(p, t);
+    stats.rpm = +r.rpm.toFixed(2);
+    stats.hubWind = +r.hubWind.toFixed(2);
+    u.rotorAngle.value = r.angle;
     group.visible = p.turbines > 0.5;
   }
 

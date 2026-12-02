@@ -91,6 +91,7 @@ export const DEFAULTS = {
   rustleSlope: 0.5,
   // air for sound: absorption (ISO 9613-1), the speed of sound (AUTO: a July afternoon)
   wireLevel: 40, // dB SPL at 1 m from a fence strand with 5 m/s across it (UNVERIFIED, by ear); power lines follow
+  turbineLevel: 104, // dB(A) sound power of one turbine at rated speed (2 MW class, Vestas V90 spec via L4 §6)
   trafficLevel: 0, // dB trim on every vehicle's CNOSSOS-EU sound power (0 = the published table)
   aspenLevel: 30, // dB SPL at a bluff's edge with 3 m/s at the crown (UNVERIFIED; set near Matt's wind bed)
   airTemp: 25, // C

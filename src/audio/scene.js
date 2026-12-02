@@ -22,12 +22,13 @@ import { roadDcpu, roadOffCpu, roadCenterXcpu, XS, groundYcpu } from '../road.js
 import { fenceSidesCpu } from '../roadside.js';
 import { listBluffs } from '../bluff.js';
 import { vehicleSources } from '../cars.js';
+import { placeTurbines, rotorCpu, MAX_TURBINES } from '../turbines.js';
 
 export const NEAR = 4, FAR = 8, VOICES = NEAR + FAR, HEAD = 7, STRIDE = 4;
 export const EH = HEAD + VOICES * STRIDE, EHN = 16, REC = 16, MAX_REC = 512;
 export const snapFloats = (n = MAX_REC) => EH + EHN + n * REC;
 export const SNAP_FLOATS = snapFloats();
-export const EMIT_KIND = { tone: 1, noise: 2, aeolian: 3, aspen: 4, vehicle: 5 };
+export const EMIT_KIND = { tone: 1, noise: 2, aeolian: 3, aspen: 4, vehicle: 5, turbine: 6 };
 
 // The world's own emitters (M3), rebuilt every frame from the same fields the picture draws, in reserved id ranges
 // above anything the bridge places (ids are float32: exact below 2^24).
@@ -71,9 +72,23 @@ function worldEmitters(p, clock, cam, out, t) {
   // km/h, a = class: 1 light, 3 heavy, +10 on gravel), so db is only the trafficLevel trim
   if (p.traffic > 0.5) for (const v of vehicleSources(p, t, cam.x, cam.z, R_TRAFFIC))
     out.push({ id: v.id, kind: 'vehicle', t, x: v.x, z: v.z, vx: v.vx, vz: v.vz, h: v.heavy ? 0.75 : 0.3, db: p.trafficLevel, freq: v.kmh, a: (v.heavy ? 3 : 1) + (v.gravel ? 10 : 0) });
+  // turbines (M8): each within 3 km is a broadband voice at the hub (2 MW class, 104 dB(A) sound power, L4 §6:
+  // trailing-edge noise 250 Hz-2 kHz), amplitude modulated at the blade-pass rate locked to the drawn rotor (three
+  // blades: 3 x its angle); depth 2.6 dB by day, up to 5 dB once the sun is down (a stable atmosphere, L4 §6)
+  if (p.turbines > 0.5) {
+    const key = [Math.round(cam.x / 250), Math.round(cam.z / 250), p.seed, p.rotorDiameter, p.farmDir, p.farmCover, p.farmScale, p.road, p.roadX, p.roadCurve].join('|');
+    if (key !== turb.key) { turb.key = key; turb.n = placeTurbines({ ...p, turbineRange: R_TURBINE + 400 }, Math.round(cam.x / 250) * 250, Math.round(cam.z / 250) * 250, turb.arr); }
+    const r = rotorCpu(p, t), w = (3 * r.rpm * 2 * Math.PI) / 60, m = p.sunElevation < 0 ? 0.28 : 0.15;
+    if (r.rpm > 0) for (let i = 0; i < turb.n; i++) {
+      const o = i * 4, x = turb.arr[o], z = turb.arr[o + 2];
+      if (Math.hypot(x - cam.x, z - cam.z) > R_TURBINE) continue;
+      out.push({ id: 5e6 + i, kind: 'turbine', t, x, z, h: p.hubHeight, db: p.turbineLevel - 11 + 2 + 20 * Math.log10(Math.max(r.rpm, 0.1) / p.maxRpm) * 2.5,
+        freq: w, a: (3 * (r.angle + turb.arr[o + 3] * Math.PI * 2)) % (Math.PI * 2), b: m });
+    }
+  }
   return out.sort((m, n) => m.id - n.id);
 }
-const R_TRAFFIC = 3000;
+const R_TRAFFIC = 3000, R_TURBINE = 3000, turb = { key: '', n: 0, arr: new Float32Array(MAX_TURBINES * 4) };
 export const STEP = 768; // offline snapshot step, frames (16 ms at 48 kHz, six render quanta)
 const R_NEAR = 3, R_FAR = 25; // where each ring samples wind and cover, m
 const R0 = 0.6, R1 = 8, R2 = 200; // nearest plant, near/far split, edge of the far field (m)
@@ -146,7 +161,7 @@ export function writeScene(f32, p, t, cam, force = null, placed = [], world = tr
   for (let i = 0; i < n; i++) {
     const e = emitters[i], dt = t - (e.t ?? 0), x = e.x + (e.vx ?? 0) * dt, z = e.z + (e.vz ?? 0) * dt, hs = e.h ?? 1;
     f32.set([e.id, EMIT_KIND[e.kind] ?? 1, x, groundYcpu(p, x, z) + hs, z, e.vx ?? 0, 0, e.vz ?? 0, e.db, e.freq ?? 1000,
-      (e.on ?? -1e9) - t, (e.off ?? 1e9) - t, hs, e.a ?? 0], EH + EHN + i * REC);
+      (e.on ?? -1e9) - t, (e.off ?? 1e9) - t, hs, e.a ?? 0, e.b ?? 0], EH + EHN + i * REC);
   }
   return snapFloats(n);
 }

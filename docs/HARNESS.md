@@ -158,7 +158,7 @@ transformer is drawn; it waits for a yard pole). Levels are UNVERIFIED and in th
 1 m with 5 m/s across, `aspenLevel` 30 dB at the edge with 3 m/s at the crown. A page that was open while these
 params were added may still hold older values; the sliders show them.
 
-### Traffic (sound M4, 2026-12-03)
+### Traffic (sound M4, 2026-12-02)
 
 Every vehicle within 3 km is a kind-5 voice (`vehicle`): its record carries speed (km/h, as `freq`) and class (`a`:
 1 light, 3 heavy, +10 on gravel); the mixer evaluates CNOSSOS-EU Table F-1 into four exact-power noise bands, each with
@@ -181,6 +181,26 @@ Gotchas: `URL` does not exist in the worklet scope (parse `import.meta.url` with
 name throws inside the worklet while `addModule` resolves, so the name carries the version; Vite drops a module's
 `import.meta.hot.on` listeners when the module re-executes, so register them at module level, never behind a
 window guard; `touch` does not trigger Vite (it compares content).
+
+### Turbines (sound M8, 2026-12-02)
+
+Every turbine within 3 km is a kind-6 voice (`turbine`) at hub height: 104 dB(A) sound power (`turbineLevel`, a
+V90-class 2 MW) in a 600 Hz band (Q 0.6, trailing-edge noise 250 Hz-2 kHz), falling as 50 lg(rpm / maxRpm) below
+rated. The mixer multiplies it by 1 + m sin(phase + w t), with w = 3 x rpm (blade pass) and the phase taken from the
+drawn rotor's angle (`rotorCpu` in `turbines.js`, shared with the renderer), so the swish is locked to the blades on
+screen. m is 0.15 by day (2.6 dB) and 0.28 once the sun is down (5 dB, a stable atmosphere). Placement is cached
+per 250 m of camera travel.
+
+| Check (headless, M1 Max) | Result | Bar |
+| --- | --- | --- |
+| 300 m from the nearest turbine to G1 (-1473, 1746), wind 6 | LAeq 45.2, LAmax 46.8 dB(A), peak octave 1 kHz | Health Canada: up to 46 at homes |
+| Swish rate | envelope period 1.83 s = 3 x 10.9 rpm / 60 | locked to the rotor |
+| Swish depth (day) | 3.2 dB p5-p95 of the 50 ms envelope | 2-3 dB (L4 section 6) |
+| G1 (2.3 km) | LAeq 12 dB(A) | below the wind bed |
+| Cost, 3 turbine voices | 16 us per quantum | 800 |
+
+Deferred: per-turbine rpm detuning (the renderer turns every rotor at one rpm; a farm beat needs both), the random
+thump, the infrasound floor.
 
 ## What is where
 
@@ -356,7 +376,7 @@ cloud weather map re-centers every 8 km of drift.
   `atmosphere.js`, `clouds.js` shadow) changes every material's text and recompiles all 25: 3-6 s. Measured
   2026-12-02. Making `windAt` an Fn layout did not shrink the shaders (the aspen size is its own geometry code) and
   was reverted.
-- **Hot-reload cache (2026-12-03 run).** `src/hot.js` caches every system across reloads, keyed by its factory
+- **Hot-reload cache (2026-12-02 run).** `src/hot.js` caches every system across reloads, keyed by its factory
   function (new exactly when its module or anything it imports re-executes) and by the shared objects it holds
   (`u`, `u.atmo`, `u.clouds`). `u` persists on `window.__fieldsU`. Ownership is counted, so the old world never
   disposes what the new one reuses. Measured: an edit to `world.js` 86 ms, `cars.js` 117 ms, `trees.js` 171 ms
@@ -424,7 +444,7 @@ cloud weather map re-centers every 8 km of drift.
 - A JavaScript `-node.x` is NaN in WGSL (an invalid pipeline, and the frame silently stops updating). Use
   `.negate()`. The console shows it; `shaderErrors` may not if it was cleared.
 
-## Gold metric against the photos (track E, 2026-12-03)
+## Gold metric against the photos (track E, 2026-12-02)
 
 G2 (far band, eye 1.35 m) at sun 35 deg, after sky, clouds, land cover and the divided highway. Boxes take band
 interiors, as the photo crops in `src/metric.js` do (a box that clips the horizon picks up sky and read 0.75):

@@ -134,6 +134,12 @@ function vehicleBands(cls, kmh) { // Pa^2 at 1 m per band (flat), and the tone's
 }
 const TONE_H = [[1, 0.55], [2, 0.3], [3, 0.15]]; // firing harmonics' power shares
 
+// Turbine voice (kind 6, sound M8): broadband trailing-edge noise, 250 Hz-2 kHz peaking near 600 Hz (L4 §6), exact
+// power through a two-octave band-pass, times the blade-pass swish 1 + m sin(phase) at emission time (phase = rec a
+// + rec freq x (t_e - t_snap)), normalized so the modulation keeps the mean level. Absorbed at 600 Hz.
+const TB_F = 600, TB_Q = bandpass(TB_F, 0.6);
+const TB_U = (() => { let m = 0; for (let k = 1; k < 2048; k++) m += power(TB_Q, (k / 2048) * (SR / 2)); return 1 / Math.sqrt(m / 2048 / 3); })();
+
 class Voice { // one noise voice: two biquads of state, glided level, pan angle and low-pass multiplier
   constructor(k) { this.k = k; this.z = new Float64Array(8); this.lev = 0; this.th = Math.PI / 4; this.m = 0; this.kind = -1; this.l = null; }
 }
@@ -341,6 +347,15 @@ class Mixer extends AudioWorkletProcessor {
             g += dg; gl += dgl; gr += dgr;
           }
           v.env = env;
+        } else if (kind === 6) {
+          const s = (seed * 2654435761) ^ (e.id * 40503), z = (v.z ??= new Float64Array(4)), m = q[14];
+          const k = TB_U * 10 ** (-alphaDbPerM(TB_F, tc, rh) * r / 20) / Math.sqrt(1 + (m * m) / 2), a0p = q[13], wbp = q[9];
+          let ae = A0.ae;
+          for (let i = 0; i < len; i++, we += dwe, ae += dae) {
+            const y = k * bq(TB_Q, z, 0, rand(s, Math.floor(ae * SR) | 0) * 2 - 1) * (1 + m * Math.sin(a0p + wbp * (we - tSnap)));
+            if (!edge || (we >= on && we < off)) { const gy = g * y; L[i] += gl * gy; R[i] += gr * gy; }
+            g += dg; gl += dgl; gr += dgr;
+          }
         } else if (kind === 5) {
           if (v.vk !== f || v.vc !== q[13]) { v.vk = f; v.vc = q[13]; v.vb = vehicleBands(q[13], f); }
           if (v.vr !== r || v.vtc !== tc || v.vrh !== rh) { // per-band air absorption at this distance

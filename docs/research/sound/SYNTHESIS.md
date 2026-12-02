@@ -58,13 +58,17 @@ CC recording; analysis only, nothing stored). L3's measurements are VERIFIED (me
 - **M3 built (2026-12-02):** Aeolian fence and power-line voices (A12 wire peak within 0.35%) and aspen patter per
   bluff, as world emitters in the M2 pool. Deferred, with reasons in `docs/HARNESS.md`: string-mode lock-in, wake
   noise, transformer hum (nothing drawn to hum). Aspen band darkened to 1.5-6 kHz after Matt's M1 note.
-- **M4 built (2026-12-03):** every vehicle within 3 km (highway and grid roads, `vehicleSources` in `cars.js`) is a
+- **M4 built (2026-12-02):** every vehicle within 3 km (highway and grid roads, `vehicleSources` in `cars.js`) is a
   point voice whose spectrum the mixer builds from CNOSSOS-EU Table F-1 at its class and speed: four noise bands
   (63-250, 500, 1-2k, 4-8k) with exact power, each absorbed at its own frequency (the far roar keeps its lows), plus a
   diesel firing tone (rpm / 20, three harmonics) carved from a heavy vehicle's low band; gravel +4 dB above 1 kHz.
   A truck pass-by ~20 m from the lane peaks at 80 dB(A) (research: ~78-80); a receding car falls 57 to 45 dB in 25 s.
   No separate roar bed: distant vehicles are voices too (27 in range at the ditch view, 126-270 us per quantum).
   Deferred: tire directivity (front bias), engine brakes, rumble strips, the listener's own car when riding.
+- **M8 built (2026-12-02):** every turbine within 3 km is a hub-height voice, 104 dB(A) in a 600 Hz band, amplitude
+  modulated at blade pass with its phase from the drawn rotor (`rotorCpu`, shared with the renderer); depth 2.6 dB
+  by day, 5 dB after sunset. 45 dB(A) at 300 m (Health Canada: up to 46 at homes); swish period 1.83 s at 11 rpm.
+  No farm bed: the 3 km voices cover it (12 dB(A) at 3 km). Deferred: per-rotor detuning, random thump.
 - **S-A4 answered (2026-12-02):** broadband voices need a 3rd-order resonant shape (α·d grows as f², ~20 dB per
   octave skirts): an RBJ low-pass biquad with Q 1.3 (falling to 0.5 past 1.5 km) then a bilinear one-pole, fitted
   per distance, within 0.4-1 dB per octave for bands under 20-30 dB down (one-pole 7.8, two one-poles 5.0). The fit
