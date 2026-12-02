@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, int, sin, cos, mix, max, min, normalize, cross, length, smoothstep, select, step, sqrt,
-  hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, dot,
+  hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, dot, If, varyingProperty,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
@@ -27,53 +27,63 @@ export function createCereal(u, groundH) {
   const cx = int(floor(u.cerealX0.div(CELL).add(0.5))).add(ix), cz = int(floor(u.cerealZ0.div(CELL).add(0.5))).add(iz);
   const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
   const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
-  const f = fieldAt(u, xz);
-  const kindOk = step(0.5, f.crop).mul(step(f.crop, 2.5)).add(step(4.5, f.crop).mul(step(f.crop, 5.5))); // cereals, flax
-  const isFlax = step(4.5, f.crop);
   const dist = length(xz.sub(u.camPos.xz));
   const keep = select(dist.lessThan(10), float(1), select(dist.lessThan(20), float(0.5), float(0.25)));
-  const clear = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(yardAt(u, xz).lessThan(0.5))
-    .and(gridDist(xz).greaterThan(10.5)); // (stems inside a bluff stand under its shell: no test needed)
-  const alive = kindOk.greaterThan(0.5).and(hk(3).lessThan(keep)).and(dist.lessThan(30)).and(clear)
-    .and(u.cereal.greaterThan(0.5));
+  // the cheap tests first; the field lookup, the ground, the wind and the stem only for cells that pass them (every
+  // one of the 160k cells ran the whole shader, field lookup included, even in a view with no cereal at all)
+  const pre = hk(3).lessThan(keep).and(dist.lessThan(30)).and(u.cereal.greaterThan(0.5));
   const widen = sqrt(float(1).div(keep));
-  const g = groundH(xz);
-
-  // stem within the cell
   const vid = vertexIndex.toUint();
   const s = vid.div(uint(VPS)), v = vid.mod(uint(VPS));
   const t = float(v.div(uint(2))).div(SEG);
   const sideW = float(v.mod(uint(2))).mul(2).sub(1);
-  const hs = (salt) => hash(uint(cx).mul(2654435761).bitXor(uint(cz).mul(40503)).bitXor(s.mul(97)).add(uint(salt)));
-  const off = vec2(hs(1).sub(0.5), hs(2).sub(0.5)).mul(CELL);
-  // crop top: wheat ~0.95 m, flax ~0.6 m; the shell sits at 0.85 / 0.6; draw the top 0.3 m
-  // toward the edge of the grid the stems sink into the shell, so there is no band where they end
-  const sink = smoothstep(18, 30, dist).mul(0.34);
-  const top = mix(float(0.88), float(1.06), hs(3)).mul(mix(1, 0.7, isFlax)).sub(sink);
-  const y0 = top.sub(0.32);
-  const w = windAt(u, xz, { h: 1.0, bands: 2 });
-  const wdir = vec3(w.dir.x, 0, w.dir.y);
-  const bend = min(w.speed.mul(w.speed).mul(0.008), 0.35).add(sin(u.time.mul(mix(1.6, 2.4, hs(4))).add(hs(5).mul(6.28))).mul(0.02));
-  const lean = vec3(hs(6).sub(0.5), 0, hs(7).sub(0.5)).mul(0.12).add(wdir.mul(bend));
-  const base = vec3(xz.x.add(off.x), g.add(y0), xz.y.add(off.y));
-  const L = top.sub(y0);
-  const p = base.add(vec3(0, L.mul(t), 0)).add(lean.mul(L.mul(t).mul(t).mul(1.5)));
-  const tangent = normalize(vec3(0, 1, 0).add(lean.mul(t.mul(3))));
-  const toCam = cameraPosition.sub(p);
-  const perp = normalize(cross(tangent, toCam));
-  // the head: the top third is a spike ~1.4 cm wide (flax: a small boll cluster); the stem below is thin
   const head = step(0.6, t);
-  const pxW = length(toCam).mul(0.0006);
-  // flax in bloom: about two stems in three carry an open flower (15-25 mm across, lane 2) instead of a boll
-  const bloomPick = hs(8);
-  const flower = isFlax.mul(step(bloomPick, 0.65)).mul(u.flaxBloom);
-  // the flower is a cap at the very tip: only the top vertex widens (to ~2.5 cm), so it reads as a blue dot on a stalk
-  const wid = max(mix(float(0.0035), float(0.014), head).mul(float(1).add(flower.mul(step(0.99, t)).mul(1.4))).mul(widen), pxW)
-    .mul(float(1).sub(t.mul(0.25)));
-  mat.positionNode = select(alive, p.add(perp.mul(sideW.mul(wid))), vec3(0, -10000, 0));
+  const vFlaxP = varyingProperty('float', 'vCerFlax'), vCropP = varyingProperty('float', 'vCerCrop');
+  const vFlowerP = varyingProperty('float', 'vCerFlower'), vNP = varyingProperty('vec3', 'vCerN');
+  mat.positionNode = Fn(() => {
+    const out = vec3(0, -10000, 0).toVar();
+    If(pre, () => {
+      const f = fieldAt(u, xz);
+      const kindOk = step(0.5, f.crop).mul(step(f.crop, 2.5)).add(step(4.5, f.crop).mul(step(f.crop, 5.5))); // cereals, flax
+      const isFlax = step(4.5, f.crop);
+      const clear = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(yardAt(u, xz).lessThan(0.5))
+        .and(gridDist(xz).greaterThan(10.5)); // (stems inside a bluff stand under its shell: no test needed)
+      If(kindOk.greaterThan(0.5).and(clear), () => {
+        const g = groundH(xz);
+        const hs = (salt) => hash(uint(cx).mul(2654435761).bitXor(uint(cz).mul(40503)).bitXor(s.mul(97)).add(uint(salt)));
+        const off = vec2(hs(1).sub(0.5), hs(2).sub(0.5)).mul(CELL);
+        // crop top: wheat ~0.95 m, flax ~0.6 m; the shell sits at 0.85 / 0.6; draw the top 0.3 m
+        // toward the edge of the grid the stems sink into the shell, so there is no band where they end
+        const sink = smoothstep(18, 30, dist).mul(0.34);
+        const top = mix(float(0.88), float(1.06), hs(3)).mul(mix(1, 0.7, isFlax)).sub(sink);
+        const y0 = top.sub(0.32);
+        const w = windAt(u, xz, { h: 1.0, bands: 2 });
+        const wdir = vec3(w.dir.x, 0, w.dir.y);
+        const bend = min(w.speed.mul(w.speed).mul(0.008), 0.35).add(sin(u.time.mul(mix(1.6, 2.4, hs(4))).add(hs(5).mul(6.28))).mul(0.02));
+        const lean = vec3(hs(6).sub(0.5), 0, hs(7).sub(0.5)).mul(0.12).add(wdir.mul(bend));
+        const base = vec3(xz.x.add(off.x), g.add(y0), xz.y.add(off.y));
+        const L = top.sub(y0);
+        const p = base.add(vec3(0, L.mul(t), 0)).add(lean.mul(L.mul(t).mul(t).mul(1.5)));
+        const tangent = normalize(vec3(0, 1, 0).add(lean.mul(t.mul(3))));
+        const toCam = cameraPosition.sub(p);
+        const perp = normalize(cross(tangent, toCam));
+        // the head: the top third is a spike ~1.4 cm wide (flax: a small boll cluster); the stem below is thin
+        const pxW = length(toCam).mul(0.0006);
+        // flax in bloom: about two stems in three carry an open flower (15-25 mm across, lane 2) instead of a boll
+        const flower = isFlax.mul(step(hs(8), 0.65)).mul(u.flaxBloom);
+        // the flower is a cap at the very tip: only the top vertex widens (to ~2.5 cm), so it reads as a blue dot on a stalk
+        const wid = max(mix(float(0.0035), float(0.014), head).mul(float(1).add(flower.mul(step(0.99, t)).mul(1.4))).mul(widen), pxW)
+          .mul(float(1).sub(t.mul(0.25)));
+        out.assign(p.add(perp.mul(sideW.mul(wid))));
+        vFlaxP.assign(isFlax); vCropP.assign(f.crop); vFlowerP.assign(flower);
+        vNP.assign(normalize(cross(perp, tangent).add(perp.mul(sideW).mul(0.5))));
+      });
+    });
+    return out;
+  })();
 
-  const vHead = varying(head), vFlax = varying(isFlax), vCrop = varying(f.crop), vT = varying(t), vFlower = varying(flower);
-  const vN = varying(normalize(cross(perp, tangent).add(perp.mul(sideW).mul(0.5))));
+  const vHead = varying(head), vFlax = vFlaxP, vCrop = vCropP, vT = varying(t), vFlower = vFlowerP;
+  const vN = vNP;
   const stemC = color(palette.cropWheat), cBloom = color(palette.flaxBloom);
   mat.colorNode = Fn(() => {
     const N0 = normalize(vN);
