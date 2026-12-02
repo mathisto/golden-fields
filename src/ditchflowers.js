@@ -10,7 +10,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, int, sin, cos, mix, max, min, normalize, cross, dot, length, smoothstep, select, step, hash,
-  vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, fract, abs, Discard, If, uniform,
+  vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, fract, abs, Discard, If, uniform, fwidth,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { windAt } from './wind.js';
@@ -20,7 +20,8 @@ const CELL = 0.6;
 const NA = 500; // along the road (300 m)
 const NX = 16; // across one verge (9.6 m: from the mown strip to the crop)
 const D0 = XS.gravelEnd + 3.6; // the mown strip ends ~4 m past the shoulder (lane 2, VERIFIED schedule)
-const VPP = 16; // verts per plant: a stem strip (8) and two head cards (4 each)
+const NC = 14; // small cards per plant: 4 leaf clusters, then flower spikes (racemes) or heads
+const VPP = 8 + NC * 4; // verts per plant: a stem strip (8) and NC cards (4 each)
 
 export function createDitchFlowers(u, groundH) {
   u.flowerZ0 ??= uniform(0);
@@ -70,64 +71,98 @@ export function createDitchFlowers(u, groundH) {
   // the plant's sway: the shared wind at the head
   const w = windAt(u, xz, { h: 1.0 });
   const sway = vec3(w.dir.x, 0, w.dir.y).mul(min(w.speed.mul(w.speed).mul(0.004), 0.25).add(sin(u.time.mul(1.7).add(hk(9).mul(6.28))).mul(0.03))).mul(H);
-  // vertices: 0-7 the stem (4 rows x 2), 8-11 head card A, 12-15 head card B
+  // vertices: 0-7 the stem (4 rows x 2), then NC small cards: 0-3 leaf clusters low on the plant, the rest flowers.
+  // Sweet clover is a bushy plant of many slender spikes (racemes ~7 cm by 1 cm of tiny florets) on branching stems;
+  // two big crossed head cards read as floating yellow blocks up close (Matt, 2026-12-02). Alfalfa: short purple
+  // clusters; the forbs: one round head each.
   const vid = vertexIndex.toUint();
   const isStem = vid.lessThan(uint(8));
   const row = float(vid.div(uint(2))).div(3), sw = float(vid.mod(uint(2))).mul(2).sub(1);
   const toCam = normalize(cameraPosition.sub(root));
   const perpS = normalize(vec3(toCam.z.negate(), 0, toCam.x));
-  const stemTop = H.sub(headH.mul(0.6));
-  const stemP = root.add(vec3(0, stemTop.mul(row), 0)).add(sway.mul(row.mul(row))).add(perpS.mul(sw.mul(max(0.006, dist.mul(0.0006)))));
+  const stemP = root.add(vec3(0, H.mul(0.9).mul(row), 0)).add(sway.mul(row.mul(row))).add(perpS.mul(sw.mul(max(0.005, dist.mul(0.0006)))));
   const card = vid.sub(uint(8)).div(uint(4)), cv = vid.mod(uint(4));
-  const ca = hk(10).mul(Math.PI).add(float(card).mul(Math.PI / 2));
-  const cdir = vec3(cos(ca), 0, sin(ca));
-  const cu = float(cv.mod(uint(2))).mul(2).sub(1), cy = float(cv.div(uint(2)));
-  const headC = root.add(vec3(0, H.sub(headH), 0)).add(sway);
-  const headP = headC.add(cdir.mul(cu.mul(headW).mul(0.5))).add(vec3(0, cy.mul(headH), 0)).add(sway.mul(cy.mul(0.3)));
-  mat.positionNode = select(alive, select(isStem, stemP, headP), vec3(0, -10000, 0));
-  const vUV = varying(vec2(cu.mul(0.5).add(0.5), select(isStem, float(-1), cy)));
-  const vSp = varying(sp), vSeed = varying(hk(11)), vDist = varying(dist), vHW = varying(headW);
-  const vN = varying(normalize(cross(cdir, vec3(0, 1, 0)).add(vec3(0, 0.6, 0))));
+  const hc = (salt) => hash(uint(cz).mul(2654435761).bitXor(uint(ix).mul(40503)).bitXor(card.mul(97)).add(uint(salt)));
+  const isLeaf = card.lessThan(uint(4));
+  const isForb = sp.greaterThan(3.5);
+  // forbs show one head (card 4) and their leaves; alfalfa up to 8 clusters; clover all 10 spikes
+  const used = select(isLeaf, float(1), select(isForb, step(float(card), 4.5), select(isAlf.greaterThan(0.5), step(float(card), 11.5), float(1))));
+  const ang = hc(1).mul(6.283);
+  const rad = select(isLeaf, mix(0.04, 0.16, hc(2)), mix(0.05, 0.28, hc(2)).mul(select(isForb, float(0), float(1)))).mul(grow);
+  const ht = select(isLeaf, mix(0.25, 0.6, hc(3)), select(isForb, float(1), mix(0.6, 1.0, hc(3))));
+  const at = root.add(vec3(cos(ang).mul(rad), H.mul(ht), sin(ang).mul(rad))).add(sway.mul(ht.mul(ht)));
+  // card size: spikes are long and thin and stand nearly upright; leaf clusters and heads are round
+  const cw = select(isLeaf, float(0.07), select(isForb, float(0.06), select(isAlf.greaterThan(0.5), float(0.035), float(0.016)))).mul(grow).mul(mix(0.8, 1.2, hc(4)));
+  const ch = select(isLeaf, float(0.06), select(isForb, float(0.06), select(isAlf.greaterThan(0.5), float(0.04), float(0.075)))).mul(grow).mul(mix(0.8, 1.25, hc(5)));
+  // spikes face the camera about their own (tilted) axis; leaves and heads face it fully
+  const tilt = select(isLeaf.or(isForb), float(0), hc(6).sub(0.5).mul(0.6));
+  const axisU = normalize(vec3(cos(ang).mul(tilt), 1, sin(ang).mul(tilt)));
+  const toC = normalize(cameraPosition.sub(at));
+  const sideV = normalize(cross(axisU, toC));
+  const upV = select(isLeaf.or(isForb), normalize(cross(toC, sideV)), axisU);
+  const cu = float(cv.mod(uint(2))).mul(2).sub(1), cy = float(cv.div(uint(2))).mul(2).sub(1);
+  // a spike hangs on a stalk from the main stem: its card runs from a point on the stem out to the spike's tip, the
+  // lower part drawn as the green stalk, the upper as florets (they floated free of the plant)
+  const base = root.add(vec3(0, H.mul(ht).mul(0.72), 0)).add(sway.mul(ht.mul(ht).mul(0.6)));
+  const tip = at.add(axisU.mul(ch.mul(0.5)));
+  const span = tip.sub(base), L = length(span).max(0.02);
+  const axS = span.div(L);
+  const sideS = normalize(cross(axS, toC));
+  const isSpike = isLeaf.or(isForb).not();
+  const spikeP = base.add(axS.mul(cy.mul(0.5).add(0.5).mul(L))).add(sideS.mul(cu.mul(cw).mul(0.5)));
+  const headP = select(isSpike, spikeP, at.add(sideV.mul(cu.mul(cw).mul(0.5))).add(upV.mul(cy.mul(ch).mul(0.5))));
+  const vStalk = varying(select(isSpike, float(1).sub(ch.div(L)).max(0), float(0))); // share of the card that is stalk
+  mat.positionNode = select(alive.and(isStem.or(used.greaterThan(0.5))), select(isStem, stemP, headP), vec3(0, -10000, 0));
+  const vUV = varying(vec2(cu, select(isStem, float(-2), cy)));
+  const vSp = varying(sp), vSeed = varying(hc(7)), vLeaf = varying(select(isLeaf, float(1), float(0)));
+  const vN = varying(normalize(toC.add(vec3(0, 0.5, 0))));
   const leaf = color(0x3e5a22);
   mat.colorNode = Fn(() => {
     const p = positionWorld;
-    const N0 = normalize(vN);
-    const N = select(dot(N0, cameraPosition.sub(p)).lessThan(0), N0.negate(), N0);
+    const N = normalize(vN);
     const uv = vUV;
     const c = vec3(0).toVar();
-    If(uv.y.lessThan(-0.5), () => { c.assign(leaf.mul(0.8)); }).Else(() => {
-      // flower dots on a grid whose cell grows with distance (a dot stays >= ~2 px), denser toward the top; leaves
-      // fill some of the gaps below
+    If(uv.y.lessThan(-1.5), () => { c.assign(leaf.mul(0.8)); }).Else(() => {
       const sp2 = vSp;
-      // racemes: slender upright spikes (cells 3x taller than wide), each jittered and sized at random; round
-      // clusters for the forbs and alfalfa
-      const cells = max(float(3), min(float(26), vHW.mul(2400).div(max(vDist, 1))));
-      const spike = step(sp2, 2.5);
-      const q = uv.mul(vec2(cells, cells.mul(mix(float(1), float(0.4), spike))));
-      const cid = floor(q), fq = fract(q).sub(0.5);
-      const hc = hash(uint(int(cid.x).add(int(cid.y).mul(57)).add(int(vSeed.mul(9973)))));
-      const hj = hash(uint(int(cid.x).mul(13).add(int(cid.y).mul(101)).add(int(vSeed.mul(4099)))));
-      const jx = fq.x.sub(hj.sub(0.5).mul(0.5)), jy = fq.y.sub(hc.sub(0.5).mul(0.3));
-      const rad = mix(float(0.18), float(0.36), hj);
-      const shape = length(vec2(jx.div(mix(float(1), float(0.45), spike)), jy));
-      const dens = mix(float(0.2), float(0.75), uv.y.mul(uv.y));
-      // a raceme is a column of tiny florets: beads along the spike
-      const beads = mix(float(1), step(0.3, fract(jy.mul(4).add(hj.mul(7)))), spike);
-      const isFlower = step(hc, dens).mul(step(shape, rad.mul(mix(float(1), float(1.25), spike)))).mul(beads);
-      // leaves: small jittered trifoliate ovals in their own cells, mostly in the lower part
-      const hl = hash(uint(int(cid.x).mul(31).add(int(cid.y).mul(17)).add(int(vSeed.mul(7919)))));
-      const lx = fq.x.sub(hl.sub(0.5).mul(0.4)), ly = fq.y.sub(hj.sub(0.5).mul(0.4));
-      const leafShape = length(vec2(lx.mul(1.4), ly.mul(mix(float(1), float(0.5), spike))));
-      const isLeaf = step(hl, mix(float(0.6), float(0.12), uv.y)).mul(step(leafShape, 0.27)).mul(float(1).sub(isFlower));
-      If(isFlower.add(isLeaf).lessThan(0.5), () => { Discard(); });
-      // round-ish card outline
-      const ang = floor(fract(uv.x.mul(3.1).add(uv.y.mul(5.3))).mul(9));
-      const ragged = float(0.75).add(hash(uint(int(ang).add(int(vSeed.mul(613))))).mul(0.35));
-      const rr = length(vec2(uv.x.sub(0.5).mul(2), uv.y.sub(0.55).mul(1.6)));
-      If(rr.greaterThan(ragged), () => { Discard(); });
-      const fc = select(sp2.lessThan(1.5), color(0xe8d44d), select(sp2.lessThan(2.5), color(0xf2f0e2), select(sp2.lessThan(3.5), color(0x7a5bb5),
-        select(sp2.lessThan(4.5), mix(color(0xc8502a), color(0xe8c040), step(0.5, length(fq).mul(2))), select(sp2.lessThan(5.5), color(0xe0b020), color(0xf0eee6))))));
-      c.assign(mix(leaf.mul(mix(float(0.75), float(1.2), hl)), fc.mul(mix(float(0.82), float(1.08), hj)), isFlower));
+      const fw = fwidth(uv.x).add(fwidth(uv.y)).max(1e-3);
+      If(vLeaf.greaterThan(0.5), () => {
+        // a trifoliate leaf cluster: three small ovals
+        const l1 = length(vec2(uv.x.add(0.45), uv.y.mul(1.4))), l2 = length(vec2(uv.x.sub(0.45), uv.y.mul(1.4))), l3 = length(vec2(uv.x, uv.y.sub(0.4).mul(1.4)));
+        const d = min(min(l1, l2), l3);
+        If(d.greaterThan(float(0.55).add(fw)), () => { Discard(); });
+        c.assign(leaf.mul(mix(0.75, 1.15, vSeed)));
+      }).Else(() => {
+        If(sp2.greaterThan(3.5), () => {
+          // a forb head: a round flower, ray color outside, a darker disc in the middle
+          const r = length(uv);
+          If(r.greaterThan(float(1).add(fw)), () => { Discard(); });
+          const ray = select(sp2.lessThan(4.5), mix(color(0xc8502a), color(0xe8c040), step(0.62, r)), select(sp2.lessThan(5.5), color(0xe0b020), color(0xf0eee6)));
+          c.assign(mix(color(0x4a3418), ray, step(0.35, r)));
+        }).Else(() => {
+          // a spike of florets: beads along a slender raceme, tapering to the tip, gaps between them
+          // tiny round florets set alternately left and right of the axis, smaller toward the tip; once they are
+          // under a few pixels the spike is one soft taper (no ladder of rungs)
+          const along0 = uv.y.mul(0.5).add(0.5);
+          If(along0.lessThan(vStalk), () => {
+            // the stalk: a thin green line (about a pixel at the least)
+            If(abs(uv.x).greaterThan(float(0.12).add(fw)), () => { Discard(); });
+            c.assign(leaf.mul(0.9));
+          }).Else(() => {
+          const along = along0.sub(vStalk).div(float(1).sub(vStalk).max(0.01));
+          const halfW = mix(float(0.9), float(0.4), along);
+          const n = along.mul(11).add(vSeed.mul(3.7));
+          const cell = floor(n), f = fract(n).sub(0.5);
+          const xc = select(fract(cell.mul(0.5)).lessThan(0.25), float(-0.45), float(0.45)).mul(halfW);
+          const fl = length(vec2(uv.x.sub(xc).div(halfW.mul(0.62)), f.mul(1.35)));
+          const solid = smoothstep(0.06, 0.16, fw.mul(0.5)); // florets ~2 px: blend to the taper
+          const taper = step(abs(uv.x), halfW.mul(0.85));
+          const m = mix(step(fl, 0.95), taper, solid);
+          If(m.lessThan(0.5), () => { Discard(); });
+          const fc = select(sp2.lessThan(1.5), color(0xe8d44d), select(sp2.lessThan(2.5), color(0xf2f0e2), color(0x7a5bb5)));
+          c.assign(fc.mul(mix(1.05, 0.8, fl.min(1).mul(float(1).sub(solid)))));
+          });
+        });
+      });
     });
     return shade(u, c, N, p, { translucent: 0.3 });
   })();
@@ -136,7 +171,7 @@ export function createDitchFlowers(u, groundH) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(VPP * 3), 3));
   const idx = [];
   for (let s = 0; s < 3; s++) { const i = s * 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
-  for (const o of [8, 12]) idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2);
+  for (let k = 0; k < NC; k++) { const o = 8 + k * 4; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
   geo.setIndex(idx);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'ditch-flowers';
