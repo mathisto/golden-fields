@@ -94,6 +94,11 @@ export const DEFAULTS = {
   rail: 1, // the CP main line west of the highway, with trains and elevators (rail.js)
   railX: -650, // m, the line's centerline
   trains: 1, // freight trains on it (trains.js)
+  stars: 1, // stars and the Milky Way at night (stars.js)
+  starGain: 6, // a magnitude-0 star's peak
+  milkyWayGain: 0.035,
+  starFade: 30, // how fast the stars give way to a brightening sky
+  siderealHours: 17.6, // the sky's turn at t = 0 (17.6 h: a July evening, the galactic center due south)
   nightLights: 1, // beacons, yard lights and town lights after sunset (nightlights.js)
   dust: 1, // dust plumes behind vehicles on the gravel grid roads (dust.js)
   machinery: 1, // sprayers, haying and crop dusters at work (machinery.js)

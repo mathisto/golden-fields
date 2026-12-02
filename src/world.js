@@ -32,6 +32,7 @@ import { createBirds } from './birds.js';
 import { createMachinery } from './machinery.js';
 import { createDust } from './dust.js';
 import { createNightLights } from './nightlights.js';
+import { celestialFrame } from './stars.js';
 import { valleyCoverAt, yardAt, fieldMemoFrame } from './landcover.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { shade } from './light.js';
@@ -97,6 +98,11 @@ export function createWorld(params, renderer) {
   const D = [u, u.atmo, u.clouds]; // what a cached system may hold on to
   const myAtmo = u.atmo, myClouds = u.clouds; // this world's own references (u is shared with the next world) // the cumulus slab and its shadows, shared the same way
   u.sunTint ??= uniform(new THREE.Color(1, 1, 1));
+  u.celX ??= uniform(new THREE.Vector3(1, 0, 0)); // world -> celestial rows (stars.js celestialFrame)
+  u.celY ??= uniform(new THREE.Vector3(0, 1, 0));
+  u.celZ ??= uniform(new THREE.Vector3(0, 0, 1));
+  u.starsOut ??= uniform(0); // stars through nautical twilight, the Milky Way once dark (sunTints)
+  u.milkyWayOut ??= uniform(0);
   u.nightLights ??= uniform(0); // 0 by day .. 1 after sunset: photocell lights (yard lights, beacons; sunTints)
   u.nightFade ??= uniform(1); // 1 by day and at sunset, ~0 at night (sunTints): fades the flat palette share
   u.lightsOn ??= uniform(0); // 0 day .. 1 dusk: car lamps (sunTints)
@@ -216,6 +222,7 @@ export function createWorld(params, renderer) {
     lastT = t;
     for (const k of Object.keys(p)) if (u[k]) u[k].value = p[k];
     u.time.value = t;
+    { const f = celestialFrame(p, t); u.celX.value.set(...f.x); u.celY.value.set(...f.y); u.celZ.value.set(...f.z); }
     const el = (p.sunElevation * Math.PI) / 180, az = (p.sunAzimuth * Math.PI) / 180;
     u.sunDir.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
     u.roadOff.value = roadOffCpu(p);
@@ -277,6 +284,8 @@ export function createWorld(params, renderer) {
     // night: below the horizon the skylight floor and the flat palette share fade out (1 down to -0.5 deg, so sunset
     // views keep their look; about starlight by -12 deg)
     { const x = Math.min(1, Math.max(0, (3 - p.sunElevation) / 5)); u.nightLights.value = x * x * (3 - 2 * x); }
+    { const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+      u.starsOut.value = sm(-4, -11, p.sunElevation); u.milkyWayOut.value = sm(-10, -16, p.sunElevation); }
     { const x = Math.min(1, Math.max(0, (p.sunElevation + 12) / 11.5)); u.nightFade.value = 0.02 + 0.98 * x * x * (3 - 2 * x); }
     const a = (0.22 + 0.78 * s * s * (3 - 2 * s)) * u.nightFade.value;
     u.skyTint.value.setRGB(a * (0.92 + 0.08 * ex[0]), a * (0.95 + 0.05 * ex[1]), a);

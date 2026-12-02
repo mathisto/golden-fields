@@ -197,6 +197,11 @@ export function createPanel(app) {
   add(light, 'lighting', 0, 1, 0.01);
   add(light, 'sunGain', 0, 2, 0.01).name('sun gain');
   add(light, 'ambientGain', 0, 1.5, 0.01).name('skylight gain');
+  light.add(p, 'stars', { off: 0, on: 1 }).name('stars').onChange(on);
+  add(light, 'starGain', 0, 20, 0.1).name('star brightness');
+  add(light, 'milkyWayGain', 0, 0.2, 0.001).name('Milky Way');
+  add(light, 'starFade', 1, 200, 1).name('star fade vs sky');
+  add(light, 'siderealHours', 0, 24, 0.1).name('sky turn (sidereal h)');
   add(light, 'exposure', 0.2, 3, 0.01);
   add(light, 'hazeScale', 0, 10, 0.01).name('aerial distance x');
 

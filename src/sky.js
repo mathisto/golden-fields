@@ -9,11 +9,12 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, vec3, int, exp, pow, acos, cos, max, min, clamp, dot, mix, normalize, smoothstep, positionWorld,
-  cameraPosition,
+  cameraPosition, If,
 } from 'three/tsl';
 import { fbmNode } from './noise-gpu.js';
 import { displayKnee } from './atmosphere.js';
 import { skyAmbient } from './clouds.js';
+import { starSky } from './stars.js';
 
 function cirrusDensity(u, xz) {
   const seed = int(u.seed);
@@ -39,7 +40,13 @@ export function createSky(u) {
     let col = atmo.skyRadiance(dir).mul(u.skyGain);
     // sun disc (0.27 degrees), dimmed by the air in front of it; the display curve turns it white
     const disc = clamp(cosTheta.sub(0.99998907).mul(200000), 0, 1);
-    col = col.add(atmo.viewTransmittance(dir).mul(disc).mul(40));
+    const trans = atmo.viewTransmittance(dir);
+    col = col.add(trans.mul(disc).mul(40));
+    // stars and the Milky Way (stars.js), seen through the air and against the sky; the clouds cover them below
+    // (a uniform branch: by day and at sunset the whole star field is skipped)
+    const st = vec3(0).toVar();
+    If(u.starsOut.add(u.milkyWayOut).greaterThan(0.0001).and(u.stars.greaterThan(0.5)), () => { st.assign(starSky(u, dir, col, trans)); });
+    col = col.add(st);
 
     const up = max(dir.y, 0.0005);
     const sunCol = u.cirrusSunTint.mul(1.1); // a sunlit white cloud is about a white Lambert surface under the sun (sun color at 8.5 km)

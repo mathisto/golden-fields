@@ -90,6 +90,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Night: below -0.5 deg the skylight floor (0.22) and the flat palette share of `lighting` fade to ~2% by -12 deg (`u.nightFade`); sunset views (Matt's 0.3 deg) are byte-identical | `world.js` sunTints, `light.js` | the ramp in sunTints |
 | 2026-12-02 | Night lights: red beacons on perimeter turbines flashing together at 30/min (Standard 621 allows 20-40); a yard light in 70% of farmyards (70% amber sodium, 30% white LED); three rows of warm streetlights in each rail town; on from 3 deg above the horizon to fully on at -2 (photocells; so Matt's 0.3 deg sunset shows them at ~56%) | `nightlights.js`, `world.js` sunTints | `nightLights` param off |
 | 2026-12-02 | Aerial applicators never dip below their field's ground in a turn over the valley | `machinery.js` | — |
+| 2026-12-02 | Stars and Milky Way: procedural, ~15k stars to mag 7, Gaussian 0.65 px, B-V tints, twinkle near the horizon; the sky turns at the sidereal rate from 17.6 h (galactic center due south at t = 0); stars come out from -4 to -11 deg, the Milky Way from -10 to -16 (our twilight sky renders too dark to gate them by its radiance alone); skipped by a uniform branch by day | `stars.js`, `sky.js`, `world.js` | `stars` param off; `starGain`, `milkyWayGain`, `siderealHours` |
 
 ## Open (needs Matt eventually, not blocking)
 
