@@ -214,7 +214,7 @@ export function createFarTrees(u) {
         const r = h01(b.id + 3, Math.round(jx), Math.round(jz));
         const rad = Math.hypot(lx, lz);
         const H = b.H * (0.78 + 0.32 * (1 - rad * rad)) * (0.9 + 0.2 * r);
-        put(b.cx + jx * c - jz * s, b.cz + jx * s + jz * c, H, H * 0.2, 0, r, nearReal);
+        put(b.cx + jx * c - jz * s, b.cz + jx * s + jz * c, H, H * 0.2, 0, r, 60); // real trees stand only in the edge band: the inside's crowns come in from 60 m
       }
       stats.bluffs = bl.length;
     }

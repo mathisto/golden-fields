@@ -7,7 +7,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, int, cos, sin, mix, smoothstep, clamp, normalize, cross, dFdx, dFdy, select, positionLocal, length, step,
-  positionWorld, instanceIndex, varying, color, Fn, attributeArray, storage, cameraPosition,
+  positionWorld, instanceIndex, varying, color, Fn, attributeArray, storage, cameraPosition, faceDirection,
 } from 'three/tsl';
 import { gnoiseNode } from './noise-gpu.js';
 import { shade } from './light.js';
@@ -44,7 +44,7 @@ export function createBluffShells(u, groundH) {
   const rec1Attr = attributeArray(MAX_BLUFFS, 'vec4');
   const rec0 = storage(rec0Attr.value, 'vec4', MAX_BLUFFS).toReadOnly();
   const rec1 = storage(rec1Attr.value, 'vec4', MAX_BLUFFS).toReadOnly();
-  const mat = new THREE.MeshBasicNodeMaterial();
+  const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); // the underside shows near the camera
   const a0 = rec0.element(instanceIndex), a1 = rec1.element(instanceIndex);
   const center = a0.xy, R = a0.z, id = a0.w, aspect = a1.x, rot = a1.y, H = a1.z;
   const f = positionLocal.x;
@@ -62,9 +62,14 @@ export function createBluffShells(u, groundH) {
   // its top drops a little, becoming the dark interior behind them (per instance, by the nearest edge's distance)
   const dNear = length(center.sub(u.camPos.xz)).sub(R.mul(aspect));
   const edgeTrees = float(1).sub(step(0.5, u.treeLayout)).mul(step(0.5, u.trees));
+  // (only from about eye level: from above the crowns the grove needs its full canopy, or it reads as a ring of trees
+  // around a sunken middle)
+  const camUp = cameraPosition.y.sub(groundH(center)).div(H);
   const near = smoothstep(u.treeRange, u.treeRange.mul(0.85), dNear).mul(edgeTrees);
+  const nearEye = near.mul(smoothstep(2.5, 1.2, camUp)); // the lift to the crown base
   // the lowest wall band keeps the full outline: a shrub skirt (wolf willow, chokecherry) under the edge trees
-  const skirt = select(isTop, float(1), smoothstep(0.15, 0.4, wallH));
+  // (near the camera there is no skirt: the wall lifts to the crown base below)
+  const skirt = mix(select(isTop, float(1), smoothstep(0.15, 0.4, wallH)), float(1), nearEye);
   const shrink = float(1).sub(near.mul(skirt).mul(7).div(R.mul(edge)).min(0.6));
   const lx = cos(th).mul(edge).mul(fr).mul(R.mul(aspect)).mul(shrink);
   const lz = sin(th).mul(edge).mul(fr).mul(R).mul(shrink);
@@ -77,17 +82,23 @@ export function createBluffShells(u, groundH) {
   const prof = mix(float(u.bluffEdgeHeight), float(1), smoothstep(0, R.mul(0.6), din)).mul(float(1).add(lump.mul(u.bluffLumps)));
   const g = groundH(xz);
   const yTop = g.add(H.mul(prof).mul(float(1).sub(near.mul(0.12))));
-  const y = select(isTop, yTop, g.sub(0.3).add(yTop.sub(g).add(0.3).mul(wallH)));
+  // Near the camera the wall stops at the edge trees' crown base (~40% of the height): seen from eye level the shell
+  // is then a canopy over the grove, and between the edge trees' trunks we look into the stand (the far side's edge
+  // trees, the ground) instead of at a black hill; its underside (double-sided) is the shaded ceiling of leaves.
+  const foot = g.sub(0.3).add(nearEye.mul(H.mul(0.4).add(0.3)));
+  const y = select(isTop, yTop, foot.add(yTop.sub(foot).mul(wallH)));
   const wp = vec3(xz.x, y, xz.y);
   mat.positionNode = wp;
   const vH = varying(clamp(y.sub(g).div(H), 0, 1)); // height fraction above the ground
   const vLump = varying(lump);
+  const vNear = varying(nearEye);
   const vOut = varying(normalize(vec3(lx.mul(c).sub(lz.mul(s)), 0, lx.mul(s).add(lz.mul(c)))));
   const leaf = color(palette.aspenLeaf);
   mat.colorNode = Fn(() => {
     const p = positionWorld;
     const nF = normalize(cross(dFdx(p), dFdy(p)));
     const nFace = select(nF.y.lessThan(-0.2), nF.negate(), nF);
+    const under = float(1).sub(step(0, faceDirection)); // 1 on the underside (near shells, seen from below)
     // one crown volume: faceted normal bent toward an outward-and-up crown normal
     const N = normalize(mix(nFace, normalize(vOut.add(vec3(0, 0.8, 0))), u.crownNormals.mul(0.9).min(0.85)));
     const band = smoothstep(0.15, 0.55, vH); // dark stem band at the foot, crown above
@@ -101,8 +112,13 @@ export function createBluffShells(u, groundH) {
     const m2 = gnoiseNode(int(id).add(SALT + 37), vec2(p.x.add(p.z), p.y).div(2.1));
     const fleck = smoothstep(0.35, 0.55, m1.mul(0.7).add(m2.mul(0.5)));
     const mott = mix(float(1), mix(float(0.55), float(1.9), fleck), near);
-    const cc = leaf.mul(mix(float(u.bluffBaseDark), float(1), band)).mul(tint).mul(u.bluffValue).mul(mott);
-    return shade(u, cc, N, p, { translucent: 0.25 });
+    // (near the camera the shell is the inner canopy behind the edge trees' sunlit crowns: lighter, or it reads as a
+    // black band between them)
+    const cc = leaf.mul(mix(float(u.bluffBaseDark), float(1), band)).mul(tint).mul(u.bluffValue).mul(mott).mul(vNear.mul(0.8).add(1));
+    // the underside: shaded leaves lit by what comes through and around the canopy
+    const ccU = leaf.mul(u.bluffValue).mul(mott).mul(0.6);
+    const isU = under.greaterThan(0.5);
+    return shade(u, select(isU, ccU, cc), select(isU, vec3(0, -1, 0), N), p, { translucent: select(isU, float(0.8), float(0.25)) });
   })();
   const mesh = new THREE.Mesh(polarGrid(), mat);
   mesh.name = 'bluff-shells';
