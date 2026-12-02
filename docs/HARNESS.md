@@ -189,6 +189,20 @@ cloud weather map re-centers every 8 km of drift.
 - A JavaScript `-node.x` is NaN in WGSL (an invalid pipeline, and the frame silently stops updating). Use
   `.negate()`. The console shows it; `shaderErrors` may not if it was cleared.
 
+## Gold metric against the photos (track E, 2026-12-03)
+
+G2 (far band, eye 1.35 m) at sun 35 deg, after sky, clouds, land cover and the divided highway. Boxes take band
+interiors, as the photo crops in `src/metric.js` do (a box that clips the horizon picks up sky and read 0.75):
+
+| Band | Box (half size) | Gold share | Photo range |
+| --- | --- | --- | --- |
+| distant | [0, 0.498, 1, 0.51] | 95.9 % | 95-98 % |
+| mid | [0, 0.51, 1, 0.58] | 93.9 % | 45-98 % |
+
+Physical haze costs the distant band ~7 points (`hazeScale` 0.4 lifts the clipped box from 0.75 to 0.81); within
+range as it is. Frame cost: every view measured runs 3.7-6.6 ms at 5120x1440, inside the 120 fps goal (8.3 ms);
+the canola pixel cost (E) is no longer the frame's limit. The lean-sign spike S8 stays Matt's call.
+
 ## Gotchas
 
 - A bare URL (for example after a dev-server restart reopens the page) restores the last session from
