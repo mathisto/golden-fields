@@ -310,6 +310,88 @@ export function dolly() {
   return B;
 }
 
+// Fuel tankers (research/cars/13-prairie-heavies.md section 4; Tremcar and MAC, OPENED, the B-train geometry DERIVED
+// from the Super B envelope): a polished oval barrel 2.44 x 1.85 m with dished heads, "double tapered" (the bottom
+// line drops 0.2 m toward the middle sump), a rollover rail and manway lids on top. The B-train lead keeps the
+// hopper's hitch (tridem, fifth wheel at 10.24 under the pup's nose); the semi is 13.4 m on a tandem 3.1 m from its
+// rear (the 12.5 m wheelbase cap). d is meters back from the trailer's nose.
+export const TANK = {
+  lead: { L: 11.7, pin: 0.762, barrel: [0.55, 8.95], axles: HOPPER.leadAxles },
+  pup: { L: 9.2, pin: 0.457, barrel: [0.7, 8.5], axles: HOPPER.pupAxles },
+  semi: { L: 13.4, pin: 0.91, barrel: [0.35, 12.45], axles: [9.68, 10.92] },
+};
+// an oval shell between d0 and d1: half width a, top yt, bottom yb(d), heads dished 0.3 m; normals from the surface
+function barrel(B, Z, d0, d1, a, yt, yb, mat) {
+  const seg = 24, head = [[0, 0], [0.04, 0.55], [0.1, 0.8], [0.18, 0.93], [0.3, 1]];
+  const st = [...head.map(([dd, s]) => [d0 + dd, s]), ...[0.25, 0.5, 0.75].map((f) => [d0 + 0.3 + f * (d1 - d0 - 0.6), 1]),
+    ...head.slice().reverse().map(([dd, s]) => [d1 - dd, s])];
+  const P = (i, k) => {
+    const [d, sc] = st[i], b0 = yb(d), c = (yt + b0) / 2, b = (yt - b0) / 2, t = (k / seg) * Math.PI * 2;
+    return [Math.cos(t) * a * sc, c + Math.sin(t) * b * sc, Z(d)];
+  };
+  const sub = (u, w) => [u[0] - w[0], u[1] - w[1], u[2] - w[2]];
+  const N = (i, k) => {
+    const tz = sub(P(Math.min(st.length - 1, i + 1), k), P(Math.max(0, i - 1), k)), tr = sub(P(i, k + 1), P(i, k - 1));
+    let n = [tz[1] * tr[2] - tz[2] * tr[1], tz[2] * tr[0] - tz[0] * tr[2], tz[0] * tr[1] - tz[1] * tr[0]];
+    const p = P(i, k), o = [p[0], p[1] - (yt + yb(st[i][0])) / 2, i === 0 ? 1 : i === st.length - 1 ? -1 : 0];
+    if (n[0] * o[0] + n[1] * o[1] + n[2] * o[2] < 0) n = n.map((x) => -x);
+    const l = Math.hypot(...n) || 1; return n.map((x) => x / l);
+  };
+  for (let i = 0; i + 1 < st.length; i++) for (let k = 0; k < seg; k++) {
+    // the end stations collapse to a point: give them the axis normal
+    const v = (ii, kk) => B.v(P(ii, kk), st[ii][1] === 0 ? [0, 0, ii === 0 ? 1 : -1] : N(ii, kk), mat);
+    B.quad(v(i, k), v(i, k + 1), v(i + 1, k + 1), v(i + 1, k));
+  }
+}
+export function tanker(kind = 'semi') {
+  const T = TANK[kind], B = new Builder(), L = T.L, Z = (d) => L / 2 - d, hw = 1.22, yt = 2.95;
+  const [d0, d1] = T.barrel, mid = (d0 + d1) / 2, half = (d1 - d0) / 2;
+  const yb = (d) => 0.98 + 0.2 * Math.min(1, Math.abs(d - mid) / half);
+  barrel(B, Z, d0, d1, hw, yt, yb, MAT.alu);
+  // rollover rails and the lanyard rail along the top, manway lids every 1.3 m
+  for (const sx of [-1, 1]) box(B, [sx * 0.42, yt + 0.12, Z(mid)], [0.025, 0.1, half - 0.35], { b: 0.005, mat: MAT.alu });
+  for (let d = d0 + 0.9; d < d1 - 0.6; d += 1.3) lathe(B, [0, yt - 0.02, Z(d)], [[0.26, 0], [0.26, 0.1], [0, 0.12]], { axis: 'y', seg: 10, mat: MAT.alu });
+  // subframe: rails under the barrel's ends (the semi's shell carries itself between), black
+  const ax = T.axles, af = ax[0], ar = ax[ax.length - 1];
+  const rails = kind === 'semi' ? [[0, 2.2], [af - 1.0, L]] : [[0, L]];
+  for (const [r0, r1] of rails) for (const sx of [-1, 1]) box(B, [sx * 0.45, 0.95, Z((r0 + r1) / 2)], [0.06, 0.14, (r1 - r0) / 2], { b: 0.01, mat: MAT.under });
+  if (kind === 'semi') for (const d of [1.2, af - 0.6]) box(B, [0, 1.0, Z(d)], [hw - 0.15, 0.1, 0.12], { b: 0.01, mat: MAT.under });
+  // landing gear behind the kingpin, a ladder up the front head
+  for (const sx of [-1, 1]) {
+    box(B, [sx * 0.9, 0.62, Z(2.0)], [0.07, 0.36, 0.07], { b: 0.01, mat: MAT.galv });
+    box(B, [sx * 0.9, 0.27, Z(2.0)], [0.14, 0.03, 0.14], { b: 0.01, mat: MAT.under });
+  }
+  for (const x of [-0.75, -0.45]) box(B, [x, 2.0, Z(d0 - 0.06)], [0.02, 0.95, 0.02], { b: 0, mat: MAT.alu });
+  for (let y = 1.2; y < 2.95; y += 0.3) box(B, [-0.6, y, Z(d0 - 0.06)], [0.15, 0.012, 0.012], { b: 0, mat: MAT.alu });
+  // flat aluminum fenders over the axles, white mud guards behind them
+  for (const sx of [-1, 1]) {
+    box(B, [sx * 1.12, 1.18, Z((af + ar) / 2)], [0.16, 0.02, (ar - af) / 2 + 0.62], { b: 0, mat: MAT.alu });
+    box(B, [sx * 0.95, 0.55, Z(ar + 0.62)], [0.3, 0.3, 0.01], { b: 0, mat: MAT.panel });
+  }
+  if (kind === 'lead') {
+    // rear deck and the fifth wheel under the pup's nose
+    box(B, [0, 1.2, Z((d1 + L) / 2)], [hw - 0.05, 0.06, (L - d1) / 2], { b: 0.02, mat: MAT.under });
+    box(B, [0, 1.25, Z(HOPPER.fifth)], [0.7, 0.05, 0.4], { b: 0.02, mat: MAT.under });
+    for (const x of [-0.95, 0.95]) lamp(B, [x, 1.0, Z(L) - 0.03], [0.17, 0.07, 0.03], LAMP.tail, BACK);
+  } else {
+    // the pup's rear hose cabinet; bumper, tails and tape, the red ID triplet and corner lamps up on the rear head
+    if (kind === 'pup') box(B, [0, 1.45, Z((d1 + L) / 2)], [hw - 0.02, 0.42, (L - d1) / 2], { b: 0.03, mat: MAT.alu });
+    box(B, [0, 0.62, Z(L - 0.15)], [hw, 0.08, 0.1], { b: 0.02, mat: MAT.alu });
+    rearTape(B, hw, 0.62, Z(L) + 0.045, -10, Z(L) + 0.04, hw - 0.1);
+    for (const x of [-0.9, 0.9]) lamp(B, [x, 0.95, Z(L) - 0.02], [0.17, 0.07, 0.03], LAMP.tail, BACK);
+    const zr = Z(kind === 'pup' ? L : d1) - 0.03;
+    for (const x of [-0.2, 0, 0.2]) lamp(B, [x, 2.75, zr], [0.04, 0.025, 0.02], LAMP.red, BACK, 0.005);
+    for (const x of [-0.85, 0.85]) lamp(B, [x, 2.45, zr], [0.04, 0.025, 0.02], LAMP.red, BACK, 0.005);
+  }
+  if (kind !== 'pup') for (const x of [-0.85, 0.85]) lamp(B, [x, 2.45, Z(d0) + 0.03], [0.04, 0.025, 0.02], LAMP.amber, FWD, 0.005);
+  // side markers: amber at the barrel's front and middle (on its widest line), red at the fender's rear edge
+  for (const sx of [-1, 1]) {
+    for (const d of [d0 + 0.5, mid]) lamp(B, [sx * (hw + 0.01), (yt + yb(d)) / 2, Z(d)], [0.012, 0.03, 0.05], LAMP.amber, [sx, 0, 0], 0.005);
+    lamp(B, [sx * 1.29, 1.15, Z(ar + 0.55)], [0.012, 0.03, 0.05], LAMP.red, [sx, 0, 0], 0.005);
+  }
+  return B;
+}
+
 // Travel trailer, bumper pull (05 RV row; rvshare / Camping World dimension guides, SNIPPET): 8.0 m coupler to
 // bumper, a 6.8 m (22 ft) box 2.44 m wide, roof 3.05 m plus the A/C, a rounded front cap with its window, a tandem
 // just behind the box center, the A-frame tongue with twin propane bottles. The door and awning are on the curb side
@@ -477,4 +559,4 @@ export function lightVehicle(sp) {
 // archetype -> generator (ARCH ids from cars.js); the kit covers only these, the old tube draws the rest
 export const KITS = { 0: () => lightVehicle(LIGHT[0]), 1: () => lightVehicle(LIGHT[1]), 2: () => lightVehicle(LIGHT[2]),
   3: () => lightVehicle(LIGHT[3]), 4: () => lightVehicle(LIGHT[4]), 5: () => tractor(), 6: () => van53(), 7: () => hopper(true), 8: () => rv(), 9: () => hopper(false),
-  10: () => van53({ reefer: true }), 11: () => tractor({ day: true }), 12: () => flatbed(), 13: () => flatbed({ load: false }), 14: () => longhood(), 15: () => longhood({ sleeper: false }), 16: () => dolly() };
+  10: () => van53({ reefer: true }), 11: () => tractor({ day: true }), 12: () => flatbed(), 13: () => flatbed({ load: false }), 14: () => longhood(), 15: () => longhood({ sleeper: false }), 16: () => dolly(), 17: () => tanker('lead'), 18: () => tanker('pup'), 19: () => tanker('semi') };
