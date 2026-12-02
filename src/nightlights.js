@@ -72,9 +72,40 @@ export function createNightLights(u) {
   const stats = { beacons: 0, yards: 0, town: 0 };
   let key = '';
   const tb = new Float32Array(MAX_TURBINES * 4), lit = new Uint8Array(MAX_TURBINES);
+  // the lamps that light the ground (yards and streets), for the pools (nightpool.js): kept here, the nearest 16 to the
+  // camera picked every frame; HPS sodium orange, LED white, streetlights warm white (lane 1 tints)
+  const lamps = [];
+  const LAMP = { 1: [1.0, 0.62, 0.28, 30], 2: [0.85, 0.9, 1.0, 26], 3: [1.0, 0.85, 0.62, 22] };
+  const order = [];
+  function feedPools(camera, p) {
+    // the lamps light the ground only once it is dark: against sunset light their pools are invisible (from -1 to -4 deg)
+    const dk = Math.min(1, Math.max(0, (-1 - p.sunElevation) / 3)), dark = dk * dk * (3 - 2 * dk);
+    const on = (p.nightLights ?? 1) > 0.5 ? Math.min(1, u.nightLights.value * 1.2) * dark : 0;
+    if (!u.poolA || on < 0.02) { if (u.poolN) u.poolN.value = 0; return; }
+    const cx = camera.position.x, cz = camera.position.z;
+    order.length = 0;
+    for (let i = 0; i < lamps.length; i++) order.push(i);
+    order.sort((a, b) => Math.hypot(lamps[a][0] - cx, lamps[a][2] - cz) - Math.hypot(lamps[b][0] - cx, lamps[b][2] - cz));
+    // only lamps within 1.2 km: farther pools are slivers from eye height (lane 1), not worth a loop per pixel
+    let n = 0;
+    while (n < Math.min(order.length, u.poolA.array.length) && Math.hypot(lamps[order[n]][0] - cx, lamps[order[n]][2] - cz) < 1200) n++;
+    for (let k = 0; k < n; k++) {
+      const [x, y, z, kind] = lamps[order[k]], c = LAMP[kind];
+      // the farthest few of the 16 fade out, so a lamp leaving the list does not pop
+      const fade = Math.min(1, (u.poolA.array.length - k) / 3);
+      u.poolA.array[k].set(x, y, z, c[3]);
+      u.poolB.array[k].set(c[0] * 2 * on * fade, c[1] * 2 * on * fade, c[2] * 2 * on * fade, 0);
+    }
+    u.poolN.value = n;
+    stats.nearLamp = n ? [Math.round(lamps[order[0]][0]), Math.round(lamps[order[0]][2]), lamps[order[0]][3]] : null;
+  }
   function follow(camera, p) {
     group.visible = (p.nightLights ?? 1) > 0.5 && u.nightLights.value > 0.001;
-    if (!group.visible) return;
+    if (!group.visible) { if (u.poolN) u.poolN.value = 0; return; }
+    followLamps(camera, p);
+    feedPools(camera, p);
+  }
+  function followLamps(camera, p) {
     const cx = Math.round(camera.position.x / 400) * 400, cz = Math.round(camera.position.z / 400) * 400;
     const kk = [cx, cz, p.seed, p.turbines, p.turbineRange, p.farmCover, p.farmScale, p.farmDir, p.rotorDiameter, p.hubHeight,
       p.farmyards, p.farmDensity, p.rail, p.railX, p.valley, p.road, p.hillAmp].join('|');
@@ -82,7 +113,8 @@ export function createNightLights(u) {
     key = kk;
     const A = arr.value.array;
     let n = 0, beacons = 0, yards = 0, town = 0;
-    const add = (x, y, z, k) => { if (n < MAXL) { A[n * 4] = x; A[n * 4 + 1] = y; A[n * 4 + 2] = z; A[n * 4 + 3] = k; n++; } };
+    lamps.length = 0;
+    const add = (x, y, z, k) => { if (n < MAXL) { A[n * 4] = x; A[n * 4 + 1] = y; A[n * 4 + 2] = z; A[n * 4 + 3] = k; n++; if (k > 0) lamps.push([x, y, z, k]); } };
     // beacons on the edge turbines' nacelles
     const nt = placeTurbines({ ...p, turbineRange: Math.max(p.turbineRange, RANGE) }, cx, cz, tb, lit);
     for (let i = 0; i < nt; i++) if (lit[i]) { add(tb[i * 4], tb[i * 4 + 1] + p.hubHeight + 3, tb[i * 4 + 2], 0); beacons++; }

@@ -13,6 +13,7 @@ import {
   abs, floor, hash, uint, dFdx, dFdy, clamp,
 } from 'three/tsl';
 import { shade } from './light.js';
+import { poolUniforms, poolLight, headLight, addLamps } from './nightpool.js';
 import { yardOfCpu, Q, YARD, townCpu, TOWN_SPACING, TOWN_HALF, TOWN_X1 } from './landcover.js';
 import { valleyClearCpu } from './valley.js';
 import { groundYcpu } from './road.js';
@@ -42,6 +43,7 @@ function binGeometry() {
 }
 
 export function createFarmyards(u) {
+  poolUniforms(u);
   const group = new THREE.Group();
   const kinds = {};
   // instanced kit: rec0 (x, y, z, yaw), rec1 (sx, sy, sz, metal), rec2 (r, g, b, lumps)
@@ -72,7 +74,7 @@ export function createFarmyards(u) {
       const V = normalize(cameraPosition.sub(p));
       const N0 = normalize(vN);
       const N = normalize(mix(N0, vec3(0, 1, 0), vHedge.mul(0.5)));
-      let col = shade(u, vCol, N, p, { translucent: vHedge.mul(0.2) });
+      let col = addLamps(shade(u, vCol, N, p, { translucent: vHedge.mul(0.2) }), poolLight(u, p, N), vCol); // the yard light on the walls
       // galvanized steel: the sky in the mirror direction, a soft sun sheen
       const R = reflect(V.negate(), N0);
       const sky = u.atmo.skyRadiance(normalize(vec3(R.x, max(R.y, 0.02), R.z))).mul(u.skyGain);

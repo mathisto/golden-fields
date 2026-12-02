@@ -381,6 +381,7 @@ export function createCars(u) {
     const off = roadOffCpu(p);
     const A0 = b0.value.array, A1 = b1.value.array, A2 = b2.value.array, Q0 = w0.value.array, Q1 = w1.value.array;
     let nb = 0, nw = 0;
+    const heads = []; // lead bodies' headlamps: x, y, z, forward x, z (nightpool.js)
     for (const v of list) {
       const dir = v.d === 0 ? 1 : -1;
       let back = 0; // distance from the vehicle's front to this body's front, along the road
@@ -402,6 +403,7 @@ export function createCars(u) {
         const y = groundYcpu(p, x, zc);
         A0[nb * 4] = x; A0[nb * 4 + 1] = y; A0[nb * 4 + 2] = zc; A0[nb * 4 + 3] = yaw;
         A1[nb * 4] = a; A1[nb * 4 + 1] = sz; A1[nb * 4 + 2] = (ci === 0 ? 1 : 0) + (ci === chain.length - 1 ? 2 : 0); A1[nb * 4 + 3] = 0;
+        if (ci === 0) heads.push([x + Math.sin(yaw) * Lb / 2, y, zc + Math.cos(yaw) * Lb / 2, Math.sin(yaw), Math.cos(yaw)]);
         const col = a === ARCH.trailer ? TRAILER_PAINT[Math.floor(pr(20) * TRAILER_PAINT.length)]
           : a === ARCH.hopper ? [0.62, 0.63, 0.62] : a === ARCH.rv ? [0.86, 0.85, 0.82] : pc;
         A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = a >= ARCH.trailer ? dirt * 0.5 : dirt;
@@ -446,6 +448,7 @@ export function createCars(u) {
         const y = groundYcpu(p, x, z);
         A0[nb * 4] = x; A0[nb * 4 + 1] = y; A0[nb * 4 + 2] = z; A0[nb * 4 + 3] = yaw;
         A1[nb * 4] = a; A1[nb * 4 + 1] = sz; A1[nb * 4 + 2] = (ci === 0 ? 1 : 0) + (ci === chain.length - 1 ? 2 : 0); A1[nb * 4 + 3] = 0;
+        if (ci === 0) heads.push([x + fx * Lb / 2, y, z + fz * Lb / 2, fx, fz]);
         const col = a === ARCH.hopper ? [0.5, 0.42, 0.3] : pc;
         A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = dirt;
         nb++;
@@ -468,6 +471,23 @@ export function createCars(u) {
       }
     }
     stats.grid = gl.length;
+    // headlights on the pavement (nightpool.js): the 12 nearest vehicles within 300 m, as the lights come on
+    if (u.carA) {
+      const dk = Math.min(1, Math.max(0, (-1 - p.sunElevation) / 3)); // only once it is dark (-1 to -4 deg)
+      const on = u.lightsOn.value * (p.nightLights ?? 1) * dk * dk * (3 - 2 * dk);
+      let nc = 0;
+      if (on > 0.3) {
+        heads.sort((a, b) => Math.hypot(a[0] - cam.x, a[2] - cam.z) - Math.hypot(b[0] - cam.x, b[2] - cam.z));
+        for (const h of heads) {
+          if (nc >= u.carA.array.length || Math.hypot(h[0] - cam.x, h[2] - cam.z) > 300) break;
+          u.carA.array[nc].set(h[0], h[1], h[2], 1.6 * on);
+          u.carB.array[nc].set(h[3], h[4], 0, 0);
+          nc++;
+        }
+      }
+      u.carN.value = nc;
+      stats.nearHead = nc ? [Math.round(u.carA.array[0].x), Math.round(u.carA.array[0].z), +u.carB.array[0].x.toFixed(2), +u.carB.array[0].y.toFixed(2)] : null;
+    }
     for (const a of [b0, b1, b2, w0, w1]) a.value.needsUpdate = true;
     bodies.count = shadows.count = nb;
     glows.count = nb * 4;

@@ -111,6 +111,7 @@ Stop starting big work near the deadline; leave everything committed with a hand
 | Waterfowl | the sloughs come alive: brown July ducks circulating along the cattails and tipping up to feed, coots diving out on the water, a hen leading a line of ducklings, pairs flying low from slough to slough; view W1 | 0.25 ms CPU; G1 unchanged |
 | Wildflowers | July ditches: sweet clover in long yellow and white bands past the mown strip, purple alfalfa patches, scattered gaillardia, coneflower and oxeye, swaying in the shared wind; G1's ditch now has clover (roadFlowers 0 restores it); view F4 | not measurable at G1 |
 | Aurora | northern lights for dark nights (off by default): rayed green curtains with red tops low over the northern horizon, folds travelling along the band; view N3 | 0.79 ms when on |
+| Lamplight | after dark the yard lights pool on lawns and light the farm buildings, town streets glow under their lamps, and headlights sweep the lane ahead of every car and semi; views N4, N5 | night G1 +0.07 ms |
 | Fixes | template coordinates from `positionGeometry` (a `positionLocal` varying carries world coordinates once `positionNode` is set): car and bale shadows, bale shading, pole normals, turbine haze; the terrain grid follows the camera | golden hash unchanged by the terrain move |
 
 Whole frame (5120x1440, latest): G1 6.2-6.4 ms, pea field 4.3 ms, bale field 4.2 ms, near a bluff 5.6 ms, C1 (rays)

@@ -42,6 +42,7 @@ import { stormsFollow } from './storms.js';
 import { valleyCoverAt, yardAt, fieldMemoFrame } from './landcover.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { shade } from './light.js';
+import { poolUniforms, poolLight, headLight, addLamps } from './nightpool.js';
 import { createTurbines } from './turbines.js';
 import { createTrees } from './trees.js';
 import { createBluffShells } from './bluffmesh.js';
@@ -130,6 +131,7 @@ export function createWorld(params, renderer) {
   const green = color(palette.ditchGreen);
 
   // --- terrain ---
+  poolUniforms(u);
   const mat = new THREE.MeshBasicNodeMaterial();
   // height and normal from the GPU height field, per vertex (central differences, 1 m)
   const seedI = int(u.seed);
@@ -170,7 +172,9 @@ export function createWorld(params, renderer) {
     // the floor under the aspens: dark litter with brighter grass and sun flecks, faded out with distance
     const fl = gnoiseNode(int(u.seed).add(721), xz.div(3.7)).mul(0.6).add(gnoiseNode(int(u.seed).add(723), xz.div(0.9)).mul(0.4));
     const floorC = forestFloor.mul(mix(float(1), mix(0.7, 1.5, fl.mul(0.5).add(0.5)), float(1).sub(smoothstep(30, 200, dist))));
-    return shade(u, mix(mix(base, lawn.mul(mix(0.85, 1.1, fl.mul(0.5).add(0.5))), vYard), floorC, vWoods), N, positionWorld);
+    const alb = mix(mix(base, lawn.mul(mix(0.85, 1.1, fl.mul(0.5).add(0.5))), vYard), floorC, vWoods);
+    // the night's lamps: pools under yard and street lights, headlights on the ground near the road (nightpool.js)
+    return addLamps(shade(u, alb, N, positionWorld), poolLight(u, positionWorld, N).add(headLight(u, positionWorld)), alb);
   })();
   const terrain = new THREE.Mesh(flatGrid(), mat);
   terrain.name = 'terrain';

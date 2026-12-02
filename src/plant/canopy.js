@@ -11,6 +11,7 @@ import {
 } from 'three/tsl';
 import { palette } from '../palette.js';
 import { shade } from '../light.js';
+import { poolUniforms, poolLight, headLight, addLamps } from '../nightpool.js';
 import { windAt } from '../wind.js';
 import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
@@ -47,6 +48,7 @@ function annulus() {
 }
 
 export function createCanopy(u, groundH) {
+  poolUniforms(u);
   const mat = new THREE.MeshBasicNodeMaterial();
   // starts under the outer plants as a dense canopy floor (our near plants are sparser than a real canopy and
   // would show bare ground at grazing angles); the plants' flower tops stand on it
@@ -190,7 +192,8 @@ export function createCanopy(u, groundH) {
     c0 = mix(mix(c0, cNative.mul(mot), vcf.y), woodsC, vcf.x);
     const nF = normalize(cross(dFdx(p), dFdy(p)));
     const nWoods = normalize(mix(select(nF.y.lessThan(0), nF.negate(), nF), vec3(0, 1, 0), 0.35));
-    return shade(u, c0, normalize(mix(N, nWoods, vcf.x.mul(0.8))), p, { translucent: vcf.x.mul(0.25) });
+    const Nc = normalize(mix(N, nWoods, vcf.x.mul(0.8)));
+    return addLamps(shade(u, c0, Nc, p, { translucent: vcf.x.mul(0.25) }), poolLight(u, p, Nc), c0); // yard-light pools at night
   })();
   // no canopy over the road and its ditch
   // canola fields: no shell inside `inner`, where the plants stand (other crops cover the near ground)

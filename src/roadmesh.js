@@ -7,6 +7,7 @@ import {
 } from 'three/tsl';
 import { palette } from './palette.js';
 import { shade } from './light.js';
+import { poolUniforms, poolLight, headLight, addLamps } from './nightpool.js';
 import { roadCenterX, roadD, roadProfileDist, XS } from './road.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { displayKnee } from './atmosphere.js';
@@ -97,7 +98,7 @@ function roadSide(u, ground, side) {
     const g0 = mix(verge, ditch, wet.mul(0.7).add(0.3)).mul(mix(0.8, 1.15, n));
     const g1 = mix(g0, flower, isFlower.mul(float(1).sub(smoothstep(15, 40, dist))));
     c = mix(c, g1, grass);
-    const lit = shade(u, c, N, p);
+    const lit = addLamps(shade(u, c, N, p), poolLight(u, p, N).add(headLight(u, p)), c); // lamps and headlights at night
     // the hot-road mirage: on a sunny day, far down the pavement at a grazing view (under ~0.4 deg) the air over the
     // asphalt bends the sky back up: a shimmering "pool" of sky, its edge wavering (inferior mirage; UNVERIFIED angles)
     const elev = cameraPosition.y.sub(p.y).div(max(dist, 1));
@@ -117,6 +118,7 @@ function roadSide(u, ground, side) {
 }
 
 export function createRoad(u, ground) {
+  poolUniforms(u);
   const mesh = new THREE.Group();
   const sides = [roadSide(u, ground, -1), roadSide(u, ground, 1)];
   mesh.add(...sides);
