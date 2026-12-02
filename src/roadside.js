@@ -194,6 +194,9 @@ export function createRoadside(u) {
           const s = k * sp, z = az + dz * s, x = onHwy ? rowX(z) : ax + dx * s;
           // the ends of east-west sides stop at the right-of-way edge
           if (p.road > 0.5 && !onHwy && Math.abs(x - roadCenterXcpu(p, z)) < roadOff + p.fieldEdge + 1.5) { prev = null; continue; }
+          // and no post on a grid road: a side's inset is chosen at its middle, so a road that runs along only part of
+          // it (a T-junction) went through the fence corner
+          if (p.gridRoads > 0.5 && gridDistCpu(x, z) < 9) { prev = null; continue; }
           const y = groundYcpu(p, x, z);
           const hk = (j) => hash2((f.id % 1000003) + e * 17 + j, k, 5) / U32;
           const brace = type === 0 && (k === 0 || k === Math.floor(L / sp) || Math.round(s) % 400 < sp);

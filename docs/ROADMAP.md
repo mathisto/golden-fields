@@ -130,8 +130,8 @@ cost is total shader volume; JS node builds are ~120-250 ms and yields cost noth
 pipelines (the near/mid/far rings share code), smaller fragments.
 
 **Known issues:** (fixed 2026-12-02: the dark ribbons in the sky from inside the road coulee were the far canopy's
-woods crown layer seen from below; the crowns now settle onto the slope where the camera looks up at them.) Field sides along
-the highway follow the right-of-way, but grid roads still run through some pasture fences' corners at T-junctions.
+woods crown layer seen from below; the crowns now settle onto the slope where the camera looks up at them; and no
+fence post stands within 9 m of a section line, so grid roads no longer run through fence corners at T-junctions.)
 
 **Next, in order:** the diagonal road descent if Matt wants curves, (twilight shipped: see the Twilight row), the canola plant pipelines for the G1 reload, soybeans for a Manitoba stretch, the grade
 layer.
