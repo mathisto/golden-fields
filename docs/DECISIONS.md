@@ -129,6 +129,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Forage grass (`forage.js`): blades out of the forage sheet within 25 m: grazed pasture with 12% rank tufts, standing hay, straw stubble on cut fields, native grass on the right-of-way and the valley walls (not under the woods). The ditch-grass recipe, so no new research fan; a CPU probe of the field map hides the grid when no forage is near. +0.13 ms where it shows, 0 elsewhere | `forage.js`, wired in `world.js` | `forage` 0 |
 | 2026-12-02 | Cattle template rebuilt as lofted superellipse parts with their own normals (~830 triangles, was ~110): the box legs and sausage body read as toys at 3-5 m | `cattle.js` | revert the commit |
 | 2026-12-02 | The valley woods' shell settles to the forest floor within ~160-320 m of the camera (where the real aspens and the far woods crowns stand): lifted, its smooth slope showed as a dark green band under the crowns (V1); now the crowns, their trunks and the shade between them make the forest edge. V2/V3 unchanged | `plant/canopy.js` woodsLift | remove the `smoothstep(160, 320, rad)` factor |
+| 2026-12-02 | Leaf cards lean toward the camera past ~10-30 m (`cardFace` 1.1: n' = normalize(n + K view)), and the edge-on fade uses the card's real plane: edge-on cards drew long dark blades and gray ovals in every single-tree view. Fuller crowns cost ~1 ms inside bluffs and woods (R2 7.9 ms, under 8.3) | `trees.js` leaf cards | `cardFace` 0 |
 
 ## Open (needs Matt eventually, not blocking)
 

@@ -281,13 +281,28 @@ export function createTrees(u) {
     const q = vid.div(uint(4));
     const corner = vid.mod(uint(4));
     const card = cardOf(u, T, q);
-    const { local, e1, e2, size } = card;
+    const { local, size } = card;
+    // Cards lean toward the camera: n' = normalize(n + K view) keeps every card at least ~0.43 facing (K 1.1), so
+    // none is seen edge-on, where its leaves fused into one long dark blade (the sub-pixel blob, foreshortened) and
+    // its half-faded silver underside hung as a gray oval (TP1 at 34 m). The map is continuous in the card's normal
+    // and the view, so nothing pops; the card frame turns by the smallest rotation (Rodrigues); the shading normal
+    // keeps the card's own. cardFace 0 is the old free orientation.
+    u.cardFace ??= uniform(1.1);
+    const ng = normalize(cross(card.e1, card.e2));
+    const vv = normalize(cameraPosition.sub(T.root.add(local)));
+    // (only past ~10-30 m: closer, the leaves are resolved and an edge-on card just fades; leaning the big near
+    // cards toward the camera cost 1.1 ms inside a bluff, TG2)
+    const nb = normalize(ng.add(vv.mul(u.cardFace.mul(smoothstep(10, 30, card.camD)))));
+    const rax = cross(ng, nb), rs2 = dot(rax, rax).max(1e-6), rc0 = dot(ng, nb);
+    const turn = (x) => x.mul(rc0).add(cross(rax, x)).add(rax.mul(dot(rax, x)).mul(float(1).sub(rc0).div(rs2)));
+    const e1 = turn(card.e1), e2 = turn(card.e2);
     const cx = float(corner.mod(uint(2))).mul(2).sub(1);
     const cy = float(corner.div(uint(2))).mul(2).sub(1);
     const pos = T.root.add(local).add(e1.mul(cx.mul(size).mul(0.5))).add(e2.mul(cy.mul(size).mul(0.5)));
     leafMat.positionNode = pos;
     const { toC, depth, n, ao, sunT, flip } = card;
     const vN = varying(n);
+    const vNg = varying(nb); // the card's own (leaned) plane, for the edge-on fade
     const vPos = varying(pos);
     const vUV = varying(vec2(cx, cy));
     const vAO = varying(ao);
@@ -342,7 +357,7 @@ export function createTrees(u) {
       const m = L.m.mul(card);
       // far away the leaves are sub-pixel: one soft opaque blob (a translucent one dithered as a gray ghost)
       const blob = smoothstep(0.95, 0.75, length(vUV));
-      const facing = abs(dot(normalize(vN), normalize(cameraPosition.sub(vPos))));
+      const facing = abs(dot(normalize(vNg), normalize(cameraPosition.sub(vPos))));
       const alpha = mix(m, max(blob, m), smoothstep(0.3 / LG, 0.6 / LG, fw)).mul(smoothstep(0.1, 0.16, facing)).mul(vNearFade); // narrow: a wide fade dithered whole cards into gray ghosts
       If(alpha.lessThan(0.02), () => { Discard(); });
       const c0 = mix(cLeaf, cLeafUnder.mul(1.15), vUnder.mul(0.75)).mul(vAO).mul(L.shade); // leaf to leaf

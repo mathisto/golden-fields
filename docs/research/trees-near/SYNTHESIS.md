@@ -57,3 +57,11 @@ quaking card). `nearLeaves` 0 returns to cards only.
 **Sprigs (2026-12-02):** four thin twigs per near card (1.2 cm tapering, bark-dark, camera-facing) from its attachment
 out through the leaf cluster, so the real leaves hang on something; same per-card swap as the leaves; crown flicker
 24.5% looking up into a grove (unchanged).
+
+**Cards lean toward the camera (2026-12-02):** at 34 m (TP1) cards near edge-on had a huge pixel footprint, so they
+switched to the sub-pixel blob, which foreshortened into long dark "giant leaf" blades; and the edge-on fade keyed off
+the bent shading normal, so it half-faded cards that were not edge-on into pale gray ovals. Now each card's plane is
+n' = normalize(n + K view), K = `cardFace` 1.1 ramped in from 10 to 30 m: continuous in the normal and the view (no
+pops), every card at least ~0.43 facing, the frame turned by the smallest rotation; the shading normal and the fade
+use the right planes. Crowns read fuller (the cards that faded now draw): TG2 4.9 -> 5.9 ms, R2 6.8 -> 7.9 ms; crown
+flicker unchanged (TP4 13.3%, TG2 1.1%). `cardFace` 0 returns the free orientation.

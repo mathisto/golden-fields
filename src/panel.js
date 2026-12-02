@@ -134,6 +134,7 @@ export function createPanel(app) {
   add(tr, 'treeLean', 0, 0.2, 0.001).name('lean at 10 m/s (rad)');
   add(tr, 'treeSwayHz', 0, 2, 0.01).name('sway Hz at 14 m');
   add(tr, 'leafFlutter', 0, 1.5, 0.01).name('leaf quake');
+  add(tr, 'cardFace', 0, 2, 0.05).name('leaf cards face camera');
   add(tr, 'leafFlutterHz', 0, 10, 0.1).name('quake Hz');
   add(tr, 'leafSilver', 0, 1, 0.01).name('gust silvering');
 
