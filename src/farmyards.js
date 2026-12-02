@@ -9,7 +9,8 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec3, sin, cos, normalize, positionLocal, normalLocal, instanceIndex, varying, attributeArray, storage,
-  Fn, positionWorld, cameraPosition, dot, max, pow, reflect, mix, smoothstep, select, int, vec2,
+  Fn, positionWorld, cameraPosition, dot, max, pow, reflect, mix, smoothstep, select, int, vec2, positionGeometry, step,
+  abs, floor, hash, uint,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { yardOfCpu, Q, YARD, townCpu, TOWN_SPACING, TOWN_HALF, TOWN_X1 } from './landcover.js';
@@ -64,6 +65,8 @@ export function createFarmyards(u) {
     mat.positionNode = wp;
     const vN = varying(normalize(rot(normalLocal.div(r1.xyz))));
     const vCol = varying(r2.xyz), vMetal = varying(r1.w), vHedge = varying(r2.w);
+    // dwellings (metal < 0): windows on the walls, dark glass by day, lamplight at dusk (u.lightsOn)
+    const vG = varying(positionGeometry), vS = varying(r1.xyz);
     mat.colorNode = Fn(() => {
       const p = positionWorld;
       const V = normalize(cameraPosition.sub(p));
@@ -75,7 +78,16 @@ export function createFarmyards(u) {
       const sky = u.atmo.skyRadiance(normalize(vec3(R.x, max(R.y, 0.02), R.z))).mul(u.skyGain);
       const fres = float(0.5).add(float(0.5).mul(pow(float(1).sub(max(dot(N0, V), 0)), 3)));
       const sun = pow(max(dot(R, u.sunDir), 0), 40).mul(2).mul(u.sunTint);
-      col = col.add(sky.mul(fres).mul(0.22).add(sun.mul(0.6)).mul(vMetal));
+      col = col.add(sky.mul(fres).mul(0.22).add(sun.mul(0.6)).mul(max(vMetal, 0)));
+      const dwelling = step(vMetal, -0.25).mul(step(abs(N0.y), 0.5));
+      const along = select(abs(N0.x).greaterThan(abs(N0.z)), vG.z.mul(vS.z), vG.x.mul(vS.x)); // meters along the wall
+      const up = vG.y.mul(vS.y);
+      const cellW = floor(along.div(3.2));
+      const inWin = step(abs(along.div(3.2).fract().sub(0.5)), 0.19).mul(step(1.0, up)).mul(step(up, 2.2))
+        .mul(step(abs(along), max(vS.x, vS.z).mul(0.5).sub(1)));
+      const lit = step(0.35, hash(uint(int(cellW).add(1000)).add(uint(int(vS.x.mul(13).add(vS.z.mul(7)))))));
+      const glass = mix(vec3(0.05, 0.06, 0.07).add(sky.mul(0.08)), vec3(1.0, 0.72, 0.4).mul(1.6), u.lightsOn.mul(lit));
+      col = mix(col, glass, inWin.mul(dwelling));
       return col;
     })();
     const mesh = new THREE.Mesh(geo, mat);
@@ -136,7 +148,7 @@ export function createFarmyards(u) {
       // house with a gable roof
       const houseC = [[0.82, 0.8, 0.74], [0.78, 0.74, 0.62], [0.6, 0.66, 0.7], [0.85, 0.85, 0.85]][Math.floor(rnd(3) * 4)];
       let [x, z] = W(58, 62);
-      put('box', x, z, 0, 12, 3.2, 9, houseC, 0, 0, 0, p);
+      put('box', x, z, 0, 12, 3.2, 9, houseC, -1, 0, 0, p);
       put('roof', x, z, 0, 12.6, 2.4, 9.6, [0.18, 0.16, 0.15], 0, 0, 3.2, p);
       // quonset: arch shed, galvanized
       [x, z] = W(110, 55);
@@ -200,12 +212,12 @@ export function createFarmyards(u) {
           if (rnd(100 + hi++) < 0.35) continue;
           const hx = p.railX + 110 + gx * 45 + (rnd(200 + hi) - 0.5) * 8, hz = t.zc + gz * 40 + (rnd(300 + hi) - 0.5) * 8;
           const hc = HOUSE[Math.floor(rnd(400 + hi) * HOUSE.length)];
-          put('box', hx, hz, 0, 10, 3.6, 8, hc, 0, 0, 0, p);
+          put('box', hx, hz, 0, 10, 3.6, 8, hc, -1, 0, 0, p);
           put('roof', hx, hz, 0, 10.6, 2.6, 8.6, [0.22, 0.2, 0.2], 0, 0, 3.6, p);
         }
         // a church with a steeple at the town's south edge
         const chx = p.railX + 150, chz = t.zc - 190;
-        put('box', chx, chz, 0, 9, 6, 16, [0.88, 0.87, 0.83], 0, 0, 0, p);
+        put('box', chx, chz, 0, 9, 6, 16, [0.88, 0.87, 0.83], -1, 0, 0, p);
         put('roof', chx, chz, Math.PI / 2, 16.6, 5, 9.6, [0.25, 0.22, 0.2], 0, 0, 6, p);
         put('box', chx, chz + 9, 0, 3.5, 13, 3.5, [0.88, 0.87, 0.83], 0, 0, 0, p);
         put('roof', chx, chz + 9, 0, 3.7, 6, 3.7, [0.25, 0.22, 0.2], 0, 0, 13, p);
