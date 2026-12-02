@@ -28,7 +28,7 @@ export function cutHay(u, xz, hay, ns) {
 import { gnoiseNode } from '../noise-gpu.js';
 import { sloughSD } from '../slough.js';
 
-const NR = 256; // rings, log-spaced (96 drew the valley woods' 11 m rise as 170 m sawteeth at 2 km)
+const NR = 280; // rings, log-spaced from 0.3 m (96 drew the valley woods' 11 m rise as 170 m sawteeth at 2 km)
 const NA = 384; // segments around
 
 function annulus() {
@@ -59,9 +59,10 @@ export function createCanopy(u, groundH) {
   // sooner than the geometry alone says: x2.5 on the height closes the bare disk under a flying camera
   const hk = hAbove.mul(2.5);
   const inner = max(innerFlat.mul(innerFlat).sub(hk.mul(hk)), 0.25).sqrt();
-  // the mesh reaches in to 2 m: other crops have no plants, so their shell covers the near ground too; canola
-  // fields cut it out inside `inner` (opacity below), where the plants stand
-  const meshInner = float(2);
+  // the mesh reaches in to 0.3 m: other crops have no plants, so their shell covers the near ground too (at 2 m it
+  // left a dark disc around the camera in wheat, durum, flax...); canola fields cut it out inside `inner` (opacity
+  // below), where the plants stand
+  const meshInner = float(0.3);
   const outer = float(6000);
   const rf = positionLocal.x;
   const af = positionLocal.z.mul(Math.PI * 2);

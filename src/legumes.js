@@ -18,6 +18,7 @@ import { palette } from './palette.js';
 import { windAt } from './wind.js';
 import { fieldAt, yardAt, gridDist } from './landcover.js';
 import { roadClear } from './road.js';
+import { sloughSD } from './slough.js';
 
 const CELL = 0.3;
 const N = 200; // cells per side (60 m)
@@ -52,7 +53,7 @@ export function createLegumes(u, groundH) {
       const isLentil = step(2.5, f.crop).mul(step(f.crop, 3.5));
       const isPea = step(3.5, f.crop).mul(step(f.crop, 4.5));
       const clear = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(yardAt(u, xz).lessThan(0.5))
-        .and(gridDist(xz).greaterThan(10.5));
+        .and(gridDist(xz).greaterThan(10.5)).and(sloughSD(u, xz).greaterThan(0)) /* not out over a slough's water and reeds */;
       If(isLentil.add(isPea).greaterThan(0.5).and(clear), () => {
         const g = groundH(xz);
         const top = mix(float(0.35), float(0.55), isPea).sub(smoothstep(14, 26, dist).mul(0.22));

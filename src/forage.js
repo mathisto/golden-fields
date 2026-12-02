@@ -20,6 +20,7 @@ import { palette } from './palette.js';
 import { windAt } from './wind.js';
 import { fieldAt, fieldAtCpu, yardAt, gridDist } from './landcover.js';
 import { roadClear } from './road.js';
+import { sloughSD } from './slough.js';
 import { cutHay } from './plant/canopy.js';
 
 const CELL = 0.25;
@@ -55,7 +56,7 @@ export function createForage(u, groundH) {
     If(pre, () => {
       const f = fieldAt(u, xz);
       const clear = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(yardAt(u, xz).lessThan(0.5))
-        .and(gridDist(xz).greaterThan(10.5));
+        .and(gridDist(xz).greaterThan(10.5)).and(sloughSD(u, xz).greaterThan(0)) /* not out over a slough's water and reeds */;
       If(f.crop.greaterThan(5.5).and(f.crop.lessThan(7.5)).and(clear), () => {
         const hay = cutHay(u, xz, f.hay, f.ns);
         const rank = step(hk(4), 0.12).mul(step(hay, 0.5));

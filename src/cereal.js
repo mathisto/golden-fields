@@ -13,6 +13,7 @@ import { palette } from './palette.js';
 import { windAt } from './wind.js';
 import { fieldAt, yardAt, gridDist } from './landcover.js';
 import { roadClear } from './road.js';
+import { sloughSD } from './slough.js';
 
 const CELL = 0.15;
 const N = 400; // cells per side (60 m)
@@ -47,7 +48,7 @@ export function createCereal(u, groundH) {
       const kindOk = step(0.5, f.crop).mul(step(f.crop, 2.5)).add(step(4.5, f.crop).mul(step(f.crop, 5.5))); // cereals, flax
       const isFlax = step(4.5, f.crop);
       const clear = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(yardAt(u, xz).lessThan(0.5))
-        .and(gridDist(xz).greaterThan(10.5)); // (stems inside a bluff stand under its shell: no test needed)
+        .and(gridDist(xz).greaterThan(10.5)).and(sloughSD(u, xz).greaterThan(0)) /* not out over a slough's water and reeds */; // (stems inside a bluff stand under its shell: no test needed)
       If(kindOk.greaterThan(0.5).and(clear), () => {
         const g = groundH(xz);
         const hs = (salt) => hash(uint(cx).mul(2654435761).bitXor(uint(cz).mul(40503)).bitXor(s.mul(97)).add(uint(salt)));
