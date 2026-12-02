@@ -1,4 +1,4 @@
-// The mixer: every sound in fields is synthesized here, one AudioWorklet for the whole world
+// The mixer: every sound in fields is synthesized here, in one AudioWorklet for the whole world
 // (docs/research/sound/SYNTHESIS.md). Samples are sound pressure in pascals at the listener (1 Pa = 94 dB SPL); the
 // live path scales to the output, offline shots keep pascals. Generators are pure functions of (seed, sample index),
 // so an offline render is bit-identical every time. Keep this file free of imports (worklet scope, S-A3 pending).

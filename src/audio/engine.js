@@ -12,6 +12,8 @@ const WORKLET = new URL('./worklet/mixer.js', import.meta.url).href;
 const A = (window.__fieldsAudio ??= { n: 1, ctx: null, master: null, voice: null, muted: false, volume: 0.5, hint: true });
 try { A.muted = localStorage.getItem('fields:mute') === '1'; } catch {}
 
+import.meta.hot?.on('fields:worklet', () => window.__fieldsAudio.onWorklet?.());
+
 function level() { return A.muted ? 0 : A.volume / FULL_SCALE_PA; }
 
 async function addMixer(ctx, opts) {
@@ -55,9 +57,9 @@ export function createAudio(app) {
   };
   addEventListener('pointerdown', onGesture);
   addEventListener('keydown', onKey);
-  // worklet edits arrive as one event; the listener is registered once per page and calls the newest engine
+  // worklet edits arrive as one event. Register on every run of this module: Vite drops a module's old listeners
+  // when it re-executes (a guard here once left the page with no listener after an edit to analyze.js)
   A.onWorklet = () => { A.n++; if (A.ctx) swap(app.state.params.seed).catch((e) => console.warn('[fields] mixer swap', e)); };
-  if (!A.hotBound && import.meta.hot) { A.hotBound = true; import.meta.hot.on('fields:worklet', () => window.__fieldsAudio.onWorklet()); }
 
   return {
     hud: () => (!A.ctx ? 'click for sound' : A.muted ? 'sound muted (M)' : 'M mutes'),
