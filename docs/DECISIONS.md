@@ -121,6 +121,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Ash and poplar belts within the tree range are real trees (3.5 m apart, staggered, 8% missing; aspen geometry stands in for both) over a low skirt of the wall; caragana and spruce keep their wall | `trees.js`, `shelterbelts.js` | `treeRange`; drop the belt block in trees.js |
 | 2026-12-02 | Far canopy 256 rings instead of 96 (+0.26 ms at Matt's view; G1 6.49 ms): the valley woods' 11 m rise drew 170 m sawteeth at 2 km; woods patches drawn per pixel | `plant/canopy.js` NR, `landcover.js` valleyWoods | NR 96 |
 | 2026-12-02 | Far tree cards stand one crown radius in front of the trunk and tilt toward the camera from the air; near leaf cards use two offset leaf layers and fade when edge-on | `fartrees.js`, `trees.js` | `farTrees` 0; revert b4c793f, b3cf77b |
+| 2026-12-02 | MATT: ditch wildflowers off by default; up close (eye height in the ditch) the sweet clover racemes read as floating yellow blocks on stalks, which he took for broken canola. Canola itself was not changed (the tile-picker speedup renders pixel-identical, checked A/B at his view) | `state.js` roadFlowers 0 | `roadFlowers` 1 |
 
 ## Open (needs Matt eventually, not blocking)
 
