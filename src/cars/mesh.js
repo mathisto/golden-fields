@@ -9,7 +9,7 @@ import { ShapeUtils, Vector2 } from 'three/webgpu';
 // material ids: the body shader picks albedo and gloss by these (cars.js)
 export const MAT = {
   paint: 0, glass: 1, trim: 2, rubber: 3, chrome: 4, alu: 5, tail: 6, head: 7, panel: 8, under: 9, galv: 10,
-  tape: 11, amber: 12, tarp: 13,
+  tape: 11, amber: 12, tarp: 13, deck: 14, // deck: rough, in the record color (a flatbed's oak)
 };
 
 export class Builder {

@@ -12,7 +12,7 @@ import {
   reflect, attributeArray, storage, instanceIndex, positionLocal, positionGeometry, positionWorld,
   cameraPosition, normalGeometry, varying, Fn, exp, uv, attribute,
 } from 'three/tsl';
-import { KITS, TRACTOR, HOPPER, LIGHT, RV } from './cars/kits.js';
+import { KITS, TRACTOR, DAYCAB, HOPPER, LIGHT, RV } from './cars/kits.js';
 import { MAT } from './cars/mesh.js';
 import { shade } from './light.js';
 import { hash2 } from './noise.js';
@@ -26,7 +26,10 @@ const LANE = 1.85; // m, lane center from the centerline (3.7 m lanes)
 
 export const ARCH = {
   sedan: 0, crossover: 1, pickup: 2, minivan: 3, van: 4, tractor: 5, trailer: 6, hopper: 7, rv: 8, pup: 9,
+  reefer: 10, daycab: 11, flatbed: 12, flatbedEmpty: 13,
 };
+const TOWED = new Set([ARCH.trailer, ARCH.hopper, ARCH.rv, ARCH.pup, ARCH.reefer, ARCH.flatbed, ARCH.flatbedEmpty]);
+const TRACTORS = { [ARCH.tractor]: TRACTOR, [ARCH.daycab]: DAYCAB };
 // per archetype: [length, width, height, lamp height, truck wheel radius] in m (the shapes live in the kits)
 const PRESET = [
   [4.75, 1.82, 1.43, 0.75, 0], // sedan
@@ -39,33 +42,42 @@ const PRESET = [
   [8.60, 2.59, 3.66, 1.4, 0.50], // Super B lead hopper
   [8.00, 2.44, 3.20, 0.8, 0], // travel trailer
   [9.20, 2.59, 3.66, 1.4, 0.50], // Super B pup hopper
+  [16.15, 2.60, 4.11, 1.1, 0.50], // 53 ft reefer
+  [7.30, 2.44, 3.08, 1.0, 0.52], // day cab tractor
+  [16.15, 2.60, 2.9, 1.3, 0.50], // 53 ft flatbed, loaded
+  [16.15, 2.60, 2.9, 1.3, 0.50], // 53 ft flatbed, empty
 ];
-// vehicle kinds: chains of bodies, weights from the July Highway 1 mix (research lane 1: trucks ~35% at the
-// Manitoba border counts, ~2:1 single 53 ft vans to B-trains; light vehicles ~55% cars, 45% pickups/SUVs/vans)
+// vehicle kinds: chains of bodies, weights from the July Highway 1 mix (05 section 2: light vehicles 0.62 by sales and
+// Saskatchewan's pickup share; trucks 0.38 by lane 1's class shares, the unbuilt tanker, livestock and straight
+// trucks folded into the built ones; day cabs about 20% of tractors)
 const KINDS = [
-  { w: 0.20, chain: [ARCH.sedan] },
-  { w: 0.15, chain: [ARCH.crossover] },
-  { w: 0.16, chain: [ARCH.pickup] },
+  { w: 0.10, chain: [ARCH.sedan] },
+  { w: 0.22, chain: [ARCH.crossover] },
+  { w: 0.20, chain: [ARCH.pickup] },
   { w: 0.04, chain: [ARCH.minivan] },
   { w: 0.03, chain: [ARCH.van] },
-  { w: 0.26, chain: [ARCH.tractor, ARCH.trailer] },
-  { w: 0.12, chain: [ARCH.tractor, ARCH.hopper, ARCH.pup] },
-  { w: 0.04, chain: [ARCH.pickup, ARCH.rv] },
+  { w: 0.14, chain: [ARCH.tractor, ARCH.trailer] },
+  { w: 0.08, chain: [ARCH.tractor, ARCH.hopper, ARCH.pup] },
+  { w: 0.03, chain: [ARCH.pickup, ARCH.rv] },
+  { w: 0.04, chain: [ARCH.daycab, ARCH.trailer] },
+  { w: 0.07, chain: [ARCH.tractor, ARCH.reefer] },
+  { w: 0.03, chain: [ARCH.tractor, ARCH.flatbed] },
+  { w: 0.02, chain: [ARCH.daycab, ARCH.flatbedEmpty] },
 ];
 // chains hang from hitches: the next body's front is this tractor's fifth wheel less the trailer's kingpin distance
 // (08-truck-anatomy; replaces a fixed 0.9 m overlap that put the sleeper inside the trailer)
-const PIN = { [ARCH.trailer]: 0.91, [ARCH.hopper]: 0.9, [ARCH.pup]: HOPPER.pin };
+const PIN = { [ARCH.trailer]: 0.91, [ARCH.reefer]: 0.91, [ARCH.flatbed]: 0.91, [ARCH.flatbedEmpty]: 0.91, [ARCH.hopper]: 0.9, [ARCH.pup]: HOPPER.pin };
 function nextFront(a, next, Lb, sz = 1) {
   if (next === undefined) return Lb;
-  if (a === ARCH.tractor) return TRACTOR.fifth * sz - (PIN[next] ?? 0.9);
+  if (TRACTORS[a]) return TRACTORS[a].fifth * sz - (PIN[next] ?? 0.9);
   if (a === ARCH.hopper) return HOPPER.fifth - (PIN[next] ?? 0.9); // the lead's own fifth wheel, over its deck
   return Lb + (next === ARCH.rv ? 0.1 : -0.9); // the RV's coupler tip just behind the bumper, over the ball
 }
 // axle positions, m back from the body's front, and the wheel radius
 function axlesOf(a, Lb, sz) {
   const P = PRESET[a];
-  if (a === ARCH.tractor) return [TRACTOR.axles.map((d) => d * sz), P[4] * sz];
-  if (a === ARCH.trailer) return [[Lb - 3.82, Lb - 2.58], P[4]];
+  if (TRACTORS[a]) return [TRACTORS[a].axles.map((d) => d * sz), P[4] * sz];
+  if (a === ARCH.trailer || a === ARCH.reefer || a === ARCH.flatbed || a === ARCH.flatbedEmpty) return [[Lb - 3.82, Lb - 2.58], P[4]];
   if (a === ARCH.hopper) return [HOPPER.leadAxles, P[4]];
   if (a === ARCH.pup) return [HOPPER.pupAxles, P[4]];
   if (a === ARCH.rv) return [RV.axles, RV.r];
@@ -298,7 +310,7 @@ export function createCars(u) {
         [MAT.rubber, vec3(0.03), 0.04, 0.6], [MAT.chrome, vec3(0.02), 0.6, 0.05], [MAT.alu, vec3(0.06), 0.55, 0.28],
         [MAT.tail, vec3(0.25, 0.02, 0.02), 0.05, 0.05], [MAT.head, vec3(0.35), 0.05, 0.03], [MAT.under, vec3(0.025), 0.02, 0.7],
         [MAT.galv, vec3(0.12), 0.35, 0.4], [MAT.tape, vec3(0.7), 0.04, 0.1], [MAT.amber, vec3(0.55, 0.25, 0.02), 0.05, 0.05],
-        [MAT.tarp, vec3(0.09, 0.09, 0.085), 0.03, 0.55],
+        [MAT.tarp, vec3(0.09, 0.09, 0.085), 0.03, 0.55], [MAT.deck, vPaint, 0.03, 0.7],
       ]) { const c = is(k); alb = select(c, a, alb); f0 = select(c, float(f), f0); rough = select(c, float(r), rough); }
       // prairie dust on the lower body; it also dulls the gloss
       const dust = smoothstep(1.0, 0.15, vH).mul(vDirt);
@@ -432,7 +444,7 @@ export function createCars(u) {
       const spin = -(rolled / wr) % (Math.PI * 2);
       const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -fz, rz = fx;
       axles.forEach((ax, i) => {
-        const along = Lb / 2 - ax, duals = a >= ARCH.tractor && a !== ARCH.rv && !(a === ARCH.tractor && i === 0);
+        const along = Lb / 2 - ax, duals = a >= ARCH.tractor && a !== ARCH.rv && !(TRACTORS[a] && i === 0);
         const tw = a >= ARCH.tractor && a !== ARCH.rv ? 0.27 : 0.24;
         for (const sd of [-1, 1]) for (const k of duals ? [0, 1] : [0]) {
           if (nw >= MAXW) return;
@@ -457,7 +469,7 @@ export function createCars(u) {
       for (let ci = 0; ci < chain.length && nb < MAXB; ci++) {
         const a = chain[ci];
         const P = PRESET[a];
-        const sz = a >= ARCH.trailer ? 1 : 0.97 + 0.06 * pr(10 + ci);
+        const sz = TOWED.has(a) ? 1 : 0.97 + 0.06 * pr(10 + ci);
         const Lb = P[0] * sz;
         const zc = v.z - dir * (back + Lb / 2);
         const slope = (p.roadCurve * 2 * Math.PI / p.roadCurveLen) * Math.cos(2 * Math.PI * zc / p.roadCurveLen);
@@ -468,8 +480,9 @@ export function createCars(u) {
         A1[nb * 4] = a; A1[nb * 4 + 1] = sz; A1[nb * 4 + 2] = (ci === 0 ? 1 : 0) + (ci === chain.length - 1 ? 2 : 0); A1[nb * 4 + 3] = 0;
         if (ci === 0) heads.push([x + Math.sin(yaw) * Lb / 2, y, zc + Math.cos(yaw) * Lb / 2, Math.sin(yaw), Math.cos(yaw)]);
         const col = a === ARCH.trailer ? TRAILER_PAINT[Math.floor(pr(20) * TRAILER_PAINT.length)]
-          : a === ARCH.hopper || a === ARCH.pup ? [0.62, 0.63, 0.62] : a === ARCH.rv ? [0.86, 0.85, 0.82] : pc;
-        A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = a >= ARCH.trailer ? dirt * 0.5 : dirt;
+          : a === ARCH.hopper || a === ARCH.pup ? [0.62, 0.63, 0.62] : a === ARCH.rv || a === ARCH.reefer ? [0.86, 0.85, 0.82]
+          : a === ARCH.flatbed || a === ARCH.flatbedEmpty ? [0.2, 0.15, 0.1] : pc; // flatbed: the oak deck
+        A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = TOWED.has(a) ? dirt * 0.5 : dirt;
         nb++;
         // wheels: axles at the front overhang and the wheelbase (trucks: tandems)
         wheelsOf(a, x, y, zc, yaw, Lb, P[1] * sz, v.s - back);
@@ -489,7 +502,7 @@ export function createCars(u) {
       let back = 0;
       for (let ci = 0; ci < chain.length && nb < MAXB; ci++) {
         const a = chain[ci], P = PRESET[a];
-        const sz = a >= ARCH.trailer ? 1 : 0.97 + 0.06 * pr(10 + ci);
+        const sz = TOWED.has(a) ? 1 : 0.97 + 0.06 * pr(10 + ci);
         const Lb = P[0] * sz;
         const x = v.x - fx * (back + Lb / 2), z = v.z - fz * (back + Lb / 2);
         const y = groundYcpu(p, x, z);

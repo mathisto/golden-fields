@@ -6,7 +6,7 @@ import { Builder, MAT, box, sheet, lathe, panel, loft } from './mesh.js';
 // 53 ft dry van (Utility/Great Dane class): 16.15 x 2.59 x 4.11 m, floor ~1.2 m, flat front with 0.12 m corners,
 // kingpin 0.91 m behind the nose, landing gear 2.67 m behind the pin, tandem centered 3.2 m from the rear (Canada's
 // 12.5 m wheelbase cap puts it 2.8-3.6 m), ICC underride bar, side skirts on most new vans (08 top findings 3-4).
-export function van53({ skirts = true } = {}) {
+export function van53({ skirts = true, reefer = false } = {}) {
   const B = new Builder();
   const L = 16.15, hw = 1.295, top = 4.11, sill = 1.26, zf = L / 2, zr = -L / 2;
   box(B, [0, (sill + top) / 2, 0], [hw, (top - sill) / 2, zf], { b: 0.12, mat: MAT.panel });
@@ -45,6 +45,14 @@ export function van53({ skirts = true } = {}) {
     const z0 = zl - 0.5, z1 = za + 1.3;
     box(B, [x, 0.73, (z0 + z1) / 2], [0.012, 0.4, (z0 - z1) / 2], { b: 0.005, mat: MAT.panel });
   }
+  // reefer (05: 22% of single trailers): the refrigeration unit on the nose, flush with the roof (Thermo King /
+  // Carrier class, ~2.0 x 1.8 m, 0.5 m deep), its dark grille, and the unit's fuel tank under the floor
+  if (reefer) {
+    box(B, [0, top - 0.88, zf + 0.25], [0.99, 0.86, 0.26], { b: 0.08, mat: MAT.panel });
+    box(B, [0, top - 0.7, zf + 0.5], [0.72, 0.42, 0.012], { b: 0.005, mat: MAT.under });
+    box(B, [0, top - 1.45, zf + 0.5], [0.5, 0.1, 0.012], { b: 0.005, mat: MAT.trim });
+    box(B, [hw - 0.45, sill - 0.35, zl - 1.3], [0.3, 0.22, 0.55], { b: 0.05, mat: MAT.alu });
+  }
   // conspicuity tape along the bottom rail: 0.3 m red and white
   for (const sx of [-1, 1]) for (let z = zr + 0.3, k = 0; z < zf - 0.3; z += 0.3, k++) {
     if (k % 7 === 6) continue; // gaps, as applied in practice
@@ -58,13 +66,18 @@ export function van53({ skirts = true } = {}) {
 // 4.84 m back, cab 2.2 m wide, side fairings and extenders, fifth wheel 6.85 m back (a 1.1 m gap to a van's nose,
 // AUTO: lanes 5 and 8 give 0.9-1.5 m). d is meters back from the bumper; z = L/2 - d.
 export const TRACTOR = { L: 8.6, fifth: 6.85, axles: [1.36, 6.70, 8.02], r: 0.52 };
-export function tractor() {
-  const B = new Builder(), L = TRACTOR.L, Z = (d) => L / 2 - d, P = (pts) => pts.map(([d, y, s]) => [Z(d), y, s]);
+// Aero day cab (Cascadia / VNL 300 day cab, 05: about 20% of tractors): the same front, a low-roof cab ending 2.95 m
+// back, a 4.7 m wheelbase, no chassis fairings; the fifth wheel 5.6 m back leaves a wider gap than a sleeper's.
+export const DAYCAB = { L: 7.3, fifth: 5.6, axles: [1.36, 5.4, 6.7], r: 0.52 };
+export function tractor({ day = false } = {}) {
+  const T = day ? DAYCAB : TRACTOR, back = day ? 2.95 : 4.84;
+  const B = new Builder(), L = T.L, Z = (d) => L / 2 - d, P = (pts) => pts.map(([d, y, s]) => [Z(d), y, s]);
   // hood: sloped aero nose from the bumper line up to the cowl, narrowing forward
   sheet(B, P([[0.12, 0.9], [0.05, 1.35, true], [0.3, 1.68, true], [1.0, 1.86, true], [1.98, 2.06], [1.98, 0.95]]),
     (z) => 0.86 + 0.2 * Math.min(1, Math.max(0, (Z(0.1) - z) / 1.6)), { b: 0.08 });
   // cab and raised-roof sleeper as one side profile
-  sheet(B, P([[1.95, 1.0], [1.95, 2.06], [2.62, 2.96], [2.85, 3.12, true], [3.4, 3.72, true], [3.9, 4.0, true], [4.84, 4.05], [4.84, 1.0]]),
+  sheet(B, P(day ? [[1.95, 1.0], [1.95, 2.06], [2.62, 2.96], [2.78, 3.06, true], [2.95, 3.08], [2.95, 1.0]]
+    : [[1.95, 1.0], [1.95, 2.06], [2.62, 2.96], [2.85, 3.12, true], [3.4, 3.72, true], [3.9, 4.0, true], [4.84, 4.05], [4.84, 1.0]]),
     1.12, { b: 0.07 });
   // glass: raked windshield, door windows
   const ws = (d, y) => [Z(d), y];
@@ -87,19 +100,60 @@ export function tractor() {
   for (const sx of [-1, 1]) {
     box(B, [sx * 1.0, 0.68, Z(2.35)], [0.16, 0.26, 0.28], { b: 0.02, mat: MAT.under });
     lathe(B, [sx * 0.9, 0.74, Z(3.45)], [[0, -0.6], [0.31, -0.6], [0.33, -0.55], [0.33, 0.55], [0.31, 0.6], [0, 0.6]], { axis: 'z', seg: 18, mat: MAT.alu, cap: false });
-    box(B, [sx * 1.17, 0.85, Z(5.1)], [0.03, 0.32, 1.0], { b: 0.02, mat: MAT.paint });
-    box(B, [sx * 1.16, 2.65, Z(5.15)], [0.015, 1.25, 0.32], { b: 0.01, mat: MAT.paint });
+    if (!day) box(B, [sx * 1.17, 0.85, Z(5.1)], [0.03, 0.32, 1.0], { b: 0.02, mat: MAT.paint });
+    box(B, [sx * 1.16, day ? 2.05 : 2.65, Z(back + 0.31)], [0.015, day ? 0.95 : 1.25, 0.32], { b: 0.01, mat: MAT.paint });
     // mirror on an arm
     box(B, [sx * 1.45, 2.5, Z(2.05)], [0.05, 0.22, 0.09], { b: 0.02, mat: MAT.trim });
     box(B, [sx * 1.27, 2.35, Z(2.05)], [0.15, 0.015, 0.015], { b: 0, mat: MAT.trim });
     // mud flaps behind the drive tandem
-    box(B, [sx * 0.95, 0.62, Z(8.45)], [0.3, 0.3, 0.01], { b: 0, mat: MAT.rubber });
+    box(B, [sx * 0.95, 0.62, Z(L - 0.15)], [0.3, 0.3, 0.01], { b: 0, mat: MAT.rubber });
   }
   // frame rails, fifth wheel, exhaust stack behind the cab (passenger side), the five amber roof lamps
-  for (const sx of [-1, 1]) box(B, [sx * 0.43, 0.98, Z(5.0)], [0.05, 0.13, 3.6], { b: 0.01, mat: MAT.under });
-  box(B, [0, 1.2, Z(TRACTOR.fifth)], [0.7, 0.07, 0.45], { b: 0.02, mat: MAT.under });
-  lathe(B, [-0.95, 0, Z(5.05)], [[0.075, 1.1], [0.075, 3.9], [0.06, 4.0]], { axis: 'y', seg: 12, mat: MAT.chrome });
-  for (const x of [-0.6, -0.3, 0, 0.3, 0.6]) box(B, [x, 3.17, Z(2.9)], [0.035, 0.02, 0.03], { b: 0.005, mat: MAT.amber });
+  for (const sx of [-1, 1]) box(B, [sx * 0.43, 0.98, Z((1.4 + L) / 2)], [0.05, 0.13, (L - 1.4) / 2], { b: 0.01, mat: MAT.under });
+  box(B, [0, 1.2, Z(T.fifth)], [0.7, 0.07, 0.45], { b: 0.02, mat: MAT.under });
+  lathe(B, [-0.95, 0, Z(back + 0.21)], [[0.075, 1.1], [0.075, 3.9], [0.06, 4.0]], { axis: 'y', seg: 12, mat: MAT.chrome });
+  for (const x of [-0.6, -0.3, 0, 0.3, 0.6]) box(B, [x, day ? 3.1 : 3.17, Z(day ? 2.75 : 2.9)], [0.035, 0.02, 0.03], { b: 0.005, mat: MAT.amber });
+  return B;
+}
+
+// 53 ft combo flatbed (Utility / Manac; 05: 12% of single trailers): deck 1.52 m up on two I-beams, aluminum side
+// rails with stake pockets, a front bulkhead, the van's landing gear and spread-ready tandem. Loaded, it carries
+// three tarped bundles strapped down (the common sight); empty, the bare deck. The record's paint is the deck.
+export function flatbed({ load = true } = {}) {
+  const B = new Builder();
+  const L = 16.15, hw = 1.295, deck = 1.52, zf = L / 2, zr = -L / 2;
+  box(B, [0, deck - 0.04, 0], [hw - 0.02, 0.04, zf], { b: 0.01, mat: MAT.deck });
+  for (const sx of [-1, 1]) {
+    box(B, [sx * (hw - 0.02), deck - 0.1, 0], [0.03, 0.1, zf], { b: 0.01, mat: MAT.alu });
+    for (let z = zr + 0.5; z < zf - 0.3; z += 0.6) box(B, [sx * hw, deck - 0.12, z], [0.012, 0.05, 0.04], { b: 0, mat: MAT.under });
+  }
+  for (const sx of [-1, 1]) box(B, [sx * 0.5, deck - 0.4, 0], [0.04, 0.26, zf - 0.1], { b: 0.01, mat: MAT.under });
+  box(B, [0, deck - 0.2, 0], [hw - 0.1, 0.02, zf - 0.1], { b: 0, mat: MAT.under });
+  // front bulkhead (headache rack) of ribs
+  for (let x = -hw + 0.1; x <= hw - 0.09; x += 0.24) box(B, [x, deck + 0.7, zf - 0.08], [0.03, 0.7, 0.03], { b: 0.005, mat: MAT.alu });
+  box(B, [0, deck + 1.38, zf - 0.08], [hw - 0.05, 0.04, 0.04], { b: 0.01, mat: MAT.alu });
+  if (load) {
+    for (const [c, l, h] of [[zf - 2.9, 2.5, 1.25], [0.2, 2.9, 1.1], [zr + 3.0, 2.5, 1.25]]) {
+      box(B, [0, deck + h / 2, c], [1.18, h / 2, l], { b: 0.08, mat: MAT.tarp });
+      for (let z = c - l + 0.4; z < c + l; z += 0.9) box(B, [0, deck + h / 2, z], [1.2, h / 2 + 0.01, 0.025], { b: 0.01, mat: MAT.amber });
+    }
+  }
+  // lamps, ICC bar, landing gear, tandem, mud flaps
+  for (const x of [-0.95, 0.95]) box(B, [x, deck - 0.12, zr - 0.02], [0.17, 0.06, 0.03], { b: 0.01, mat: MAT.tail });
+  for (const x of [-0.2, 0, 0.2]) box(B, [x, deck - 0.12, zr - 0.04], [0.04, 0.025, 0.02], { b: 0.005, mat: MAT.tail });
+  box(B, [0, 0.5, zr + 0.25], [hw - 0.15, 0.06, 0.06], { b: 0.01, mat: MAT.trim });
+  for (const x of [-0.7, 0.7]) box(B, [x, 0.9, zr + 0.4], [0.05, 0.36, 0.05], { b: 0.01, mat: MAT.under });
+  const zl = zf - 0.91 - 2.67, za = zr + 3.2;
+  for (const x of [-0.95, 0.95]) {
+    box(B, [x, 0.8, zl], [0.07, 0.55, 0.07], { b: 0.01, mat: MAT.galv });
+    box(B, [x, 0.27, zl], [0.14, 0.03, 0.14], { b: 0.01, mat: MAT.under });
+  }
+  box(B, [0, 1.05, za], [0.5, 0.12, 1.5], { b: 0.01, mat: MAT.under });
+  for (const x of [-0.95, 0.95]) box(B, [x, 0.62, za - 1.45], [0.3, 0.3, 0.01], { b: 0, mat: MAT.rubber });
+  for (const sx of [-1, 1]) for (let z = zr + 0.3, k = 0; z < zf - 0.3; z += 0.3, k++) {
+    if (k % 7 === 6) continue;
+    box(B, [sx * (hw + 0.015), deck - 0.15, z + 0.15], [0.004, 0.025, 0.145], { b: 0, mat: k % 2 ? MAT.tape : MAT.tail });
+  }
   return B;
 }
 
@@ -278,4 +332,5 @@ export function lightVehicle(sp) {
 
 // archetype -> generator (ARCH ids from cars.js); the kit covers only these, the old tube draws the rest
 export const KITS = { 0: () => lightVehicle(LIGHT[0]), 1: () => lightVehicle(LIGHT[1]), 2: () => lightVehicle(LIGHT[2]),
-  3: () => lightVehicle(LIGHT[3]), 4: () => lightVehicle(LIGHT[4]), 5: () => tractor(), 6: () => van53(), 7: () => hopper(true), 8: () => rv(), 9: () => hopper(false) };
+  3: () => lightVehicle(LIGHT[3]), 4: () => lightVehicle(LIGHT[4]), 5: () => tractor(), 6: () => van53(), 7: () => hopper(true), 8: () => rv(), 9: () => hopper(false),
+  10: () => van53({ reefer: true }), 11: () => tractor({ day: true }), 12: () => flatbed(), 13: () => flatbed({ load: false }) };
