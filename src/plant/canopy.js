@@ -160,7 +160,9 @@ export function createCanopy(u, groundH) {
     const fHay = cutHay(u, p.xz, f.hay, f.ns);
     const hayC = select(fHay.lessThan(0.5), cPasture, select(fHay.lessThan(1.5), cHayStanding, cStubble));
     // flax in bloom: a pale blue sheet in the morning that thickens toward grazing angles (the flowers sit on top)
-    const flaxC = mix(cFlax, cFlaxBloom, u.flaxBloom.mul(mix(0.15, 0.45, pow(grazing, 2))).mul(mix(0.6, 1.4, hv)));
+    // (the bloom as an area color only beyond the flowers cereal.js draws, ~25 m: nearer, the sheet under them read as
+    // pale blue water, speckled by the 9 cm cells)
+    const flaxC = mix(cFlax, cFlaxBloom, u.flaxBloom.mul(mix(0.15, 0.65, pow(grazing, 2))).mul(mix(0.6, 1.4, hv)).mul(smoothstep(14, 40, dist)));
     let cropC = cWheat.mul(pick(1)).add(cDurum.mul(pick(2))).add(cLentils.mul(pick(3))).add(cPeas.mul(pick(4)))
       .add(flaxC.mul(pick(5))).add(hayC.mul(pick(6))).add(cNative.mul(pick(7))).add(cNative.mul(pick(8))); // 7, 8: the rail right-of-way (valley cover blends below)
     // valley cover, smooth (the same masks that raise the woods in the vertex stage)

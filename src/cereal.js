@@ -7,6 +7,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, int, sin, cos, mix, max, min, normalize, cross, length, smoothstep, select, step, sqrt,
   hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, dot, If, varyingProperty,
+  fract, fwidth, atan, Discard,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
@@ -18,7 +19,7 @@ import { sloughSD } from './slough.js';
 const CELL = 0.15;
 const N = 400; // cells per side (60 m)
 const STEMS = 2;
-const SEG = 3;
+const SEG = 4;
 const VPS = (SEG + 1) * 2;
 
 export function createCereal(u, groundH) {
@@ -36,11 +37,16 @@ export function createCereal(u, groundH) {
   const widen = sqrt(float(1).div(keep));
   const vid = vertexIndex.toUint();
   const s = vid.div(uint(VPS)), v = vid.mod(uint(VPS));
-  const t = float(v.div(uint(2))).div(SEG);
+  // rows up the stem: two on the stem, then the head from 62% to the tip (a spindle: full width at rows 2-3, narrow
+  // at the tip); with even rows the head was a wedge from a third of the way up, and every one read as a green bar
+  const row = float(v.div(uint(2)));
+  const tRow = select(row.lessThan(0.5), float(0), select(row.lessThan(1.5), float(0.5), select(row.lessThan(2.5), float(0.64),
+    select(row.lessThan(3.5), float(0.9), float(1)))));
   const sideW = float(v.mod(uint(2))).mul(2).sub(1);
-  const head = step(0.6, t);
+  const head = step(1.5, row);
+  const tipRow = step(3.5, row);
   const vFlaxP = varyingProperty('float', 'vCerFlax'), vCropP = varyingProperty('float', 'vCerCrop');
-  const vFlowerP = varyingProperty('float', 'vCerFlower'), vNP = varyingProperty('vec3', 'vCerN');
+  const vFlowerP = varyingProperty('float', 'vCerFlower'), vNP = varyingProperty('vec3', 'vCerN'), vTP = varyingProperty('float', 'vCerT');
   mat.positionNode = Fn(() => {
     const out = vec3(0, -10000, 0).toVar();
     If(pre, () => {
@@ -64,6 +70,12 @@ export function createCereal(u, groundH) {
         const lean = vec3(hs(6).sub(0.5), 0, hs(7).sub(0.5)).mul(0.12).add(wdir.mul(bend));
         const base = vec3(xz.x.add(off.x), g.add(y0), xz.y.add(off.y));
         const L = top.sub(y0);
+        const flower = isFlax.mul(step(hs(8), 0.65)).mul(u.flaxBloom);
+        // a flowering flax stem: a thin stalk to 88%, the flower between the top two rows (with the head's rows the
+        // strip widened from stalk to flower over a long segment, a green cone under every flower)
+        const tF = select(row.lessThan(0.5), float(0), select(row.lessThan(1.5), float(0.5), select(row.lessThan(2.5), float(0.88),
+          select(row.lessThan(3.5), float(0.9), float(1)))));
+        const t = select(flower.greaterThan(0.5), tF, tRow);
         const p = base.add(vec3(0, L.mul(t), 0)).add(lean.mul(L.mul(t).mul(t).mul(1.5)));
         const tangent = normalize(vec3(0, 1, 0).add(lean.mul(t.mul(3))));
         const toCam = cameraPosition.sub(p);
@@ -71,19 +83,21 @@ export function createCereal(u, groundH) {
         // the head: the top third is a spike ~1.4 cm wide (flax: a small boll cluster); the stem below is thin
         const pxW = length(toCam).mul(0.0006);
         // flax in bloom: about two stems in three carry an open flower (15-25 mm across, lane 2) instead of a boll
-        const flower = isFlax.mul(step(hs(8), 0.65)).mul(u.flaxBloom);
         // the flower is a cap at the very tip: only the top vertex widens (to ~2.5 cm), so it reads as a blue dot on a stalk
-        const wid = max(mix(float(0.0035), float(0.014), head).mul(float(1).add(flower.mul(step(0.99, t)).mul(1.4))).mul(widen), pxW)
-          .mul(float(1).sub(t.mul(0.25)));
+        // (wheat and durum heads narrow to the tip; a flax flower opens at the top two rows, cut round in the fragment)
+        // half-widths: stem 3 mm, a wheat head 8 mm (1.6 cm across), its tip 3 mm; flax bolls 4 mm, a flower 12 mm
+        const cerealHead = mix(float(0.008), float(0.003), tipRow);
+        const flaxHead = select(flower.greaterThan(0.5), select(row.greaterThan(2.5), float(0.012), float(0.0032)), float(0.004));
+        const wid = max(mix(float(0.0032), mix(cerealHead, flaxHead, isFlax), head).mul(widen), pxW);
         out.assign(p.add(perp.mul(sideW.mul(wid))));
-        vFlaxP.assign(isFlax); vCropP.assign(f.crop); vFlowerP.assign(flower);
+        vFlaxP.assign(isFlax); vCropP.assign(f.crop); vFlowerP.assign(flower); vTP.assign(t);
         vNP.assign(normalize(cross(perp, tangent).add(perp.mul(sideW).mul(0.5))));
       });
     });
     return out;
   })();
 
-  const vHead = varying(head), vFlax = vFlaxP, vCrop = vCropP, vT = varying(t), vFlower = vFlowerP;
+  const vHead = varying(head), vFlax = vFlaxP, vCrop = vCropP, vT = vTP, vFlower = vFlowerP, vSide = varying(sideW);
   const vN = vNP;
   const stemC = color(palette.cropWheat), cBloom = color(palette.flaxBloom);
   mat.colorNode = Fn(() => {
@@ -93,7 +107,18 @@ export function createCereal(u, groundH) {
     // July heads are still green (heading, not ripe): a little paler and yellower than the stems
     const headC = select(vFlax.greaterThan(0.5), stemC.mul(vec3(0.85, 0.95, 0.85)),
       select(vCrop.greaterThan(1.5), stemC.mul(vec3(1.05, 1.1, 1.0)), stemC.mul(vec3(1.18, 1.12, 0.85))));
-    const c = mix(mix(stemC.mul(mix(0.6, 0.9, vT)), headC, vHead), cBloom, vFlower.mul(smoothstep(0.82, 0.92, vT)));
+    // spikelets: alternating light and shade up the head (gone once they are under a pixel)
+    const sp = vT.mul(48);
+    const spFw = fwidth(sp);
+    const spike = mix(mix(float(1).add(step(0.5, fract(sp)).sub(0.5).mul(0.14)), float(1), smoothstep(0.3, 0.7, spFw)), float(1), vFlax);
+    const hC = headC.mul(mix(float(1), spike, vHead));
+    // a flax flower: five round petals around a pale eye, cut out of the top two rows (it was a widened square)
+    const fy = vT.sub(0.95).div(0.05), fx = vSide;
+    const rr = length(vec2(fx, fy));
+    const petals = float(0.75).add(cos(atan(fy, fx).mul(5)).mul(0.2));
+    const inFlower = vFlower.mul(step(0.64, vT));
+    If(inFlower.greaterThan(0.5).and(rr.greaterThan(petals)).and(vT.greaterThan(0.9)), () => { Discard(); });
+    const c = mix(mix(stemC.mul(mix(0.6, 0.9, vT)), hC, vHead), mix(cBloom, vec3(0.92, 0.9, 0.7), step(rr, 0.18)), inFlower.mul(step(0.9, vT)));
     return shade(u, c, Nn, positionWorld, { translucent: 0.3 });
   })();
 
