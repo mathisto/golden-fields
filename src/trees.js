@@ -236,7 +236,10 @@ export function createTrees(u) {
     const size = u.leafCardSize.mul(mix(0.8, 1.2, rc(14)));
     const cx = float(corner.mod(uint(2))).mul(2).sub(1);
     const cy = float(corner.div(uint(2))).mul(2).sub(1);
-    const pos = T.root.add(local).add(e1.mul(cx.mul(size).mul(0.5))).add(e2.mul(cy.mul(size).mul(0.5)));
+    // each card folds along its diagonal (opposite corners lifted and lowered off its plane): the two triangles of a
+    // quad need not be coplanar, so a cluster reads as a cupped spray, not a flat 1.4 m sheet, at no vertex cost
+    const fold = cross(e1, e2).mul(cx.mul(cy).mul(size).mul(0.22).mul(rc(18).mul(0.6).add(0.7)));
+    const pos = T.root.add(local).add(e1.mul(cx.mul(size).mul(0.5))).add(e2.mul(cy.mul(size).mul(0.5))).add(fold);
     leafMat.positionNode = pos;
     // crown-volume shading: normals bent toward the crown ellipsoid, darker deep inside it
     const toC = local.sub(T.crownC).div(vec3(T.crownR, T.crownRy, T.crownR));
@@ -314,7 +317,7 @@ export function createTrees(u) {
       // far away the leaves are sub-pixel: one soft opaque blob (a translucent one dithered as a gray ghost)
       const blob = smoothstep(0.95, 0.75, length(vUV));
       const facing = abs(dot(normalize(vN), normalize(cameraPosition.sub(vPos))));
-      const alpha = mix(m, max(blob, m), smoothstep(0.3 / LG, 0.6 / LG, fw)).mul(smoothstep(0.1, 0.16, facing)); // narrow: a wide fade dithered whole cards into gray ghosts
+      const alpha = mix(m, max(blob, m), smoothstep(0.3 / LG, 0.6 / LG, fw)).mul(smoothstep(0.2, 0.3, facing)); // cards past ~75 deg drew stretched leaves as blades; still narrow (a wide fade dithered whole cards into gray ghosts)
       If(alpha.lessThan(0.02), () => { Discard(); });
       const c0 = mix(cLeaf, cLeafUnder.mul(1.15), vUnder.mul(0.75)).mul(vAO).mul(L.shade); // leaf to leaf
       // the tilt fades with the leaves themselves (sub-pixel leaves must not sparkle)
