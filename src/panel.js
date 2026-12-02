@@ -85,6 +85,7 @@ export function createPanel(app) {
   add(road, 'shelterbelts', 0, 3, 0.05).name('shelterbelts');
   add(road, 'cattle', 0, 2, 0.05).name('cattle');
   add(road, 'waterfowl', 0, 2, 0.05).name('ducks on sloughs');
+  add(road, 'roadFlowers', 0, 1.5, 0.05).name('ditch wildflowers');
   road.add(p, 'valley', { off: 0, on: 1 }).name('valley').onChange(on);
   road.add(p, 'valleyZ', 2600, 8000, 10).name('valley centerline z (m)').onChange(on);
   road.add(p, 'valleyDepth', 30, 180, 1).name('valley depth (m)').onChange(on);

@@ -24,7 +24,7 @@ Everything we have learned, so no research is done twice. Each topic folder hold
 | Twilight and adaptation | `docs/research/twilight/` | built: partial exposure adaptation below the horizon on our measured LUT curve, land below the sky, Earth's shadow on clouds, fp16-safe sky LUTs, mesopic color loss; view T1 |
 | Crepuscular rays | `docs/research/rays/` | built (sky): shaded air under the slab loses its in-scatter, marched in the cloud pass; subtle with fair-weather cumulus; ground rays and true-sunset rays open; view C1 |
 | Cattle | `docs/research/cattle/` | built: herds on half the grazed pastures as a closed-form field (drifting herd, wandering cows, calves at foot, lying share by sun), one posed template with a pixel clamp; water and shade schedules open; view K1 |
-| Wetlands and ditches | `docs/research/wetlands/` | built: waterfowl on the sloughs (dabbling ducks, coots, broods in line); next: July ditch wildflowers past the mown strip; view W1 |
+| Wetlands and ditches | `docs/research/wetlands/` | built: waterfowl on the sloughs (dabbling ducks, coots, broods in line) and July ditch wildflowers past the mown strip; views W1, F4 |
 
 Other records:
 

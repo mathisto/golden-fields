@@ -19,6 +19,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision | Where | How to change |
 | --- | --- | --- | --- |
+| 2026-12-02 | July ditch wildflowers past the mown 4 m strip: sweet clover bands (~1/3 of the ditch), rare alfalfa, scattered forbs. **This changes G1** (its ditch is in a clover band, ~1.5% of pixels) | `ditchflowers.js` | roadFlowers 0 restores G1 exactly |
 | 2026-12-02 | Waterfowl on 45% of sloughs: 2-11 brown (eclipse) dabblers near the rim, 0-8 diving coots, a brood on one in six; numbers from recall (UNVERIFIED) | `waterfowl.js` FOWL | waterfowl param (0 = none) |
 | 2026-12-02 | Storms redrawn as lit billboards (a crisp silhouette with pseudo-3D shading) instead of a ray march; still off by default because they would join G1's horizon | `clouds.js` stormMarch | storms 0..1 (share of storm cells) |
 | 2026-12-02 | Cattle on half the grazed pastures at 0.8 head/ha (UNVERIFIED), coats 53% black, 17% red, 15% baldy, 10% Charolais, 5% Hereford; none on hayland in July; lying share 12% at low sun to ~50% at midday | `cattle.js` CATTLE, COATS | cattle param (0 = none, 2 = twice the herds) |

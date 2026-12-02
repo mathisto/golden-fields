@@ -18,6 +18,7 @@ import { createAtmosphere, sunTintCpu, mesopicU } from './atmosphere.js';
 import { createClouds } from './clouds.js';
 import { hot, release } from './hot.js';
 import { createDitchGrass } from './ditchgrass.js';
+import { createDitchFlowers } from './ditchflowers.js';
 import { createCars } from './cars.js';
 import { createPowerLines } from './powerlines.js';
 import { createSloughs } from './slough.js';
@@ -184,6 +185,7 @@ export function createWorld(params, renderer) {
   scene.add(canopy.mesh);
   const road = hot(createRoad, D, () => createRoad(u, H));
   const ditch = hot(createDitchGrass, D, () => createDitchGrass(u, H));
+  const flowers = hot(createDitchFlowers, D, () => createDitchFlowers(u, H));
   const cars = hot(createCars, D, () => createCars(u));
   const power = hot(createPowerLines, D, () => createPowerLines(u));
   const sloughs = hot(createSloughs, D, () => createSloughs(u, H));
@@ -205,6 +207,7 @@ export function createWorld(params, renderer) {
   road.mesh.name = 'road';
   scene.add(road.mesh);
   scene.add(ditch.mesh);
+  scene.add(flowers.mesh);
   scene.add(cars.group);
   scene.add(power.group);
   scene.add(sloughs.mesh);
@@ -274,6 +277,7 @@ export function createWorld(params, renderer) {
     trees.apply(p, (x, z) => groundYcpu(p, x, z));
     bluffs.apply(p);
     ditch.apply(p);
+    flowers.apply(p);
     cereal.apply(p);
     legumes.apply(p);
     hay.apply(p);
@@ -397,6 +401,7 @@ export function createWorld(params, renderer) {
     turbines.follow(camera, lastParams);
     bluffs.follow(camera, lastParams);
     ditch.follow(camera);
+    flowers.follow(camera);
     cars.follow(camera, lastParams, lastT);
     power.follow(camera, lastParams);
     sloughs.follow(camera, lastParams);
@@ -426,7 +431,7 @@ export function createWorld(params, renderer) {
 
   function dispose() {
     mat.dispose();
-    for (const sys of [skyDome, ditch, cars, power, sloughs, yards, cereal, legumes, hay, lakes, rail, trains, birds, machines, dust, nightLights, roadside, belts, cattle, fowl, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
+    for (const sys of [skyDome, ditch, flowers, cars, power, sloughs, yards, cereal, legumes, hay, lakes, rail, trains, birds, machines, dust, nightLights, roadside, belts, cattle, fowl, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
   }
 
   // passes that must run before the scene renders at a given size (the half-resolution clouds); every render path

@@ -21,7 +21,16 @@ Lanes: `01-waterfowl.md` (species, numbers, behavior; written from recall, nothi
 - **Numbers.** 141 birds on 13 sloughs within 1.6 km of G1; CPU 0.25 ms (the slough edge noise, two calls per bird;
   cache per slough if it grows); GPU nothing measurable; G1 byte-identical. View W1.
 
-### Wildflowers (next)
+### Wildflowers (built: `src/ditchflowers.js`)
+
+Built as below: a 0.6 m grid on all four verges, +-150 m along the road, from 3.6 m past the gravel (the mown strip)
+to the crop edge; one plant = a stem and two crossed head cards with flowers cut out in the fragment (racemes as
+beaded spikes, leaflets as small ovals, the grid coarsening with distance so dots stay >= ~2 px). Sweet clover in
+bands (value noise along the road, ~a third of the ditch, yellow or white by stretch), rare alfalfa patches near the
+crop edge, scattered gaillardia, coneflower and oxeye. GPU cost not measurable at G1 (6.42 ms on and off). **G1
+changes** (~1.5% of its pixels): its ditch lies in a clover band; `roadFlowers` 0 restores it exactly. View F4.
+
+Original plan:
 
 Lane 2's verified fact sets the layout: Saskatchewan mows a 4 m strip beside the shoulder of Highway 1 from June 7 to
 July 15, and four-lane ditches full width after that. So in July the flowers start 4-8 m out: sweet clover (yellow
