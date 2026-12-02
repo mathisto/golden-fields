@@ -3,7 +3,7 @@
 // split north-south (20%) or east-west (20%); each field draws a crop by weight. CPU and GPU twins (same integer
 // hash), so tiles, plants and the far shell agree. The quarters east of the highway at the origin stay canola: the
 // golden views and the pixel metric are canola views.
-import { Fn, float, int, uint, vec2, vec4, floor, select, min, abs, step, fract, sin, smoothstep, mix } from 'three/tsl';
+import { Fn, float, int, uint, vec2, vec3, vec4, floor, select, min, abs, step, fract, sin, smoothstep, mix } from 'three/tsl';
 import { valleyCpu, valleyAt, valleyClearCpu, valleyClear, roadCouleeClearCpu, roadCouleeClear } from './valley.js';
 import { roadCenterXcpu, roadCenterX } from './road.js';
 import { hash2 } from './noise.js';
@@ -233,13 +233,13 @@ export function valleyCoverAt(u, xz) {
   const w = valleyWallAt(u, xz);
   return vec2(valleyWoods(xz, w), w.x);
 }
-// the slow part of it, vec2(wall 0..1, 1 on the north-facing wall): smooth over hundreds of meters, so a coarse mesh
+// the slow part of it, vec3(wall 0..1, 1 on the north-facing wall, lake stretch 0..1): smooth over hundreds of meters, so a coarse mesh
 // can carry it in a varying
 export function valleyWallAt(u, xz) {
   const p = vec2(xz);
   const v = valleyAt(u, p, roadCenterX(u, p.y));
   const wall = smoothstep(0.02, 0.07, v.P).mul(smoothstep(0.98, 0.93, v.P));
-  return vec2(wall, step(v.d, 0));
+  return vec3(wall, step(v.d, 0), v.lake); // (z: the lake stretch, 0..1)
 }
 // the woods patches on the walls (two sines, ~100 m transitions): cheap enough per pixel, which keeps the far
 // canopy's 100 m-long triangles from drawing them as sawteeth
