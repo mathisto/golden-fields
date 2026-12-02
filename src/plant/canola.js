@@ -8,7 +8,7 @@
 import * as THREE from 'three/webgpu';
 import {
   uniform, uint, float, vec2, vec3, cos, sin, max, min, clamp, mix, normalize, cross, dot, length, abs, pow, atan,
-  select, step, varying, vertexIndex, instanceIndex, cameraPosition, faceDirection, color, Fn, floor,
+  select, step, varying, vertexIndex, instanceIndex, cameraPosition, faceDirection, color, Fn, floor, int,
 } from 'three/tsl';
 import { palette } from '../palette.js';
 import { shade } from '../light.js';
@@ -39,12 +39,23 @@ function plantOf(u, groundH) {
   const cols = u.plantCols;
   const col = idF.sub(floor(idF.div(cols)).mul(cols));
   const row = floor(idF.div(cols));
-  const pseedBase = mix32(uint(u.seed.toUint()).mul(uint(0x9e3779b1)).bitXor(id.add(u.plantSeed.toUint()).mul(uint(0x85ebca6b))));
+  // Patch (2) and follow (3) layouts: a plant belongs to a world cell, so it is the same plant wherever the
+  // camera is. Follow centers the grid on the camera's cell and keeps a disc with a ragged (per-plant) edge.
+  const isGrid = u.plantLayout.greaterThan(1.5);
+  const isFollow = u.plantLayout.greaterThan(2.5);
+  const half = floor(cols.mul(0.5));
+  const camCell = floor(cameraPosition.xz.div(u.plantSpacing));
+  const cell = vec2(col, row).sub(half).add(select(isFollow, camCell, vec2(0, 0)));
+  const cellKey = uint(int(cell.x)).mul(uint(0x8da6b343)).bitXor(uint(int(cell.y)).mul(uint(0xd8163841)));
+  const idKey = select(isGrid, cellKey, id.mul(uint(0x85ebca6b)));
+  const pseedBase = mix32(uint(u.seed.toUint()).mul(uint(0x9e3779b1)).bitXor(idKey).add(u.plantSeed.toUint().mul(uint(0x27d4eb2d))));
   const r = (k) => toUnit(mix32(pseedBase.add(uint((k * 0x632be5ab) >>> 0))));
-  const jitter = vec2(r(101).sub(0.5), r(102).sub(0.5)).mul(u.plantJitter).mul(u.plantSpacing);
-  const patchXZ = vec2(col.add(0.5), row.add(0.5)).mul(u.plantSpacing).sub(cols.mul(u.plantSpacing).mul(0.5)).add(jitter);
-  const xz = select(u.plantLayout.greaterThan(1.5), patchXZ, vec2(rowX, 0));
+  const jitter = vec2(r(101).sub(0.5), r(102).sub(0.5)).mul(u.plantJitter);
+  const gridXZ = cell.add(0.5).add(jitter).mul(u.plantSpacing);
+  const xz = select(isGrid, gridXZ, vec2(rowX, 0));
   const root = vec3(xz.x, groundH(xz), xz.y);
+  const ringR = u.patchSize.mul(0.5).mul(mix(0.82, 1.0, r(103)));
+  const alive = select(isFollow, step(length(xz.sub(cameraPosition.xz)), ringR), float(1));
 
   const Hp = mix(u.plantHeightMin, u.plantHeightMax, r(1));
   const nb = floor(mix(u.branchesMin, u.branchesMax.add(0.999), r(2)));
@@ -92,7 +103,7 @@ function plantOf(u, groundH) {
     const P0 = select(isMain, mainP0, A);
     const P1 = select(isMain, mainP1, C);
     const P2 = select(isMain, mainP2, E);
-    const active = select(isMain, float(1), step(aF, nb)); // branch a is on when a <= nb
+    const active = select(isMain, float(1), step(aF, nb)).mul(alive); // branch a is on when a <= nb
     const len = length(P1.sub(P0)).add(length(P2.sub(P1))).add(length(P2.sub(P0))).mul(0.5);
     return { P0, P1, P2, active, len, isMain, ra,
       at: (t) => bend(bez(P0, P1, P2, t)), tan: (t) => normalize(bezT(P0, P1, P2, t).add(wdir.mul(theta.mul(t)))) };
@@ -268,6 +279,7 @@ export function createCanola(u, groundH) {
   function apply(p) {
     let count, cols;
     if (p.plantLayout < 0.5) { count = 1; cols = 1; }
+    else if (p.plantLayout > 2.5) { cols = Math.max(1, Math.floor(p.patchSize / p.plantSpacing)); count = cols * cols; }
     else if (p.plantLayout < 1.5) { count = 10; cols = 10; }
     else { cols = Math.max(1, Math.floor(p.patchSize / p.plantSpacing)); count = cols * cols; }
     u.plantCount.value = count;

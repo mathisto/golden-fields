@@ -9,6 +9,7 @@ import {
 import { unitHeightNode } from './noise-gpu.js';
 import { palette } from './palette.js';
 import { createCanola } from './plant/canola.js';
+import { createCanopy } from './plant/canopy.js';
 
 const SIZE = 8000; // m
 const SEGS = 800; // 10 m quads
@@ -81,6 +82,8 @@ export function createWorld(params) {
   // --- canola ---
   const canola = createCanola(u, H);
   scene.add(canola.group);
+  const canopy = createCanopy(u, H);
+  scene.add(canopy.mesh);
 
   // --- sky dome, follows the camera ---
   const skyMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false });
@@ -101,6 +104,7 @@ export function createWorld(params) {
     const wd = (p.windDir * Math.PI) / 180;
     u.windVec.value.set(Math.sin(wd), Math.cos(wd));
     canola.apply(p);
+    canopy.apply(p);
   }
 
   function follow(camera) {
@@ -108,7 +112,7 @@ export function createWorld(params) {
   }
 
   function dispose() {
-    mat.dispose(); sky.geometry.dispose(); skyMat.dispose(); canola.dispose();
+    mat.dispose(); sky.geometry.dispose(); skyMat.dispose(); canola.dispose(); canopy.dispose();
   }
 
   return { scene, apply, follow, dispose, canola };

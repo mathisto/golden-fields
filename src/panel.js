@@ -40,10 +40,10 @@ export function createPanel(app) {
   add(mat, 'gustSpeed', 0, 30, 0.1).name('gust speed (m/s)');
 
   const plant = gui.addFolder('Canola');
-  plant.add(p, 'plantLayout', { 'one plant': 0, 'row of 10': 1, patch: 2 }).name('layout').onChange(on);
+  plant.add(p, 'plantLayout', { 'one plant': 0, 'row of 10': 1, patch: 2, 'around camera': 3 }).name('layout').onChange(on);
   add(plant, 'plants', 0, 1, 1).name('show plants');
   add(plant, 'plantSeed', 0, 500, 1).name('plant seed');
-  add(plant, 'patchSize', 1, 60, 0.5).name('patch size (m)');
+  add(plant, 'patchSize', 1, 80, 0.5).name('patch / ring size (m)');
   add(plant, 'plantSpacing', 0.06, 0.5, 0.005).name('spacing (m)');
   add(plant, 'plantJitter', 0, 1.5, 0.01).name('jitter');
   add(plant, 'plantHeightMin', 0.3, 1.8, 0.01).name('height min (m)');
@@ -71,6 +71,14 @@ export function createPanel(app) {
   add(wind, 'waveFreq', 0.2, 4, 0.01).name('plant freq f0 (Hz)');
   add(wind, 'bendGain', 0, 0.15, 0.001).name('bendiness');
   add(wind, 'flutter', 0, 0.3, 0.005).name('flutter');
+
+  const far = gui.addFolder('Far canopy');
+  add(far, 'farCanopy', 0, 1, 1).name('show far canopy');
+  add(far, 'canopyInner', 0.1, 1.2, 0.01).name('starts at (x ring)');
+  add(far, 'canopyLift', 0.3, 1.2, 0.01).name('height (x plant)');
+  add(far, 'canopyCovDown', 0, 1, 0.01).name('gold looking down');
+  add(far, 'tiltEffect', -2, 2, 0.01).name('lean -> gold (signed)');
+  add(far, 'tiltSheen', -1, 1, 0.01).name('lean -> brightness');
 
   const light = gui.addFolder('Light');
   add(light, 'sunElevation', 0, 90, 0.5);

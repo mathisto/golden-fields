@@ -24,10 +24,10 @@ export const DEFAULTS = {
   groundPattern: 0, // 1 = the M0 gold/green test pattern, 0 = plain ground under the crop
   // canola (M1). Botany: 06-real-prairie.md 2.1. Branch numbers are UNVERIFIED starting points.
   plants: 1, // 0 hides the plants
-  plantLayout: 2, // 0 = one plant, 1 = row of 10 (contact sheet), 2 = patch
+  plantLayout: 3, // 0 = one plant, 1 = row of 10 (contact sheet), 2 = patch at the origin, 3 = around the camera
   plantSeed: 0, // offset into the plant ids, to flip through individuals
-  patchSize: 16, // m, side of the square patch
-  plantSpacing: 0.12, // m; 0.12 is ~70 plants/m2 (field 54-86)
+  patchSize: 24, // m, side of the patch, or diameter of the ring around the camera
+  plantSpacing: 0.15, // m; 0.12 is ~70 plants/m2, 0.15 ~44 (field 54-86)
   plantJitter: 0.8, // fraction of spacing
   plantHeightMin: 1.0, // m
   plantHeightMax: 1.2,
@@ -52,6 +52,13 @@ export const DEFAULTS = {
   waveFreq: 1.2, // Hz, plant natural frequency f0
   bendGain: 0.03, // tip lean per (m/s)^2; canola is stiff
   flutter: 0.04, // per-plant oscillation
+  // far canopy (R2 first cut)
+  farCanopy: 1, // 0 hides it
+  canopyInner: 0.55, // where the shell starts, fraction of the plant ring radius
+  canopyLift: 0.86, // shell height, fraction of mean plant height
+  canopyCovDown: 0.35, // flower coverage looking straight down (the photos' near crops read 0-45%)
+  tiltEffect: 0.8, // signed: + = leaning toward the viewer shows more flower (S8 decides the real sign)
+  tiltSheen: 0.35, // brightness change with lean
 };
 
 export const CAM_DEFAULT = { x: 0, z: 0, h: 1.35, yaw: 0, pitch: 0 };
