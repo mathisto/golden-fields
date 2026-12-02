@@ -85,7 +85,7 @@ turbines -> M9 machinery, cattle, waterfowl -> M10 night and polish. Bars A1-A14
 5. Trees T3-T5, canola pixel cost (E), ditch grass (F) as time allows.
 Stop starting big work near the deadline; leave everything committed with a handoff note.
 
-## Handoff (updated 2026-12-02, during the run)
+## Handoff (updated late 2026-12-02, during the run)
 
 **Shipped** (each is a commit; numbers are `fields.bench` at 5120x1440 on the RTX 5070 Ti):
 
@@ -127,6 +127,9 @@ Stop starting big work near the deadline; leave everything committed with a hand
 | Real near leaves (late 12-02) | the 12 nearest trees within 16 m get individual leaves (56 per card, own depth, tilt and petiole flutter) instead of painted cards, swapping card by card at 12-16 m | ~0.1 ms per near tree; flicker unchanged |
 | GPU vertex savings (late 12-02) | ditch grass, cereal heads and legume tops ran their whole vertex shader (ground, wind, field lookup) for every instance, though most are thinned away or outside their crop: cheap tests first, the rest in a branch | M1 8.45 -> 7.86 ms; G1 6.75 -> 5.96 ms; same pixels. Ditch flowers too (off by default): their cost when on, G1 +0.72 -> +0.59 ms, F4 +0.39 ms; byte-identical |
 | CPU | the canola tile picker ran four crop and four road lookups for each of ~7000 tiles every frame (~6 ms of CPU, invisible to the GPU bench): now frustum first and cached per tile until a param changes; `bench` reports `cpuMsMedian` | live page 64 -> 115 fps at Matt's view; CPU 1.6-1.9 ms |
+| Vehicle overhaul (12-02) | every vehicle a part kit built once on the CPU from measured drawings (research lanes 5, 8, 11, 12): aero sleeper, day cab, reefer, combo flatbed, Super B hoppers from Doepker's numbers, sedan, crossover, crew-cab pickup, minivan, cargo van, travel trailer; lathed tires; measured paint albedos and lamp positions; night lamps per kit; rear conspicuity tape; ride camera (`fields.ride`); garage views | traffic 0.3 ms |
+| Grade layer (12-02) | `grade.js` owns the output pass (HalfFloat 4x MSAA target, one quad) for the live view, shots and benches; `grade` 1 moves the display knee out of every material into it (peak-preserving shoulder); default still 0, Matt's call | pixels unchanged at grade 0 |
+| Sound (track G, M0-M9) | everything synthesized in one worklet mixer from the same pure functions the picture draws with: wind bed (Matt-tuned), point voices at retarded time with ISO 9613-1 air and ground, wires and aspen, traffic (CNOSSOS-EU, octave noise tables), drawn birds and unseen singers by habitat, turbines (swish AM), trains (K5LA/K3H horn at crossings, locomotives, wayside line), insects (bees, Dolbear crickets, grasshoppers, a dusk mosquito), cattle and waterfowl calls, machinery (diesels, the baler's bale cycle, the ag plane's propeller); offline `listen` shots are deterministic | G1 all sound 406-425 us per 128-sample quantum (budget 800); 99 voices |
 | Fixes | template coordinates from `positionGeometry` (a `positionLocal` varying carries world coordinates once `positionNode` is set): car and bale shadows, bale shading, pole normals, turbine haze; the terrain grid follows the camera | golden hash unchanged by the terrain move |
 
 Whole frame (5120x1440, latest; CPU 1.6-1.9 ms per frame on top, `cpuMsMedian`): G1 5.96 ms (late 12-02), pea field 4.3 ms, bale field 4.2 ms, near a bluff 5.6 ms, C1 (rays)
@@ -169,7 +172,12 @@ probe that stripped all shading from the canola flowers and stems bought only 0.
 per-vertex cloud shadows or aerial perspective for plants are not worth it: the near canola is geometry and coverage
 bound (alpha to coverage on MSAA), which is where Track E should look next.
 
-**Next, in order (refreshed 2026-12-02 morning):**
+**Next, in order (refreshed late 2026-12-02):** sound M10 (night and polish: crossing bells only with drawn
+signals, sora, sparrows, horned lark, crepitation; Matt's ear on M4-M9, every level has a slider); the car fleet's
+remaining kits (Turnpike doubles, long-hood Peterbilt 389, tankers, pot truck, straight grain truck, dump); Track E
+needs the 5070 Ti. Then the list below.
+
+**Earlier list (2026-12-02 morning):**
 1. Matt's verdict on the trees (near leaves, bluff walk-up, far crowns, glow, and the morning's fixes: cards leaning
    toward the camera, no fish scales at 250 m, no stipple in far crowns): every piece has a slider (`nearLeaves`,
    `leafGlow`, `crownDensity`, `farTrees`, `cardFace`) for a quick A/B.
