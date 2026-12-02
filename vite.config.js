@@ -149,7 +149,9 @@ function shotsPlugin() {
 
 export default defineConfig({
   plugins: [shotsPlugin(), rpcPlugin()],
-  server: { port: 5199, strictPort: true, host: 'localhost' },
+  // allowedHosts: the page is also served tailnet-only over HTTPS from hopper (tailscale serve -> localhost:5199;
+  // WebGPU needs a secure context), whose Host header is the tailnet name
+  server: { port: 5199, strictPort: true, host: 'localhost', allowedHosts: ['.ts.net'] },
   // Shots and scratch files must never trigger a reload.
   // reference/drive is served in dev only, for the photo pixel metric; it is gitignored and never built.
 });
