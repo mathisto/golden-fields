@@ -85,27 +85,34 @@ Stop starting big work near the deadline; leave everything committed with a hand
 
 | Track | What | Cost / result |
 | --- | --- | --- |
-| A trees | T2 bluff field and crown shell (canola and canopy keep out); T3 real aspens in the edge band within 350 m, the shell steps back and keeps a shrub skirt; T5 gust silvering and bluff shadows on the canola | trees 0.5 ms near a bluff; bluff/sky value 0.17 (photo 0.10) |
+| A trees | T2 bluff field and crown shell (canola and canopy keep out); T3 real aspens in the edge band within 350 m, the shell steps back and keeps a shrub skirt; T4 walk-up bark and dappled bluff interiors; T5 gust silvering and bluff shadows on the canola | trees 0.5 ms near a bluff; bluff/sky value 0.17 (photo 0.10) |
 | B wind | one wind: a clock (integrated travel, no teleporting gusts), height profile and veer, four Kaimal gust bands; turbines read hub wind (6.7 m/s, 6.8 rpm), trees sample at 0.7 H, clouds drift at the cloud-level wind | canola compute 0.13 ms |
-| C sky | Hillaire LUT atmosphere and aerial perspective (replaces Preetham and fog); volumetric cumulus at half resolution; cloud shadows from the same weather map | near-bluff view 8.8 -> 5.3 ms; clouds 2.3 ms in a sky-heavy view |
+| C sky | Hillaire LUT atmosphere and aerial perspective (replaces Preetham and fog); volumetric cumulus at half resolution; cloud shadows from the same weather map; clouds lit by the sun's color at their own height (bright and orange at sunset after the fields dim), view-independent skylight, soft cirrus | near-bluff view 8.8 -> 5.3 ms; clouds 2.3 ms in a sky-heavy view |
 | F ditch grass | Tsushima blades in tufts on the verge, one wind | 0.46 ms at G1 |
 | D cars | traffic field (no overlaps, any t), 8 kinds incl. semis and B-trains, wheels, shadows, clearcoat and glints; the four-lane divided highway with a grass median and a passing lane | 0.3 ms |
-| Land cover | a July crop patchwork on the survey grid (canola, wheat, durum, lentils, peas, flax, pasture; shell-only for non-canola), sloughs with reeds and open water, farmyards (shelterbelts, bins, quonset, house, shed), gravel grid roads on the section lines, cereal heads near the camera, a power line along the highway | G2 5.6 ms |
+| Land cover | a July crop patchwork on the survey grid (canola, wheat, durum, lentils, peas, flax, pasture and hay), sloughs with reeds and open water, farmyards (shelterbelts, bins, quonset, house, shed), gravel grid roads on the section lines, a power line along the highway | G2 5.6 ms |
+| Near crops | cereal heads (wheat, durum, flax) within 30 m; pea and lentil leaf tufts within 26 m (SDF leaflets, alpha-to-coverage); hay: forage fields grazed, standing, in windrows or baled, windrow ribbons within 150 m, net-wrapped round bales with shadows to 4 km | pea field 4.3 ms; bale view 4.2 ms |
 
-Whole frame: G1 (car window) 4.7 ms, divided highway from 12 m 3.7 ms, near a bluff 5.6 ms, sky-heavy 4.7 ms. Golden shots byte-identical on repeat
-(`fields.determinism`) after every system.
+Whole frame: G1 (car window) 5.8 ms, pea field 4.3 ms, bale field 4.2 ms, near a bluff 5.6 ms, sky-heavy 4.7 ms: all
+inside the 120 fps goal (8.3 ms). Golden shots byte-identical on repeat (`fields.determinism`) after every system.
 
 **Open AUTO decisions worth Matt's eye** (all in `docs/DECISIONS.md`): `skyGain` 3 (sky tuned to the photos'
 horizon brightness), cloud drift at the physical wind (his live `cloudSpeed` 31 was ~4x; use `cloudWindScale`),
-gust bands stretched 4:1 along the wind (the far canopy now shows streaks, not blobs), the divided highway's 30 m median (UNVERIFIED width), `lighting` 0.67 limits cloud-shadow contrast.
+gust bands stretched 4:1 along the wind (the far canopy now shows streaks, not blobs), the divided highway's 30 m
+median (UNVERIFIED width), `lighting` 0.67 limits cloud-shadow contrast and keeps the field bright at sunset, the hay
+state shares and windrow/bale sizes (UNVERIFIED), the bluff and slough cell searches as loops (+0.2 ms for faster
+reloads), clouds lit at their own height.
 
 **Note on Matt's live session:** his saved URL still carries old params (`sunElevation` 0.3, `cloudScale` 1100,
 `bluffValue` 0.38). New params take their defaults; "reset params" in the panel shows the run's defaults.
 
-**Loop:** hot reload ~1.1 s (compile 0.82 s, 602 KB WGSL over 25 materials; the aspen vertex shaders are 117 KB,
-mostly the inlined four-band wind). Making `windAt` an Fn layout with its uniforms passed as parameters is the next
-cut if it grows. The far canopy now closes in under a flying camera (no more bare disk).
+**Loop:** an edit inside one system reloads in ~90-170 ms (`src/hot.js` keeps every other system and its pipelines).
+An edit to shared shading that changes the WGSL (`light.js`, `wind.js`, `atmosphere.js`) rebuilds every material:
+0.55-0.62 s away from canola, ~1.45 s at G1, where the nine canola plant materials add their pipelines. Measured per
+pipeline (`docs/HARNESS.md`, "Shared-module reloads"): the driver compiles pipelines about one at a time, so the
+cost is total shader volume; JS node builds are ~120-250 ms and yields cost nothing. Next cuts: fewer canola plant
+pipelines (the near/mid/far rings share code), smaller fragments.
 
-**Next, in order:** a legume plant kind for near peas and lentils, canola pixel
-cost (E), trees T4 near tier and T5 light (crown normals, gust silvering, bluff shadows), cloud lighting at low sun
-and the grade layer, then the backlog (sloughs, parcels, power poles, grain bins).
+**Next, in order:** cloud bodies at sunset (purple-gray tops with lit undersides, as in Matt's reference; needs the
+sun below the cloud base), the canola plant pipelines for the G1 reload, the morning blue of flax (lane 2: flowers
+open each morning and drop by early afternoon), soybeans for a Manitoba stretch, the grade layer.
