@@ -133,6 +133,11 @@ export function createFarmyards(u) {
       col = mix(col, col.add(0.12).min(1), frame.mul(dwelling));
       col = mix(col, vec3(0.22, 0.14, 0.09).mul(0.35), door.mul(dwelling));
       col = mix(col, glass, inWin.mul(dwelling).mul(float(1).sub(door)));
+      // the window's mullions (a white cross ~5 cm), and the concrete foundation showing under the siding (0.4 m)
+      const wx = along.div(3.2).fract().sub(0.5);
+      const mull = step(abs(wx), 0.008).add(step(abs(up.sub(1.6)), 0.03)).min(1).mul(inWin);
+      col = mix(col, vec3(0.85, 0.85, 0.82), mull.mul(dwelling).mul(float(1).sub(door)).mul(float(1).sub(clamp(fwS.mul(4), 0, 1))));
+      col = mix(col, vec3(0.42, 0.41, 0.38), step(up, 0.4).mul(dwelling));
       // elevators (metal < -1.5): weathered board siding with rain streaks, and the painted name band near the top of
       // the walls that face the track (lane 3: town names were painted there; we draw the band, not the letters)
       const elev = step(vMetal, -1.5).mul(step(abs(N0.y), 0.5));
@@ -208,6 +213,7 @@ export function createFarmyards(u) {
       let [x, z] = W(58, 62);
       put('box', x, z, 0, 12, 3.2, 9, houseC, -1, 0, 0, p);
       put('roof', x, z, 0, 12.6, 2.4, 9.6, [0.18, 0.16, 0.15], 0, 0, 3.2, p);
+      put('box', x + 3.2, z + 1.6, 0, 0.7, 3.3, 0.7, [0.42, 0.2, 0.15], 0, 0, 2.6, p); // the brick chimney through the roof
       // quonset: arch shed, galvanized
       [x, z] = W(110, 55);
       const qw = 14 + 6 * rnd(4);
