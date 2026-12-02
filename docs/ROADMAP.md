@@ -125,5 +125,7 @@ pipelines (the near/mid/far rings share code), smaller fragments.
 
 **Next, in order:** the diagonal road descent if Matt wants curves, cloud brightness at twilight (measured: at -1 deg the slab's sun is 0.11/0.007/0 red/green/blue through
 ~350 km of low air, and at -2 deg the sun is below the slab's own horizon, so the clouds are physically right and
-only look dim against a fixed exposure: this needs exposure adaptation, i.e. the grade layer), the canola plant pipelines for the G1 reload, soybeans for a Manitoba stretch, the grade
+only look dim against a fixed exposure: this needs exposure adaptation, i.e. the grade layer; the same holds
+for the blue-hour sky, which at -8 deg is physically ~1e-5 of daylight and renders black: an eye-adaptation curve by
+sun elevation must also retune the night ground fade), the canola plant pipelines for the G1 reload, soybeans for a Manitoba stretch, the grade
 layer.
