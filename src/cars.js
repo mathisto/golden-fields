@@ -10,7 +10,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, sin, cos, mix, max, abs, pow, smoothstep, select, step, normalize, cross, dot, length,
   reflect, attributeArray, storage, instanceIndex, positionLocal, positionGeometry, positionWorld,
-  cameraPosition, normalGeometry, varying, Fn, exp, uv, attribute, If, Loop, int,
+  cameraPosition, normalGeometry, varying, Fn, exp, uv, attribute, If, Loop, int, dFdx, dFdy, fwidth, fract, sqrt, min,
 } from 'three/tsl';
 import { KITS, TRACTOR, DAYCAB, HOPPER, LIGHT, RV } from './cars/kits.js';
 import { MAT } from './cars/mesh.js';
@@ -86,13 +86,25 @@ function axlesOf(a, Lb, sz) {
 const chainLen = (chain) => chain.reduce((acc, c, i) => acc + nextFront(c, chain[i + 1], PRESET[c][0]), 0);
 const KCUM = []; { let c = 0; for (const k of KINDS) { c += k.w; KCUM.push(c); } }
 // paint (linear display colors), weights after North American 2025 popularity (lane 1): white 30, black 20,
-// gray 21, silver 9, blue 9, red 7
+// gray 21, silver 9, blue 9, red 7. Albedos from lane 7's table (Guenther et al. measured fits): white 0.70 (it was
+// 0.80, above the measured 0.61), black 0.010 (its look is the clear coat's reflection); the fifth column is the
+// metallic broad lobe under the coat (silver 0.19 over a 0.08 base, blue 0.05); gray varies per vehicle (pr 3, 4)
 const PAINT = [
-  [0.80, 0.80, 0.78, 0.30], [0.035, 0.037, 0.04, 0.20], [0.26, 0.27, 0.28, 0.21], [0.55, 0.56, 0.57, 0.09],
-  [0.06, 0.13, 0.32, 0.09], [0.45, 0.04, 0.04, 0.07], [0.08, 0.18, 0.10, 0.02], [0.40, 0.30, 0.18, 0.01],
-  [0.70, 0.55, 0.10, 0.01],
+  [0.70, 0.70, 0.68, 0.30, 0], [0.010, 0.011, 0.012, 0.20, 0], [0.26, 0.27, 0.28, 0.21, 0], [0.08, 0.08, 0.085, 0.09, 0.19],
+  [0.012, 0.035, 0.14, 0.09, 0.05], [0.26, 0.02, 0.02, 0.07, 0], [0.08, 0.18, 0.10, 0.02, 0], [0.40, 0.30, 0.18, 0.01, 0],
+  [0.70, 0.55, 0.10, 0.01, 0],
 ];
-const TRAILER_PAINT = [[0.85, 0.85, 0.83], [0.82, 0.82, 0.80], [0.60, 0.61, 0.62], [0.55, 0.08, 0.06], [0.08, 0.18, 0.40]];
+const GRAY = PAINT[2];
+// a vehicle's paint: [r, g, b, metal]; gray is 0.08-0.25 (L* 35-60), 40% of it metallic (lane 7 table)
+function paintOf(pr) {
+  let q = PAINT[PAINT.length - 1];
+  { const x = pr(1); let c = 0; for (const r of PAINT) { c += r[3]; if (x < c) { q = r; break; } } }
+  if (q !== GRAY) return [q[0], q[1], q[2], q[4]];
+  const v = (0.08 + 0.17 * pr(3)) * (pr(4) < 0.4 ? 0.55 : 1);
+  return [v, v * 1.02, v * 1.06, pr(4) < 0.4 ? 0.1 : 0];
+}
+// fleet trailers: single-stage white (0.68, lane 7), off-white, bare aluminum gray, red, blue
+const TRAILER_PAINT = [[0.68, 0.68, 0.66], [0.66, 0.66, 0.63], [0.60, 0.61, 0.62], [0.55, 0.08, 0.06], [0.08, 0.18, 0.40]];
 
 const U32 = 4294967296;
 const rnd = (seed, a, b, k) => hash2(seed + k * 7919, a, b) / U32;
@@ -301,6 +313,7 @@ export function createCars(u) {
     kitMat.positionNode = q0.xyz.add(kr.mul(lp.x)).add(vec3(0, lp.y, 0)).add(kf.mul(lp.z));
     const vN = varying(kr.mul(ln.x).add(vec3(0, ln.y, 0)).add(kf.mul(ln.z)));
     const vM = varying(attribute('kmat', 'float')), vH = varying(lp.y), vPaint = varying(q2.xyz), vDirt = varying(q2.w);
+    const vMetal = varying(q1.w), vLz = varying(lp.z), vLnx = varying(ln.x);
     kitMat.colorNode = Fn(() => {
       const p = positionWorld, V = normalize(cameraPosition.sub(p)), N = normalize(vN);
       // material table (07-vehicle-shading section 3): albedo, F0, roughness
@@ -318,6 +331,14 @@ export function createCars(u) {
       const dust = smoothstep(1.0, 0.15, vH).mul(vDirt);
       alb = mix(alb, vec3(0.42, 0.38, 0.31), dust.mul(0.6));
       rough = mix(rough, float(0.6), dust);
+      // trailer sides: vertical panel seams every 1.22 m (plate vans' splice lines), antialiased and faded out once
+      // a seam is under a pixel; they set the scale of a 16 m box (lane 7, 2.3)
+      const sz = vLz.div(1.22), fz = fwidth(sz), seam = smoothstep(fz.add(0.004), float(0.004), abs(fract(sz.add(0.5)).sub(0.5)));
+      alb = alb.mul(float(1).sub(seam.mul(0.35).mul(smoothstep(0.12, 0.03, fz)).mul(select(is(MAT.panel).and(abs(vLnx).greaterThan(0.9)), float(1), float(0)))));
+      // geometric specular AA (Tokuyoshi and Kaplanyan 2021, lane 7 finding 7): where the normal turns within a
+      // pixel the lobe widens, so a far car's glint dims and spreads instead of flickering
+      const dn = dFdx(N), dm = dFdy(N);
+      rough = sqrt(rough.mul(rough).add(min(dot(dn, dn).add(dot(dm, dm)).mul(0.3183), 0.18)));
       const cosV = max(dot(N, V), 0);
       const F = f0.add(float(1).sub(f0).mul(pow(float(1).sub(cosV), 5)).mul(float(1).sub(rough)));
       // the environment: sky above the horizon, lit ground below it (the horizon line on every side panel); a rough
@@ -327,7 +348,12 @@ export function createCars(u) {
       const gnd = u.sunTint.mul(u.sunGain).mul(max(u.sunDir.y, 0)).add(u.skyTint.mul(u.ambientGain)).mul(0.13).mul(u.exposure);
       const env = mix(gnd, sky, smoothstep(-0.08, 0.05, Rb.y));
       const lobe = pow(max(dot(R, u.sunDir), 0), mix(float(600), float(6), rough)).mul(mix(float(40), float(0.4), rough));
-      const spec = F.mul(env.add(u.sunTint.mul(u.sunGain).mul(lobe)));
+      // metallic paint: a broad gray lobe under the coat (Guenther et al.: flakes integrate into it at range)
+      const Rm = normalize(mix(R, N, 0.55));
+      const envM = mix(gnd, u.atmo.skyRadiance(normalize(vec3(Rm.x, max(Rm.y, 0.02), Rm.z))).mul(u.skyGain), smoothstep(-0.2, 0.1, Rm.y));
+      const broad = envM.add(u.sunTint.mul(u.sunGain).mul(pow(max(dot(R, u.sunDir), 0), 8)).mul(1.5)).mul(vMetal).mul(float(1).sub(dust))
+        .mul(select(is(MAT.paint), float(1), float(0)));
+      const spec = F.mul(env.add(u.sunTint.mul(u.sunGain).mul(lobe))).add(broad.mul(float(1).sub(F)));
       const c = shade(u, alb.mul(float(1).sub(F)), N, p, { spec, hemi: 1 });
       // lamps: unlit lenses by day (heads as running lights), lit at dusk (heads, tails, the red rows, amber markers)
       const on = mix(float(0.15), float(2.4), u.lightsOn), one = (k) => select(is(k), float(1), float(0));
@@ -483,8 +509,7 @@ export function createCars(u) {
       const chain = KINDS[v.kind].chain;
       const pr = (k) => rnd(v.seed, v.id, k, 3);
       // paint for the leading body; trailers have their own fleet colors
-      let pc = PAINT[PAINT.length - 1];
-      { const x = pr(1); let c = 0; for (const q of PAINT) { c += q[3]; if (x < c) { pc = q; break; } } }
+      const pc = paintOf(pr);
       const dirt = 0.2 + 0.8 * pr(2);
       for (let ci = 0; ci < chain.length && nb < MAXB; ci++) {
         const a = chain[ci];
@@ -502,7 +527,7 @@ export function createCars(u) {
         const col = a === ARCH.trailer ? TRAILER_PAINT[Math.floor(pr(20) * TRAILER_PAINT.length)]
           : a === ARCH.hopper || a === ARCH.pup ? [0.62, 0.63, 0.62] : a === ARCH.rv || a === ARCH.reefer ? [0.86, 0.85, 0.82]
           : a === ARCH.flatbed || a === ARCH.flatbedEmpty ? [0.2, 0.15, 0.1] : pc; // flatbed: the oak deck
-        A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = TOWED.has(a) ? dirt * 0.5 : dirt;
+        A1[nb * 4 + 3] = col === pc ? pc[3] : 0; A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = TOWED.has(a) ? dirt * 0.5 : dirt;
         nb++;
         // wheels: axles at the front overhang and the wheelbase (trucks: tandems)
         wheelsOf(a, x, y, zc, yaw, Lb, P[1] * sz, v.s - back);
@@ -514,8 +539,7 @@ export function createCars(u) {
     for (const v of gl) {
       const chain = GRID_KINDS[v.kind].chain;
       const pr = (k) => rnd(v.seed, v.id, k, 5);
-      let pc = PAINT[PAINT.length - 1];
-      { const x = pr(1); let c = 0; for (const q of PAINT) { c += q[3]; if (x < c) { pc = q; break; } } }
+      const pc = paintOf(pr);
       const dirt = 0.5 + 0.5 * pr(2); // gravel roads: dusty
       const yaw = Math.atan2(v.hx, v.hz);
       const fx = v.hx, fz = v.hz, rx = -fz, rz = fx;
@@ -530,7 +554,7 @@ export function createCars(u) {
         A1[nb * 4] = a; A1[nb * 4 + 1] = sz; A1[nb * 4 + 2] = 0; A1[nb * 4 + 3] = 0;
         if (ci === 0) heads.push([x + fx * Lb / 2, y, z + fz * Lb / 2, fx, fz]);
         const col = a === ARCH.hopper ? [0.5, 0.42, 0.3] : pc;
-        A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = dirt;
+        A1[nb * 4 + 3] = col === pc ? pc[3] : 0; A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = dirt;
         nb++;
         wheelsOf(a, x, y, z, yaw, Lb, P[1] * sz, v.s - back);
         back += nextFront(a, chain[ci + 1], Lb, sz);
