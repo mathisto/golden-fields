@@ -75,6 +75,17 @@ export const DEFAULTS = {
   roadEmbank: 0.8, // m, shoulder above the field (grid roads: 0.8-1.0)
   ditchDepth: 0.6, // m, ditch bottom below the field
   fieldEdge: 19, // m from the centerline where the canola starts
+  // wind turbines: farms are a field (grid along the prevailing wind, farm mask, clear of the road)
+  turbines: 1, // 0 hides them
+  hubHeight: 100, // m (Golden South SK: 100 m; US 2023 average 103 m)
+  rotorDiameter: 136, // m (Golden South: 155 m and 136 m; US 2023 average 134 m)
+  farmDir: 100, // degrees, prevailing wind toward (westerlies, UNVERIFIED); sets the farm grid
+  farmCover: 0.35, // fraction of the land in wind farms
+  farmScale: 5000, // m, size of farm patches
+  turbineRange: 9000, // m, how far out turbines are placed around the camera
+  hubWindFactor: 2.2, // hub wind / canopy wind (log profile, UNVERIFIED)
+  tsr: 7.5, // tip-speed ratio (UNVERIFIED typical)
+  maxRpm: 11, // large rotors turn ~6-11 rpm
   // LOD rings around the camera (layout 3): full density to R0, 1/4 to R1, 1/16 to R2, then the far canopy
   lodR0: 24, // m; the canola starts 19 m from the road, so the car-window view needs full density past that
   lodR1: 45,
@@ -91,8 +102,18 @@ export const CAM_DEFAULT = { x: 0, z: 0, h: 1.35, yaw: 0, pitch: 0 };
 
 const NUM_KEYS = Object.keys(DEFAULTS);
 
+// A bare URL (e.g. after a dev-server restart reopens the page) restores the last session from localStorage.
+function restoreQuery() {
+  if (location.search.length > 1) return location.search;
+  try {
+    const last = localStorage.getItem('fields:lastQuery');
+    if (last) { history.replaceState(null, '', `${location.pathname}?${last}`); return `?${last}`; }
+  } catch { /* storage unavailable */ }
+  return '';
+}
+
 function fromURL() {
-  const q = new URLSearchParams(location.search);
+  const q = new URLSearchParams(restoreQuery());
   const params = { ...DEFAULTS };
   for (const k of NUM_KEYS) if (q.has(k)) params[k] = Number(q.get(k));
   let cam = { ...CAM_DEFAULT };
@@ -128,5 +149,6 @@ export function syncURL() {
     q.set('t', String(+state.t.toFixed(4)));
     if (state.playing) q.set('play', '1');
     history.replaceState(null, '', `${location.pathname}?${q}`);
+    try { localStorage.setItem('fields:lastQuery', String(q)); } catch { /* storage unavailable */ }
   }, 120);
 }

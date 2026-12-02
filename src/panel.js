@@ -73,6 +73,18 @@ export function createPanel(app) {
   add(road, 'ditchDepth', 0, 2.5, 0.05).name('ditch depth (m)');
   add(road, 'fieldEdge', 12, 40, 0.5).name('canola starts at (m)');
 
+  const tb = gui.addFolder('Wind turbines');
+  add(tb, 'turbines', 0, 1, 1).name('show turbines');
+  add(tb, 'hubHeight', 40, 180, 1).name('hub height (m)');
+  add(tb, 'rotorDiameter', 40, 240, 1).name('rotor diameter (m)');
+  add(tb, 'farmCover', 0, 1, 0.01).name('farm coverage');
+  add(tb, 'farmScale', 500, 20000, 50).name('farm patch size (m)');
+  add(tb, 'farmDir', 0, 360, 1).name('prevailing wind (deg)');
+  add(tb, 'turbineRange', 1000, 15000, 100).name('placed out to (m)');
+  add(tb, 'hubWindFactor', 1, 4, 0.05).name('hub wind x canopy');
+  add(tb, 'tsr', 3, 12, 0.1).name('tip-speed ratio');
+  add(tb, 'maxRpm', 0, 30, 0.5).name('max rpm');
+
   const wind = gui.addFolder('Wind');
   add(wind, 'windSpeed', 0, 15, 0.1).name('speed (m/s)');
   add(wind, 'windDir', 0, 360, 1).name('toward (deg)');

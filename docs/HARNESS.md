@@ -137,6 +137,8 @@ function itself a WGSL function is the next lever if compiles creep up again. `f
 
 ## Gotchas
 
+- A bare URL (for example after a dev-server restart reopens the page) restores the last session from
+  localStorage, so restarts no longer lose tuned params.
 - Do not `import()` modules from `src/` in the console. It registers an orphan copy with no HMR boundary, and from
   then on every edit to that file is a full page reload until the dev server restarts. Use `fields.*` instead.
 - Editing `DEFAULTS` in `state.js` does not change a running session (its state survives hot reload by design). Use

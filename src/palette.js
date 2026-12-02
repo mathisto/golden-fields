@@ -15,6 +15,7 @@ export const palette = {
   gravel: 0xa38f76, // photo 1 shoulder, motion-blurred median (2026-12-02)
   lineWhite: 0xd9d9d2, // not measured
   lineYellow: 0xc9a227, // not measured; Canadian centerline color UNVERIFIED
+  turbine: 0xe6e8e6, // light gray, UNVERIFIED
   skyHorizon: 0xc4ced6, // placeholder, not measured
   skyZenith: 0x6d8fb4, // placeholder, not measured
 };

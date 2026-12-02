@@ -15,6 +15,7 @@ import { makeGround, roadD } from './road.js';
 import { createRoad } from './roadmesh.js';
 import { createSky, updateSkyUniforms } from './sky.js';
 import { shade } from './light.js';
+import { createTurbines } from './turbines.js';
 
 const SIZE = 8000; // m
 const SEGS = 800; // 10 m quads
@@ -43,6 +44,7 @@ export function createWorld(params) {
   u.fadeR0 = uniform(12);
   u.roadMask = uniform(1);
   u.skySunE = uniform(1000);
+  u.rotorAngle = uniform(0);
   u.skyBetaR = uniform(new THREE.Vector3());
   u.skyBetaM = uniform(new THREE.Vector3());
   u.sunTint = uniform(new THREE.Color(1, 1, 1));
@@ -100,6 +102,8 @@ export function createWorld(params) {
   const road = createRoad(u, H);
   road.mesh.name = 'road';
   scene.add(road.mesh);
+  const turbines = createTurbines(u);
+  scene.add(turbines.group);
 
   // --- sky dome (atmosphere + clouds), follows the camera ---
   const skyDome = createSky(u);
@@ -121,6 +125,7 @@ export function createWorld(params) {
     canola.apply(p);
     canopy.apply(p);
     road.apply(p);
+    turbines.apply(p, t);
   }
 
   // Sun and sky tints for surfaces: the sun reddens and dims toward the horizon (Preetham extinction along the sun
@@ -144,11 +149,12 @@ export function createWorld(params) {
   function follow(camera) {
     sky.position.copy(camera.position);
     canola.setTiles(pickTiles(camera, lastParams));
+    turbines.follow(camera, lastParams);
   }
 
   function dispose() {
-    mat.dispose(); skyDome.dispose(); canola.dispose(); canopy.dispose(); road.dispose();
+    mat.dispose(); skyDome.dispose(); canola.dispose(); canopy.dispose(); road.dispose(); turbines.dispose();
   }
 
-  return { scene, apply, follow, dispose, canola };
+  return { scene, apply, follow, dispose, canola, turbines };
 }
