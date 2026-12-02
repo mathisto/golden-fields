@@ -83,6 +83,10 @@ export const DEFAULTS = {
   ditchDepth: 0.6, // m, ditch bottom below the field
   fieldEdge: 19, // m from the centerline where the canola starts
   ditchGrass: 1, // grass blades on the verge (M5)
+  traffic: 1, // cars on the highway (track D)
+  trafficDensity: 0.3, // fraction of 9 s slots holding a vehicle cluster (~180 veh/h per direction)
+  trafficSpeed: 110, // km/h, posted limit
+  trafficRange: 3000, // m, vehicles drawn out to this distance along the road
   grassHeight: 0.6, // m, typical July verge grass
   // wind turbines: farms are a field (grid along the prevailing wind, farm mask, clear of the road)
   turbines: 1, // 0 hides them

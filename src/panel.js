@@ -70,6 +70,10 @@ export function createPanel(app) {
   add(road, 'roadCurveLen', 200, 6000, 10).name('curve wavelength (m)');
   road.add(p, 'ditchGrass', { off: 0, on: 1 }).name('ditch grass').onChange(on);
   add(road, 'grassHeight', 0.1, 1.5, 0.01).name('grass height (m)');
+  road.add(p, 'traffic', { off: 0, on: 1 }).name('traffic').onChange(on);
+  add(road, 'trafficDensity', 0, 1, 0.01).name('traffic density');
+  add(road, 'trafficSpeed', 30, 140, 1).name('traffic speed (km/h)');
+  add(road, 'trafficRange', 200, 8000, 50).name('traffic range (m)');
   add(road, 'roadX', -500, 500, 1).name('offset x (m)');
   add(road, 'roadEmbank', 0, 2.5, 0.05).name('shoulder height (m)');
   add(road, 'ditchDepth', 0, 2.5, 0.05).name('ditch depth (m)');

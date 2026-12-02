@@ -17,6 +17,7 @@ import { createSky } from './sky.js';
 import { createAtmosphere, sunTintCpu } from './atmosphere.js';
 import { createClouds } from './clouds.js';
 import { createDitchGrass } from './ditchgrass.js';
+import { createCars } from './cars.js';
 import { shade } from './light.js';
 import { createTurbines } from './turbines.js';
 import { createTrees } from './trees.js';
@@ -118,9 +119,11 @@ export function createWorld(params, renderer) {
   scene.add(canopy.mesh);
   const road = createRoad(u, H);
   const ditch = createDitchGrass(u, H);
+  const cars = createCars(u);
   road.mesh.name = 'road';
   scene.add(road.mesh);
   scene.add(ditch.mesh);
+  scene.add(cars.group);
   const turbines = createTurbines(u);
   scene.add(turbines.group);
   const trees = createTrees(u);
@@ -135,9 +138,11 @@ export function createWorld(params, renderer) {
   scene.add(sky);
 
   let lastParams = params;
+  let lastT = 0;
   const wind = {}; // readout for the bridge
   function apply(p, t) {
     lastParams = p;
+    lastT = t;
     for (const k of Object.keys(p)) if (u[k]) u[k].value = p[k];
     u.time.value = t;
     const el = (p.sunElevation * Math.PI) / 180, az = (p.sunAzimuth * Math.PI) / 180;
@@ -193,16 +198,17 @@ export function createWorld(params, renderer) {
     turbines.follow(camera, lastParams);
     bluffs.follow(camera, lastParams);
     ditch.follow(camera);
+    cars.follow(camera, lastParams, lastT);
     trees.follow(camera, lastParams, bluffs.list);
   }
 
   function dispose() {
-    mat.dispose(); skyDome.dispose(); u.atmo.dispose(); u.clouds.dispose(); ditch.dispose(); canola.dispose(); canopy.dispose(); road.dispose(); turbines.dispose(); trees.dispose(); bluffs.dispose();
+    mat.dispose(); skyDome.dispose(); u.atmo.dispose(); u.clouds.dispose(); ditch.dispose(); cars.dispose(); canola.dispose(); canopy.dispose(); road.dispose(); turbines.dispose(); trees.dispose(); bluffs.dispose();
   }
 
   // passes that must run before the scene renders at a given size (the half-resolution clouds); every render path
   // calls it: the live loop (main.js) and shots and benches (shot.js)
   scene.userData.prerender = (r, cam, w, h) => u.clouds.prerender(r, cam, w, h);
 
-  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind, clouds: u.clouds };
+  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind, clouds: u.clouds, cars };
 }

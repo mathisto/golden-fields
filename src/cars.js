@@ -1,0 +1,332 @@
+// Cars on Highway 1 (track D, docs/research/cars/SYNTHESIS.md). Traffic is a field, not agents: every vehicle is a
+// pure function of (seed, t). Per direction, one lane = one stream whose vehicles all follow time-shifted copies of
+// one trajectory (constant lane speed), so they can never overlap (research lane 3). Slots of SLOT seconds hold
+// 0-3 vehicles at hashed headways; the slots near the camera are found by inverting position -> entry time.
+// Vehicles are chains of bodies (a semi is a tractor plus a trailer; a B-train two hoppers; a pickup may tow an RV).
+// One body template (a lofted superellipse, research lane 2) is shaped in the vertex shader from per-archetype
+// presets; wheels are a second instanced mesh; a soft blob shadow sits under each body.
+// CPU builds the records (float64), the GPU only shapes and shades them.
+import * as THREE from 'three/webgpu';
+import {
+  float, vec2, vec3, vec4, uint, int, sin, cos, mix, clamp, max, min, abs, pow, sign, smoothstep, select, step,
+  normalize, cross, dot, length, dFdx, dFdy, reflect, attributeArray, storage, instanceIndex, positionLocal,
+  positionWorld, cameraPosition, varying, color, Fn,
+} from 'three/tsl';
+import { shade } from './light.js';
+import { hash2 } from './noise.js';
+import { roadCenterXcpu, groundYcpu } from './road.js';
+
+const MAXB = 256, MAXW = 1536;
+const SLOT = 9; // s
+const LANE = 1.85; // m, lane center from the centerline (3.7 m lanes)
+
+// presets per archetype: [L, W, H, wheelbase/L, frontOverhang/L, hood/L, cab/L, rake/L, rearRake/L, rearH/H,
+//   belt/H, clearance, wheelR, n, glass, noseH/H]
+//   rearH: height of the rear deck as a fraction of H (1 = boxy van/SUV/trailer); glass 0 = no windows
+export const ARCH = {
+  sedan: 0, crossover: 1, pickup: 2, minivan: 3, van: 4, tractor: 5, trailer: 6, hopper: 7, rv: 8,
+};
+const PRESET = [
+  [4.80, 1.82, 1.43, 0.58, 0.19, 0.22, 0.30, 0.10, 0.12, 0.70, 0.62, 0.14, 0.32, 5.0, 1, 0.55], // sedan
+  [4.60, 1.85, 1.70, 0.585, 0.18, 0.19, 0.48, 0.10, 0.06, 0.90, 0.56, 0.21, 0.36, 5.5, 1, 0.55], // crossover
+  [5.89, 2.03, 1.95, 0.625, 0.15, 0.26, 0.28, 0.06, 0.01, 0.58, 0.56, 0.23, 0.40, 6.5, 1, 0.62], // pickup
+  [5.19, 1.99, 1.77, 0.595, 0.17, 0.15, 0.62, 0.12, 0.04, 0.92, 0.52, 0.16, 0.34, 5.5, 1, 0.52], // minivan
+  [6.70, 2.07, 2.80, 0.56, 0.16, 0.13, 0.80, 0.08, 0.02, 1.00, 0.42, 0.20, 0.36, 7.0, 1, 0.38], // cargo van
+  [7.20, 2.48, 3.90, 0.80, 0.08, 0.36, 0.40, 0.04, 0.02, 0.95, 0.45, 0.45, 0.52, 6.0, 1, 0.42], // tractor (sleeper)
+  [16.15, 2.60, 4.11, 0.80, 0.03, 0.00, 1.00, 0.00, 0.00, 1.00, 0.30, 1.05, 0.50, 9.0, 0, 1.00], // 53 ft van
+  [11.0, 2.55, 3.60, 0.80, 0.03, 0.00, 1.00, 0.00, 0.00, 1.00, 0.30, 0.95, 0.50, 7.0, 0, 1.00], // grain hopper
+  [8.00, 2.44, 3.20, 0.60, 0.20, 0.00, 1.00, 0.02, 0.00, 1.00, 0.35, 0.40, 0.33, 7.0, 1, 0.80], // travel trailer
+];
+// vehicle kinds: chains of bodies, weights from the July Highway 1 mix (research lane 1: trucks ~35% at the
+// Manitoba border counts, ~2:1 single 53 ft vans to B-trains; light vehicles ~55% cars, 45% pickups/SUVs/vans)
+const KINDS = [
+  { w: 0.20, chain: [ARCH.sedan] },
+  { w: 0.15, chain: [ARCH.crossover] },
+  { w: 0.16, chain: [ARCH.pickup] },
+  { w: 0.04, chain: [ARCH.minivan] },
+  { w: 0.03, chain: [ARCH.van] },
+  { w: 0.26, chain: [ARCH.tractor, ARCH.trailer] },
+  { w: 0.12, chain: [ARCH.tractor, ARCH.hopper, ARCH.hopper] },
+  { w: 0.04, chain: [ARCH.pickup, ARCH.rv] },
+];
+const KCUM = []; { let c = 0; for (const k of KINDS) { c += k.w; KCUM.push(c); } }
+// paint (linear display colors), weights after North American 2025 popularity (lane 1): white 30, black 20,
+// gray 21, silver 9, blue 9, red 7
+const PAINT = [
+  [0.80, 0.80, 0.78, 0.30], [0.035, 0.037, 0.04, 0.20], [0.26, 0.27, 0.28, 0.21], [0.55, 0.56, 0.57, 0.09],
+  [0.06, 0.13, 0.32, 0.09], [0.45, 0.04, 0.04, 0.07], [0.08, 0.18, 0.10, 0.02], [0.40, 0.30, 0.18, 0.01],
+  [0.70, 0.55, 0.10, 0.01],
+];
+const TRAILER_PAINT = [[0.85, 0.85, 0.83], [0.82, 0.82, 0.80], [0.60, 0.61, 0.62], [0.55, 0.08, 0.06], [0.08, 0.18, 0.40]];
+
+const U32 = 4294967296;
+const rnd = (seed, a, b, k) => hash2(seed + k * 7919, a, b) / U32;
+
+// ---------- CPU: the traffic field ----------
+// direction d: 0 drives toward +z in the right lane (x - LANE), 1 toward -z (x + LANE)
+function laneSpeed(p, d) { return (p.trafficSpeed / 3.6) * (d === 0 ? 1 : 0.965); }
+
+function slotVehicles(p, d, k) {
+  const seed = p.seed * 31 + 9001 + d * 104729;
+  const r = (j) => rnd(seed, k, d, j);
+  const u = r(1);
+  const busy = p.trafficDensity; // fraction of slots holding anything
+  if (u >= busy) return [];
+  const m = u < busy * 0.62 ? 1 : u < busy * 0.9 ? 2 : 3;
+  const head = [0];
+  for (let j = 1; j < m; j++) head.push(head[j - 1] + 1.8 + 1.0 * r(10 + j)); // s, clusters behind a leader
+  const room = SLOT - head[m - 1] - 1.8;
+  const start = r(2) * room;
+  const out = [];
+  for (let j = 0; j < m; j++) {
+    const kr = r(20 + j);
+    let kind = KINDS.length - 1;
+    for (let i = 0; i < KCUM.length; i++) if (kr < KCUM[i]) { kind = i; break; }
+    out.push({ tk: k * SLOT + start + head[j], kind, id: (k * 4 + j) * 2 + d, seed: hash2(seed + 77, k, j) });
+  }
+  return out;
+}
+
+export function trafficAt(p, t, camX, camZ, R) {
+  const vehicles = [];
+  if (p.traffic < 0.5 || p.road < 0.5) return vehicles;
+  for (let d = 0; d < 2; d++) {
+    const W = laneSpeed(p, d);
+    const z0 = d === 0 ? 0 : 20000; // stream origins: z = +-(t - tk) W -/+ offset
+    const zOf = (tk) => (d === 0 ? (t - tk) * W - z0 : z0 - (t - tk) * W);
+    // entry-time window that puts a vehicle within [camZ - R, camZ + R]
+    const tkA = d === 0 ? t - (camZ + R + z0) / W : t - (z0 - (camZ - R)) / W;
+    const tkB = d === 0 ? t - (camZ - R + z0) / W : t - (z0 - (camZ + R)) / W;
+    const k0 = Math.floor(Math.min(tkA, tkB) / SLOT) - 1, k1 = Math.floor(Math.max(tkA, tkB) / SLOT) + 1;
+    for (let k = k0; k <= k1; k++) {
+      for (const v of slotVehicles(p, d, k)) {
+        const z = zOf(v.tk);
+        if (Math.abs(z - camZ) > R) continue;
+        vehicles.push({ ...v, d, z, s: (t - v.tk) * W, speed: W });
+      }
+    }
+  }
+  return vehicles;
+}
+
+// ---------- the renderer ----------
+function bodyTemplate(S, R) {
+  // stations: cap, S rings, cap; ring vertex (u along 0..1, ring angle j/R, cap flag)
+  const pos = [];
+  const st = [-1, ...Array.from({ length: S }, (_, i) => i / (S - 1)), 2];
+  for (const u of st) for (let j = 0; j < R; j++) pos.push(u, j / R, 0);
+  const idx = [];
+  for (let a = 0; a < st.length - 1; a++) for (let j = 0; j < R; j++) {
+    const i0 = a * R + j, i1 = a * R + ((j + 1) % R), i2 = i0 + R, i3 = i1 + R;
+    idx.push(i0, i2, i1, i1, i2, i3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
+function wheelTemplate(N) {
+  // a closed cylinder along local x (axle), radius 1, width 1: two rims + center points
+  const pos = [], idx = [];
+  for (const side of [-0.5, 0.5]) for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2; pos.push(side, Math.cos(a), Math.sin(a)); }
+  pos.push(-0.5, 0, 0, 0.5, 0, 0);
+  const cA = 2 * N, cB = 2 * N + 1;
+  for (let i = 0; i < N; i++) {
+    const i1 = (i + 1) % N;
+    idx.push(i, i1, N + i, i1, N + i1, N + i);
+    idx.push(cA, i1, i, cB, N + i, N + i1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+export function createCars(u) {
+  const group = new THREE.Group();
+  const b0 = attributeArray(MAXB, 'vec4'), b1 = attributeArray(MAXB, 'vec4'), b2 = attributeArray(MAXB, 'vec4');
+  const w0 = attributeArray(MAXW, 'vec4'), w1 = attributeArray(MAXW, 'vec4');
+  const pre = attributeArray(PRESET.length * 4, 'vec4');
+  { const a = pre.value.array; PRESET.forEach((q, i) => { for (let k = 0; k < 16; k++) a[i * 16 + k] = q[k]; }); }
+  const rd = (attr, n) => storage(attr.value, 'vec4', n).toReadOnly();
+  const B0 = rd(b0, MAXB), B1 = rd(b1, MAXB), B2 = rd(b2, MAXB), W0 = rd(w0, MAXW), W1 = rd(w1, MAXW);
+  const PRE = rd(pre, PRESET.length * 4);
+
+  // ---------- bodies ----------
+  const bodyMat = new THREE.MeshBasicNodeMaterial();
+  const r0 = B0.element(instanceIndex), r1 = B1.element(instanceIndex), r2 = B2.element(instanceIndex);
+  const arch = uint(r1.x);
+  const pA = PRE.element(arch.mul(4)), pB = PRE.element(arch.mul(4).add(1)), pC = PRE.element(arch.mul(4).add(2)), pD = PRE.element(arch.mul(4).add(3));
+  const sc = r1.y; // per-instance size jitter
+  const L = pA.x.mul(sc), Wd = pA.y.mul(sc), H = pA.z.mul(sc);
+  const hood = pB.y, cab = pB.z, rake = pB.w, rrake = pC.x, rearH = pC.y, belt = pC.z, clr = pC.w;
+  const nExp = pD.y, glassOn = pD.z, noseH = pD.w;
+  const uu = clamp(positionLocal.x, 0, 1);
+  const isCap = positionLocal.x.lessThan(0).or(positionLocal.x.greaterThan(1));
+  const th = positionLocal.y.mul(Math.PI * 2);
+  // top profile along the body (front = u 0): nose -> hood/cowl at belt -> windshield up to roof -> roof -> rear
+  const seg = (x, a, b) => clamp(x.sub(a).div(max(b.sub(a), 1e-3)), 0, 1);
+  const x1 = hood, x2 = hood.add(rake), x3 = hood.add(cab).sub(rrake), x4 = hood.add(cab);
+  const beltH = belt.mul(H);
+  const top = mix(H.mul(noseH), beltH.add(0.05), seg(uu, float(0), x1))
+    .add(H.sub(beltH.add(0.05)).mul(seg(uu, x1, x2)))
+    .sub(H.sub(H.mul(rearH)).mul(seg(uu, x3, x4)));
+  const bottom = clr.add(smoothstep(0.06, 0, uu).add(smoothstep(0.94, 1, uu)).mul(0.12));
+  const halfW = Wd.mul(0.5).mul(mix(float(0.86), float(1), smoothstep(0, 0.1, uu))).mul(mix(float(0.94), float(1), smoothstep(1, 0.92, uu)));
+  // superellipse ring: |cos|^(2/n), |sin|^(2/n) with signs; tumblehome narrows the greenhouse
+  const ct = cos(th), stt = sin(th);
+  const e = float(2).div(nExp);
+  const ex = sign(ct).mul(pow(abs(ct), e)), ey = sign(stt).mul(pow(abs(stt), e));
+  const y = bottom.add(top.sub(bottom).mul(ey.mul(0.5).add(0.5)));
+  const tumble = float(1).sub(smoothstep(beltH, H, y).mul(0.14).mul(glassOn));
+  const lat = select(isCap, float(0), ex.mul(halfW).mul(tumble));
+  const yy = select(isCap, bottom.add(top).mul(0.5), y);
+  const along = L.mul(float(0.5).sub(uu)); // front at +L/2
+  const yaw = r0.w;
+  const f = vec3(sin(yaw), 0, cos(yaw)), rgt = vec3(f.z.negate(), 0, f.x);
+  const wp = r0.xyz.add(f.mul(along)).add(rgt.mul(lat)).add(vec3(0, yy, 0));
+  bodyMat.positionNode = wp;
+  const vU = varying(uu), vY = varying(yy.div(H)), vLat = varying(abs(ex)), vTop = varying(top.div(H));
+  const vPaint = varying(r2.xyz), vGlassOn = varying(glassOn), vX1 = varying(x1), vX4 = varying(x4), vBelt = varying(belt);
+  const vDirt = varying(r2.w);
+  bodyMat.colorNode = Fn(() => {
+    const p = positionWorld;
+    const nF = normalize(cross(dFdx(p), dFdy(p)));
+    const V = normalize(cameraPosition.sub(p));
+    const N = select(dot(nF, V).lessThan(0), nF.negate(), nF);
+    // regions: glass band between the cowl and the rear of the cab above the beltline; tires/underbody below
+    const inGlassX = step(vX1.add(0.01), vU).mul(step(vU, vX4.sub(0.01)));
+    const inGlassY = step(vBelt.add(0.04), vY).mul(step(vY, vTop.sub(0.035)));
+    const glass = inGlassX.mul(inGlassY).mul(vGlassOn);
+    const under = step(vY, 0.16);
+    // prairie dust on the lower body
+    const dust = smoothstep(0.45, 0.1, vY).mul(vDirt);
+    const paint = mix(vPaint, vec3(0.42, 0.38, 0.31), dust.mul(0.6));
+    const base = mix(mix(paint, vec3(0.03), under), vec3(0.02, 0.025, 0.03), glass);
+    let c = shade(u, base, N, p);
+    // clearcoat / glass: the sky in the mirror direction, Schlick Fresnel (F0 0.04 paint, 0.05 glass)
+    const cosV = max(dot(N, V), 0);
+    const fres = float(0.04).add(float(0.96).mul(pow(float(1).sub(cosV), 5)));
+    const R = reflect(V.negate(), N);
+    const sky = u.atmo.skyRadiance(normalize(vec3(R.x, max(R.y, 0.02), R.z))).mul(u.skyGain);
+    const spec = fres.mul(mix(float(0.7), float(1.2), glass));
+    // a sun glint: the windshield flash that gives cars away kilometers off
+    const sunSpec = pow(max(dot(R, u.sunDir), 0), 400).mul(30).mul(u.sunTint).mul(mix(0.3, 1, glass));
+    c = c.add(sky.mul(spec)).add(sunSpec.mul(fres));
+    // tail and head lights: small masks at the ends at belt height
+    const lamp = step(abs(vY.sub(vBelt.mul(0.85))), 0.06).mul(step(0.62, vLat)).mul(vGlassOn);
+    const tail = lamp.mul(step(0.985, vU));
+    const head = lamp.mul(step(vU, 0.015));
+    // the front face below the lamps: a dark grille
+    const grille = step(vU, 0.012).mul(step(vY, vBelt.mul(0.78))).mul(step(0.22, vY)).mul(step(vLat, 0.6)).mul(vGlassOn);
+    c = mix(c, vec3(0.03), grille.mul(0.85));
+    return c.add(vec3(0.6, 0.02, 0.01).mul(tail)).add(vec3(0.9, 0.88, 0.8).mul(head));
+  })();
+  const bodies = new THREE.Mesh(bodyTemplate(16, 16), bodyMat);
+  bodies.name = 'car-bodies';
+
+  // ---------- wheels ----------
+  const wheelMat = new THREE.MeshBasicNodeMaterial();
+  const q0 = W0.element(instanceIndex), q1 = W1.element(instanceIndex);
+  const wr = q1.x, ww = q1.y, spin = q1.z;
+  const lp = positionLocal;
+  const cy = cos(spin), sy = sin(spin);
+  const ry = lp.y.mul(cy).sub(lp.z.mul(sy)), rz = lp.y.mul(sy).add(lp.z.mul(cy));
+  const wyaw = q0.w;
+  const wf = vec3(sin(wyaw), 0, cos(wyaw)), wrt = vec3(wf.z.negate(), 0, wf.x);
+  wheelMat.positionNode = q0.xyz.add(wrt.mul(lp.x.mul(ww))).add(wf.mul(rz.mul(wr))).add(vec3(0, ry.mul(wr), 0));
+  const vRad = varying(length(lp.yz)), vSide = varying(abs(lp.x));
+  wheelMat.colorNode = Fn(() => {
+    const p = positionWorld;
+    const nF = normalize(cross(dFdx(p), dFdy(p)));
+    const N = select(dot(nF, cameraPosition.sub(p)).lessThan(0), nF.negate(), nF);
+    const rim = step(vRad, 0.62).mul(step(0.45, vSide));
+    return shade(u, mix(vec3(0.025), vec3(0.35, 0.35, 0.36), rim), N, p);
+  })();
+  const wheels = new THREE.Mesh(wheelTemplate(14), wheelMat);
+  wheels.name = 'car-wheels';
+
+  // ---------- blob shadows ----------
+  const shMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+  const sL = pA.x.mul(sc).add(0.8), sW = pA.y.mul(sc).add(0.5);
+  const qv = positionLocal; // plane template in [-0.5, 0.5]^2 (x across, z along)
+  // the sun pushes the shadow away from it a little
+  const sunOff = u.sunDir.xz.negate().div(max(u.sunDir.y, 0.25)).mul(0.25);
+  shMat.positionNode = r0.xyz.add(f.mul(qv.z.mul(sL))).add(rgt.mul(qv.x.mul(sW))).add(vec3(sunOff.x, 0.04, sunOff.y));
+  const vQ = varying(vec2(qv.x, qv.z));
+  shMat.colorNode = vec3(0, 0, 0);
+  shMat.opacityNode = Fn(() => {
+    const d = max(abs(vQ.x).mul(2), abs(vQ.y).mul(2));
+    return smoothstep(1, 0.55, d).mul(0.55).mul(max(u.sunDir.y, 0).mul(1.5).min(1).mul(0.6).add(0.4));
+  })();
+  const plane = new THREE.PlaneGeometry(1, 1);
+  plane.rotateX(-Math.PI / 2);
+  const shadows = new THREE.Mesh(plane, shMat);
+  shadows.name = 'car-shadows';
+  shadows.renderOrder = 1;
+
+  for (const m of [bodies, wheels, shadows]) { m.frustumCulled = false; m.count = 0; group.add(m); }
+
+  // ---------- CPU: records for the vehicles near the camera ----------
+  const stats = { vehicles: 0, bodies: 0, wheels: 0 };
+  function follow(camera, p, t) {
+    group.visible = p.traffic > 0.5 && p.road > 0.5;
+    if (!group.visible) return;
+    const cam = camera.position;
+    const list = trafficAt(p, t, cam.x, cam.z, p.trafficRange);
+    const A0 = b0.value.array, A1 = b1.value.array, A2 = b2.value.array, Q0 = w0.value.array, Q1 = w1.value.array;
+    let nb = 0, nw = 0;
+    for (const v of list) {
+      const dir = v.d === 0 ? 1 : -1;
+      let back = 0; // distance from the vehicle's front to this body's front, along the road
+      const chain = KINDS[v.kind].chain;
+      const pr = (k) => rnd(v.seed, v.id, k, 3);
+      // paint for the leading body; trailers have their own fleet colors
+      let pc = PAINT[PAINT.length - 1];
+      { const x = pr(1); let c = 0; for (const q of PAINT) { c += q[3]; if (x < c) { pc = q; break; } } }
+      const dirt = 0.2 + 0.8 * pr(2);
+      for (let ci = 0; ci < chain.length && nb < MAXB; ci++) {
+        const a = chain[ci];
+        const P = PRESET[a];
+        const sz = a >= ARCH.trailer ? 1 : 0.97 + 0.06 * pr(10 + ci);
+        const Lb = P[0] * sz;
+        const zc = v.z - dir * (back + Lb / 2);
+        const slope = (p.roadCurve * 2 * Math.PI / p.roadCurveLen) * Math.cos(2 * Math.PI * zc / p.roadCurveLen);
+        const x = roadCenterXcpu(p, zc) - dir * LANE;
+        const yaw = Math.atan2(slope * dir, dir);
+        const y = groundYcpu(p, x, zc);
+        A0[nb * 4] = x; A0[nb * 4 + 1] = y; A0[nb * 4 + 2] = zc; A0[nb * 4 + 3] = yaw;
+        A1[nb * 4] = a; A1[nb * 4 + 1] = sz; A1[nb * 4 + 2] = 0; A1[nb * 4 + 3] = 0;
+        const col = a === ARCH.trailer ? TRAILER_PAINT[Math.floor(pr(20) * TRAILER_PAINT.length)]
+          : a === ARCH.hopper ? [0.62, 0.63, 0.62] : a === ARCH.rv ? [0.86, 0.85, 0.82] : pc;
+        A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = a >= ARCH.trailer ? dirt * 0.5 : dirt;
+        nb++;
+        // wheels: axles at the front overhang and the wheelbase (trucks: tandems)
+        const wr = P[12] * sz, fo = P[4] * Lb, wb = P[3] * Lb;
+        const axles = a === ARCH.tractor ? [fo, Lb - 1.9, Lb - 0.6] : a === ARCH.trailer ? [Lb - 2.9, Lb - 1.6]
+          : a === ARCH.hopper ? [Lb - 2.6, Lb - 1.3] : a === ARCH.rv ? [Lb * 0.58] : [fo, fo + wb];
+        const wwid = a >= ARCH.tractor ? 0.55 : 0.24;
+        const half = P[1] * sz / 2 - wwid / 2 - 0.02;
+        const spin = (v.s - back) / wr;
+        const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -fz, rz = fx;
+        for (const ax of axles) {
+          const along = Lb / 2 - ax;
+          for (const sd of [-1, 1]) {
+            if (nw >= MAXW) break;
+            Q0[nw * 4] = x + fx * along + rx * sd * half; Q0[nw * 4 + 1] = y + wr; Q0[nw * 4 + 2] = zc + fz * along + rz * sd * half;
+            Q0[nw * 4 + 3] = yaw;
+            Q1[nw * 4] = wr; Q1[nw * 4 + 1] = wwid; Q1[nw * 4 + 2] = -spin % (Math.PI * 2); Q1[nw * 4 + 3] = 0;
+            nw++;
+          }
+        }
+        back += Lb + (ci < chain.length - 1 ? (chain[ci + 1] === ARCH.rv ? 1.4 : -0.9) : 0);
+      }
+    }
+    for (const a of [b0, b1, b2, w0, w1]) a.value.needsUpdate = true;
+    bodies.count = shadows.count = nb;
+    wheels.count = nw;
+    stats.vehicles = list.length; stats.bodies = nb; stats.wheels = nw;
+  }
+  function dispose() { for (const m of [bodies, wheels, shadows]) { m.geometry.dispose(); m.material.dispose(); } }
+  return { group, follow, dispose, stats };
+}
