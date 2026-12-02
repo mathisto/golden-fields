@@ -22,6 +22,7 @@ import { edgeCpu } from './bluff.js';
 import { valleyBandCpu } from './valley.js';
 import { valleyCoverSmoothCpu } from './landcover.js';
 import { roadClearCpu } from './road.js';
+import { beltsAt, BELT_SPECIES } from './shelterbelts.js';
 
 const N1 = 12; // main branches
 const N2 = 4; // twigs per branch
@@ -336,6 +337,27 @@ export function createTrees(u) {
           const prof = p.bluffEdgeHeight + (1 - p.bluffEdgeHeight) * t * t * (3 - 2 * t);
           const H = Math.min(b.H * prof * (0.9 + 0.25 * hash(k + 23)), 63);
           const seed = (k * 2654435761 >>> 0) % 65536;
+          a[n * 4] = x; a[n * 4 + 1] = groundYfn ? groundYfn(x, z) : 0; a[n * 4 + 2] = z;
+          a[n * 4 + 3] = seed + Math.max(H / 64, 0.002);
+          n++;
+        }
+      }
+    }
+    // field shelterbelts (shelterbelts.js): real trees along the rows of ash and poplar belts near the camera, about
+    // 3.5 m apart, staggered; the belt's wall steps down to a low skirt there (caragana and spruce keep their wall)
+    if ((p.shelterbelts ?? 1) > 0) {
+      for (const b of beltsAt(p, cx, cz, R + 400)) {
+        if (b.sp !== 1 && b.sp !== 2) continue;
+        if (Math.abs(b.x - cx) > R) continue;
+        const S = BELT_SPECIES[b.sp];
+        const z0 = Math.max(b.z0 + 8, cz - R), z1 = Math.min(b.z1 - 8, cz + R);
+        for (let k = Math.ceil(z0 / 3.5); k * 3.5 < z1 && n < MAX_TREES; k++) {
+          const kk = b.id * 104729 + k;
+          if (hash(kk + 3) < 0.08) continue; // a missing tree here and there
+          const z = k * 3.5 + (hash(kk) - 0.5) * 1.2, x = b.x + (k % 2 ? 1 : -1) * 0.9 + (hash(kk + 1) - 0.5) * 0.8;
+          if (Math.hypot(x - camera.position.x, z - camera.position.z) > R) continue;
+          const H = Math.min(S.H * (0.8 + 0.35 * hash(kk + 2)), 63);
+          const seed = ((kk * 2654435761) >>> 0) % 65536;
           a[n * 4] = x; a[n * 4 + 1] = groundYfn ? groundYfn(x, z) : 0; a[n * 4 + 2] = z;
           a[n * 4 + 3] = seed + Math.max(H / 64, 0.002);
           n++;

@@ -99,6 +99,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Field shelterbelts: single rows on ~1 north-south quarter line in 6, full or partial, species caragana 30% / ash-elm 40% / poplar 18% / spruce 12%; instanced walls (no trees near the camera yet) | `shelterbelts.js`, docs/research/trees/SYNTHESIS.md addendum | `shelterbelts` param (0 off) |
 | 2026-12-02 | The moon by params (phase, elevation, azimuth; default new = none, so no view changes): a Lommel-Seeliger sphere with maria, earthshine, a haze halo, lit limb toward the sun; moonlight a weak shadowless second light in shade() (~1/7 of full at a quarter) | `stars.js` moonSky, `light.js`, `world.js` | `moonPhase` 0 |
 | 2026-12-02 | Hot-road mirage: on pavement at view angles under ~0.4 deg below the horizon, beyond ~70-220 m, with a high sun (12-35 deg ramp), the road shows the sky in the mirror direction with a wavering edge (angles UNVERIFIED; no objects mirrored) | `roadmesh.js` | `mirage` param 0 |
+| 2026-12-02 | Ash and poplar belts within the tree range are real trees (3.5 m apart, staggered, 8% missing; aspen geometry stands in for both) over a low skirt of the wall; caragana and spruce keep their wall | `trees.js`, `shelterbelts.js` | `treeRange`; drop the belt block in trees.js |
 
 ## Open (needs Matt eventually, not blocking)
 

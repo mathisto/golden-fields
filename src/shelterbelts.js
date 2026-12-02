@@ -10,7 +10,7 @@
 //              the ground under it from a CPU profile (no terrain function in the shader)
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, int, uint, max, min, abs, mix, select, step, smoothstep, normalize, cross, dot, sin, cos, pow,
+  float, vec2, vec3, int, uint, max, min, abs, mix, select, step, smoothstep, normalize, cross, dot, sin, cos, pow, length,
   Fn, varying, attributeArray, storage, instanceIndex, vertexIndex, positionWorld, cameraPosition, color, dFdx, dFdy,
   floor, fract, clamp,
 } from 'three/tsl';
@@ -28,7 +28,7 @@ const PROF = 17; // ground samples along a belt
 const MAXB = 96;
 const RANGE = 9000;
 // species: height (m), half-width (m), lumpiness, color multiplier, conical tops
-const SPECIES = [
+export const BELT_SPECIES = [
   { H: 4.7, W: 2.4, lump: 0.12, tint: [0.9, 1.0, 0.85], cone: 0 }, // caragana hedge (4.5-5 m, AAFC Table 1)
   { H: 12.5, W: 4.5, lump: 0.22, tint: [1.0, 1.0, 1.0], cone: 0 }, // green ash / elm / maple (12-15 m)
   { H: 20, W: 4.0, lump: 0.32, tint: [1.08, 1.1, 0.95], cone: 0 }, // poplar (18-25 m)
@@ -95,23 +95,26 @@ export function createShelterbelts(u) {
     const gap = smoothstep(-0.62, -0.5, n2); // here and there a dead or missing tree
     const isSpruce = step(2.5, sp);
     const Hc = H0.mul(float(1).add(n1.mul(lump)).add(n2.mul(lump.mul(0.6)))).mul(ends).mul(mix(0.35, 1, gap));
-    const Wc = W0.mul(float(1).add(n1.mul(0.25))).mul(ends.mul(0.7).add(0.3)).mul(mix(0.5, 1, gap));
+    // near the camera, ash and poplar belts are drawn as real trees (trees.js): the wall steps down to a skirt there
+    const treed = step(0.5, sp).mul(step(sp, 2.5)).mul(float(1).sub(smoothstep(u.treeRange.mul(0.75), u.treeRange, length(vec2(x0, z).sub(cameraPosition.xz)))));
+    const HcT = Hc.mul(mix(float(1), float(0.22), treed));
+    const Wc = W0.mul(float(1).add(n1.mul(0.25))).mul(ends.mul(0.7).add(0.3)).mul(mix(0.5, 1, gap)).mul(mix(float(1), float(0.75), treed));
     // cross-section: 0 ground W, 1 lower side W, 2 shoulder W, 3 crown, 4 shoulder E, 5 lower side E, 6 ground E
     const kf = float(k);
     const sx = select(kf.lessThan(3), float(-1), float(1));
     const ax = abs(kf.sub(3)); // 3 at the ground .. 0 at the crown
     // a rounded crown, not a roof ridge (a ridge read as gables along the row)
     const xw = select(ax.greaterThan(2.5), Wc.mul(0.75), select(ax.greaterThan(1.5), Wc, select(ax.greaterThan(0.5), Wc.mul(0.7), float(0))));
-    const yh = select(ax.greaterThan(2.5), float(-0.3), select(ax.greaterThan(1.5), Hc.mul(0.45), select(ax.greaterThan(0.5), Hc.mul(0.95), Hc)));
+    const yh = select(ax.greaterThan(2.5), float(-0.3), select(ax.greaterThan(1.5), HcT.mul(0.45), select(ax.greaterThan(0.5), HcT.mul(0.95), HcT)));
     mat.positionNode = vec3(x0.add(sx.mul(xw)), gy.add(yh), z);
-    const vH = varying(yh.div(max(Hc, 0.5))), vSp = varying(sp), vN = varying(normalize(vec3(sx.mul(step(0.5, ax)), mix(float(0.35), float(1.2), step(ax, 1.5)), 0)));
+    const vH = varying(yh.div(max(HcT, 0.5))), vSp = varying(sp), vN = varying(normalize(vec3(sx.mul(step(0.5, ax)), mix(float(0.35), float(1.2), step(ax, 1.5)), 0)));
     const leaf = color(palette.aspenLeaf);
     mat.colorNode = Fn(() => {
       const p = positionWorld;
       const nF = normalize(cross(dFdx(p), dFdy(p)));
       const N = normalize(mix(select(dot(nF, cameraPosition.sub(p)).lessThan(0), nF.negate(), nF), normalize(vN), 0.5));
       // dark at the foot and inside, lighter at the sunlit crown; species tints
-      const tint = select(vSp.lessThan(0.5), vec3(...SPECIES[0].tint), select(vSp.lessThan(1.5), vec3(...SPECIES[1].tint), select(vSp.lessThan(2.5), vec3(...SPECIES[2].tint), vec3(...SPECIES[3].tint))));
+      const tint = select(vSp.lessThan(0.5), vec3(...BELT_SPECIES[0].tint), select(vSp.lessThan(1.5), vec3(...BELT_SPECIES[1].tint), select(vSp.lessThan(2.5), vec3(...BELT_SPECIES[2].tint), vec3(...BELT_SPECIES[3].tint))));
       const ao = mix(0.45, 1, smoothstep(0.0, 0.9, vH));
       // leaf clusters: two octaves of noise on the wall (sunlit tufts and dark holes), faded once sub-pixel
       const q = vec2(p.z.add(p.x), p.y).div(1.6);
@@ -154,7 +157,7 @@ export function createShelterbelts(u) {
     let nd = Infinity;
     stats.near = null;
     list.forEach((b, i) => {
-      const S = SPECIES[b.sp];
+      const S = BELT_SPECIES[b.sp];
       const rr = (k) => hash2(b.id + 31, k, 7) / U32;
       a0[i * 4] = b.x; a0[i * 4 + 1] = b.z0; a0[i * 4 + 2] = b.z1; a0[i * 4 + 3] = b.id;
       a1[i * 4] = S.H * (0.8 + 0.4 * rr(1)); a1[i * 4 + 1] = S.W * (0.8 + 0.4 * rr(2)); a1[i * 4 + 2] = S.lump; a1[i * 4 + 3] = b.sp;
