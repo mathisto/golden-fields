@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, int, floor, mix, max, normalize, cross, length, positionLocal, instanceIndex,
-  vertexIndex, cameraPosition, color, Fn, hash, select, positionWorld, varying,
+  vertexIndex, cameraPosition, color, Fn, hash, select, positionWorld, varying, positionGeometry,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { roadCenterX } from './road.js';
@@ -38,7 +38,7 @@ export function createPowerLines(u, groundH) {
     poleMat.positionNode = b.add(vec3(positionLocal.x.add(lean.x.mul(y)), y, positionLocal.z.add(lean.y.mul(y))));
     // shade at positionWorld: a vertex-stage position here would rebuild the pole base (terrain, road curve) per pixel
     const vTint = varying(mix(0.8, 1.1, hash(uint(k).add(5))));
-    poleMat.colorNode = Fn(() => shade(u, wood.mul(vTint), normalize(vec3(positionLocal.x, 0.2, positionLocal.z)), positionWorld))();
+    poleMat.colorNode = Fn(() => shade(u, wood.mul(vTint), normalize(vec3(positionGeometry.x, 0.2, positionGeometry.z)), positionWorld))();
   }
   const poleGeo = new THREE.CylinderGeometry(0.13, 0.17, H, 7, 1, true);
   const poles = new THREE.Mesh(poleGeo, poleMat);

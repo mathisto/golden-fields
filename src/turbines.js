@@ -11,7 +11,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec3, vec4, cos, sin, normalize, varying, positionLocal, normalLocal, instanceIndex, attributeArray, color,
-  Fn,
+  Fn, positionWorld,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
@@ -159,8 +159,9 @@ export function createTurbines(u) {
     const wp = rotY(local).add(t.xyz);
     mat.positionNode = wp;
     const vN = varying(normalize(rotY(nLocal)));
-    const vP = varying(wp);
-    mat.colorNode = Fn(() => shade(u, white, normalize(vN), vP))();
+    // shade at positionWorld: a varying of a positionLocal-based expression is evaluated after positionNode replaces
+    // positionLocal, which transformed the point twice (haze and cloud shadow at the wrong place)
+    mat.colorNode = Fn(() => shade(u, white, normalize(vN), positionWorld))();
     return mat;
   };
 

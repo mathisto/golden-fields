@@ -85,6 +85,7 @@ export function createWorld(params, renderer) {
   const D = [u, u.atmo, u.clouds]; // what a cached system may hold on to
   const myAtmo = u.atmo, myClouds = u.clouds; // this world's own references (u is shared with the next world) // the cumulus slab and its shadows, shared the same way
   u.sunTint ??= uniform(new THREE.Color(1, 1, 1));
+  u.lightsOn ??= uniform(0); // 0 day .. 1 dusk: car lamps (sunTints)
   u.skyTint ??= uniform(new THREE.Color(1, 1, 1));
   u.fadeR1 ??= uniform(30);
   u.fadeR2 ??= uniform(60);
@@ -222,6 +223,8 @@ export function createWorld(params, renderer) {
     u.cloudSunTint.value.setRGB(ec[0], ec[1], ec[2]);
     const ei = sunTintCpu(p, u.sunDir.value.y, 8.5);
     u.cirrusSunTint.value.setRGB(ei[0], ei[1], ei[2]);
+    // lights come on as the sun goes down (cars research 04, 2.8): a ramp over the last 10 degrees
+    { const e = p.sunElevation, t = Math.min(1, Math.max(0, (10 - e) / 10)); u.lightsOn.value = t * t * (3 - 2 * t); }
     const s = Math.min(1, Math.max(0, (p.sunElevation + 2) / 27));
     const a = 0.22 + 0.78 * s * s * (3 - 2 * s);
     u.skyTint.value.setRGB(a * (0.92 + 0.08 * ex[0]), a * (0.95 + 0.05 * ex[1]), a);

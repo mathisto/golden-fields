@@ -9,8 +9,8 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, vec4, uint, int, sin, cos, mix, clamp, max, min, abs, pow, sign, smoothstep, select, step,
-  normalize, cross, dot, length, dFdx, dFdy, reflect, attributeArray, storage, instanceIndex, positionLocal,
-  positionWorld, cameraPosition, varying, color, Fn,
+  normalize, cross, dot, length, dFdx, dFdy, reflect, attributeArray, storage, instanceIndex, positionLocal, positionGeometry,
+  positionWorld, cameraPosition, varying, color, Fn, exp, uv,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { hash2 } from './noise.js';
@@ -225,7 +225,10 @@ export function createCars(u) {
     // the front face below the lamps: a dark grille
     const grille = step(vU, 0.012).mul(step(vY, vBelt.mul(0.78))).mul(step(0.22, vY)).mul(step(vLat, 0.6)).mul(vGlassOn);
     c = mix(c, vec3(0.03), grille.mul(0.85));
-    return c.add(vec3(0.6, 0.02, 0.01).mul(tail)).add(vec3(0.9, 0.88, 0.8).mul(head));
+    // daytime running lights in front (Canada, since 1990), unlit red lenses behind; both full on at dusk
+    const headI = mix(float(0.9), float(3.2), u.lightsOn), tailI = mix(float(0.22), float(2.4), u.lightsOn);
+    c = mix(c, vec3(0.25, 0.02, 0.02), tail.mul(0.8));
+    return c.add(vec3(1, 0.06, 0.02).mul(tail).mul(tailI)).add(vec3(1, 0.95, 0.85).mul(head).mul(headI));
   })();
   const bodies = new THREE.Mesh(bodyTemplate(16, 16), bodyMat);
   bodies.name = 'car-bodies';
@@ -254,7 +257,8 @@ export function createCars(u) {
   // ---------- blob shadows ----------
   const shMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   const sL = pA.x.mul(sc).add(0.8), sW = pA.y.mul(sc).add(0.5);
-  const qv = positionLocal; // plane template in [-0.5, 0.5]^2 (x across, z along)
+  const qv = positionGeometry; // plane template in [-0.5, 0.5]^2 (x across, z along); the raw attribute (positionLocal
+  // is the displaced position once positionNode is set, so a varying of it carries world coordinates)
   // the sun pushes the shadow away from it a little
   const sunOff = u.sunDir.xz.negate().div(max(u.sunDir.y, 0.25)).mul(0.25);
   shMat.positionNode = r0.xyz.add(f.mul(qv.z.mul(sL))).add(rgt.mul(qv.x.mul(sW))).add(vec3(sunOff.x, 0.04, sunOff.y));
@@ -270,7 +274,49 @@ export function createCars(u) {
   shadows.name = 'car-shadows';
   shadows.renderOrder = 1;
 
-  for (const m of [bodies, wheels, shadows]) { m.frustumCulled = false; m.count = 0; group.add(m); }
+  // ---------- lamp glows (cars research 04, 2.8): at dusk distant traffic reads as pairs of lights ----------
+  // four camera-facing sprites per body (two heads, two tails), additive, at least ~2 px wide so a lamp never
+  // vanishes between pixels; only the side facing the camera glows; haze dims them with distance
+  const gMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  {
+    const bi = instanceIndex.div(uint(4)), k = instanceIndex.mod(uint(4));
+    const g0 = B0.element(bi), g1 = B1.element(bi);
+    const ga = uint(g1.x);
+    const gA = PRE.element(ga.mul(4)), gC = PRE.element(ga.mul(4).add(2)), gD = PRE.element(ga.mul(4).add(3));
+    const gsc = g1.y;
+    const gL = gA.x.mul(gsc), gW = gA.y.mul(gsc), gH = gA.z.mul(gsc);
+    const flags = uint(g1.z);
+    const isTail = k.greaterThanEqual(uint(2));
+    const has = select(isTail, flags.bitAnd(uint(2)).equal(uint(2)), flags.bitAnd(uint(1)).equal(uint(1))).and(gD.z.greaterThan(0.5));
+    const side = select(k.mod(uint(2)).equal(uint(0)), float(-1), float(1));
+    const gyaw = g0.w;
+    const gf = vec3(sin(gyaw), 0, cos(gyaw)), grt = vec3(gf.z.negate(), 0, gf.x);
+    const ctr = g0.xyz.add(gf.mul(select(isTail, gL.mul(-0.5).sub(0.02), gL.mul(0.5).add(0.02))))
+      .add(grt.mul(side.mul(gW).mul(0.4))).add(vec3(0, gC.z.mul(gH).mul(0.85), 0));
+    const toCam = cameraPosition.sub(ctr);
+    const dist = length(toCam);
+    const vdir = toCam.div(dist);
+    const facing = smoothstep(0.05, 0.5, dot(select(isTail, gf.negate(), gf), vdir));
+    const size = max(float(0.4), dist.mul(0.0045)).mul(mix(float(0.5), float(1), u.lightsOn));
+    const bx = normalize(cross(vec3(0, 1, 0), vdir)), by = normalize(cross(vdir, bx));
+    const q = positionGeometry; // plane template [-0.5, 0.5]^2 in x, y
+    gMat.positionNode = select(has, ctr.add(bx.mul(q.x.mul(size))).add(by.mul(q.y.mul(size))), vec3(0, -10000, 0));
+    const vQ = uv().sub(0.5), vI = varying(facing), vTail = varying(select(isTail, float(1), float(0)));
+    const vT = varying(u.atmo.aerial(ctr, cameraPosition).T);
+    gMat.colorNode = Fn(() => {
+      const r2 = dot(vQ, vQ).mul(4);
+      const glow = exp(r2.mul(-3)).mul(0.35).add(exp(r2.mul(-14)).mul(0.9)).add(exp(r2.mul(-60)).mul(2));
+      // by day only the running lights show, faintly; at dusk heads and tails come up
+      const I = mix(vec3(1, 0.93, 0.8).mul(mix(float(0.12), float(1.4), u.lightsOn)), vec3(1, 0.07, 0.03).mul(u.lightsOn.mul(1.2)), vTail);
+      return I.mul(glow).mul(vI).mul(vT);
+    })();
+  }
+  const sprite = new THREE.PlaneGeometry(1, 1);
+  const glows = new THREE.Mesh(sprite, gMat);
+  glows.name = 'car-lamp-glows';
+  glows.renderOrder = 2;
+
+  for (const m of [bodies, wheels, shadows, glows]) { m.frustumCulled = false; m.count = 0; group.add(m); }
 
   // ---------- CPU: records for the vehicles near the camera ----------
   const stats = { vehicles: 0, bodies: 0, wheels: 0 };
@@ -302,7 +348,7 @@ export function createCars(u) {
         const yaw = Math.atan2(slope * dir, dir);
         const y = groundYcpu(p, x, zc);
         A0[nb * 4] = x; A0[nb * 4 + 1] = y; A0[nb * 4 + 2] = zc; A0[nb * 4 + 3] = yaw;
-        A1[nb * 4] = a; A1[nb * 4 + 1] = sz; A1[nb * 4 + 2] = 0; A1[nb * 4 + 3] = 0;
+        A1[nb * 4] = a; A1[nb * 4 + 1] = sz; A1[nb * 4 + 2] = (ci === 0 ? 1 : 0) + (ci === chain.length - 1 ? 2 : 0); A1[nb * 4 + 3] = 0;
         const col = a === ARCH.trailer ? TRAILER_PAINT[Math.floor(pr(20) * TRAILER_PAINT.length)]
           : a === ARCH.hopper ? [0.62, 0.63, 0.62] : a === ARCH.rv ? [0.86, 0.85, 0.82] : pc;
         A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = a >= ARCH.trailer ? dirt * 0.5 : dirt;
@@ -330,9 +376,10 @@ export function createCars(u) {
     }
     for (const a of [b0, b1, b2, w0, w1]) a.value.needsUpdate = true;
     bodies.count = shadows.count = nb;
+    glows.count = nb * 4;
     wheels.count = nw;
     stats.vehicles = list.length; stats.bodies = nb; stats.wheels = nw;
   }
-  function dispose() { for (const m of [bodies, wheels, shadows]) { m.geometry.dispose(); m.material.dispose(); } }
+  function dispose() { for (const m of [bodies, wheels, shadows, glows]) { m.geometry.dispose(); m.material.dispose(); } }
   return { group, follow, dispose, stats };
 }

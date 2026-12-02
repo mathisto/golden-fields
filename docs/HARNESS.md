@@ -200,6 +200,12 @@ cloud weather map re-centers every 8 km of drift.
   1.1-1.25 s) and ~1.45 s at G1, where the nine canola plant materials add their pipelines. A one-system edit reloads in
   ~90-170 ms. Next levers: fewer pipelines (merge the yard kit's five materials, the power line's three) and smaller
   fragments. `__fieldsHotStats.ms` holds each system's constructor time.
+- **`positionLocal` after `positionNode`.** Once a material sets `positionNode`, `positionLocal` *is* that displaced
+  position, so `varying(positionLocal...)` or `positionLocal` in a fragment `Fn` carries world coordinates, not the
+  template's. Symptom: a sprite's radial falloff evaluates to 0 (invisible glows), a cap spiral or net pattern in world
+  units, a normal built from it pointing nowhere useful. Use `positionGeometry` (the raw attribute) for template
+  coordinates, `uv()` for planes, and `positionWorld` for the shaded point. Fixed 2026-12-02 in cars (shadows), hay,
+  power poles and turbines (shaded at a doubly transformed point).
 - A JavaScript `-node.x` is NaN in WGSL (an invalid pipeline, and the frame silently stops updating). Use
   `.negate()`. The console shows it; `shaderErrors` may not if it was cleared.
 

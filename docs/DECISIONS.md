@@ -19,6 +19,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision | Where | How to change |
 | --- | --- | --- | --- |
+| 2026-12-02 | Car lamps: daytime running lights by day (Canada), heads and tails full on as the sun drops below 10 deg; additive glow sprites at least ~2 px so distant traffic reads as paired lights | `cars.js`, `world.js` lightsOn | the ramp in sunTints; glow size in cars.js |
 | 2026-12-02 | Clouds are lit by the sun's color at their own height (transmittance from the slab's middle; cirrus from 8.5 km), so at sunset they stay bright and orange after the fields dim; their skylight is view-independent (zenith + horizon all around); cirrus softened to 3 octaves | `world.js` sunTints, `clouds.js` skyAmbient, `sky.js` | revert to `u.sunTint` in `clouds.js`/`sky.js` |
 | 2026-12-02 | Hay: forage fields are pasture 35%, standing hay 15%, windrows 25%, baled 25%; windrows every 9 m, 1.8 x 0.45 m; bales every 90-150 m along the lines, to 4 km | `landcover.js` hay(), `hay.js` | Land panel: hay; the shares in hay() |
 | 2026-12-02 | Bluff and slough cell searches are real loops with a uniform bound: shared-shading reloads 2x faster, +0.2 ms per frame at G1 | `bluff.js`, `slough.js` sdFn | unroll the loop again (JS `for`) |

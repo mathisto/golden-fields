@@ -11,7 +11,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, int, sin, cos, mix, max, min, abs, normalize, length, smoothstep, select, step, fract,
-  hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, positionLocal, normalLocal,
+  hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, positionGeometry, normalLocal,
   floor, dot, dFdx, dFdy, clamp, atan, storage, attributeArray,
 } from 'three/tsl';
 import { shade } from './light.js';
@@ -116,11 +116,11 @@ export function createHay(u, groundH) {
   const bMat = new THREE.MeshBasicNodeMaterial();
   {
     // template: a unit cylinder, axis along x (-0.5..0.5), radius 1
-    const lp = positionLocal.mul(vec3(r1.x, r1.y, r1.y));
+    const lp = positionGeometry.mul(vec3(r1.x, r1.y, r1.y));
     bMat.positionNode = r0.xyz.add(rot(lp));
     const nl = normalLocal;
     const vN = varying(normalize(rot(nl)));
-    const vL = varying(positionLocal), vNL = varying(nl), vB = varying(r1);
+    const vL = varying(positionGeometry), vNL = varying(nl), vB = varying(r1); // the template, not the displaced position
     const cHay = color(palette.hayBale), cNet = color(palette.baleNet);
     bMat.colorNode = Fn(() => {
       const width = vB.x, R = vB.y, weather = vB.z, seed = vB.w;
@@ -162,7 +162,7 @@ export function createHay(u, groundH) {
     const sdl = max(length(sd), 1e-3);
     const dir = sd.div(sdl);
     const L = clamp(r1.y.mul(2).mul(sdl).div(max(u.sunDir.y, 0.05)), 1.2, 9); // shadow length on the ground
-    const q = positionLocal; // plane template [-0.5, 0.5]^2 in x, z
+    const q = positionGeometry; // plane template [-0.5, 0.5]^2 in x, z
     const along = vec3(dir.x, 0, dir.y), across = vec3(dir.y.negate(), 0, dir.x);
     const ctr = r0.xyz.sub(vec3(0, r1.y.sub(0.05), 0)).add(along.mul(L.mul(0.5).sub(0.4)));
     sMat.positionNode = ctr.add(along.mul(q.z.mul(L.add(1.2)))).add(across.mul(q.x.mul(r1.x.add(0.6)))).add(vec3(0, 0.1, 0));
