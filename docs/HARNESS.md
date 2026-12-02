@@ -237,6 +237,42 @@ per 250 m of camera travel.
 Deferred: per-turbine rpm detuning (the renderer turns every rotor at one rpm; a farm beat needs both), the random
 thump, the infrasound floor.
 
+### Trains (sound M7, 2026-12-02)
+
+`trainsAround(p, t, cz, range)` in `trains.js` lists the trains (head z, direction, consist) for the picture and the
+sound alike. Per train, research sound/05 R1-R4:
+
+- **horn** (kind 8, `horn`): Nathan K5LA (70%) or K3H chords, reed harmonics under a 1.2 kHz formant, at the nose.
+  It sounds the crossing signal for the next E-W grid road: long, long, short, long over the 402 m before it, the last
+  long ending as the nose reaches the road, inner edges jittered +-0.3 s. Front 0, sides -5, rear -8 dB.
+  `hornLevel` is dB(A) at 30.5 m, default 110.
+- **engines** (kind 9, `loco`): one per locomotive within 3 km, GE (75%, 90 Hz firing at notch 6) or EMD (194 Hz),
+  harmonics 1-14, half- and sixth-order lines, a 250 Hz fan band, units detuned +-1.5%. `locoLevel` is dB(A) at
+  30 m, default 86.
+- **wayside** (kind 5 with class 20): the cars as a line cut into 9 segments around the listener (s0 + d0 sinh 0.9k),
+  in the freight octave shape, with the bogie rhythm (v / 12.8 m and v / 1.83 m) within 150 m. `railLevel` is dB(A)
+  at 25 m, default 82; the source carries +4 dB because a measured wayside level already holds the ground the mixer's
+  ISO term takes again.
+
+Octave noise (also fixes M4): vehicle and rail voices now read eight looped octave-band noise tables (two cascaded Q-2
+band-passes per octave, 5.5 s each), within 1.6 dB of the target octave shapes. Before, four single band-passes leaked
+up to +12 dB at 8 kHz on a car, which also inflated A-levels by 3-5 dB. The 60 s ditch run (`cam -40, 0`, t 100, no
+trains, turbines or wires) now reads LAeq 62.5 (was 65.4) with 8 kHz at 41 dB (was ~55).
+
+| Check (headless, M1 Max; only the source under test unmuted) | Result | Bar |
+| --- | --- | --- |
+| Horn, 30.5 m ahead on the track at the crossing (`cam -652.15, 4860.5`, t 118) | LAmax 108.3 dB(A); chime lines 335.5 / 398.5 / 448.5 / 532.5 / 672.0 Hz = K5LA x 1.0776 (Doppler at 24.7 m/s) within 0.2%; loudest octave 1 kHz | 05 R1: 110 +-2; lines +-0.5%; peak 0.8-2.5 kHz |
+| Horn cycle at the crossing, 32 m to the side (t 106, 30 s) | long, long, short, long; 102.8 dB(A) in the last second | 05 R2 |
+| Cars, 25 m beside track 0 (`cam -627.15, 4830`, t 140) | LAeq 82.0 dB(A); octaves relative to 1 kHz +4.2 / +1.3 / +0.8 / +0.8 / 0 / -3.3 / -8.5 / -16 | 05 R4: 82 +-3 |
+| Cars, 500 m (`cam -152, 4830`, t 160) | LAeq 65.0 | 05 R4 says 56 +-4, but that subtracts 20 lg (a point); its own line formula gives 69 before air and ground, so we keep the line |
+| Engines, 30 m, two lead units (t 126) | LAeq 87.8, LAmax 89.8 dB(A); lines 86-92 Hz | 05 R3: 86 +-3 per unit; 90 Hz |
+| Cost, G1 20 s, all sound | 78 voices 339-352 us per quantum | 800 |
+| Determinism | same hash twice (`eec605a7`) | equal |
+
+Not yet: crossing bells (no drawn signals), wheel-flat thumps, notch changes, a far-horn check at 1-5 km, the
+freight-band centroid (ours 496 Hz flat with the 63 Hz rumble we assumed; the card's 700-1,200 is UNVERIFIED), and
+Matt's ear.
+
 ## What is where
 
 | File | Job |

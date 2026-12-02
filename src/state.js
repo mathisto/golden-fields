@@ -98,6 +98,9 @@ export const DEFAULTS = {
   // air for sound: absorption (ISO 9613-1), the speed of sound (AUTO: a July afternoon)
   wireLevel: 40, // dB SPL at 1 m from a fence strand with 5 m/s across it (UNVERIFIED, by ear); power lines follow
   turbineLevel: 104, // dB(A) sound power of one turbine at rated speed (2 MW class, Vestas V90 spec via L4 §6)
+  hornLevel: 110, // dB(A) at 30.5 m ahead of the lead locomotive (Nathan K5LA; the 2005 US maximum, research sound/05 R1)
+  locoLevel: 86, // dB(A) at 30 m, one locomotive under power (4 dB under the 49 CFR 210 limit; UNVERIFIED, R3)
+  railLevel: 82, // dB(A) at 25 m beside a freight train's cars at 89 km/h (30 lg v; UNVERIFIED, R4)
   birdLevel: 0, // dB trim on every bird voice (sound M5)
   trafficLevel: 0, // dB trim on every vehicle's CNOSSOS-EU sound power (0 = the published table)
   aspenLevel: 30, // dB SPL at a bluff's edge with 3 m/s at the crown (UNVERIFIED; set near Matt's wind bed)

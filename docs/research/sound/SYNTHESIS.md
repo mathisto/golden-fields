@@ -75,6 +75,11 @@ CC recording; analysis only, nothing stored). L3's measurements are VERIFIED (me
   modulated at blade pass with its phase from the drawn rotor (`rotorCpu`, shared with the renderer); depth 2.6 dB
   by day, 5 dB after sunset. 45 dB(A) at 300 m (Health Canada: up to 46 at homes); swish period 1.83 s at 11 rpm.
   No farm bed: the 3 km voices cover it (12 dB(A) at 3 km). Deferred: per-rotor detuning, random thump.
+- **M7 built (2026-12-02):** trains from research sound/05 R1-R4: the K5LA/K3H horn at the nose sounds long-long-
+  short-long over the 402 m before each E-W grid crossing; GE or EMD engine stacks per locomotive; the cars as a
+  9-segment moving line with the bogie rhythm. Horn 108 dB(A) at 30.5 m with Doppler-exact chime lines; cars 82 dB(A)
+  at 25 m. Vehicle and rail noise moved to shared octave-band tables, which fixed M4's +12 dB leak at 8 kHz.
+  Deferred: crossing bells, wheel flats, notch changes.
 - **S-A4 answered (2026-12-02):** broadband voices need a 3rd-order resonant shape (α·d grows as f², ~20 dB per
   octave skirts): an RBJ low-pass biquad with Q 1.3 (falling to 0.5 past 1.5 km) then a bilinear one-pole, fitted
   per distance, within 0.4-1 dB per octave for bands under 20-30 dB down (one-pole 7.8, two one-poles 5.0). The fit

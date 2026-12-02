@@ -24,13 +24,15 @@ import { listBluffs } from '../bluff.js';
 import { vehicleSources } from '../cars.js';
 import { birdSources } from '../birds.js';
 import { listSloughs } from '../slough.js';
+import { trainsAround, TRAIN_SPEED, LOCO, TRAIN_GAP } from '../trains.js';
+import { GRID_EW } from '../landcover.js';
 import { placeTurbines, rotorCpu, MAX_TURBINES } from '../turbines.js';
 
 export const NEAR = 4, FAR = 8, VOICES = NEAR + FAR, HEAD = 7, STRIDE = 4;
 export const EH = HEAD + VOICES * STRIDE, EHN = 16, REC = 16, MAX_REC = 512;
 export const snapFloats = (n = MAX_REC) => EH + EHN + n * REC;
 export const SNAP_FLOATS = snapFloats();
-export const EMIT_KIND = { tone: 1, noise: 2, aeolian: 3, aspen: 4, vehicle: 5, turbine: 6, bird: 7 };
+export const EMIT_KIND = { tone: 1, noise: 2, aeolian: 3, aspen: 4, vehicle: 5, turbine: 6, bird: 7, horn: 8, loco: 9 };
 
 // The world's own emitters (M3), rebuilt every frame from the same fields the picture draws, in reserved id ranges
 // above anything the bridge places (ids are float32: exact below 2^24).
@@ -98,6 +100,50 @@ function worldEmitters(p, clock, cam, out, t) {
       if (Math.hypot(b.x - cam.x, b.z - cam.z) > BIRD_R[b.k] || act[b.k] <= 0) continue;
       out.push({ id: b.id, kind: 'bird', t, x: b.x, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz, h: b.y - groundYcpu(p, b.x, b.z),
         db: BIRD_DB[b.k] + p.birdLevel, freq: b.k, a: b.count, b: act[b.k] });
+    }
+  }
+  // trains (M7, research sound/05 R1-R4): per train a horn at the nose sounding the crossing signal for the next grid
+  // road, an engine voice per locomotive, and the cars' rolling noise as a moving line cut into 9 segments around the
+  // listener (finer near). Levels as measured beside the track: hornLevel dB(A) at 30.5 m, locoLevel at 30 m,
+  // railLevel at 25 m at 89 km/h; records carry dB(A) at 1 m
+  for (const tr of trainsAround(p, t, cam.z, 6000)) {
+    const v = TRAIN_SPEED, jm = ((tr.j % 1e4) + 1e4) % 1e4, id = 15.2e6 + tr.track * 7e5 + jm * 64, vz = tr.d * v;
+    const hash = (k) => h01(tr.j, tr.track * 977 + k, 4517);
+    // horn: blasts fill the 402 m before each crossing (CROR 14(l)); the record's on/off is that window, kept until
+    // its sound has crossed ~7 km
+    if (p.gridRoads > 0.5) {
+      const T = 402 / v, n = tr.d > 0 ? Math.ceil((tr.hz - 20 * v) / GRID_EW - 0.5) : Math.floor((tr.hz + 20 * v) / GRID_EW - 0.5);
+      const tc = t + (tr.d * ((n + 0.5) * GRID_EW - tr.hz)) / v;
+      if (tc - T - t < 30) {
+        const dx = cam.x - tr.x, dz = cam.z - tr.hz, ang = Math.acos(Math.max(-1, Math.min(1, (tr.d * dz) / Math.max(1, Math.hypot(dx, dz))))) * 180 / Math.PI;
+        const dir = ang < 45 ? 0 : ang < 90 ? -5 * (ang - 45) / 45 : -5 - 3 * (ang - 90) / 90; // front, sides -5, rear -8 (R1)
+        out.push({ id, kind: 'horn', t, x: tr.x, z: tr.hz, vz, h: 4.6, db: p.hornLevel + 29.7 + dir, freq: hash(1) < 0.7 ? 0 : 1, on: tc - T, off: tc, a: hash(2) });
+      }
+    }
+    // engines: GE four-stroke 12 (75%) or EMD two-stroke 16 at notch 6; units detuned +-1.5% so a pair beats (R3)
+    const ge = hash(3) < 0.75, f0 = ge ? (6 * (450 + 75 * 6)) / 60 : (16 * (200 + 88 * 6)) / 60;
+    let back = 0, li = 0;
+    const Lc = tr.cons.reduce((a, c) => a + c[1] + TRAIN_GAP, 0) - TRAIN_GAP;
+    for (const [k, len] of tr.cons) {
+      if (k === 0) {
+        const z = tr.hz - tr.d * (back + len / 2);
+        if (Math.hypot(cam.x - tr.x, cam.z - z) < 3000) out.push({ id: id + 1 + li, kind: 'loco', t, x: tr.x, z, vz, h: 4.4, db: p.locoLevel + 29.5, freq: f0 * (1 + 0.03 * (hash(10 + li) - 0.5)) });
+        li++;
+      }
+      back += len + TRAIN_GAP;
+    }
+    // wayside: a line source at railLevel + 9 dB(A) per meter at 1 m (L_W' = railLevel + 3 + 10 lg 25, Lp = L_W - 8),
+    // +4 dB because a measured wayside level already holds the ground the mixer's ISO term takes again (2.4 dB at
+    // 25 m, 4.8 far along the line; calibrated: 82 dB(A) at 25 m); segments at s0 + d0 sinh(0.9 k), each weighted
+    // by the length it stands for
+    const d0 = Math.max(10, Math.abs(cam.x - tr.x)), s0 = Math.min(Lc, Math.max(0, tr.d * (tr.hz - cam.z)));
+    if (d0 < 3000 && Math.abs(tr.d * (tr.hz - cam.z) - s0) < 3000) {
+      const S = [-4, -3, -2, -1, 0, 1, 2, 3, 4].map((k) => s0 + d0 * Math.sinh(0.9 * k));
+      for (let k = 0; k < 9; k++) {
+        const a = Math.max(0, k ? (S[k - 1] + S[k]) / 2 : -1e9), b = Math.min(Lc, k < 8 ? (S[k] + S[k + 1]) / 2 : 1e9);
+        if (b - a < 0.5) continue;
+        out.push({ id: id + 8 + k, kind: 'vehicle', t, x: tr.x, z: tr.hz - tr.d * (a + b) / 2, vz: 0, h: 0.6, db: p.railLevel + 13 - 98 + 10 * Math.log10(b - a), freq: v * 3.6, a: 20 });
+      }
     }
   }
   // unseen singers (M5 part 2) by habitat around the listener, perched and still: meadowlarks over grass and on the

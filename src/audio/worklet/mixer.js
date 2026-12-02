@@ -108,10 +108,10 @@ TAP_BAND /= 2048;
 
 // Vehicle voice (kind 5, sound M4): CNOSSOS-EU road traffic sources (Directive (EU) 2015/996, Appendix F Table F-1,
 // research sound/04 §7, VERIFIED table): per octave 63 Hz-8 kHz, rolling L_WR = A_R + B_R lg(v / 70) and propulsion
-// L_WP = A_P + B_P (v - 70) / 70, summed. The octaves are grouped into four noise bands (63-250, 500, 1-2k, 4-8k) whose
-// power is exact (each filter's mean |H|^2 measured below) and each band loses its own center frequency's air
-// absorption, so a far truck keeps its low roar and loses its tire hiss. Heavy vehicles add a diesel firing tone
-// (six cylinders, four-stroke: rpm / 20 Hz, cruising ~1,400 rpm at 105 km/h, UNVERIFIED) and two harmonics, carved
+// L_WP = A_P + B_P (v - 70) / 70, summed. Each octave is a band of the shared octave noise (NT below) at its exact
+// power, losing its own center frequency's air absorption, so a far truck keeps its low roar and loses its tire hiss.
+// Heavy vehicles add a diesel firing tone (six cylinders, four-stroke: rpm / 20 Hz, cruising ~1,400 rpm at 105 km/h,
+// UNVERIFIED) and two harmonics, carved
 // out of the low band. Gravel (class + 10) adds 4 dB above 1 kHz (UNVERIFIED by ear). Lp at 1 m = Lw - 8 (a point
 // source over reflecting pavement; research sound/04 §7).
 const CN = {
@@ -120,19 +120,71 @@ const CN = {
   3: { AR: [87, 91.7, 94.1, 100.7, 100.8, 94.3, 87.1, 82.5], BR: [30, 33.5, 31.3, 25.4, 31.8, 37.1, 38.6, 40.6],
     AP: [104.4, 100.6, 101.7, 101, 100.1, 95.9, 91.3, 85.3], BP: [0, 3, 4.6, 5, 5, 5, 5, 5] },
 };
-const VB = [[0, 1, 2], [3], [4, 5], [6, 7]], VBF = [125, 500, 1400, 5600], VBQ = [0.5, 1.4, 0.9, 0.9];
-const VBQS = VBF.map((f, i) => bandpass(f, VBQ[i]));
-const VBU = VBQS.map((q) => { let m = 0; for (let k = 1; k < 2048; k++) m += power(q, (k / 2048) * (SR / 2)); return 1 / Math.sqrt(m / 2048 / 3); });
+// Octave noise (2026-12-02): one looped table per octave 63 Hz-8 kHz, white noise through two cascaded band-passes
+// (Q 2), run twice around the loop so it wraps seamlessly, unit RMS. Within 1.6 dB of the CNOSSOS and freight octave
+// shapes (four single band-passes leaked up to +12 dB at 8 kHz); a voice reads each table at its own seeded offset,
+// cheaper per sample than filtering. 2^18 samples (5.5 s) per table, 8 MB in all, built once.
+const OCT_F = [63, 125, 250, 500, 1000, 2000, 4000, 8000], NT_N = 1 << 18, NT_M = NT_N - 1;
+const NT = OCT_F.map((f, b) => {
+  const q = bandpass(f, 2), z = new Float64Array(8), t = new Float32Array(NT_N);
+  let m = 0;
+  for (let i = 0; i < 2 * NT_N; i++) {
+    const y = bq(q, z, 4, bq(q, z, 0, rand(0x51ed + b, i & NT_M) * 2 - 1));
+    if (i >= NT_N) { t[i - NT_N] = y; m += y * y; }
+  }
+  const k = 1 / Math.sqrt(m / NT_N);
+  for (let i = 0; i < NT_N; i++) t[i] *= k;
+  return t;
+});
 function vehicleBands(cls, kmh) { // Pa^2 at 1 m per band (flat), and the tone's power
+  if (cls >= 20) { // freight cars (sound/05 R4): the A-weighted octave shape, 98 dB(A) at 1 m in all (rec db trims it)
+    const tot = 10 * Math.log10(RAIL_A.reduce((t, a) => t + 10 ** (a / 10), 0)), oct = RAIL_A.map((a, i) => 10 ** ((98 + a - tot - OCT_AW[i]) / 10));
+    return { pw: oct.map((o) => o * P0 * P0), tone: 0, f: 0 };
+  }
   const c = CN[cls % 10 === 3 ? 3 : 1], v = Math.max(kmh, 20), oct = [];
   for (let i = 0; i < 8; i++) oct.push(10 ** ((c.AR[i] + c.BR[i] * Math.log10(v / 70) - 8) / 10) + 10 ** ((c.AP[i] + c.BP[i] * (v - 70) / 70 - 8) / 10));
   if (cls >= 10) for (let i = 4; i < 8; i++) oct[i] *= 2.5;
-  const pw = VB.map((g) => g.reduce((t, i) => t + oct[i], 0) * P0 * P0);
+  const pw = oct.map((o) => o * P0 * P0);
   let tone = 0;
-  if (cls % 10 === 3) { tone = pw[0] * 0.5; pw[0] -= tone; }
+  if (cls % 10 === 3) for (let i = 0; i < 3; i++) { tone += pw[i] * 0.5; pw[i] *= 0.5; } // half of 63-250 Hz
   return { pw, tone, f: cls % 10 === 3 ? (1400 * Math.min(1.2, v / 105)) / 20 : 0 };
 }
 const TONE_H = [[1, 0.55], [2, 0.3], [3, 0.15]]; // firing harmonics' power shares
+// octave A-weights 63 Hz-8 kHz, and freight wayside noise per octave in dB(A) relative to its total (05 R4, UNVERIFIED)
+const OCT_AW = [-26.2, -16.1, -8.6, -3.2, 0, 1.2, 1, -1.1], RAIL_A = [-22, -14, -8, -2, 0, -2, -7, -15];
+// A-weighting as an amplitude gain (IEC 61672)
+const aw = (f) => { const f2 = f * f; return 1.2589 * 12194 ** 2 * f2 * f2 / ((f2 + 20.6 ** 2) * Math.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194 ** 2)); };
+// unit-RMS factor for uniform noise through a biquad
+const unitGain = (q) => { let m = 0; for (let k = 1; k < 2048; k++) m += power(q, (k / 2048) * (SR / 2)); return 1 / Math.sqrt(m / 2048 / 3); };
+
+// Train horn (kind 8, sound M7; research sound/05 R1-R2): Nathan K5LA (311/370/415/494/622 Hz) or K3H (311/370/470),
+// each chime a reed horn (harmonics 1-12 at k^-0.5) under a broad 1.2 kHz formant, so the A-weighted peak sits at
+// 0.8-2.5 kHz as Volpe measured; 0-3 cents of drift per chime, the 311 Hz chime 4 dB down. The record's on/off is
+// the 402 m window before a crossing: long, long, short, long, the last long ending as the nose reaches it, each
+// blast with a 3% pitch scoop over its 80 ms attack. Normalized so the record's dB is dB(A) at 1 m; each harmonic
+// loses its own air absorption.
+const HORNS = [[311.1, 370.0, 415.3, 493.9, 622.3], [311.1, 370.0, 470.0]], HORN_K = 12;
+const res = (f, fc, Q) => 1 / Math.sqrt(1 + Q * Q * (f / fc - fc / f) ** 2);
+function hornChimes(id, a) {
+  const ch = HORNS[id] ?? HORNS[0], out = ch.map((f0, i) => {
+    const f = f0 * 2 ** ((6 * ((a * (i + 1) * 7.13) % 1) - 3) / 1200);
+    return { f, h: Array.from({ length: HORN_K }, (_, k) => (f0 < 320 ? 0.63 : 1) * (k + 1) ** -0.5 * res((k + 1) * f, 1200, 1)) };
+  });
+  let P = 0;
+  for (const c of out) c.h.forEach((h, k) => { P += (h * aw((k + 1) * c.f)) ** 2 / 2; });
+  for (const c of out) c.h = c.h.map((h) => h / Math.sqrt(P));
+  return out;
+}
+// Locomotive engine (kind 9, sound/05 R3): the firing frequency (rec freq) and harmonics 1-14 at k^-0.8, half-order
+// and sixth-order lines 14 dB down, and the radiator fan as noise through 250 Hz (Q 0.7) 6 dB under the stack.
+// Normalized so the record's dB is dB(A) at 1 m.
+const LOCO_H = Array.from({ length: 14 }, (_, k) => (k + 1) ** -0.8), LOCO_FQ = bandpass(250, 0.7), LOCO_FU = unitGain(LOCO_FQ);
+function locoGains(f) {
+  const pu = LOCO_H.reduce((t, h) => t + h * h / 2, 0) + 2 * 0.04 / 2, fan = Math.sqrt(pu / 4);
+  let P = LOCO_H.reduce((t, h, k) => t + (h * aw((k + 1) * f)) ** 2 / 2, 0) + ((0.2 * aw(f / 2)) ** 2 + (0.2 * aw(f / 6)) ** 2) / 2 + (fan * aw(250)) ** 2;
+  P = 1 / Math.sqrt(P);
+  return { h: LOCO_H.map((h) => h * P), l2: 0.2 * P, l6: 0.2 * P, fan: fan * P };
+}
 
 // Turbine voice (kind 6, sound M8): broadband trailing-edge noise, 250 Hz-2 kHz peaking near 600 Hz (L4 §6), exact
 // power through a two-octave band-pass, times the blade-pass swish 1 + m sin(phase) at emission time (phase = rec a
@@ -155,7 +207,6 @@ function tone(t0, knots, h, g = 1, { att = 0.008, rel = 0.02, vib = 0, vr = 0 } 
 }
 // pr, pr1: a pulse gate 0.5 - 0.5 cos at a rate gliding pr -> pr1 per s (trills, buzzes), RMS kept
 const noise = (t0, d, g, att = 0.001, rel = 0.004, pr = 0, pr1 = pr) => ({ t0, d, g: pr ? g * 1.633 : g, att, rel, nz: true, pr, pa: (pr1 - pr) / d });
-const res = (f, fc, Q) => 1 / Math.sqrt(1 + Q * Q * (f / fc - fc / f) ** 2);
 const QUACK_H = Array.from({ length: 20 }, (_, j) => res(230 * (j + 1), 1600, 2.5) + 0.25 * res(230 * (j + 1), 3200, 2.5));
 // a red-winged "check" (B2): a 5 ms click (2-7 kHz), then a 4.3 -> 3.2 kHz drop in 70 ms and a short tail, +-3 dB
 const check = (r, t = 0, k = 1) => {
@@ -521,22 +572,76 @@ class Mixer extends AudioWorkletProcessor {
               g += dg; gl += dgl; gr += dgr;
             }
           }
+        } else if (kind === 8) {
+          if (v.hid !== f) { v.hid = f; v.hc = hornChimes(f | 0, q[13]); v.hr = -1; }
+          if (Math.abs(v.hr - r) > 1 || v.htc !== tc || v.hrh !== rh) { v.hr = r; v.htc = tc; v.hrh = rh; v.hg = v.hc.map((c) => c.h.map((h, k) => h * 10 ** (-alphaDbPerM((k + 1) * c.f, tc, rh) * r / 20))); }
+          if (v.hon !== Math.round(on * 100)) { // the four blasts of this window, inner edges jittered +-0.3 s
+            v.hon = Math.round(on * 100);
+            const s = (seed * 2654435761) ^ (e.id * 40503) ^ v.hon, E = [0, 3.5, 4.2, 7.7, 8.4, 9.6, 10.3, off - on];
+            for (let i = 1; i < 7; i++) E[i] += 0.6 * (rand(s, i) - 0.5);
+            v.hb = [[E[0], E[1]], [E[2], E[3]], [E[4], E[5]], [E[6], E[7]]];
+          }
+          const hc = v.hc, hg = v.hg;
+          for (let i = 0; i < len; i++, we += dwe) {
+            const u = we - on;
+            let y = 0;
+            for (const [b0, b1] of v.hb) {
+              if (u < b0 || u >= b1) continue;
+              const x = u - b0;
+              let en = Math.min(1, x / 0.08, (b1 - u) / 0.12);
+              en = en * en * (3 - 2 * en);
+              const xs = x - (x < 0.08 ? 0.03 * (x - x * x / 0.16) : 0.0012); // the scoop: -3% rising to pitch in 80 ms
+              for (let c = 0; c < hc.length; c++) {
+                const ph = TAU * hc[c].f * xs, s1 = Math.sin(ph), c2 = 2 * Math.cos(ph), h = hg[c];
+                let a = h[0] * s1, sk = s1, sp0 = 0;
+                for (let m = 1; m < HORN_K; m++) { const sn = c2 * sk - sp0; sp0 = sk; sk = sn; a += h[m] * sn; }
+                y += en * a;
+              }
+            }
+            if (!edge || (we >= on && we < off)) { const gy = g * y; L[i] += gl * gy; R[i] += gr * gy; }
+            g += dg; gl += dgl; gr += dgr;
+          }
+        } else if (kind === 9) {
+          if (v.lf !== f) { v.lf = f; v.lg0 = locoGains(f); v.lr = -1; }
+          if (Math.abs(v.lr - r) > 1 || v.ltc !== tc || v.lrh !== rh) {
+            v.lr = r; v.ltc = tc; v.lrh = rh;
+            const ab = (fr) => 10 ** (-alphaDbPerM(fr, tc, rh) * r / 20), g0 = v.lg0;
+            v.lg = { h: g0.h.map((h, k) => h * ab((k + 1) * f)), l2: g0.l2 * ab(f / 2), l6: g0.l6 * ab(f / 6), fan: g0.fan * LOCO_FU * ab(250) };
+          }
+          const s = (seed * 2654435761) ^ (e.id * 40503), z = (v.z ??= new Float64Array(4)), lg = v.lg, h = lg.h;
+          let ae = A0.ae;
+          for (let i = 0; i < len; i++, we += dwe, ae += dae) {
+            const cyc = f * ae, fr = cyc - Math.floor(cyc), ph = TAU * fr;
+            const s1 = Math.sin(ph), c2 = 2 * Math.cos(ph);
+            let y = h[0] * s1, sk = s1, sp0 = 0;
+            for (let m = 1; m < h.length; m++) { const sn = c2 * sk - sp0; sp0 = sk; sk = sn; y += h[m] * sn; }
+            const c6 = cyc / 6;
+            y += lg.l2 * Math.sin(TAU * (cyc / 2 - Math.floor(cyc / 2))) + lg.l6 * Math.sin(TAU * (c6 - Math.floor(c6)));
+            y += lg.fan * bq(LOCO_FQ, z, 0, rand(s, Math.floor(ae * SR) | 0) * 2 - 1);
+            if (!edge || (we >= on && we < off)) { const gy = g * y; L[i] += gl * gy; R[i] += gr * gy; }
+            g += dg; gl += dgl; gr += dgr;
+          }
         } else if (kind === 5) {
           if (v.vk !== f || v.vc !== q[13]) { v.vk = f; v.vc = q[13]; v.vb = vehicleBands(q[13], f); }
           if (v.vr !== r || v.vtc !== tc || v.vrh !== rh) { // per-band air absorption at this distance
             v.vr = r; v.vtc = tc; v.vrh = rh;
-            v.vg = v.vb.pw.map((pw, b) => Math.sqrt(pw) / P0 * VBU[b] * 10 ** (-alphaDbPerM(VBF[b], tc, rh) * r / 20));
+            v.vg = v.vb.pw.map((pw, b) => Math.sqrt(pw) / P0 * 10 ** (-alphaDbPerM(OCT_F[b], tc, rh) * r / 20));
             v.vt = TONE_H.map(([h, sh]) => Math.sqrt(2 * v.vb.tone * sh) / P0 * 10 ** (-alphaDbPerM(v.vb.f * h, tc, rh) * r / 20));
           }
-          const s = (seed * 2654435761) ^ (e.id * 40503), z = (v.z ??= new Float64Array(16)), bg = v.vg, tg = v.vt, ff = v.vb.f;
+          const s = (seed * 2654435761) ^ (e.id * 40503), bg = v.vg, tg = v.vt, ff = v.vb.f;
+          const off = (v.no ??= OCT_F.map((_, b) => Math.floor(rand(s, b) * NT_N)));
           // firing tone as phasors turned by the emission-time step (Doppler from the geometry, like kind 1)
           const ph = TONE_H.map(([h]) => { const cyc = ff * h * A0.ae; return 2 * Math.PI * (cyc - Math.floor(cyc)); });
           const sn = ph.map(Math.sin), cs = ph.map(Math.cos), dr = TONE_H.map(([h]) => 2 * Math.PI * ff * h * dae);
           const cr = dr.map(Math.cos), sr = dr.map(Math.sin);
+          // freight cars: the bogie rhythm near the track, 1 + m (cos 2 pi v/12.8 t + 0.5 cos 2 pi v/1.83 t), m to 0.5 (R4)
+          const rm = q[13] >= 20 ? Math.min(0.5, Math.max(0, 1 - r / 150)) : 0, fb = f / 3.6 / 12.8, fa = f / 3.6 / 1.83, rn = 1 / Math.sqrt(1 + 0.625 * rm * rm);
           let ae = A0.ae;
           for (let i = 0; i < len; i++, we += dwe, ae += dae) {
-            const x = rand(s, Math.floor(ae * SR) | 0) * 2 - 1;
-            let y = bg[0] * bq(VBQS[0], z, 0, x) + bg[1] * bq(VBQS[1], z, 4, x) + bg[2] * bq(VBQS[2], z, 8, x) + bg[3] * bq(VBQS[3], z, 12, x);
+            const n = Math.floor(ae * SR) | 0;
+            let y = 0;
+            for (let b = 0; b < 8; b++) y += bg[b] * NT[b][(n + off[b]) & NT_M];
+            if (rm) y *= rn * (1 + rm * (Math.cos(TAU * fb * we) + 0.5 * Math.cos(TAU * fa * we)));
             if (ff) for (let h = 0; h < 3; h++) { y += tg[h] * sn[h]; const t = sn[h] * cr[h] + cs[h] * sr[h]; cs[h] = cs[h] * cr[h] - sn[h] * sr[h]; sn[h] = t; }
             if (!edge || (we >= on && we < off)) { const gy = g * y; L[i] += gl * gy; R[i] += gr * gy; }
             g += dg; gl += dgl; gr += dgr;

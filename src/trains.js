@@ -39,6 +39,22 @@ function consist(j, track) {
   return out;
 }
 
+// the trains whose consist (up to ~2.8 km behind the head) comes within range of z = cz: track 0 (west) runs north
+// (d = 1), track 1 south; train j's head is at hz = phase + d (v t - j P), P = v * headway. Pure: the picture and the
+// sound (audio/scene.js) share it
+export function trainsAround(p, t, cz, range) {
+  const out = [], P = SPEED * p.trainHeadway * 60;
+  if (p.rail < 0.5 || p.trains < 0.5) return out;
+  for (let track = 0; track < 2; track++) {
+    const d = track === 0 ? 1 : -1, base = (track === 0 ? 1700 : -5200) + d * SPEED * t;
+    const x = p.railX + (track === 0 ? -TRACK_SEP / 2 : TRACK_SEP / 2);
+    const j0 = Math.floor((d * (base - cz) - range - 3000) / P), j1 = Math.ceil((d * (base - cz) + range) / P);
+    for (let j = j0; j <= j1; j++) out.push({ j, track, d, x, hz: base - d * j * P, cons: consist(j, track) });
+  }
+  return out;
+}
+export { SPEED as TRAIN_SPEED, LOCO, GAP as TRAIN_GAP };
+
 export function createTrains(u) {
   const group = new THREE.Group();
   const a0 = attributeArray(MAXV, 'vec4'), a1 = attributeArray(MAXV, 'vec4');
@@ -187,34 +203,23 @@ export function createTrains(u) {
     if (!group.visible) return;
     const A0 = a0.value.array, A1 = a1.value.array;
     const cz = camera.position.z;
-    const P = SPEED * p.trainHeadway * 60;
     let n = 0, trains = 0;
-    for (let track = 0; track < 2; track++) {
-      const d = track === 0 ? 1 : -1;
-      const phase = track === 0 ? 1700 : -5200;
-      const x = p.railX + (track === 0 ? -TRACK_SEP / 2 : TRACK_SEP / 2);
-      // head of train j: hz = phase + d (v t - j P); visible if the train (up to ~2.8 km behind its head) is in range
-      const base = phase + d * SPEED * t;
-      const j0 = Math.floor((d * (base - cz) - RANGE - 3000) / P), j1 = Math.ceil((d * (base - cz) + RANGE) / P);
-      for (let j = j0; j <= j1; j++) {
-        const hz = base - d * j * P;
-        const cons = consist(j, track);
-        const potash = h01(j * 7919 + 13, track * 31 + 5, 7) < 0.33;
-        let back = 0, any = false;
-        for (let i = 0; i < cons.length && n < MAXV; i++) {
-          const [k, len] = cons[i];
-          const zc = hz - d * (back + len / 2);
-          back += len + GAP;
-          if (Math.abs(zc - cz) > RANGE) continue;
-          any = true;
-          const pc = k === 0 ? LOCO_RED : potash ? POTASH : HOPPER_PAINT[Math.floor(h01(j * 977 + i, track, 3) * HOPPER_PAINT.length)];
-          const fade = 0.75 + 0.35 * h01(j * 977 + i, track, 5); // weathering
-          A0[n * 4] = x; A0[n * 4 + 1] = railDeckCpu(p, zc) + 0.27; A0[n * 4 + 2] = zc; A0[n * 4 + 3] = d;
-          A1[n * 4] = i === 0 ? -0.5 : k; A1[n * 4 + 1] = pc[0] * fade; A1[n * 4 + 2] = pc[1] * fade; A1[n * 4 + 3] = pc[2] * fade;
-          n++;
-        }
-        if (any) trains++;
+    for (const { j, track, d, x, hz, cons } of trainsAround(p, t, cz, RANGE)) {
+      const potash = h01(j * 7919 + 13, track * 31 + 5, 7) < 0.33;
+      let back = 0, any = false;
+      for (let i = 0; i < cons.length && n < MAXV; i++) {
+        const [k, len] = cons[i];
+        const zc = hz - d * (back + len / 2);
+        back += len + GAP;
+        if (Math.abs(zc - cz) > RANGE) continue;
+        any = true;
+        const pc = k === 0 ? LOCO_RED : potash ? POTASH : HOPPER_PAINT[Math.floor(h01(j * 977 + i, track, 3) * HOPPER_PAINT.length)];
+        const fade = 0.75 + 0.35 * h01(j * 977 + i, track, 5); // weathering
+        A0[n * 4] = x; A0[n * 4 + 1] = railDeckCpu(p, zc) + 0.27; A0[n * 4 + 2] = zc; A0[n * 4 + 3] = d;
+        A1[n * 4] = i === 0 ? -0.5 : k; A1[n * 4 + 1] = pc[0] * fade; A1[n * 4 + 2] = pc[1] * fade; A1[n * 4 + 3] = pc[2] * fade;
+        n++;
       }
+      if (any) trains++;
     }
     for (const a of [a0, a1]) a.value.needsUpdate = true;
     bodies.count = n; trucks.count = n * 3; glows.count = n * 2;
