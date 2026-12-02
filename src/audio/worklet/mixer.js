@@ -380,6 +380,64 @@ const BIRDS = [
       for (const [f, g] of [[600, 0.6], [950, 0.5], [1400, 0.4]]) out.push(tone(17.5 + 0.004 * r(f), [[0, f], [0.15, f]], [1], g, { att: 0.002, rel: 0.14 }));
       return out;
     } },
+  // grassland singers and the sora (06 B8-B12), unseen like 5-8
+  { // 16 horned lark (B8): a 0.8-1.0 s stream of 7-8 tinkling notes (3.6-6.2 kHz) alternating up-slurs, the rate rising
+    // from 7 to 13 per s and the pitch with it, cut off by a slurred end note; a song every ~6.5 s in bouts of ~2 min
+    S: 6.5, fa: 4500, dur: 1.2, types: [2, 4], bout: 18, call(r, rt) {
+      const p = (0.95 + 0.1 * rt(1)) * (1 + 0.02 * (r(1) - 0.5)), n = 7 + Math.floor(2 * rt(2)), out = [];
+      let t = 0;
+      for (let i = 0; i < n; i++) {
+        const u = i / (n - 1), m = (3900 + 800 * u) * p, T = 1 / (7 + 6 * u), q = 1 + 0.06 * (rt(10 + i) - 0.5);
+        out.push(tone(t, i % 2 ? [[0, 1.077 * m * q], [0.6 * T, 1.333 * m * q]] : [[0, 0.974 * m * q], [0.6 * T, 1.154 * m * q]], [1, 0.15], 0.8 + 0.2 * rt(20 + i), { att: 0.005, rel: 0.012 }));
+        t += T;
+      }
+      return [...out, tone(t, [[0, 5600 * p], [0.07, 4600 * p]], [1, 0.15], 1, { att: 0.005, rel: 0.03 })];
+    } },
+  { // 17 Savannah sparrow (B9, MEASURED XC137740): 3-5 "tsip" down-slurs 9 -> 7.5 kHz 0.24 s apart, a buzzy 0.5 s trill
+    // (4.5-7 kHz noise pulsed 90 per s), a short 8 -> 6 kHz note and a low "tsit" at 3.8 kHz; 1.5-2.5 s, every 4-17 s
+    S: 10, fa: 7000, dur: 2.5, band: [5800, 2], call(r, rt) {
+      const p = (0.95 + 0.1 * rt(1)) * (1 + 0.02 * (r(1) - 0.5)), n = 3 + Math.floor(3 * rt(2)), out = [];
+      for (let i = 0; i < n; i++) out.push(tone(0.24 * i, [[0, 9000 * p], [0.09, 7500 * p]], [1], 0.7, { att: 0.004, rel: 0.02 }));
+      const t = 0.24 * n + 0.05;
+      out.push(noise(t, 0.5, 1, 0.02, 0.05, 90));
+      out.push(tone(t + 0.55, [[0, 8000 * p], [0.08, 6000 * p]], [1], 0.7, { att: 0.004, rel: 0.02 }));
+      out.push(tone(t + 0.72, [[0, 3800 * p], [0.25, 3700 * p]], [1, 0.1], 0.8, { att: 0.02, rel: 0.08 }));
+      return out;
+    } },
+  { // 18 clay-colored sparrow (B10, MEASURED XC134866/71): 2-5 flat buzzes, band noise at 5.2 kHz pulsed 300 per s, the
+    // common song 0.55, 0.45, 0.5 s with 0.1 s gaps; every 2.5-7 s from shelterbelt shrubs
+    S: 7, fa: 5200, dur: 2.6, band: [5200, 3], call(r, rt) {
+      const v = rt(1), ds = v < 0.6 ? [0.55, 0.45, 0.5] : v < 0.85 ? [0.8, 0.8] : r(2) < 0.5 ? [0.3, 0.3, 0.3, 0.3] : [0.3, 0.3, 0.3, 0.3, 0.3], out = [];
+      let t = 0;
+      for (const d of ds) { const dd = d * (0.95 + 0.1 * r(10 + out.length)); out.push(noise(t, dd, 1, 0.01, 0.01, 300)); t += dd + 0.1; }
+      return out;
+    } },
+  { // 19 vesper sparrow (B11, L4 MEASURED XC102960): two low slurred whistles, two higher, then 4-5 trills falling 4.8 ->
+    // 3.2 kHz at 18 notes per s; 2.4-2.7 s every ~13.5 s, at its best in the evening
+    S: 13.5, fa: 3800, dur: 2.8, types: [2, 4], call(r, rt) {
+      const p = (0.95 + 0.1 * rt(1)) * (1 + 0.02 * (r(1) - 0.5)), out = [];
+      for (const [t, f0, f1, g] of [[0, 3000, 2800, 0.8], [0.3, 3200, 3000, 0.8], [0.6, 4000, 3800, 1], [0.9, 4200, 3900, 1]]) out.push(tone(t, [[0, f0 * p], [0.2, f1 * p]], [1, 0.1], g, { att: 0.015, rel: 0.04 }));
+      const nt = 4 + Math.floor(2 * rt(2));
+      for (let j = 0, t = 1.2; j < nt; j++, t += 0.3) {
+        const f = (4800 - (1600 * j) / (nt - 1)) * p * (0.97 + 0.06 * rt(10 + j));
+        for (let i = 0; i < 5; i++) out.push(tone(t + i / 18, [[0, f * 1.05], [0.035, f * 0.95]], [1, 0.1], 0.6, { att: 0.004, rel: 0.01 }));
+      }
+      return out;
+    } },
+  { // 20 sora (B12, MEASURED XC21817, XC109542): a series of 10-25 "ker-wee"s ~1 s apart (F0 1.05 kHz flat for 0.1 s,
+    // rising to 1.5 kHz in 0.12 s, partial 2 strongest), or a 2-4 s whinny of notes at 9 -> 8 per s descending 3.2 -> 2.3
+    // kHz (partial 2) and holding; a series every ~2 min at dawn and dusk
+    S: 120, fa: 2500, dur: 30, call(r) {
+      const p = 1 + 0.06 * (r(1) - 0.5), out = [], H = [0.3, 1, 0.2];
+      if (r(2) < 0.3) {
+        const T = 2 + 2 * r(3);
+        for (let t = 0; t < T; t += 1 / (9 - t / T)) { const f = (t < 1.2 ? 1600 - (450 * t) / 1.2 : 1150) * p; out.push(tone(t, [[0, f], [0.06, f * 0.97]], H, 1 - (0.3 * t) / T, { att: 0.008, rel: 0.025 })); }
+        return out;
+      }
+      const n = 10 + Math.floor(16 * r(4));
+      for (let i = 0, t = 0; i < n; i++, t += 0.9 + 0.3 * r(10 + i)) out.push(tone(t, [[0, 1050 * p], [0.1, 1050 * p], [0.22, 1500 * p], [0.3, 1450 * p]], H, 1, { att: 0.01, rel: 0.04 }));
+      return out;
+    } },
 ];
 for (const b of BIRDS) if (b.band) { b.bq = bandpass(b.band[0], b.band[1]); let m = 0; for (let k = 1; k < 2048; k++) m += power(b.bq, (k / 2048) * (SR / 2)); b.bu = 1 / Math.sqrt(m / 2048 / 3); }
 

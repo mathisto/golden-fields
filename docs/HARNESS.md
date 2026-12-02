@@ -359,6 +359,25 @@ floating windrows. Windrows now end at the reeds (`sloughSD` per segment), bales
 clear of it (1.18 R + 4 m in the basin's frame) from the pass's entry to its exit (`machinery.js dry`); on the arc it
 runs up to ~1.6x its speed (arc over chord), left as is.
 
+### Grassland singers and the sora (sound M5 part 3, 2026-12-02)
+
+Five more unseen singers from research sound/06 B8-B12, placed by habitat on the singers' 200 m cells (ids
+9.1e6 + species x 1.5e5: the 11e6 formula would pass float32-exact ids): horned larks on the crops' bare ground,
+Savannah sparrows in pasture, native grass and the highway ditch, vesper sparrows by pasture and within 150 m of a gravel
+road, clay-colored sparrows every 150 m along caragana and ash belts (`beltsAt`, 8 us per frame), soras at wet sloughs.
+Activity by sun from 06 Part C (larks and sparrows at half a June chorus; the vesper an evening singer; the sora at
+dawn and dusk with a night floor).
+
+| Species, solo at 1 m, 60 s | Song | Gap | Band (5-95% of the peak) | 06 bar |
+| --- | --- | --- | --- | --- |
+| 16 horned lark | 0.91 s | 2.6-7.1 s | 4.3-6.1 kHz | 0.7-1.0 s; 3.6-6.2 kHz; every few s |
+| 17 Savannah sparrow | 1.7-2.2 s | 3.4-10 s | 3.6-8.5 kHz (7-9 and 3.8 zones) | 1.5-2.5 s; 4-17 s |
+| 18 clay-colored sparrow | 1.6-1.75 s | 2.1-6.9 s | 4.6-6.0 kHz, median 5.2 | centroid 5.2 +-0.4; 2.5-7 s |
+| 19 vesper sparrow | 2.66 s | 4.6-13.6 s | 3.0-5.2 kHz | 2.4-2.6 s; 2.8-5.2 kHz |
+| 20 sora | ker-wees ~0.9-1.2 s apart | | 2.1-2.9 kHz (partial 2) | 2.1 -> 3.0 kHz |
+
+G1 all sound 412-431 us per quantum, same hash twice (`464ca82d`); a dawn spot (`cam 400, -800`, sun 0 east) 316 us.
+
 ### Night and polish (sound M10, 2026-12-02)
 
 - **HDR window** (mixer `hdr`, Frostbite's; open question 5, S-A7): at the default +20 dB listening gain full scale is

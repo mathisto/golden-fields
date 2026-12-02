@@ -17,7 +17,8 @@
 // and REC floats per record: [id, kind, x, y, z, vx, vy, vz, dB SPL at 1 m, freq (aspen: taps per second), on - t,
 // off - t, height above ground, a (aeolian: Q; aspen: flutter Hz)]. Positions are at world time t; the mixer moves them on by velocity.
 import { windAtCpu, windClock, windDirCpu, windProfileCpu } from '../wind.js';
-import { fieldAtCpu, fieldMemoFrame, NATIVE, WOODS, PASTURE } from '../landcover.js';
+import { fieldAtCpu, fieldMemoFrame, gridDistCpu, NATIVE, WOODS, PASTURE } from '../landcover.js';
+import { beltsAt, beltPoint } from '../shelterbelts.js';
 import { roadDcpu, roadOffCpu, roadCenterXcpu, XS, groundYcpu } from '../road.js';
 import { fenceSidesCpu } from '../roadside.js';
 import { listBluffs } from '../bluff.js';
@@ -224,10 +225,14 @@ function worldEmitters(p, clock, cam, out, t) {
     }
   });
   // unseen singers (M5 part 2) by habitat around the listener, perched and still: meadowlarks over grass and on the
-  // highway fences, red-winged and yellow-headed blackbirds at the sloughs, killdeer anywhere open (06 B1-B3, B7)
+  // highway fences, red-winged and yellow-headed blackbirds at the sloughs, killdeer anywhere open (06 B1-B3, B7);
+  // horned larks on the crops' bare ground, Savannah sparrows in hay, pasture and the ditches, vesper sparrows by
+  // pasture and the gravel roads, clay-colored sparrows in the shrub belts, soras in wet sloughs (B8-B12)
   if (p.birds > 0.5) {
     const act = birdActivity(p);
-    const sing = (sp, key, x, z, h) => { if (act[sp] > 0) out.push({ id: 11e6 + (sp - 5) * 1e6 + (key % 1e6), kind: 'bird', t, x, z, h, db: BIRD_DB[sp] + p.birdLevel, freq: sp, a: 1, b: act[sp] }); };
+    const sing = (sp, key, x, z, h) => {
+      if (act[sp] > 0) out.push({ id: sp < 16 ? 11e6 + (sp - 5) * 1e6 + (key % 1e6) : 9.1e6 + (sp - 16) * 1.5e5 + (key % 1.5e5), kind: 'bird', t, x, z, h, db: BIRD_DB[sp] + p.birdLevel, freq: sp, a: 1, b: act[sp] });
+    };
     const C = 200, R = 450, i0 = Math.floor((cam.x - R) / C), i1 = Math.floor((cam.x + R) / C), j0 = Math.floor((cam.z - R) / C), j1 = Math.floor((cam.z + R) / C);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
       const r = (k) => h01(i, j, p.seed * 7919 + k), x = (i + r(1)) * C, z = (j + r(2)) * C;
@@ -236,6 +241,20 @@ function worldEmitters(p, clock, cam, out, t) {
       const f = fieldAtCpu(p, x, z), grass = f.crop === NATIVE || (f.crop === PASTURE && f.hay === 0);
       if (r(3) < (grass ? 0.6 : nearRoad ? 0.35 : 0.08)) sing(5, (i * 92821 + j * 68917) >>> 0, x, z, 1.2);
       if (r(4) < 0.12) sing(8, (i * 31337 + j * 7331) >>> 0, (i + r(5)) * C, (j + r(6)) * C, 0.3);
+      const key = (i * 40503 + j * 9973) >>> 0, at = (k) => [(i + r(k)) * C, (j + r(k + 1)) * C], fa = (q) => fieldAtCpu(p, q[0], q[1]);
+      const pl = at(7), fl = fa(pl); // UNVERIFIED densities: territories per 200 m cell
+      if (fl.crop >= 0 && fl.crop < PASTURE && r(9) < 0.3) sing(16, key, pl[0], pl[1], 0.2);
+      const ps = at(10), fs = fa(ps), ditch = p.road > 0.5 && Math.abs(Math.abs(roadDcpu(p, ps[0], ps[1])) - roadOffCpu(p)) < p.fieldEdge + 6;
+      if (r(12) < (fs.crop === PASTURE || fs.crop === NATIVE ? 0.45 : ditch ? 0.4 : 0)) sing(17, key, ps[0], ps[1], 0.6);
+      const pv = at(13);
+      if (r(15) < (fa(pv).crop === PASTURE ? 0.2 : 0) + (p.gridRoads > 0.5 && gridDistCpu(pv[0], pv[1]) < 150 ? 0.3 : 0)) sing(19, key, pv[0], pv[1], 1);
+    }
+    for (const b of beltsAt(p, cam.x, cam.z, R + 400)) {
+      if (b.sp > 1) continue; // caragana and ash rows, not poplar or spruce
+      for (let s = 40, m = 0; s < b.a1 - b.a0; s += 150, m++) {
+        const [x, z] = beltPoint(b, s);
+        if (Math.hypot(x - cam.x, z - cam.z) < R && h01(b.id, m, 407) < 0.6) sing(18, b.id * 16 + m, x, z, 2);
+      }
     }
     for (const b of listSloughs(p, cam.x, cam.z, 700, sloughs)) {
       const n = Math.min(4, 1 + Math.floor(b.R / 20));
@@ -244,6 +263,7 @@ function worldEmitters(p, clock, cam, out, t) {
         sing(6, b.id * 8 + m, b.cx + rr * Math.cos(a), b.cz + rr * Math.sin(a), 1.5);
       }
       if (b.state === 0 && h01(b.id, 9, 403) < 0.6) sing(7, b.id, b.cx + 0.6 * b.R, b.cz, 1.3);
+      if (b.state <= 1 && h01(b.id, 11, 405) < 0.5) sing(20, b.id, b.cx - 0.5 * b.R, b.cz + 0.3 * b.R, 0.2);
     }
   }
   return out.sort((m, n) => m.id - n.id);
@@ -256,6 +276,7 @@ function h01(a, b, c) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 const BIRD_R = [1500, 250, 1000, 1500, 1500], BIRD_DB = [98, 78, 78, 95, 98, 86, 83, 88, 92];
+BIRD_DB[16] = 78; BIRD_DB[17] = 74; BIRD_DB[18] = 74; BIRD_DB[19] = 80; BIRD_DB[20] = 85; // 06 B8-B12, all UNVERIFIED
 // call rate by the sun (06 Part C, design values): hawks and gulls by day; blackbirds full from dawn to midmorning,
 // a third at midday, half in the evening; ducks most at dawn and dusk; swallows chip all day
 function birdActivity(p) {
@@ -266,7 +287,14 @@ function birdActivity(p) {
   const rw = 0.8 * (am ? sm(-7, -2, e) * (e < 30 ? 1 : 0.3) : sm(-4, -2, e) * (e < 20 ? 0.5 : 0.3));
   const yh = 0.8 * (am ? sm(-7, -2, e) * (e < 30 ? 1 : 0.4) : sm(-4, -2, e) * (e < 20 ? 0.5 : 0.4));
   // 0 hawk, 1 swallow, 2 blackbird flock, 3 gull flock, 4 ducks; unseen: 5 meadowlark, 6 red-winged, 7 yellow-headed, 8 killdeer
-  return [sm(5, 20, e), 0.85 * sm(-6, -2, e), bb, sm(3, 15, e), duck, lark, rw, yh, e < -6 ? 0.15 : 0.45];
+  const a = [sm(5, 20, e), 0.85 * sm(-6, -2, e), bb, sm(3, 15, e), duck, lark, rw, yh, e < -6 ? 0.15 : 0.45];
+  // 16 horned lark, 17-18 Savannah and clay-colored, 19 vesper (an evening singer), 20 sora (dawn and dusk, a night floor);
+  // grassland birds at half a June chorus in July (06 Part C)
+  a[16] = 0.5 * (am ? sm(-11, -6, e) * (e < 20 ? 1 : 0.3) : sm(-8, -2, e) * (e < 12 ? 0.4 : 0.3));
+  a[17] = a[18] = 0.5 * (am ? sm(-8, -3, e) * (e < 15 ? 1 : 0.15) : sm(-5, -2, e) * (e < 10 ? 0.35 : 0.15));
+  a[19] = 0.5 * (am ? sm(-8, -3, e) * (e < 15 ? 1 : 0.1) : sm(-6, -3, e) * (e < 12 ? 0.7 : 0.1));
+  a[20] = e < -10 ? 0.2 : e > 5 ? 0.2 : am ? 1 : 0.6;
+  return a;
 }
 const R_TRAFFIC = 3000, R_TURBINE = 3000, turb = { key: '', n: 0, arr: new Float32Array(MAX_TURBINES * 4) };
 export const STEP = 768; // offline snapshot step, frames (16 ms at 48 kHz, six render quanta)
