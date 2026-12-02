@@ -19,6 +19,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision | Where | How to change |
 | --- | --- | --- | --- |
+| 2026-12-02 | Hay: forage fields are pasture 35%, standing hay 15%, windrows 25%, baled 25%; windrows every 9 m, 1.8 x 0.45 m; bales every 90-150 m along the lines, to 4 km | `landcover.js` hay(), `hay.js` | Land panel: hay; the shares in hay() |
 | 2026-12-02 | Bluff and slough cell searches are real loops with a uniform bound: shared-shading reloads 2x faster, +0.2 ms per frame at G1 | `bluff.js`, `slough.js` sdFn | unroll the loop again (JS `for`) |
 | 2026-12-02 | Legume tops: peas semi-leafless (stipules, tendrils, white flowers), lentils pinnate (pale blue flowers); 0.3 m grid to 26 m, 6 SDF quads per tuft, A2C; tufts ride 3-12 cm above the shell | `legumes.js` | Land panel: legumes |
 | 2026-12-02 | Clouds: volumetric cumulus slab 1.9-2.8 km, cover 0.35, feature scale 700 m, 48 steps marched at half resolution before the scene; dome heights from an edge-distance estimate (round shoulders, no cones); white-noise per-pixel offsets, no history | `clouds.js` | Sky panel |

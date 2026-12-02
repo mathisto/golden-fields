@@ -13,6 +13,12 @@ export const palette = {
   cropPeas: 0x4f7f2a, // bright green, flowering
   cropFlax: 0x5f7448, // gray-green (blue flowers close by midday)
   cropPasture: 0x8a8650, // tan-green hay and pasture
+  // hay (docs/research/legumes/SYNTHESIS.md, lane 2): UNVERIFIED, no measured colors in any source; tune against photos
+  hayStanding: 0x5d7a35, // alfalfa and tame hay at bud: a deep, slightly blue green
+  hayStubble: 0x9a985c, // cut field: pale stubble with green regrowth
+  hayWindrow: 0x7f7546, // cut hay drying in the windrow: olive tan
+  hayBale: 0xb09a68, // dry round bale: tan gold, grays with weather
+  baleNet: 0xdedbd0, // net wrap
   aspen: 0x0e140d,
   cloudBase: 0x5d7a8d,
   asphalt: 0x737370,

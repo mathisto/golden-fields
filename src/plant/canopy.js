@@ -14,7 +14,7 @@ import { shade } from '../light.js';
 import { windAt } from '../wind.js';
 import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
-import { fieldAt, yardAt, gridDist } from '../landcover.js';
+import { fieldAt, yardAt, gridDist, WINDROW } from '../landcover.js';
 import { gnoiseNode } from '../noise-gpu.js';
 import { sloughSD } from '../slough.js';
 
@@ -63,7 +63,9 @@ export function createCanopy(u, groundH) {
   const fv = fieldAt(u, xz);
   const cropH = select(fv.crop.lessThan(0.5), canopyH,
     select(fv.crop.lessThan(2.5), float(0.85), select(fv.crop.lessThan(3.5), float(0.35),
-      select(fv.crop.lessThan(4.5), float(0.55), select(fv.crop.lessThan(5.5), float(0.6), float(0.3))))));
+      select(fv.crop.lessThan(4.5), float(0.55), select(fv.crop.lessThan(5.5), float(0.6),
+        // forage: grazed pasture 0.3 m, standing hay 0.55 m, cut fields a stubble of 0.08 m
+        select(fv.hay.lessThan(0.5), float(0.3), select(fv.hay.lessThan(1.5), float(0.55), float(0.08))))))));
   // (grid roads keep the shell's height and only change its color: lowering it per vertex smears into sawteeth)
   const y = H(xz).add(cropH);
   mat.positionNode = vec3(xz.x, y, xz.y);
@@ -75,6 +77,7 @@ export function createCanopy(u, groundH) {
   const cWheat = color(palette.cropWheat), cDurum = color(palette.cropDurum), cLentils = color(palette.cropLentils);
   const cPeas = color(palette.cropPeas), cFlax = color(palette.cropFlax), cPasture = color(palette.cropPasture);
   const cWeed = color(palette.ditchGreen);
+  const cHayStanding = color(palette.hayStanding), cStubble = color(palette.hayStubble), cWindrow = color(palette.hayWindrow);
   const cGravel = color(palette.gravel);
   const gap = color(palette.stalkGreen).mul(0.55);
   mat.colorNode = Fn(() => {
@@ -99,15 +102,26 @@ export function createCanopy(u, groundH) {
     // other crops: a per-field color with a tint, tramlines and a weedy edge band, band-limited by the pixel footprint
     const f = fieldAt(u, p.xz);
     const pick = (i) => step(float(i).sub(0.5), f.crop).mul(step(f.crop, float(i).add(0.5)));
-    const cropC = cWheat.mul(pick(1)).add(cDurum.mul(pick(2))).add(cLentils.mul(pick(3))).add(cPeas.mul(pick(4)))
-      .add(cFlax.mul(pick(5))).add(cPasture.mul(pick(6)));
+    // forage by hay state (landcover.js): pasture, standing hay, or stubble once cut
+    const hayC = select(f.hay.lessThan(0.5), cPasture, select(f.hay.lessThan(1.5), cHayStanding, cStubble));
+    let cropC = cWheat.mul(pick(1)).add(cDurum.mul(pick(2))).add(cLentils.mul(pick(3))).add(cPeas.mul(pick(4)))
+      .add(cFlax.mul(pick(5))).add(hayC.mul(pick(6)));
+    // windrows: 1.5 m ribbons of drying hay every WINDROW m along the field (headlands left clear), band-limited
+    // like the tramlines; far away they average to their area share. Baled fields keep a faint trace of them.
+    const sW = select(f.ns.greaterThan(0.5), p.x, p.z).div(WINDROW);
+    const dW = abs(fract(sW).sub(0.5)).mul(WINDROW);
+    const fwW = abs(dFdx(sW)).add(abs(dFdy(sW))).mul(WINDROW);
+    const wr = mix(smoothstep(float(0.75).add(fwW), float(0.75).sub(fwW).max(0), dW), float(1.5 / WINDROW), clamp(fwW.div(3), 0, 1));
+    const wrAmt = pick(6).mul(step(1.5, f.hay)).mul(select(f.hay.greaterThan(2.5), float(0.25), float(1))).mul(step(10, f.edge));
+    cropC = mix(cropC, cWindrow, wr.mul(wrAmt));
     const tint = mix(0.88, 1.12, f.id).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3))));
     // tramlines every 24 m along a per-field direction (north-south or east-west)
     const ns = step(0.5, fract(f.id.mul(7.3)));
     const s = select(ns.greaterThan(0.5), p.x, p.z).div(24);
     const dm = abs(fract(s).sub(0.5)).mul(24); // meters from the line's center
     const fw = abs(dFdx(s)).add(abs(dFdy(s))).mul(24); // meters per pixel along the row coordinate
-    const tram = smoothstep(float(0.4).add(fw), float(0.4), dm).mul(clamp(float(1).sub(fw.div(4)), 0, 1)).mul(0.35);
+    const tram = smoothstep(float(0.4).add(fw), float(0.4), dm).mul(clamp(float(1).sub(fw.div(4)), 0, 1)).mul(0.35)
+      .mul(float(1).sub(pick(6))); // no sprayer tramlines in forage
     // weedy, darker edge band along field boundaries (hides the hand-off, lane 3)
     const fwE = abs(dFdx(f.edge)).add(abs(dFdy(f.edge)));
     const weed = smoothstep(float(2).add(fwE), float(0.5), f.edge).mul(clamp(float(1).sub(fwE.div(6)), 0, 1));

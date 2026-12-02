@@ -24,6 +24,7 @@ import { createSloughs } from './slough.js';
 import { createFarmyards } from './farmyards.js';
 import { createCereal } from './cereal.js';
 import { createLegumes } from './legumes.js';
+import { createHay } from './hay.js';
 import { shade } from './light.js';
 import { createTurbines } from './turbines.js';
 import { createTrees } from './trees.js';
@@ -141,6 +142,7 @@ export function createWorld(params, renderer) {
   const yards = hot(createFarmyards, D, () => createFarmyards(u));
   const cereal = hot(createCereal, D, () => createCereal(u, H));
   const legumes = hot(createLegumes, D, () => createLegumes(u, H));
+  const hay = hot(createHay, D, () => createHay(u, H));
   road.mesh.name = 'road';
   scene.add(road.mesh);
   scene.add(ditch.mesh);
@@ -150,6 +152,7 @@ export function createWorld(params, renderer) {
   scene.add(yards.group);
   scene.add(cereal.mesh);
   scene.add(legumes.mesh);
+  scene.add(hay.group);
   const turbines = hot(createTurbines, D, () => createTurbines(u));
   scene.add(turbines.group);
   const trees = hot(createTrees, D, () => createTrees(u));
@@ -200,6 +203,7 @@ export function createWorld(params, renderer) {
     ditch.apply(p);
     cereal.apply(p);
     legumes.apply(p);
+    hay.apply(p);
   }
 
   // Sun and sky tints for surfaces: the sun reddens and dims toward the horizon (Preetham extinction along the sun
@@ -236,17 +240,18 @@ export function createWorld(params, renderer) {
     yards.follow(camera, lastParams);
     cereal.follow(camera);
     legumes.follow(camera);
+    hay.follow(camera, lastParams);
     trees.follow(camera, lastParams, bluffs.list);
   }
 
   function dispose() {
     mat.dispose();
-    for (const sys of [skyDome, ditch, cars, power, sloughs, yards, cereal, legumes, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
+    for (const sys of [skyDome, ditch, cars, power, sloughs, yards, cereal, legumes, hay, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
   }
 
   // passes that must run before the scene renders at a given size (the half-resolution clouds); every render path
   // calls it: the live loop (main.js) and shots and benches (shot.js)
   scene.userData.prerender = (r, cam, w, h) => u.clouds.prerender(r, cam, w, h);
 
-  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind, clouds: u.clouds, cars, sloughs, yards };
+  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind, clouds: u.clouds, cars, sloughs, yards, hay };
 }

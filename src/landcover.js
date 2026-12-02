@@ -3,7 +3,7 @@
 // split north-south (20%) or east-west (20%); each field draws a crop by weight. CPU and GPU twins (same integer
 // hash), so tiles, plants and the far shell agree. The quarters east of the highway at the origin stay canola: the
 // golden views and the pixel metric are canola views.
-import { Fn, float, int, uint, vec2, vec4, floor, select, min, abs } from 'three/tsl';
+import { Fn, float, int, uint, vec2, vec4, floor, select, min, abs, step } from 'three/tsl';
 import { hash2 } from './noise.js';
 import { hash2Node } from './noise-gpu.js';
 
@@ -30,7 +30,28 @@ export function fieldAtCpu(p, x, z) {
   for (let i = 0; i < CUM.length; i++) if (r * CUM[CUM.length - 1] < CUM[i]) { crop = i; break; }
   const hero = qi >= 0 && qi <= 4 && qj >= -3 && qj <= 2;
   if (hero || r >= p.cropMix) crop = 0; // cropMix 0 = all canola; also scales how many fields leave canola
-  return { crop, edge, id: hash2(seed + 13, qi * 5 + sub, qj) };
+  const hs = hay(hash2(seed + 17, qi * 5 + sub, qj));
+  return { crop, edge, id: hash2(seed + 13, qi * 5 + sub, qj), hay: crop === PASTURE ? hs.state : 0, ns: hs.ns, sub };
+}
+
+// Pasture and hay (docs/research/legumes/SYNTHESIS.md, lane 2): in July a forage field is grazed pasture, standing
+// hay, first cut lying in windrows, or baled. The state and the windrow direction come from one integer hash, so the
+// CPU (bales) and the GPU (shell, windrows) agree exactly. Shares are UNVERIFIED (lane 2 gives only the timing).
+export const PASTURE = 6;
+export const HAY = { pasture: 0, standing: 1, windrows: 2, baled: 3 };
+export const WINDROW = 9; // m between windrows: one swather pass (lane 3 sizes, UNVERIFIED)
+function hay(h) {
+  const v = (h >>> 1) / 2147483648;
+  return { state: v < 0.35 ? 0 : v < 0.5 ? 1 : v < 0.75 ? 2 : 3, ns: h & 1 };
+}
+
+// The fields of one quarter with their rectangles (for CPU placement: bales)
+export function fieldsOfQuarterCpu(p, qi, qj) {
+  const m = hash2(p.seed + SALT, qi, qj) / U32;
+  const x0 = qi * Q, z0 = qj * Q, h = Q / 2;
+  const rects = m < 0.6 ? [[0, 0, Q, Q]] : m < 0.8 ? [[0, 0, Q, h], [0, h, Q, Q]] : [[0, 0, h, Q], [h, 0, Q, Q]];
+  return rects.map(([a, b, c, d]) => ({ x0: x0 + a, z0: z0 + b, x1: x0 + c, z1: z0 + d,
+    ...fieldAtCpu(p, x0 + (a + c) / 2, z0 + (b + d) / 2) }));
 }
 export function cropAtCpu(p, x, z) { return fieldAtCpu(p, x, z).crop; }
 
@@ -68,7 +89,12 @@ const fieldFn = Fn(({ xz, seed, mixAmt }) => {
   const hero = qi.greaterThanEqual(0).and(qi.lessThanEqual(4)).and(qj.greaterThanEqual(-3)).and(qj.lessThanEqual(2));
   crop = select(hero.or(r.greaterThanEqual(mixAmt)), float(0), crop);
   const id = float(hash2Node(s.add(13), qi.mul(5).add(sub), qj)).div(U32);
-  return vec4(crop, edge, id, 0);
+  // hay state and windrow direction (see hay() above): w = state + 4 * ns
+  const hh = hash2Node(s.add(17), qi.mul(5).add(sub), qj);
+  const hv = float(hh.shiftRight(uint(1))).div(2147483648);
+  const st = select(hv.lessThan(0.35), float(0), select(hv.lessThan(0.5), float(1), select(hv.lessThan(0.75), float(2), float(3))));
+  const w = select(crop.equal(float(PASTURE)), st, float(0)).add(float(hh.bitAnd(uint(1))).mul(4));
+  return vec4(crop, edge, id, w);
 }, { xz: 'vec2', seed: 'int', mixAmt: 'float', return: 'vec4' });
 
 // Grid roads (landcover research lane 2): gravel on the section lines, north-south every mile (2 quarters) and
@@ -106,5 +132,6 @@ export function yardAt(u, xz) { return yardFn({ xz: vec2(xz), seed: int(u.seed),
 // { crop (0 = canola), edge (m to the nearest field edge), id (0..1 per field) }
 export function fieldAt(u, xz) {
   const f = fieldFn({ xz: vec2(xz), seed: int(u.seed), mixAmt: u.cropMix });
-  return { crop: f.x, edge: f.y, id: f.z };
+  const ns = step(4, f.w);
+  return { crop: f.x, edge: f.y, id: f.z, hay: f.w.sub(ns.mul(4)), ns };
 }

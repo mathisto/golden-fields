@@ -24,10 +24,15 @@ Written 2026-12-02. The lead review at the top wins.
    braces pea stands, so they move as one low mat; we keep the motion small (AUTO, UNVERIFIED by source).
 6. **Measured**: the pea field view at 5120x1440 benches 4.26 ms median, inside the 120 fps goal; determinism
    identical.
-7. **Deferred**: soybeans (Manitoba only, and not in the crop mix yet), blue flax flowers that open in the morning
-   and drop by early afternoon (lane 2, eSask OPENED; a time-of-day effect), and hay: windrows and net-wrapped round
-   bales in the pasture-and-hay fields (lane 2 sizes, lane 3 recipe). Hay is the next candidate because it is the
-   only cover that adds new silhouettes.
+7. **Hay (built after the legume tops)**: forage fields ("pasture and hay", 8% of fields) take one of four July states
+   from a field hash, the same on CPU and GPU: grazed pasture 35%, standing hay 15%, cut and lying in windrows 25%,
+   baled 25% (shares AUTO, UNVERIFIED; lane 2 only says July mixes all of them). Windrows every 9 m (one swather
+   pass, UNVERIFIED), 1.8 m wide and ~0.45 m high (lane 2: 1.5-2.0 m by 0.3-0.5 m, UNVERIFIED): stripes in the far
+   shell, ribbons with lumps, ragged feet and clumped stalk shading within 150 m. Round bales (lane 2: 1.5-1.8 m
+   across, 1.2-1.8 m wide) lie on the old windrow lines every 90-150 m, axis across the line, net-wrapped (lane 3
+   recipe: diamond net, spiral cap, weathering), with blob shadows, out to 4 km. The bale view benches 4.2 ms.
+8. **Deferred**: soybeans (Manitoba only, and not in the crop mix yet), blue flax flowers that open in the morning
+   and drop by early afternoon (lane 2, eSask OPENED; a time-of-day effect).
 
 ## Adopted and rejected
 
