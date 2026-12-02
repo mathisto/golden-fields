@@ -98,7 +98,10 @@ export function createCanopy(u, groundH) {
   // more steeply than ~2 deg (the ribbons were 5-15 deg up); far woods on a rim keep their skyline.
   const h0 = H(xz);
   const upSlope = h0.add(woodsH).sub(cameraPosition.y).div(max(rad, 1));
-  const woodsLift = woodsH.mul(float(1).sub(smoothstep(0.02, 0.06, upSlope)));
+  // and near the camera, where the woods' crowns stand (real aspens to 140 m, the far crowns past it), the shell is
+  // the forest floor under them: lifted, its smooth slope showed as a dark green band under the crowns (V1); the
+  // crowns, their trunks and the shade between them read as the forest edge
+  const woodsLift = woodsH.mul(float(1).sub(smoothstep(0.02, 0.06, upSlope))).mul(smoothstep(160, 320, rad));
   const cropHV = mix(mix(cropH, float(0.35), vc.y), woodsLift, vc.x);
   // (grid roads keep the shell's height and only change its color: lowering it per vertex smears into sawteeth)
   const y = h0.add(cropHV);
