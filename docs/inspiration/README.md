@@ -11,6 +11,28 @@ When an entry turns into real research or a decision, link it from the topic's f
 
 ---
 
+## 2026-12-02 — "Canola - Fields of Gold" (University of Kentucky CAFE, YouTube WiL_-gIEKxQ, 98 s drone film)
+
+`grass` `wind` `look` `texture` · watched in full (360p: the installed yt-dlp gets 403s on 1080p). Frames and clips
+in `.scratch/inspiration/WiL/`, never committed. Kentucky winter canola at peak bloom (spring), not a July
+Saskatchewan field: denser and yellower than Matt's drive photos.
+
+- **Wheel tracks are everywhere, and they are narrow dark creases, not bands.** Top-down (0:13-0:17, 1:04) a
+  tramline is a thin dark line where the canopy parts over shaded soil and stems, the crop closing over it from both
+  sides. Our tramlines from 12 m up read as wide brown soil bands.
+- **Headland passes.** The aerial at 1:06 shows two loops of tracks running round the field just inside its edge,
+  and the straight passes ending in curved turns that join them (also 0:18-0:27 by the barn: several overlapping
+  curved sets). We draw only the straight tramlines. Matt's reference photo 1 shows the same curved sprayer tracks.
+- **Motion.** Ground level (0:01-0:09, a slow glide) the raceme tips above the canopy sway on their own, coherent
+  over a few plants and falling off within about a meter; no travelling gust band was resolvable at 360p (the
+  drone's parallax swamps a ~1 Hz sway at this resolution: measure again at 1080p). Our aerial view shows regular,
+  high-contrast wind stripes across the whole field; the video's aerials show none.
+- **Color at bloom.** Median frame color (162, 137, 6) at ground level and top-down alike. Ours: (96, 104, 25) at
+  G4 and (66, 77, 15) looking straight down. Our reference README (Matt's July photos) says looking down shows the
+  green, so the stage differs; but our top-down is darker than either source suggests. Worth a look.
+- Takeaway: Matt's idea from this film, tracks left by the machines (crop matted by their wheels, by mass), plus
+  headland loops and turn arcs in the static tracks.
+
 ## 2026-12-02 — Prairie sunset over canola (pasted image, stock photography, not saved)
 
 `sky` `light` `look` · looked at in full
