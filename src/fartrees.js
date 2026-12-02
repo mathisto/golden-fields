@@ -55,19 +55,26 @@ export function createFarTrees(u) {
     const vid = vertexIndex.toUint();
     const cu = float(vid.mod(uint(2))).mul(2).sub(1), cv = float(vid.div(uint(2)));
     const halfW = R.mul(1.18).mul(grow);
-    const pos = root.add(rgt.mul(cu.mul(halfW))).add(vec3(0, cv.mul(H.mul(1.04)).mul(grow), 0));
+    // the card stands at the crown's front (one radius toward the camera), not through the trunk: a belt wall or bluff
+    // shell as wide as the crown otherwise hid everything but the tops poking over it
+    // Seen from the air the card tilts back toward the camera about the crown's middle (a spherical billboard), so
+    // a crown seen from above is a crown, not an edge-on sliver; level views keep the upright card and its trunk.
+    const center = root.add(vec3(0, H.mul(0.65), 0));
+    const n3 = normalize(cameraPosition.sub(center));
+    const upv = normalize(cross(n3, rgt));
+    const pos = center.add(n3.mul(R)).add(rgt.mul(cu.mul(halfW))).add(upv.mul(cv.mul(1.04).sub(0.65).mul(H).mul(grow)));
     // the near fade: crowns hand over from real trees (or appear) over 50 m
     const fadeIn = smoothstep(near, near.add(50), dist);
     mat.positionNode = select(fadeIn.greaterThan(0.001), pos, vec3(0, -1e5, 0));
     const vUV = varying(vec2(cu.mul(1.18), cv.mul(1.04))); // x in crown radii, y in tree heights
     const vRH = varying(R.div(H)), vKind = varying(kind), vSeed = varying(seed), vFade = varying(fadeIn);
-    const vRgt = varying(rgt), vFwd = varying(fwd);
+    const vRgt = varying(rgt), vFwd = varying(n3), vUp = varying(upv), vAir = varying(smoothstep(0.25, 0.55, n3.y));
     const cAspen = color(palette.aspenLeaf);
     mat.colorNode = Fn(() => {
       const uv = vUV;
       const k = vKind;
       const isCone = step(2.5, k).mul(step(k, 3.5));
-      const cb = select(k.lessThan(0.5), float(0.42), select(k.lessThan(3.5), float(0.3), float(0.05))); // crown base
+      const cb = select(k.lessThan(0.5), float(0.42), select(k.lessThan(2.5), float(0.3), select(k.lessThan(3.5), float(0.06), float(0.05)))); // crown base (belt spruce are skirted to the ground)
       // crown space: x in radii, y in radii from the crown's middle
       const rh = vRH;
       const midY = cb.add(float(1).sub(cb).mul(0.5));
@@ -107,14 +114,16 @@ export function createFarTrees(u) {
       const ell = smoothstep(float(1).add(fw), float(1).sub(fw), length(vec2(cx, cy.div(halfH.max(0.6)))));
       const crown = mix(crownCov, max(crownCov, ell.mul(float(1).sub(isCone)).add(coneCov.mul(isCone))), far);
       // the trunk below the crown (aspen white, others dark)
-      const trunkW = float(0.035).div(rh).add(fw);
-      const trunk = step(abs(cx), trunkW).mul(step(uv.y, cb.add(0.1)));
+      // ~30 cm wide; below a pixel it keeps one pixel's width and fades by its true coverage (fat white posts otherwise)
+      const trunkT = float(0.0125).div(rh); // half-width in radii (R ~ H/4)
+      const trunkW = max(trunkT, fw.mul(0.5));
+      const trunk = step(abs(cx), trunkW).mul(step(uv.y, cb.add(0.1))).mul(trunkT.div(trunkW).mul(1.3).min(1)).mul(float(1).sub(vAir)); // from the air the crown hides it
       const alpha = max(crown, trunk).mul(vFade);
       If(alpha.lessThan(0.02), () => { Discard(); });
       // world normal of the lobe (billboard frame: x right, y up, z toward the camera); cones lean outward
       const nCone = vec3(select(cx.lessThan(0), float(-0.8), float(0.8)), 0.45, 0.4);
       const nl = normalize(mix(mix(nrm, vec3(0, 0.3, 1), far.mul(0.6)), nCone, isCone));
-      const N = normalize(vRgt.mul(nl.x).add(vec3(0, nl.y, 0)).add(vFwd.mul(nl.z)));
+      const N = normalize(vRgt.mul(nl.x).add(vUp.mul(nl.y)).add(vFwd.mul(nl.z)));
       // color by kind with per-tree variation; darker toward the crown's base and its inside
       const leaf = select(k.lessThan(0.5), cAspen, select(k.lessThan(1.5), cAspen.mul(vec3(0.95, 0.95, 0.85)),
         select(k.lessThan(2.5), cAspen.mul(vec3(1.05, 1.08, 0.9)), select(k.lessThan(3.5), cAspen.mul(vec3(0.5, 0.62, 0.68)), cAspen.mul(vec3(0.9, 1.0, 0.8))))));
