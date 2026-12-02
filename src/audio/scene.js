@@ -1,15 +1,24 @@
 // What the mixer hears, once per frame (live) or per 16 ms step (offline shots): a small Float32 snapshot built from
-// the same fields the picture reads. M1: the wind bed, a ring of rustle voices around the listener, each sampling
-// the one wind (windAtCpu) and the cover under it. The mixer does the DSP; this file only decides levels and kinds.
+// the same fields the picture reads. The mixer does the DSP; this file only decides levels, covers and brightness.
+//
+// The wind bed (M1, v2 after Matt's first listen): the crop is an area source around the listener. A near ring of
+// voices stands for the plants within ~8 m, a far ring for the field out to ~200 m; each ring's share of the bed is
+// the area integral of 1 / (r^2 + h^2) over its annulus, so the near plants carry about a third at eye height and
+// fade fast as the listener climbs. Each voice samples the one wind (windAtCpu, gusts only, no canopy wave) and the
+// cover at its point. An air voice ("whoosh" at the ears) follows the wind at the listener's height.
+//
 // Layout (keep in step with worklet/mixer.js): [0] seq (Int32, seqlock), [1] layout, [2] world t, [3] listener yaw
-// (rad), [4] eye height above ground (m), [5] canopy wind U, [6] floor dB(A), then RING x [bearing, kind, dB(A)].
-import { windAtCpu, windClock, windProfileCpu } from '../wind.js';
+// (rad), [4] eye height above ground (m), [5] wind at the listener (m/s), [6] air voice dB(A), then VOICES x
+// [bearing, kind, dB(A), brightness (low-pass multiplier)].
+import { windAtCpu, windClock } from '../wind.js';
 import { fieldAtCpu, NATIVE, WOODS, PASTURE } from '../landcover.js';
 import { roadDcpu, roadOffCpu, XS } from '../road.js';
 
-export const RING = 8, RING_R = 20, HEAD = 7, STRIDE = 3, SNAP_FLOATS = HEAD + RING * STRIDE;
+export const NEAR = 4, FAR = 8, VOICES = NEAR + FAR, HEAD = 7, STRIDE = 4, SNAP_FLOATS = HEAD + VOICES * STRIDE;
 export const STEP = 768; // offline snapshot step, frames (16 ms at 48 kHz, six render quanta)
-// rustle kinds; the mixer holds each kind's band and its A-weighting correction
+const R_NEAR = 3, R_FAR = 25; // where each ring samples wind and cover, m
+const R0 = 0.6, R1 = 8, R2 = 200; // nearest plant, near/far split, edge of the far field (m)
+// rustle kinds; the mixer holds each kind's band and its A-weighting tables
 export const KIND = { none: 0, canola: 1, cereal: 2, pulse: 3, grass: 4, stubble: 5, woods: 6 };
 // relative level of each kind in the same wind (dB, UNVERIFIED by ear: canola soft and low, cereal heads tick,
 // pulse crops low and quiet, cut hay barely there; woods is a placeholder until the aspen voice in M3)
@@ -18,7 +27,7 @@ const KIND_DB = [-99, 0, 2, -4, -2, -10, 3];
 function kindAt(p, x, z) {
   if (p.road > 0.5) {
     const d = Math.abs(Math.abs(roadDcpu(p, x, z)) - roadOffCpu(p)); // from the nearest carriageway's center
-    // distance from the carriageway center: asphalt and gravel are silent, the ditch and the median are grass
+    // asphalt and gravel are silent, the ditch and the median are grass
     if (d < XS.gravelEnd) return KIND.none;
     if (d < p.fieldEdge) return KIND.grass;
   }
@@ -32,31 +41,40 @@ function kindAt(p, x, z) {
   return KIND.grass;
 }
 
-// Write the snapshot for world time t and the listener at cam (x, z, h, yaw); force = a KIND name puts every ring
-// voice on that cover (audio shots that compare covers). Returns the floats written.
+// share of an incoherent area source between radii a and b heard from height h: the integral of 2 pi r / (r^2 + h^2)
+const share = (a, b, h) => Math.log((b * b + h * h) / (a * a + h * h));
+const TOTAL0 = share(R0, R2, 1.35); // the bed's level is set for an eye at 1.35 m (the car window)
+
+// Write the snapshot for world time t and the listener at cam (x, z, h, yaw); force = a KIND name puts every voice
+// on that cover (audio shots that compare covers). Returns the floats written.
 export function writeScene(f32, p, t, cam, force = null) {
   const clock = windClock(p, t), yaw = (cam.yaw * Math.PI) / 180;
-  const h = Math.max(cam.h, 0.5);
-  // the crop is an area source: rising above it costs ~3 dB per doubling of height past 10 m (UNVERIFIED)
-  const heightDb = -10 * Math.log10(Math.max(1, h / 10));
+  const h = Math.max(cam.h, 0.3);
   // whole-bed level: rural levels of ~45 dB(A) with U10 near 7.5 m/s (ETSU curve, SOURCE), ~1.5 dB(A) per m/s of
-  // canopy wind (tree data, SOURCE); faded out below ~1 m/s; split evenly over the ring voices
+  // canopy wind (tree data, SOURCE); faded out below ~1 m/s
   const bed = (U) => p.rustleLevel + p.rustleSlope * (U - 3) + 10 * Math.log10(Math.max(1e-6, Math.min(1, U / 1.2) ** 2));
-  f32[1] = 1;
+  // the air at the ears: louder with the wind at eye height (UNVERIFIED by ear: quiet under the rustle at the car
+  // window, the main sound once you fly high)
+  const a = windAtCpu(p, cam.x, cam.z, clock, h), Uh = a.mean * a.gust;
+  f32[1] = 2;
   f32[2] = t;
   f32[3] = yaw;
   f32[4] = h;
-  f32[5] = clock.U;
-  // still-air floor ~22 dB(A), rising with the 10 m wind (UNVERIFIED; lane 4 quiet-rural floors 20-40 dB(A))
-  f32[6] = 22 + 1.2 * clock.U * windProfileCpu(p, 10);
-  for (let k = 0; k < RING; k++) {
-    const b = (k / RING) * Math.PI * 2; // world bearing, 0 = north (+z), clockwise
-    const x = cam.x + RING_R * Math.sin(b), z = cam.z + RING_R * Math.cos(b);
-    const kind = force ? KIND[force] : kindAt(p, x, z), w = windAtCpu(p, x, z, clock);
-    const o = HEAD + k * STRIDE;
-    f32[o] = b;
-    f32[o + 1] = kind;
-    f32[o + 2] = bed(w.speed) - 10 * Math.log10(RING) + KIND_DB[kind] + heightDb;
+  f32[5] = Uh;
+  f32[6] = 14 + 2.6 * Uh;
+  let o = HEAD;
+  for (const [n, r, sh] of [[NEAR, R_NEAR, share(R0, R1, h) / TOTAL0], [FAR, R_FAR, share(R1, R2, h) / TOTAL0]]) {
+    const lpDist = 1 / (1 + Math.hypot(r, h) / 50); // farther plants lose their highs (air, ground, canopy)
+    for (let k = 0; k < n; k++, o += STRIDE) {
+      const b = ((k + (n === NEAR ? 0.5 : 0)) / n) * Math.PI * 2; // world bearing, 0 = north (+z), clockwise
+      const x = cam.x + r * Math.sin(b), z = cam.z + r * Math.cos(b);
+      const kind = force ? KIND[force] : kindAt(p, x, z), w = windAtCpu(p, x, z, clock);
+      const U = w.mean * w.gust; // gusts only: the 1.2 Hz canopy wave read as a wobble, not as wind
+      f32[o] = b;
+      f32[o + 1] = kind;
+      f32[o + 2] = bed(U) + 10 * Math.log10(Math.max(sh, 1e-9) / n) + KIND_DB[kind];
+      f32[o + 3] = lpDist * Math.min(1.3, Math.max(0.75, Math.sqrt(w.gust))); // gusts brighten
+    }
   }
   return SNAP_FLOATS;
 }

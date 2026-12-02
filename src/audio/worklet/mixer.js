@@ -35,63 +35,53 @@ function power(q, f) { // |H(f)|^2 of one biquad
   return (nr * nr + ni * ni) / (dr * dr + di * di);
 }
 
-// Rustle colors (SYNTHESIS: noise through a per-cover band, 5-20 Hz grain AM; canola lowest and softest, cereal
-// brighter, grass highest). Bands and grain rates UNVERIFIED by ear. Index = scene.js KIND.
+// A-weighted power of white noise in [-1, 1] (variance 1/3) through a chain of biquads, Pa^2 per unit gain
+function aPower(chain) {
+  let pa = 0;
+  const N = 2048;
+  for (let k = 1; k < N; k++) {
+    const f = (k / N) * (sampleRate / 2);
+    let g = aWeight(f);
+    for (const q of chain) g *= power(q, f);
+    pa += g;
+  }
+  return pa / N / 3;
+}
+// gain per low-pass multiplier m in [M0, M1], on a log grid, so a voice can brighten and keep its level exact
+const M0 = 0.2, M1 = 1.6, MN = 32;
+const mIndex = (m) => (Math.log(Math.min(M1, Math.max(M0, m)) / M0) / Math.log(M1 / M0)) * (MN - 1);
+function table(fn) { return Float64Array.from({ length: MN }, (_, i) => fn(M0 * (M1 / M0) ** (i / (MN - 1)))); }
+function lerp(t, x) { const i = Math.min(MN - 2, Math.floor(x)); return t[i] + (t[i + 1] - t[i]) * (x - i); }
+
+// Rustle colors: noise through a per-cover high-pass and a low-pass that opens with the voice's gust and closes
+// with distance (scene.js). Bands set so the A-weighted peak sits near 1-2 kHz like measured vegetation noise (IOA
+// tree-noise spectra), canola lowest and softest, cereal brighter, grass highest. UNVERIFIED by ear beyond Matt's
+// first listen (2026-12-02: v1 "tissue paper in a violent wind" had 5-18 Hz grain AM and bands to 8 kHz).
 const COVERS = [
   null,
-  { hp: 250, lp: 2200, grain: 6, depth: 0.5 }, // canola: soft, low, broad leaves
-  { hp: 500, lp: 5000, grain: 12, depth: 0.7 }, // cereal: heads tick against each other
-  { hp: 200, lp: 1800, grain: 5, depth: 0.4 }, // pulse: low, quiet
-  { hp: 900, lp: 8000, grain: 16, depth: 0.6 }, // grass: thin blades, hiss
-  { hp: 1200, lp: 7000, grain: 18, depth: 0.8 }, // stubble: dry ticks
-  { hp: 300, lp: 3500, grain: 8, depth: 0.6 }, // woods: placeholder until the aspen voice (M3)
+  { hp: 150, lp: 1400 }, // canola: soft, low, broad leaves
+  { hp: 250, lp: 2800 }, // cereal: heads and awns
+  { hp: 150, lp: 1100 }, // pulse: low, quiet
+  { hp: 350, lp: 4200 }, // grass: thin blades
+  { hp: 500, lp: 3800 }, // stubble: dry
+  { hp: 200, lp: 2000 }, // woods: placeholder until the aspen voice (M3)
 ];
-const STEP = 768, HEAD = 7, STRIDE = 3, RING = 8; // keep in step with scene.js
-const SMOOTH = 1 - Math.exp(-1 / (0.05 * sampleRate)); // 50 ms glide for levels and pan
+for (const c of COVERS) if (c) { c.h = biquad('hp', c.hp); c.unit = table((m) => 1 / Math.sqrt(aPower([c.h, biquad('lp', c.lp * m)]))); }
+// the air voice: low-passed noise at the ears, cutoff AIR_FC * m with m = 1 + U / 8 (wind at eye height)
+const AIR_FC = 160, AIR_HP = biquad('hp', 25);
+const AIR = table((m) => 1 / Math.sqrt(aPower([AIR_HP, biquad('lp', AIR_FC * m)])));
+const STEP = 768, HEAD = 7, STRIDE = 4, VOICES = 12; // keep in step with scene.js
+const LEVEL_GLIDE = 1 - Math.exp(-1 / (0.3 * sampleRate)); // levels swell, they do not flicker
+const PAN_GLIDE = 1 - Math.exp(-128 / (0.04 * sampleRate)); // per quantum: turning the head is quick
 
-// Each cover's white noise -> HP -> LP chain and grain AM, calibrated once: the gain that makes 1 Pa^2 of
-// A-weighted power, from the filters' exact response (white noise in [-1, 1] has variance 1/3) times the AM's
-// measured mean square, so a voice's level in the snapshot is its LAeq at the listener.
-for (const c of COVERS) {
-  if (!c) continue;
-  c.h = biquad('hp', c.hp); c.l = biquad('lp', c.lp);
-  let pa = 0;
-  const N = 4096;
-  for (let k = 1; k < N; k++) { const f = (k / N) * (sampleRate / 2); pa += power(c.h, f) * power(c.l, f) * aWeight(f); }
-  pa = ((pa / N) * 1) / 3;
-  c.unit = 1 / Math.sqrt(pa * grainMeanSquare(c));
+class Voice { // one noise voice: two biquads of state, glided level, pan angle and low-pass multiplier
+  constructor(k) { this.k = k; this.z = new Float64Array(8); this.lev = 0; this.th = Math.PI / 4; this.m = 0; this.kind = -1; this.l = null; }
 }
-// grain AM: a new random target every 1/grain s, glided at the same rate; mean ~1, never below 1 - depth
-function grain(env, c, seed, n) {
-  const hold = Math.round(sampleRate / c.grain);
-  if (n % hold === 0) env.tgt = rand(seed, (n / hold) | 0) ** 2 * 3;
-  env.s += (env.tgt - env.s) * (c.grain / sampleRate) * 4;
-  return 1 - c.depth + c.depth * env.s;
-}
-// E[m^2] of grain(): within one hold the glide is geometric, s_j = tgt + (s0 - tgt) r^(j+1), so each grain's sum of
-// m^2 is closed form; 100k grains pin the mean to ~0.01 dB (a 4 s sample-by-sample run was 1 dB off)
-function grainMeanSquare(c) {
-  const H = Math.round(sampleRate / c.grain), r = 1 - (c.grain / sampleRate) * 4, a = 1 - c.depth, d = c.depth;
-  const S1 = (r * (1 - r ** H)) / (1 - r), S2 = (r * r * (1 - r ** (2 * H))) / (1 - r * r), G = 100000;
-  let s0 = 1, sum = 0;
-  for (let g = 0; g < G; g++) {
-    const t = rand(0x5eed, g) ** 2 * 3, D = s0 - t;
-    const ss = H * t + D * S1, ss2 = H * t * t + 2 * t * D * S1 + D * D * S2;
-    sum += H * a * a + 2 * a * d * ss + d * d * ss2;
-    s0 = t + D * r ** H;
-  }
-  return sum / (G * H);
-}
-// pink noise's A-weighted share of its flat power (Kellet's filter is 1/f within 0.05 dB above 9 Hz), for the floor
-let PINK_A = 0;
-{
-  let a = 0, z = 0;
-  for (let f = 20; f < 20000; f *= 1.001) { a += aWeight(f); z += 1; } // equal log steps = 1/f density
-  PINK_A = a / z;
-}
-
-class Voice { // one rustle voice: filter state, AM envelope and glided gains
-  constructor(k) { this.k = k; this.z = new Float64Array(8); this.env = { s: 1, tgt: 1 }; this.gl = 0; this.gr = 0; this.kind = 0; }
+// one sample through a biquad q with state z at offset o (direct form I)
+function bq(q, z, o, x) {
+  const y = q[0] * x + q[1] * z[o] + q[2] * z[o + 1] - q[3] * z[o + 2] - q[4] * z[o + 3];
+  z[o + 1] = z[o]; z[o] = x; z[o + 3] = z[o + 2]; z[o + 2] = y;
+  return y;
 }
 
 class Mixer extends AudioWorkletProcessor {
@@ -100,10 +90,10 @@ class Mixer extends AudioWorkletProcessor {
     this.o = processorOptions;
     this.alive = true;
     this.pink = new Float64Array(7);
-    this.floor = [new Float64Array(7), new Float64Array(7)]; // decorrelated L/R pink
-    this.floorG = 0;
-    this.voices = Array.from({ length: RING }, (_, k) => new Voice(k));
-    this.snap = new Float32Array(HEAD + RING * STRIDE);
+    this.air = [new Voice(0), new Voice(1)]; // decorrelated L/R
+    this.fresh = true; // the first scene sets levels outright (the live start fades in at the master instead)
+    this.voices = Array.from({ length: VOICES }, (_, k) => new Voice(k));
+    this.snap = new Float32Array(HEAD + VOICES * STRIDE);
     this.live = this.o.snap ? { i32: new Int32Array(this.o.snap, 0, 1), f32: new Float32Array(this.o.snap) } : null;
     this.port.onmessage = ({ data }) => {
       if (data === 'retire') this.alive = false;
@@ -116,7 +106,7 @@ class Mixer extends AudioWorkletProcessor {
     const L = out[0], R = out[1] ?? out[0], n0 = currentFrame, seed = this.o.seed | 0;
     L.fill(0); R.fill(0);
     this.read(n0);
-    if (this.snap[1] === 1) this.bed(L, R, n0, seed);
+    if (this.snap[1] === 2) this.bed(L, R, n0, seed);
     const p = this.o.probe;
     if (p?.kind === 'sine') {
       const a = P0 * 10 ** (p.db / 20) * Math.SQRT2, w = (2 * Math.PI * p.freq) / sampleRate;
@@ -151,47 +141,43 @@ class Mixer extends AudioWorkletProcessor {
     }
   }
 
-  // the wind bed: the air floor (pink, decorrelated L/R) and the rustle ring, levels in dB(A) at the listener
+  // the wind bed: the air voice (decorrelated L/R) and the rustle rings, levels in dB(A) at the listener
   bed(L, R, n0, seed) {
-    const S = this.snap, yaw = S[3], len = L.length;
-    // floor: pink at flat gain 0.5943 has Leq = 0 dB re P0 per unit; its A level is PINK_A of that power
-    const fg = P0 * 10 ** (S[6] / 20) * 0.5943 / Math.sqrt(PINK_A);
+    const S = this.snap, yaw = S[3], len = L.length, fresh = this.fresh;
+    this.fresh = false;
+    const am = 1 + S[5] / 8, ax = mIndex(am), aAmp = P0 * 10 ** (S[6] / 20) * lerp(AIR, ax);
     for (let ch = 0; ch < 2; ch++) {
-      const b = this.floor[ch], out = ch ? R : L, s = seed + 101 + ch;
-      let g = this.floorG;
+      const v = this.air[ch], out = ch ? R : L, s = seed + 101 + ch;
+      if (Math.abs(am - v.m) > 0.01 * am) { v.m = am; v.l = biquad('lp', AIR_FC * am); }
+      let lev = fresh ? aAmp : v.lev;
       for (let i = 0; i < len; i++) {
-        const w = rand(s, n0 + i) * 2 - 1;
-        b[0] = 0.99886 * b[0] + w * 0.0555179; b[1] = 0.99332 * b[1] + w * 0.0750759; b[2] = 0.969 * b[2] + w * 0.153852;
-        b[3] = 0.8665 * b[3] + w * 0.3104856; b[4] = 0.55 * b[4] + w * 0.5329522; b[5] = -0.7616 * b[5] - w * 0.016898;
-        const v = b[0] + b[1] + b[2] + b[3] + b[4] + b[5] + b[6] + w * 0.5362;
-        b[6] = w * 0.115926;
-        g += (fg - g) * SMOOTH;
-        out[i] += g * v;
+        const y = bq(v.l, v.z, 4, bq(AIR_HP, v.z, 0, rand(s, n0 + i) * 2 - 1));
+        lev += (aAmp - lev) * LEVEL_GLIDE;
+        out[i] += lev * y;
       }
-      if (ch) this.floorG = g;
+      v.lev = lev;
     }
     for (const v of this.voices) {
       const o = HEAD + v.k * STRIDE, kind = S[o + 1] | 0, c = COVERS[kind];
-      // ponytail: a voice that changes cover swaps filters with its state kept (a soft tick at most); crossfade
-      // two chains if it is ever audible
-      if (!c) { v.gl = v.gr = 0; continue; }
-      const amp = c.unit * P0 * 10 ** (S[o + 2] / 20);
+      // ponytail: a voice that changes cover swaps filters with its state kept (a soft tick at most); crossfade two
+      // chains if it is ever audible
+      const m = S[o + 3], x = mIndex(m);
+      const amp = c ? P0 * 10 ** (S[o + 2] / 20) * lerp(c.unit, x) : 0;
+      if (!c && v.lev < 1e-9) continue;
+      const cc = c ?? COVERS[v.kind] ?? COVERS[1];
+      if (kind !== v.kind || Math.abs(m - v.m) > 0.01 * m) { if (c) v.kind = kind; v.m = m; v.l = biquad('lp', cc.lp * m); }
       // equal-power pan by bearing relative to where we look, scaled by sqrt 2 so the channel-mean power is the
-      // voice's level at every bearing (a centered voice reads like the mono probe)
-      const th = ((Math.sin(S[o] - yaw) + 1) * Math.PI) / 4, tl = amp * Math.SQRT2 * Math.cos(th), tr = amp * Math.SQRT2 * Math.sin(th);
-      const h = c.h, l = c.l, z = v.z, vs = seed * 31 + 7 + v.k;
-      let gl = v.gl, gr = v.gr;
+      // voice's level at every bearing (a centered voice reads like a mono source)
+      v.th += (((Math.sin(S[o] - yaw) + 1) * Math.PI) / 4 - v.th) * PAN_GLIDE;
+      if (fresh) v.th = ((Math.sin(S[o] - yaw) + 1) * Math.PI) / 4;
+      const cl = Math.SQRT2 * Math.cos(v.th), cr = Math.SQRT2 * Math.sin(v.th), vs = seed * 31 + 7 + v.k, z = v.z, h = cc.h, l = v.l;
+      let lev = fresh ? amp : v.lev;
       for (let i = 0; i < len; i++) {
-        const n = n0 + i, w = rand(vs, n) * 2 - 1;
-        const y1 = h[0] * w + h[1] * z[0] + h[2] * z[1] - h[3] * z[2] - h[4] * z[3];
-        z[1] = z[0]; z[0] = w; z[3] = z[2]; z[2] = y1;
-        const y2 = l[0] * y1 + l[1] * z[4] + l[2] * z[5] - l[3] * z[6] - l[4] * z[7];
-        z[5] = z[4]; z[4] = y1; z[7] = z[6]; z[6] = y2;
-        const m = grain(v.env, c, vs ^ 0x6a09e667, n);
-        gl += (tl - gl) * SMOOTH; gr += (tr - gr) * SMOOTH;
-        L[i] += gl * m * y2; R[i] += gr * m * y2;
+        const y = bq(l, z, 4, bq(h, z, 0, rand(vs, n0 + i) * 2 - 1));
+        lev += (amp - lev) * LEVEL_GLIDE;
+        L[i] += lev * cl * y; R[i] += lev * cr * y;
       }
-      v.gl = gl; v.gr = gr;
+      v.lev = lev;
     }
   }
 }

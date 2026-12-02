@@ -47,7 +47,9 @@ CC recording; analysis only, nothing stored). L3's measurements are VERIFIED (me
 - **M0 done (2026-12-02):** audio shots, MCP `listen`, gesture start, `M` mute, versioned hot swap, COOP/COEP; A5
   passes. Measured in headless Chrome on hopper; S-A2 (cost on Lovelace) still open. Next: M1, the wind bed.
 - **M1 built (2026-12-02):** CPU gust twin (S-A5 passes), air floor, 8-voice rustle ring by cover; A8, A1 and A3
-  pass in headless Chrome on hopper (numbers in `docs/HARNESS.md`). Waiting on Matt's ear. Offline shots take a
+  pass in headless Chrome on hopper (numbers in `docs/HARNESS.md`). Matt's first listen: "tissue paper in a violent
+  wind", the same everywhere. v2 drops the grain AM (our UNVERIFIED addition to Farnell, the crinkle), darkens the
+  bands to the measured 1-2 kHz vegetation peak, adds a near ring by area integral and an air voice at the ears. Offline shots take a
   precomputed snapshot timeline instead of `suspend()` stepping: same determinism, no round trips.
 - **Gaps the draft found in the code, now plan items:** gusts exist only on the GPU (M1 builds the CPU twin from
   `gnoise`, checked by S-A5); records built inside `follow` closures (trains, birds, insects, cattle, waterfowl,

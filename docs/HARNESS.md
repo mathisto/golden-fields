@@ -66,27 +66,36 @@ PCM and the audio-thread cost per 128-frame quantum; it writes `.scratch/shots/<
 Not yet measured on Lovelace's pane (it was asleep): the cost there (spike S-A2) and the sound itself. The page
 sends COOP/COEP headers on all three doors and reports `crossOriginIsolated` in `status().isolated`.
 
-### The wind bed (sound M1, 2026-12-02)
+### The wind bed (sound M1 v2, 2026-12-02)
 
-`src/audio/scene.js` writes what the mixer hears: listener yaw and height, the canopy wind, the air floor's level and
-eight rustle voices on a 20 m ring, each with its bearing, cover and dB(A) from `windAtCpu` (the CPU twin of the GPU
-gusts) and `fieldAtCpu`. Live, the loop publishes it every frame into a SharedArrayBuffer under a seqlock
-(postMessage without isolation); offline, `listen` writes it every 16 ms of world time ahead of the render and hands
-the whole timeline to the worklet, so shots stay deterministic without `suspend()`. Each voice is seeded noise through
-a per-cover high-pass and low-pass and a grain AM, calibrated in closed form so the snapshot's dB(A) is the voice's
-LAeq. `listen` options `kind: 'canola' | 'cereal' | 'pulse' | 'grass' | 'stubble' | 'woods'` put the whole ring on one
-cover; `bed: false` leaves the probe alone. `fields.windTwin(n)` checks the twin against the GPU.
+`src/audio/scene.js` writes what the mixer hears: listener yaw and height, the wind at the listener, the air voice's
+level and twelve rustle voices, each with bearing, cover, dB(A) and a brightness (low-pass multiplier). Four voices
+at 3 m stand for the plants within 8 m and eight at 25 m for the field out to 200 m; each ring's share of the bed is
+the area integral of 1 / (r^2 + h^2) over its annulus, so the near plants carry a third at eye height and vanish as
+you climb, while the far field darkens with distance. Each voice reads `windAtCpu` (gusts only, without the 1.2 Hz
+canopy wave) and the cover at its point; gusts raise its level and open its low-pass. The air voice is low-passed
+noise at the ears, louder and wider with the wind at eye height. Levels glide over 0.3 s, pan over 40 ms. Live, the
+loop publishes the snapshot every frame into a SharedArrayBuffer under a seqlock (postMessage without isolation);
+offline, `listen` writes it every 16 ms ahead of the render and hands the whole timeline to the worklet. Gains come
+from closed-form A-weighted tables, so the snapshot's dB(A) is each voice's LAeq. `listen` options `kind: 'canola' |
+'cereal' | 'pulse' | 'grass' | 'stubble' | 'woods'` put every voice on one cover; `bed: false` leaves the probe
+alone. `fields.windTwin(n)` checks the CPU twin against the GPU.
+
+v1 (8 voices at 20 m, bands to 8 kHz, 5-18 Hz grain AM, 50 ms glide) sounded to Matt like "tissue paper blowing
+against tissue paper in a violent wind" and the same wherever he flew; v2 is the answer.
 
 | Check (headless, M1 Max) | Result |
 | --- | --- |
 | S-A5 CPU gust twin | 512 points: max speed error 0.004 m/s vs GPU `windAt`, 1 us per point |
-| Levels | every cover within 0.1 dB of its set level (canola 45.13 for 45 + the floor) |
-| A8 slope (canola, steady wind) | 1.57 dB(A) per m/s over 2-6 m/s; 1.87 over 1-6 with the calm fade below 1.2 m/s |
-| A8 color | centroid canola 1733 < cereal 3396 < grass 4892 Hz; A-weighted energy under 355 Hz below 1% |
-| A8 gusts | over 60 s at G1 each channel's 1 s envelope follows the field's prediction: r 0.88 (L), 0.91 (R), lag 0-0.1 s. The field's own lag between the upwind and downwind ring points is 2.5 s |
-| A1 | 126 us per quantum at G1 (bar 800) |
-| A3 | snapshot publish 7 us per frame (bar 100) |
-| Live | G1 plays at 39.9 dB SPL flat (offline 40.3), 0 underruns over 25 s, ~69 ms latency |
+| Levels | canola 45.11 for 45 + the air voice; every cover within 0.1 dB of its set level |
+| A8 slope (canola, steady wind) | 1.52 dB(A) per m/s over 2-6 m/s |
+| A8 color | centroid canola 805 < cereal 1538 < grass 2104 Hz; A-weighted energy below 355 Hz about 3% |
+| Height (canola) | centroid 804 Hz at 1.35 m, 381 at 20 m, 293 at 150 m: the rustle fades, the air takes over |
+| Direction at G1 | the canola side is 1.2-2.3 dB louder than the road side and swaps when you turn |
+| A8 gusts (v1, same plumbing) | each channel's 1 s envelope follows the field's prediction, r 0.88 / 0.91, lag 0-0.1 s |
+| A1 | 13-23 us per quantum (bar 800) |
+| A3 | snapshot publish 7 us per frame (v1; v2 samples 13 points instead of 8) |
+| Live | G1 plays at 40.5 dB SPL flat (offline 41.1), 0 underruns, ~69 ms latency |
 
 The panel's Sound folder holds the listening gain (dB over physical level, per browser, default +20) and the bed's
 level and slope params.

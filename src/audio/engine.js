@@ -13,7 +13,7 @@ const WORKLET = new URL('./worklet/mixer.js', import.meta.url).href;
 // snap: the live scene snapshot, shared with the mixer (seqlock, scene.js) when the page is cross-origin isolated;
 // without isolation the same floats go by postMessage each frame
 const A = (window.__fieldsAudio ??= { n: 1, ctx: null, master: null, voice: null, muted: false, gainDb: 20, hint: true });
-A.snap ??= self.crossOriginIsolated ? new SharedArrayBuffer(SNAP_FLOATS * 4) : new ArrayBuffer(SNAP_FLOATS * 4);
+if (A.snap?.byteLength !== SNAP_FLOATS * 4) A.snap = self.crossOriginIsolated ? new SharedArrayBuffer(SNAP_FLOATS * 4) : new ArrayBuffer(SNAP_FLOATS * 4);
 // listening gain over physical level: +20 dB puts the 45 dB(A) wind bed near -35 dBFS. ponytail: one fixed gain; the
 // HDR window (S-A7) replaces it once loud sources arrive
 try { A.muted = localStorage.getItem('fields:mute') === '1'; A.gainDb = +(localStorage.getItem('fields:gainDb') ?? 20); } catch {}
@@ -34,7 +34,7 @@ async function swap(seed) {
   g.gain.setValueAtTime(0, now);
   g.gain.linearRampToValueAtTime(1, now + 0.03);
   node.connect(g).connect(A.master);
-  A.voice = { node, g };
+  A.voice = { node, g, snap: A.snap };
   if (old) {
     old.g.gain.setValueAtTime(1, now);
     old.g.gain.linearRampToValueAtTime(0, now + 0.03);
@@ -85,6 +85,8 @@ export function createAudio(app) {
     // once per frame from the loop: what the mixer hears now
     tick() {
       if (!A.voice) return;
+      // the snapshot layout changed under a running mixer (an edit to scene.js): swap in a mixer on the new buffer
+      if (A.voice.snap !== A.snap) { if (!A.swapping) { A.swapping = true; A.n++; swap(app.state.params.seed).finally(() => { A.swapping = false; }); } return; }
       const { params, t, cam } = app.state;
       publish(A.snap, params, t, cam);
       if (!(A.snap instanceof SharedArrayBuffer)) A.voice.node.port.postMessage({ scene: new Float32Array(A.snap) });
