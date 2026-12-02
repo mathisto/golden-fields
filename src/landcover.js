@@ -49,7 +49,7 @@ export function fieldAtCpu(p, x, z) {
 function coverPatch(x, z) { return 0.5 * Math.sin(x / 310 + z / 170) + 0.5 * Math.sin(x / 97 - z / 131); }
 export function valleyCoverCpu(p, x, z) {
   const v = valleyCpu(p, x, z, roadCenterXcpu(p, z));
-  if (!(v.P > 0.04 && v.P < 0.96)) return -1;
+  if (!(v.P > 0.04 && v.P < 0.96)) return v.lake > 0.03 ? NATIVE : -1; // the marshy floor around a lake: no crop
   const n = coverPatch(x, z);
   return (v.d < 0 ? n > -0.55 : n > 0.45) ? WOODS : NATIVE;
 }
@@ -152,7 +152,7 @@ function makeFieldFn(withCover) {
     const n = sin(xz.x.div(310).add(xz.y.div(170))).mul(0.5).add(sin(xz.x.div(97).sub(xz.y.div(131))).mul(0.5));
     const woods = select(v.d.lessThan(0), n.greaterThan(-0.55), n.greaterThan(0.45));
     const onWall = v.P.greaterThan(0.04).and(v.P.lessThan(0.96));
-    cropV = select(onWall, select(woods, float(WOODS), float(NATIVE)), crop);
+    cropV = select(onWall, select(woods, float(WOODS), float(NATIVE)), select(v.lake.greaterThan(0.03), float(NATIVE), crop)); // (and no crop on the lake floor: plants poked through the water)
   }
   cropV = select(rp.y.greaterThan(0.5).and(abs(xz.x.sub(rp.x)).lessThan(RAIL_ROW)), float(NATIVE), cropV); // rail right-of-way
   const w = select(cropV.equal(float(PASTURE)), st, float(0)).add(float(hh.bitAnd(uint(1))).mul(4));

@@ -67,7 +67,8 @@ export function valleyCpu(p, x, z, roadCx) {
     P = P + (Pr - P) * rc;
   }
   const lake = lakeCpu(p, x, roadCx);
-  const relief = 0.8 * Math.sin(x / 173 + z / 211) + 0.6 * Math.sin(x / 61 - z / 97);
+  // two sine bands warped by slow sines (straight bands drew diagonal stripes through the lakes from the air)
+  const relief = 0.8 * Math.sin(x / 173 + z / 211 + 1.6 * Math.sin(x / 410 - z / 290)) + 0.6 * Math.sin(x / 61 - z / 97 + 1.3 * Math.sin(z / 150 + x / 330));
   const floorY = -D + 1.6 + relief - 5 * lake * (1 - sstep(0, 0.35, t));
   return { P, floorY, d, wall: (u > Wf && u < Wr ? 1 : 0) * (1 - rc), lake };
 }
@@ -128,7 +129,8 @@ const valleyFn = Fn(({ xz, seed, vp, on, roadCx, roadOn }) => {
       P.assign(mix(P, Pr, rc));
       const n = sin(x.div(5200).add(1.3)).mul(0.35).add(sin(x.div(2100).add(4.1)).mul(0.2)).add(0.5);
       const lake = smoothstep(0.62, 0.78, n).mul(smoothstep(500, 800, abs(x.sub(roadCx))));
-      const relief = sin(x.div(173).add(z.div(211))).mul(0.8).add(sin(x.div(61).sub(z.div(97))).mul(0.6));
+      const relief = sin(x.div(173).add(z.div(211)).add(sin(x.div(410).sub(z.div(290))).mul(1.6))).mul(0.8)
+        .add(sin(x.div(61).sub(z.div(97)).add(sin(z.div(150).add(x.div(330))).mul(1.3))).mul(0.6)); // warped (the CPU twin above)
       const floorY = D.negate().add(1.6).add(relief).sub(lake.mul(5).mul(float(1).sub(smoothstep(0, 0.35, t))));
       out.assign(vec4(P, floorY, d, lake));
     });
