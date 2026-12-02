@@ -1,8 +1,7 @@
 // The sky (docs/STYLE.md "light"): one atmosphere, one cloud field, used by everything.
 //
-// Atmosphere: the Preetham analytic daylight model, ported from three.js r187 examples/jsm/objects/SkyMesh.js
-// (MIT). The sun-only terms (betaR, betaM, sunE) are computed on the CPU per frame instead of per vertex.
-// Unlike SkyMesh, nothing here reads TSL's wall-clock `time`: our clock is an input (README decision 1).
+// Atmosphere: Hillaire's LUTs (atmosphere.js); this file only looks them up. Nothing reads TSL's wall-clock `time`:
+// our clock is an input (README decision 1).
 //
 // Clouds: a world-space density field, not a skybox texture. A cumulus layer at cloudAlt and a cirrus layer high
 // above, both drifting with the wind. The sky shader looks up the cumulus where each view ray crosses its altitude;
@@ -14,63 +13,7 @@ import {
   cameraPosition,
 } from 'three/tsl';
 import { fbmNode } from './noise-gpu.js';
-
-const TOTAL_RAYLEIGH = [5.804542996261093e-6, 1.3562911419845635e-5, 3.0265902468824876e-5];
-const MIE_CONST = [1.8399918514433978e14, 2.7798023919660528e14, 4.0790479543861094e14];
-
-// ---------- CPU: sun-dependent terms ----------
-export function updateSkyUniforms(u, p) {
-  const y = Math.max(-1, Math.min(1, u.sunDir.value.y));
-  const cutoffAngle = 1.6110731556870734, steepness = 1.5, EE = 1000;
-  u.skySunE.value = EE * Math.max(0, 1 - Math.exp(-(cutoffAngle - Math.acos(y)) / steepness));
-  const r = p.rayleigh; // sunfade is 1 for a unit sun vector, as in SkyMesh
-  u.skyBetaR.value.set(TOTAL_RAYLEIGH[0] * r, TOTAL_RAYLEIGH[1] * r, TOTAL_RAYLEIGH[2] * r);
-  const c = 0.2 * p.turbidity * 10e-18;
-  const m = 0.434 * c * p.mieCoefficient;
-  u.skyBetaM.value.set(MIE_CONST[0] * m, MIE_CONST[1] * m, MIE_CONST[2] * m);
-}
-
-// ---------- GPU: atmosphere radiance in a direction ----------
-function atmosphereCore(dir, sunDir, betaR, betaM, sunE, g) {
-  const pi = Math.PI;
-  const zenith = acos(max(dir.y, 0));
-  const inv = float(1).div(cos(zenith).add(float(0.15).mul(pow(float(93.885).sub(zenith.mul(180 / pi)), -1.253))));
-  const Fex = exp(betaR.mul(inv.mul(8.4e3)).add(betaM.mul(inv.mul(1.25e3))).negate());
-  const cosTheta = dot(dir, sunDir);
-  const cc = cosTheta.mul(0.5).add(0.5);
-  const betaRTheta = betaR.mul(float(3 / (16 * pi)).mul(float(1).add(cc.mul(cc))));
-  const g2 = g.mul(g);
-  const mPhase = float(1 / (4 * pi)).mul(float(1).sub(g2)).div(pow(float(1).sub(g.mul(2).mul(cosTheta)).add(g2), 1.5));
-  const betaMTheta = betaM.mul(mPhase);
-  const ratio = betaRTheta.add(betaMTheta).div(betaR.add(betaM));
-  let Lin = pow(sunE.mul(ratio).mul(float(1).sub(Fex)), vec3(1.5));
-  Lin = Lin.mul(mix(vec3(1), pow(sunE.mul(ratio).mul(Fex), vec3(0.5)), clamp(pow(float(1).sub(sunDir.y), 5), 0, 1)));
-  const L0 = Fex.mul(0.1);
-  const color = Lin.add(L0).mul(0.04).add(vec3(0, 0.0003, 0.00075));
-  return { color, Fex, Lin, cosTheta };
-}
-
-export function atmosphere(u, dir) {
-  return atmosphereCore(dir, u.sunDir, u.skyBetaR, u.skyBetaM, u.skySunE, u.mieG);
-}
-
-// the color-only version as a WGSL function: every surface's fog calls it
-const atmosphereColor = Fn(({ dir, sunDir, betaR, betaM, sunE, g }) => atmosphereCore(dir, sunDir, betaR, betaM, sunE, g).color,
-  { dir: 'vec3', sunDir: 'vec3', betaR: 'vec3', betaM: 'vec3', sunE: 'float', g: 'float', return: 'vec3' });
-
-// Sky radiance to display: Preetham radiance runs well above 1 near the sun and horizon, and we have no tone
-// mapping yet (the grade layer will own that, docs/STYLE.md). Until then the sky and the haze, and only they, get a
-// Reinhard rolloff, so surface colors and the pre-grade pixel metric are untouched.
-export function skyToDisplay(u, c) {
-  const e = c.mul(u.skyExposure);
-  return e.div(e.add(1));
-}
-
-// sky color seen at the horizon toward a direction: the haze color for aerial perspective
-export function hazeColor(u, dirToPoint) {
-  const d = normalize(vec3(dirToPoint.x, max(dirToPoint.y, 0.02), dirToPoint.z));
-  return skyToDisplay(u, atmosphereColor({ dir: d, sunDir: u.sunDir, betaR: u.skyBetaR, betaM: u.skyBetaM, sunE: u.skySunE, g: u.mieG }));
-}
+import { displayKnee } from './atmosphere.js';
 
 // ---------- GPU: cloud density field ----------
 // xz: world position on the cloud layer. octaves trades detail for cost (shadows use fewer).
@@ -118,17 +61,18 @@ export function cloudShadow(u, worldPos) {
 // ---------- the sky dome ----------
 export function createSky(u) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false });
+  const atmo = u.atmo;
   mat.colorNode = Fn(() => {
     const dir = normalize(positionWorld.sub(cameraPosition));
-    const atm = atmosphere(u, dir);
-    // sun disc (66 arc seconds), occluded by cloud below
-    const disc = clamp(atm.cosTheta.sub(0.9999566769464484).mul(50000), 0, 1);
-    const discCol = min(u.skySunE.mul(atm.Fex), 80).mul(760).mul(disc).mul(0.04);
-    let col = atm.color.add(discCol);
+    const cosTheta = dot(dir, u.sunDir);
+    let col = atmo.skyRadiance(dir).mul(u.skyGain);
+    // sun disc (0.27 degrees), dimmed by the air in front of it; the display curve turns it white
+    const disc = clamp(cosTheta.sub(0.99998907).mul(200000), 0, 1);
+    col = col.add(atmo.viewTransmittance(dir).mul(disc).mul(40));
 
     const up = max(dir.y, 0.0005);
-    const sunCol = u.skySunE.mul(atm.Fex).mul(0.22 * 0.04);
-    const skyAmb = atm.Lin.mul(0.04).add(vec3(0, 0.0003, 0.00075));
+    const sunCol = u.sunTint.mul(1.1); // a sunlit white cloud is about a white Lambert surface under the sun
+    const skyAmb = atmo.skyRadiance(vec3(0, 1, 0)).mul(u.skyGain).add(atmo.skyRadiance(normalize(vec3(dir.x, 0.15, dir.z))).mul(u.skyGain)).mul(0.5);
     const horizonFade = smoothstep(0.0, 0.035, dir.y);
 
     // cirrus, high and thin
@@ -143,14 +87,14 @@ export function createSky(u) {
     const toSun = u.sunDir.xz.div(max(u.sunDir.y, 0.15)).mul(220);
     const ds = cloudDensity(u, P.add(toSun), { octaves: 3 });
     const light = mix(float(0.32), float(1), exp(ds.mul(-2.2)));
-    const silver = float(0.51).div(pow(float(1.49).sub(atm.cosTheta.mul(1.4)), 1.5)).clamp(0, 3);
+    const silver = float(0.51).div(pow(float(1.49).sub(cosTheta.mul(1.4)), 1.5)).clamp(0, 3);
     const edge = d.mul(float(1).sub(d)).mul(4);
     const cloudCol = skyAmb.mul(0.9).add(sunCol.mul(light)).add(sunCol.mul(silver).mul(edge).mul(0.5));
     const alpha = float(1).sub(exp(d.mul(-5))).mul(horizonFade);
     // distant clouds dissolve into the haze
     const aerial = exp(t.div(u.cloudHaze).negate());
     col = mix(col, mix(col, cloudCol, aerial), alpha);
-    return skyToDisplay(u, col);
+    return displayKnee(col);
   })();
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(15000, 64, 32), mat);
   mesh.renderOrder = -1;

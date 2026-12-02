@@ -1,0 +1,318 @@
+// The physical atmosphere (track C1/C2, docs/research/sky-clouds/SYNTHESIS.md): Hillaire 2020, "A Scalable and
+// Production Ready Sky and Atmosphere Rendering Technique" (EGSR). Algorithm and uv mappings follow the paper's MIT
+// reference (github.com/sebh/UnrealEngineSkyAtmosphere) and its MIT WGSL port (JolifantoBambla/webgpu-sky-atmosphere);
+// this is our own TSL. Four LUTs, all deterministic (fixed sample offsets, no jitter, no history):
+//   transmittance   256x64   (height, view zenith)            constants only
+//   multi-scatter   32x32    (sun zenith, height)             constants only
+//   sky-view        192x108  (azimuth from sun, zenith angle) sun and camera height
+//   aerial persp.   32x64x32 (same directions, distance)      sun and camera height
+// Units: km inside, radiance per unit sun illuminance out. Our surfaces are lit as if the sun's illuminance were pi,
+// so callers multiply radiance by pi (skyRadiance / aerial do it) and by skyGain.
+import * as THREE from 'three/webgpu';
+import {
+  Fn, float, vec2, vec3, vec4, ivec2, ivec3, int, uint, exp, sqrt, acos, max, min, abs, clamp, dot, length, normalize,
+  select, texture, texture3D, textureStore, instanceIndex, Loop, If, cos, sin, pow,
+} from 'three/tsl';
+
+const RG = 6360, RT = 6460; // km
+const H_ATM = Math.sqrt(RT * RT - RG * RG);
+const RAY = [5.802e-3, 13.558e-3, 33.1e-3];
+const MIE_S = 3.996e-3, MIE_A = 0.444e-3;
+const OZONE = [0.65e-3, 1.881e-3, 0.085e-3];
+export const AP_MAX = 40; // km, last aerial-perspective slice
+const TW = 256, TH = 64, MS = 32, SW = 192, SH = 108, AW = 32, AH = 64, AD = 32;
+const PI = Math.PI;
+
+// ---------- shared math (nodes) ----------
+function medium(u, h) {
+  const dR = exp(h.div(-8)), dM = exp(h.div(-1.2));
+  const dO = max(float(0), float(1).sub(abs(h.sub(25)).div(15)));
+  const sR = vec3(...RAY).mul(dR).mul(u.atmoRayleigh);
+  const sM = dM.mul(MIE_S).mul(u.atmoMie);
+  const aM = dM.mul(MIE_A).mul(u.atmoMie);
+  const aO = vec3(...OZONE).mul(dO);
+  const ext = sR.add(sM).add(aM).add(aO);
+  return { sR, sM, scat: sR.add(sM), ext };
+}
+
+// nearest positive hit of a ray with a sphere at the origin, -1 if none
+function raySphere(ro, rd, R) {
+  const b = dot(ro, rd);
+  const c = dot(ro, ro).sub(R * R);
+  const disc = b.mul(b).sub(c);
+  const s = sqrt(max(disc, 0));
+  const t0 = b.negate().sub(s), t1 = b.negate().add(s);
+  return select(disc.lessThan(0), float(-1), select(t0.greaterThan(0), t0, select(t1.greaterThan(0), t1, float(-1))));
+}
+// the same for a ray starting on the y axis at radius r with direction cosine mu: exact c = (r - R)(r + R)
+function raySphereY(r, mu, R) {
+  const b = r.mul(mu);
+  const c = r.sub(R).mul(r.add(R));
+  const disc = b.mul(b).sub(c);
+  const s = sqrt(max(disc, 0));
+  const t0 = b.negate().sub(s), t1 = b.negate().add(s);
+  return select(disc.lessThan(0), float(-1), select(t0.greaterThan(0), t0, select(t1.greaterThan(0), t1, float(-1))));
+}
+
+// transmittance LUT mapping (Bruneton 2017, used by Hillaire); h = r - RG passed separately for precision
+const transUV = Fn(({ r, h, mu }) => {
+  const rho = sqrt(max(h.mul(r.add(RG)), 0));
+  const disc = r.mul(r).mul(mu.mul(mu).sub(1)).add(RT * RT);
+  const d = max(float(0), r.negate().mul(mu).add(sqrt(max(disc, 0))));
+  const dMin = float(RT).sub(r), dMax = rho.add(H_ATM);
+  return vec2(d.sub(dMin).div(max(dMax.sub(dMin), 1e-6)), rho.div(H_ATM));
+}, { r: 'float', h: 'float', mu: 'float', return: 'vec2' });
+
+const hgPhase = (g, c) => {
+  const g2 = g.mul(g);
+  return float(1).sub(g2).div(pow(float(1).add(g2).sub(g.mul(2).mul(c)), 1.5).mul(4 * PI));
+};
+const rayleighPhase = (c) => float(3 / (16 * PI)).mul(float(1).add(c.mul(c)));
+
+// sky-view mapping: direction (zenith cosine at the camera, cosine of azimuth from the sun) <-> uv, with Hillaire's
+// horizon squeeze. r = camera radius (km).
+const skyUV = Fn(({ dir, sunDir, r }) => {
+  const vHor = sqrt(max(r.sub(RG).mul(r.add(RG)), 0));
+  const beta = acos(clamp(vHor.div(r), -1, 1));
+  const zh = float(PI).sub(beta);
+  const vz = acos(clamp(dir.y, -1, 1));
+  const above = vz.lessThan(zh);
+  const ya = float(1).sub(sqrt(max(float(1).sub(vz.div(zh)), 0))).mul(0.5);
+  const yb = sqrt(clamp(vz.sub(zh).div(max(beta, 1e-5)), 0, 1)).mul(0.5).add(0.5);
+  const lh = length(dir.xz).mul(length(sunDir.xz));
+  const lvc = select(lh.greaterThan(1e-5), dot(dir.xz, sunDir.xz).div(max(lh, 1e-5)), float(1));
+  const x = sqrt(clamp(lvc.negate().mul(0.5).add(0.5), 0, 1));
+  return vec2(x, select(above, ya, yb));
+}, { dir: 'vec3', sunDir: 'vec3', r: 'float', return: 'vec2' });
+
+// inverse of skyUV, in the LUT frame (sun azimuth along +x): returns the view direction
+function skyDirFromUV(uv, r) {
+  const vHor = sqrt(max(r.sub(RG).mul(r.add(RG)), 0));
+  const beta = acos(clamp(vHor.div(r), -1, 1));
+  const zh = float(PI).sub(beta);
+  const ya = uv.y.mul(2), cA = float(1).sub(float(1).sub(ya).mul(float(1).sub(ya)));
+  const yb = uv.y.mul(2).sub(1);
+  const vz = select(uv.y.lessThan(0.5), zh.mul(cA), zh.add(beta.mul(yb.mul(yb))));
+  const lvc = uv.x.mul(uv.x).mul(2).sub(1).negate();
+  const sz = sin(vz);
+  return vec3(lvc.mul(sz), cos(vz), sqrt(max(float(1).sub(lvc.mul(lvc)), 0)).mul(sz));
+}
+
+// ---------- the module ----------
+export function createAtmosphere(u) {
+  const mk2 = (w, h) => {
+    const t = new THREE.StorageTexture(w, h);
+    t.type = THREE.HalfFloatType; t.format = THREE.RGBAFormat;
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.generateMipmaps = false;
+    return t;
+  };
+  const trans = mk2(TW, TH), ms = mk2(MS, MS), sky = mk2(SW, SH);
+  const ap = new THREE.Storage3DTexture(AW, AH, AD);
+  ap.type = THREE.HalfFloatType; ap.format = THREE.RGBAFormat;
+  ap.minFilter = ap.magFilter = THREE.LinearFilter;
+  ap.wrapS = ap.wrapT = ap.wrapR = THREE.ClampToEdgeWrapping;
+  ap.generateMipmaps = false;
+
+  const camR = u.atmoCamR; // km, camera radius (rounded on the CPU)
+  const T = (r, h, mu) => texture(trans, transUV({ r, h, mu }), 0).rgb;
+  const msAt = (h, muS) => texture(ms, vec2(muS.mul(0.5).add(0.5), clamp(h.div(RT - RG), 0, 1)), 0).rgb;
+
+  // 1. transmittance
+  const transK = Fn(() => {
+    const ix = int(instanceIndex.mod(uint(TW))), iy = int(instanceIndex.div(uint(TW)));
+    const uv = vec2(float(ix).add(0.5).div(TW), float(iy).add(0.5).div(TH));
+    const rho = uv.y.mul(H_ATM);
+    const r = sqrt(rho.mul(rho).add(RG * RG));
+    const dMin = float(RT).sub(r), dMax = rho.add(H_ATM);
+    const d = dMin.add(uv.x.mul(dMax.sub(dMin)));
+    const mu = clamp(select(d.lessThan(1e-4), float(1), float(H_ATM * H_ATM).sub(rho.mul(rho)).sub(d.mul(d)).div(r.mul(d).mul(2))), -1, 1);
+    const ro = vec3(0, r, 0), rd = vec3(sqrt(max(float(1).sub(mu.mul(mu)), 0)), mu, 0);
+    const tMax = max(raySphereY(r, mu, float(RT)), 0);
+    const od = vec3(0).toVar();
+    const N = 40;
+    Loop(N, ({ i }) => {
+      const t = float(i).add(0.3).div(N).mul(tMax);
+      const P = ro.add(rd.mul(t));
+      od.addAssign(medium(u, length(P).sub(RG)).ext.mul(tMax.div(N)));
+    });
+    textureStore(trans, ivec2(ix, iy), vec4(exp(od.negate()), 1));
+  })().compute(TW * TH).setName('atmo.transmittance');
+
+  // 2. multiple scattering (isotropic, 64 directions, series 1 / (1 - f))
+  const msK = Fn(() => {
+    const ix = int(instanceIndex.mod(uint(MS))), iy = int(instanceIndex.div(uint(MS)));
+    const uv = vec2(float(ix).add(0.5).div(MS), float(iy).add(0.5).div(MS));
+    const muS = uv.x.mul(2).sub(1);
+    const r = float(RG + 0.01).add(uv.y.mul(RT - RG - 0.01));
+    const sun = vec3(sqrt(max(float(1).sub(muS.mul(muS)), 0)), muS, 0);
+    const ro = vec3(0, r, 0);
+    const Lsum = vec3(0).toVar(), fsum = vec3(0).toVar();
+    Loop(64, ({ i }) => {
+      const a = float(i.mod(8)).add(0.5).div(8).mul(2 * PI);
+      const cz = float(1).sub(float(i.div(8)).add(0.5).div(8).mul(2));
+      const sz = sqrt(max(float(1).sub(cz.mul(cz)), 0));
+      const rd = vec3(cos(a).mul(sz), cz, sin(a).mul(sz)).toVar();
+      const tG = raySphereY(r, cz, float(RG)).toVar();
+      const tT = raySphereY(r, cz, float(RT));
+      const hitG = tG.greaterThan(0);
+      const tMax = select(hitG, tG, max(tT, 0)).toVar();
+      const thr = vec3(1).toVar(), L = vec3(0).toVar(), f = vec3(0).toVar();
+      const N = 20;
+      Loop({ start: 0, end: N, type: 'int', name: 'j' }, ({ j }) => {
+        const t = float(j).add(0.3).div(N).mul(tMax);
+        const dt = tMax.div(N);
+        const P = ro.add(rd.mul(t));
+        const rP = length(P), h = rP.sub(RG);
+        const m = medium(u, h);
+        const muP = dot(P, sun).div(rP);
+        const lit = select(raySphere(P, sun, RG).greaterThan(0), float(0), float(1));
+        const S = m.scat.mul(T(rP, h, muP)).mul(lit).mul(1 / (4 * PI));
+        const Ts = exp(m.ext.mul(dt).negate());
+        L.addAssign(thr.mul(S.sub(S.mul(Ts)).div(m.ext)));
+        f.addAssign(thr.mul(m.scat.sub(m.scat.mul(Ts)).div(m.ext)));
+        thr.mulAssign(Ts);
+      });
+      If(hitG, () => {
+        const P = ro.add(rd.mul(tG));
+        const n = normalize(P);
+        const tSun = T(float(RG), float(0), dot(n, sun));
+        L.addAssign(thr.mul(tSun).mul(max(dot(n, sun), 0)).mul(u.groundAlbedo).mul(1 / PI));
+      });
+      Lsum.addAssign(L); fsum.addAssign(f);
+    });
+    const L2 = Lsum.div(64), fms = min(fsum.div(64), 0.99);
+    textureStore(ms, ivec2(ix, iy), vec4(L2.div(float(1).sub(fms)), 1));
+  })().compute(MS * MS).setName('atmo.multiscatter');
+
+  // in-scattering along one ray from the camera: quadratic sample spacing (Hillaire), energy-conserving steps
+  function scatterStep(P, sun, cosV, dt, thr, L) {
+    const rP = length(P), h = rP.sub(RG);
+    const m = medium(u, h);
+    const muP = dot(P, sun).div(rP);
+    const lit = select(raySphere(P, sun, RG).greaterThan(0), float(0), float(1));
+    const phase = m.sR.mul(rayleighPhase(cosV)).add(m.sM.mul(hgPhase(u.mieG, cosV)));
+    const S = phase.mul(T(rP, h, muP)).mul(lit).add(m.scat.mul(msAt(h, muP)));
+    const Ts = exp(m.ext.mul(dt).negate());
+    L.addAssign(thr.mul(S.sub(S.mul(Ts)).div(m.ext)));
+    thr.mulAssign(Ts);
+  }
+
+  // 3. sky-view
+  const skyK = Fn(() => {
+    const ix = int(instanceIndex.mod(uint(SW))), iy = int(instanceIndex.div(uint(SW)));
+    const uv = vec2(float(ix).add(0.5).div(SW), float(iy).add(0.5).div(SH));
+    const r = camR;
+    const rd = skyDirFromUV(uv, r);
+    const muS = u.sunDir.y;
+    const sun = vec3(sqrt(max(float(1).sub(muS.mul(muS)), 0)), muS, 0);
+    const tG = raySphereY(r, rd.y, float(RG));
+    const tMax = min(select(tG.greaterThan(0), tG, max(raySphereY(r, rd.y, float(RT)), 0)), 9000);
+    const ro = vec3(0, r, 0);
+    const cosV = dot(rd, sun);
+    const thr = vec3(1).toVar(), L = vec3(0).toVar();
+    const N = 30;
+    Loop(N, ({ i }) => {
+      const a = float(i).div(N), b = float(i).add(1).div(N);
+      const t0 = tMax.mul(a.mul(a)), t1 = tMax.mul(b.mul(b));
+      const t = t0.add(t1.sub(t0).mul(0.3));
+      scatterStep(ro.add(rd.mul(t)), sun, cosV, t1.sub(t0), thr, L);
+    });
+    textureStore(sky, ivec2(ix, iy), vec4(L, 1));
+  })().compute(SW * SH).setName('atmo.skyview');
+
+  // 4. aerial perspective: one thread per direction marches the 32 distance slices (slice k centered at
+  //    d = AP_MAX ((k + 0.5) / 32)^2), storing in-scattered light and mean transmittance
+  const apK = Fn(() => {
+    const ix = int(instanceIndex.mod(uint(AW))), iy = int(instanceIndex.div(uint(AW)));
+    const uv = vec2(float(ix).add(0.5).div(AW), float(iy).add(0.5).div(AH));
+    const r = camR;
+    const rd = skyDirFromUV(uv, r);
+    const muS = u.sunDir.y;
+    const sun = vec3(sqrt(max(float(1).sub(muS.mul(muS)), 0)), muS, 0);
+    const ro = vec3(0, r, 0);
+    const cosV = dot(rd, sun);
+    const thr = vec3(1).toVar(), L = vec3(0).toVar();
+    const tPrev = float(0).toVar();
+    Loop(AD, ({ i }) => {
+      const w = float(i).add(0.5).div(AD);
+      const tk = w.mul(w).mul(AP_MAX);
+      const dt = tk.sub(tPrev).mul(0.5);
+      scatterStep(ro.add(rd.mul(tPrev.add(dt.mul(0.5)))), sun, cosV, dt, thr, L);
+      scatterStep(ro.add(rd.mul(tPrev.add(dt.mul(1.5)))), sun, cosV, dt, thr, L);
+      tPrev.assign(tk);
+      textureStore(ap, ivec3(ix, iy, i), vec4(L, dot(thr, vec3(1 / 3))));
+    });
+  })().compute(AW * AH).setName('atmo.aerial');
+
+  let constKey = '', viewKey = '';
+  // dispatch what changed; called before rendering with the camera about to render
+  function update(renderer, p, camY) {
+    const hM = Math.max(10, Math.round(Math.max(camY, 0) / 10) * 10); // m, rounded: the LUTs depend on height only
+    u.atmoCamR.value = RG + hM / 1000;
+    const ck = [p.atmoRayleigh, p.atmoMie, p.groundAlbedo].join('|');
+    const vk = [ck, u.sunDir.value.x, u.sunDir.value.y, u.sunDir.value.z, hM, p.mieG].join('|');
+    if (ck !== constKey) { constKey = ck; renderer.compute(transK); renderer.compute(msK); }
+    if (vk !== viewKey) { viewKey = vk; renderer.compute(skyK); renderer.compute(apK); }
+  }
+  function dispose() { trans.dispose(); ms.dispose(); sky.dispose(); ap.dispose(); }
+
+  // ---------- lookups (nodes) ----------
+  // sky radiance in a direction (surface units: x pi), without the sun disc
+  function skyRadiance(dir) {
+    return texture(sky, skyUV({ dir, sunDir: u.sunDir, r: camR })).rgb.mul(PI);
+  }
+  // transmittance from the camera toward a direction, to the top of the atmosphere (for the sun disc)
+  function viewTransmittance(dir) {
+    const h = camR.sub(RG);
+    return T(camR, h, dir.y);
+  }
+  // aerial perspective between the camera and a world point: { L (surface units), T }
+  function aerial(worldPos, camPos) {
+    const toP = worldPos.sub(camPos);
+    const dist = max(length(toP), 1e-3);
+    const dir = toP.div(dist);
+    const uv = skyUV({ dir, sunDir: u.sunDir, r: camR });
+    const w = sqrt(dist.mul(0.001).mul(u.hazeScale).div(AP_MAX));
+    const s = texture3D(ap, vec3(uv.x, uv.y, w), 0);
+    const near = clamp(w.mul(AD * 2), 0, 1); // fade in from zero before the first slice center
+    return { L: s.rgb.mul(near).mul(PI), T: float(1).sub(float(1).sub(s.a).mul(near)) };
+  }
+  return { update, dispose, skyRadiance, viewTransmittance, aerial, textures: { trans, ms, sky, ap } };
+}
+
+// ---------- CPU twin: transmittance toward the sun from the ground ----------
+function transmittanceCpu(p, mu) {
+  const r = RG + 0.01;
+  const b = r * mu, c = (r - RT) * (r + RT);
+  const tMax = -b + Math.sqrt(Math.max(b * b - c, 0));
+  const N = 80;
+  const od = [0, 0, 0];
+  const sx = Math.sqrt(Math.max(1 - mu * mu, 0));
+  for (let i = 0; i < N; i++) {
+    const t = ((i + 0.5) / N) * tMax;
+    const px = sx * t, py = r + mu * t;
+    const h = Math.hypot(px, py) - RG;
+    if (h < 0) return [0, 0, 0];
+    const dR = Math.exp(-h / 8), dM = Math.exp(-h / 1.2), dO = Math.max(0, 1 - Math.abs(h - 25) / 15);
+    for (let k = 0; k < 3; k++) {
+      od[k] += (RAY[k] * dR * p.atmoRayleigh + (MIE_S + MIE_A) * dM * p.atmoMie + OZONE[k] * dO) * (tMax / N);
+    }
+  }
+  return od.map((v) => Math.exp(-v));
+}
+
+// sun color for surfaces: transmittance toward the sun, normalized to the zenith-sun value so midday keeps its tuning
+export function sunTintCpu(p, sunY) {
+  const t = transmittanceCpu(p, Math.max(sunY, -0.05));
+  const z = transmittanceCpu(p, 1);
+  return t.map((v, k) => v / z[k]);
+}
+
+// the display curve shared by sky and surfaces: identity below the knee, a smooth exponential shoulder above
+export function displayKnee(c, knee = 0.75) {
+  const k = float(knee);
+  const over = max(c.sub(k), 0);
+  return min(c, k).add(float(1 - knee).mul(float(1).sub(exp(over.div(-(1 - knee))))));
+}

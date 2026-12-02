@@ -1,9 +1,10 @@
 // The shared light (docs/STYLE.md): one sun, one sky term, one fog. Every material calls shade(); nothing brings
-// its own lights. Placeholder model for M0/M1: Lambert + ambient, optional translucency, exponential fog.
+// its own lights. Placeholder model for M0/M1: Lambert + ambient, optional translucency, aerial perspective.
 // Sun light is tinted by the atmosphere (warm at low sun) and blocked by the cloud field (cloud shadows); the fog
-// color is the sky's own haze toward that point, so distant ground melts into the actual horizon.
-import { float, max, abs, dot, mix, exp, length, normalize, cameraPosition, vec3 } from 'three/tsl';
-import { cloudShadow, hazeColor } from './sky.js';
+// haze is the atmosphere's own in-scattering toward that point, so distant ground melts into the actual horizon.
+import { max, abs, dot, mix, cameraPosition, vec3 } from 'three/tsl';
+import { cloudShadow } from './sky.js';
+import { displayKnee } from './atmosphere.js';
 
 export function shade(u, base, N, worldPos, { translucent = 0 } = {}) {
   const ndl = dot(N, u.sunDir);
@@ -12,10 +13,9 @@ export function shade(u, base, N, worldPos, { translucent = 0 } = {}) {
   const sun = lambert.mul(0.75).mul(cloudShadow(u, worldPos)).mul(u.sunTint);
   const lit = mix(vec3(1), sun.add(u.skyTint.mul(0.45)), u.lighting);
   const c = base.mul(lit).mul(u.exposure);
-  const toP = worldPos.sub(cameraPosition);
-  const dist = length(toP);
-  const fog = float(1).sub(exp(dist.mul(u.fogDensity).negate()));
-  return mix(c, hazeColor(u, toP.div(dist)), fog);
+  // aerial perspective from the same atmosphere that draws the sky: distant ground melts into the real horizon
+  const ap = u.atmo.aerial(worldPos, cameraPosition);
+  return displayKnee(c.mul(ap.T).add(ap.L.mul(u.skyGain)));
 }
 
 export { abs };

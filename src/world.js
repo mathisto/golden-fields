@@ -13,7 +13,8 @@ import { createCanopy } from './plant/canopy.js';
 import { pickTiles } from './plant/tiles.js';
 import { makeGround, roadD } from './road.js';
 import { createRoad } from './roadmesh.js';
-import { createSky, updateSkyUniforms } from './sky.js';
+import { createSky } from './sky.js';
+import { createAtmosphere, sunTintCpu } from './atmosphere.js';
 import { shade } from './light.js';
 import { createTurbines } from './turbines.js';
 import { createTrees } from './trees.js';
@@ -55,10 +56,9 @@ export function createWorld(params, renderer) {
   u.floretSlots = uniform(24);
   u.camPos = uniform(new THREE.Vector3()); // the camera about to render, for compute passes
   u.podSlots = uniform(8);
-  u.skySunE = uniform(1000);
   u.rotorAngle = uniform(0);
-  u.skyBetaR = uniform(new THREE.Vector3());
-  u.skyBetaM = uniform(new THREE.Vector3());
+  u.atmoCamR = uniform(6360.01); // km, camera radius for the atmosphere LUTs
+  u.atmo = createAtmosphere(u); // not a uniform: the LUTs and their lookups, shared by every material
   u.sunTint = uniform(new THREE.Color(1, 1, 1));
   u.skyTint = uniform(new THREE.Color(1, 1, 1));
   u.fadeR1 = uniform(30);
@@ -149,7 +149,6 @@ export function createWorld(params, renderer) {
     wind.U10 = +(clock.U * windProfileCpu(p, 10)).toFixed(2);
     wind.hub = +(clock.U * windProfileCpu(p, p.hubHeight)).toFixed(2);
     wind.cloud = +(clock.U * windProfileCpu(p, CLOUD_H) * p.cloudWindScale).toFixed(2);
-    updateSkyUniforms(u, p);
     sunTints(p);
     canola.apply(p);
     canopy.apply(p);
@@ -161,16 +160,12 @@ export function createWorld(params, renderer) {
 
   // Sun and sky tints for surfaces: the sun reddens and dims toward the horizon (Preetham extinction along the sun
   // path, normalized to 1 at high sun); the ambient follows a little. Approximate, CPU side, once per frame.
+  // Sun and sky tints for surfaces, CPU side, once per frame: the sun color is the atmosphere's transmittance toward
+  // the sun (atmosphere.js twin), normalized to a zenith sun so midday keeps its tuning; it reddens, dims and goes
+  // out as the sun sets. The ambient follows the sun down (Matt's sunset reference: a backlit field goes dark green).
   function sunTints(p) {
-    const el = Math.max(p.sunElevation, 0.1) * Math.PI / 180;
-    const za = Math.PI / 2 - el;
-    const inv = 1 / (Math.cos(za) + 0.15 * Math.pow(Math.max(93.885 - za * 180 / Math.PI, 0.01), -1.253));
-    const b = u.skyBetaR.value, m = u.skyBetaM.value;
-    const ref = [b.x * 8400 + m.x * 1250, b.y * 8400 + m.y * 1250, b.z * 8400 + m.z * 1250]; // zenith path
-    const ex = [0, 1, 2].map((i) => Math.exp(-([b.x, b.y, b.z][i] * 8400 + [m.x, m.y, m.z][i] * 1250) * inv + ref[i]));
-    const fade = Math.min(1, Math.max(0, p.sunElevation / 6 + 0.15)); // sun drops below the horizon
-    u.sunTint.value.setRGB(ex[0] * fade, ex[1] * fade, ex[2] * fade);
-    // ambient (sky) light falls with the sun: a backlit sunset field goes dark green, as in Matt's sunset reference
+    const ex = sunTintCpu(p, u.sunDir.value.y);
+    u.sunTint.value.setRGB(ex[0], ex[1], ex[2]);
     const s = Math.min(1, Math.max(0, (p.sunElevation + 2) / 27));
     const a = 0.22 + 0.78 * s * s * (3 - 2 * s);
     u.skyTint.value.setRGB(a * (0.92 + 0.08 * ex[0]), a * (0.95 + 0.05 * ex[1]), a);
@@ -179,6 +174,7 @@ export function createWorld(params, renderer) {
   // Called right before every render with the camera about to render (live view, shot, bench).
   function follow(camera) {
     sky.position.copy(camera.position);
+    if (renderer) u.atmo.update(renderer, lastParams, camera.position.y);
     u.camPos.value.copy(camera.position);
     canola.setCamera(camera);
     canola.setTiles(pickTiles(camera, lastParams));
@@ -190,7 +186,7 @@ export function createWorld(params, renderer) {
   }
 
   function dispose() {
-    mat.dispose(); skyDome.dispose(); canola.dispose(); canopy.dispose(); road.dispose(); turbines.dispose(); trees.dispose(); bluffs.dispose();
+    mat.dispose(); skyDome.dispose(); u.atmo.dispose(); canola.dispose(); canopy.dispose(); road.dispose(); turbines.dispose(); trees.dispose(); bluffs.dispose();
   }
 
   return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind };

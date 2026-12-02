@@ -19,6 +19,10 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision | Where | How to change |
 | --- | --- | --- | --- |
+| 2026-12-02 | Sky: Hillaire 2020 LUTs in TSL compute (our own port, no dependency); aerial perspective by direction and distance replaces fog (`fogDensity` removed) | `atmosphere.js` | sky SYNTHESIS |
+| 2026-12-02 | Sky radiance x pi x `skyGain` 3 against the ground: tuned so the horizon reads ~0.85 luminance like the photos (zenith #5e83b6, horizon #bfdae5 at 35 deg sun). Renamed from skyExposure so the Preetham value no longer applies | `state.js` | Sky panel |
+| 2026-12-02 | One display curve for sky and surfaces: identity below 0.75 linear, exponential shoulder above (canola and the pixel metric untouched) | `atmosphere.js` displayKnee | change the knee |
+| 2026-12-02 | Sun tint = CPU transmittance toward the sun, normalized to a zenith sun | `atmosphere.js` sunTintCpu | none |
 | 2026-12-02 | Wind: one clock (slow 90/300/1200 s pulses of 12/10/8 %, integrated travel D(t)) moves every pattern; direction is one constant, veered 15 deg clockwise with height | `wind.js` | Wind panel: slow pulses, veer |
 | 2026-12-02 | Wind profile: U10 = 2.5 x canopy top, shear exponent 0.12 above 20 m, saturating at 220 m (hub 3.6x, clouds 3.9x canopy top) | `wind.js`, `state.js` | Wind panel |
 | 2026-12-02 | Gusts: four bands (400/80/20/4 m, 4:1 and 6:1 stretched along the wind) replace the round 45 m cells; far canopy takes the two large bands | `wind.js` | gusts, gust size |
@@ -26,7 +30,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Trees lean 0.04 rad at 10 m/s (U^0.9), free sway 0.28 Hz at 14 m scaling 1/H; canola keeps its speed-squared bend (Matt's tuning) | `trees.js`, `state.js` | Trees panel |
 | 2026-12-02 | Deferred: gust events, turbine yaw lag, cloud morphing, diurnal cycle | wind SYNTHESIS | ask |
 | 2026-12-02 | Bluffs: one per 500 m cell at density 0.35 (weighted to low ground), radius 12-45 m, up to 2.5:1 elongated, half aligned to the survey grid; canola keeps a 2 m skirt | `state.js` bluff*, `bluff.js` | Aspen bluffs panel |
-| 2026-12-02 | Bluff shell value 0.2, base 0.4 (photo: bluff ~0.10 of sky). We reach 0.23 of sky; the floor is our fog adding haze to dark objects, left for track C's aerial perspective | `state.js`, `bluffmesh.js` | Aspen bluffs panel |
+| 2026-12-02 | Bluff shell value 0.2, base 0.4 (photo: bluff ~0.10 of sky). Under fog we reached 0.23 of sky; with physical aerial perspective 0.17 | `state.js`, `bluffmesh.js` | Aspen bluffs panel |
 | 2026-12-02 | Trees are July only (canola bloom); autumn later | trees SYNTHESIS lead review | ask for a season system |
 | 2026-12-02 | No download of large GDC/SIGGRAPH decks for trees | trees SYNTHESIS lead review | approve a download |
 | 2026-12-02 | Bluffs render as an opaque crown shell with walls first; impostors only if spike S-T1 wins | trees SYNTHESIS | spike result |
@@ -34,7 +38,6 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Aspen height 11-16 m to start (forest tables say 20-25 m; prairie bluffs shorter) | `state.js` treeHeight* | panel sliders |
 | 2026-12-02 | Wind turbines: 100 m hub, 136 m rotor (Golden South SK), TSR 7.5, max 11 rpm, farms on a 7D x 3.5D grid along a westerly prevailing wind (farmDir 100) | `state.js`, `turbines.js` | panel sliders |
 | 2026-12-02 | Turbine paint light gray `#e6e8e6` (UNVERIFIED) | `palette.js` | palette |
-| 2026-12-02 | Sky: Preetham model with a sky-only Reinhard rolloff until a grade layer exists | `sky.js` | track C replaces it |
 | 2026-12-02 | Clouds: one world-space field (cumulus at cloudAlt + cirrus) that also casts the ground shadows | `sky.js` | track C |
 | 2026-12-02 | Road: two-lane, straight with a gentle 30 m curve over 1.6 km; yellow dashed centerline (Canadian convention UNVERIFIED); canola starts 19 m from the centerline | `state.js`, `roadmesh.js` | Road panel |
 | 2026-12-02 | Canola LOD rings 24/45/90 m by default (Matt's live session uses 12/30/60) | `state.js` | Canola panel |

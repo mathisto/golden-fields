@@ -19,13 +19,13 @@ export const DEFAULTS = {
   sunAzimuth: 210, // degrees
   lighting: 0.6, // 0 = flat palette color, 1 = full lambert
   exposure: 1.0,
-  fogDensity: 0.00035, // 1/m
+  hazeScale: 1, // x the physical aerial-perspective distance (2-3 for a hazy day)
   // sky: Preetham atmosphere (three.js SkyMesh port) + a world-space cloud field that also casts the shadows
-  turbidity: 2.5, // haze; 2 = very clear, 10 = hazy
-  rayleigh: 1.2, // blue of the sky
-  mieCoefficient: 0.005, // glow around the sun
-  mieG: 0.8,
-  skyExposure: 1, // sky brightness relative to the ground
+  atmoRayleigh: 1, // x Earth's Rayleigh scattering (the blue)
+  atmoMie: 1, // x clean-air aerosol (1 clean, 3-10 smoke)
+  mieG: 0.8, // aerosol forward scattering (glow around the sun)
+  groundAlbedo: 0.3, // prairie bounce into the sky (multi-scatter LUT)
+  skyGain: 3, // sky and haze radiance x this, against the ground (tuned to the photos: horizon ~0.85 luminance)
   cloudCover: 0.45, // 0 = clear, 1 = overcast
   cloudScale: 1100, // m, size of cloud features
   cloudAlt: 1600, // m, cumulus base height

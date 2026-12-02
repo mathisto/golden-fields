@@ -146,18 +146,18 @@ export function createPanel(app) {
   add(sky, 'cirrus', 0, 1, 0.01).name('cirrus');
   add(sky, 'cloudShadowStrength', 0, 1, 0.01).name('cloud shadows');
   add(sky, 'cloudHaze', 2000, 60000, 100).name('cloud haze (m)');
-  add(sky, 'turbidity', 1, 20, 0.1).name('haze (turbidity)');
-  add(sky, 'rayleigh', 0, 4, 0.01).name('blue (rayleigh)');
-  add(sky, 'mieCoefficient', 0, 0.1, 0.001).name('sun glow (mie)');
+  add(sky, 'atmoMie', 0, 10, 0.01).name('aerosol haze (x clean)');
+  add(sky, 'atmoRayleigh', 0, 4, 0.01).name('blue (x Rayleigh)');
+  add(sky, 'groundAlbedo', 0, 1, 0.01).name('ground bounce');
   add(sky, 'mieG', 0, 0.999, 0.001).name('sun glow focus');
-  add(sky, 'skyExposure', 0.1, 4, 0.01).name('sky brightness');
+  add(sky, 'skyGain', 0.1, 10, 0.01).name('sky brightness');
 
   const light = gui.addFolder('Light');
   add(light, 'sunElevation', -4, 90, 0.1).name('sun elevation (deg)');
   add(light, 'sunAzimuth', 0, 360, 1);
   add(light, 'lighting', 0, 1, 0.01);
   add(light, 'exposure', 0.2, 3, 0.01);
-  add(light, 'fogDensity', 0, 0.003, 0.00001);
+  add(light, 'hazeScale', 0, 10, 0.01).name('aerial distance x');
 
   gui.add({ shot: () => app.bridge.shot(`panel-${++shots}`).then((m) => console.info('[fields] shot', m)) }, 'shot')
     .name('shot to .scratch/shots');
