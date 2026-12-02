@@ -11,7 +11,7 @@
 // Cross-section (06-real-prairie.md 5.2, 7): 3.7 m lanes, paved shoulder, gravel shoulder 0.8-1.0 m above the
 // field, then the ditch; canola starts at fieldEdge. Ditch slopes and marking colors are UNVERIFIED (5.2, 5.3).
 // CPU and GPU twins: change both together.
-import { Fn, float, int, vec2, vec4, abs, sin, cos, atan, clamp, mix, smoothstep, select } from 'three/tsl';
+import { Fn, If, float, int, vec2, vec4, abs, sin, cos, atan, clamp, mix, smoothstep, select } from 'three/tsl';
 import { unitHeightNode } from './noise-gpu.js';
 import { unitHeight } from './noise.js';
 import { valleyCpu, valleyAt } from './valley.js';
@@ -88,14 +88,19 @@ const ground = Fn(({ xz, seed, wavelength, amp, road, roadX, curve, curveLen, em
   const terr = mix(vt.floorY, unitHeightNode(seed, wavelength, xz).mul(amp), vt.P);
   const ra = abs(signedD({ xz, roadX, curve, curveLen }));
   const ad = medianRemap(abs(ra.sub(off)), ra, off);
-  const vb = valleyAt({ seed, valleyZ: vp.x, valleyDepth: vp.y, valleyWidth: vp.z, valleyFloor: vp.w, valley: vOn, road }, vec2(cx, xz.y), cx);
-  const base = mix(vb.floorY, unitHeightNode(seed, wavelength, vec2(cx, xz.y)).mul(amp), vb.P);
-  const fore = mix(embank, ditch.negate(), smoothstep(XS.gravelEnd, XS.ditchStart, ad));
-  const back = ditch.negate().mul(float(1).sub(smoothstep(XS.ditchEnd, XS.backTop, ad)));
-  const prof = select(ad.lessThan(XS.ditchStart), fore, back);
-  const w = smoothstep(XS.backTop, XS.blendEnd, ad);
-  const roadY = mix(base.add(prof), terr, w);
-  return select(road.greaterThan(0.5), roadY, terr);
+  const out = terr.toVar();
+  // the road prism only within its blend distance: a real branch, so the terrain at the centerline (and its valley)
+  // is evaluated only near the road
+  If(road.greaterThan(0.5).and(ad.lessThan(XS.blendEnd)), () => {
+    const vb = valleyAt({ seed, valleyZ: vp.x, valleyDepth: vp.y, valleyWidth: vp.z, valleyFloor: vp.w, valley: vOn, road }, vec2(cx, xz.y), cx);
+    const base = mix(vb.floorY, unitHeightNode(seed, wavelength, vec2(cx, xz.y)).mul(amp), vb.P);
+    const fore = mix(embank, ditch.negate(), smoothstep(XS.gravelEnd, XS.ditchStart, ad));
+    const back = ditch.negate().mul(float(1).sub(smoothstep(XS.ditchEnd, XS.backTop, ad)));
+    const prof = select(ad.lessThan(XS.ditchStart), fore, back);
+    const w = smoothstep(XS.backTop, XS.blendEnd, ad);
+    out.assign(mix(base.add(prof), terr, w));
+  });
+  return out;
 }, {
   xz: 'vec2', seed: 'int', wavelength: 'float', amp: 'float', road: 'float', roadX: 'float', curve: 'float',
   curveLen: 'float', embank: 'float', ditch: 'float', off: 'float', vp: 'vec4', vOn: 'float', return: 'float',

@@ -12,6 +12,7 @@ import { Fn, Loop, float, int, uint, vec2, cos, sin, atan, length, min, abs, mix
 import { hash2, gnoise } from './noise.js';
 import { hash2Node, gnoiseNode } from './noise-gpu.js';
 import { roadDcpu, roadD, roadClearCpu } from './road.js';
+import { valleyClearCpu, valleyClear } from './valley.js';
 
 const SALT = 31337;
 const U32 = 4294967296;
@@ -29,6 +30,7 @@ export function bluffCellCpu(p, ci, cj) {
   const aspect = 1 + r(5) * (p.bluffElong - 1);
   const rot = r(6) < 0.5 ? Math.round(r(7)) * Math.PI * 0.5 + (r(8) - 0.5) * 0.25 : r(7) * Math.PI;
   if (p.road > 0.5 && roadClearCpu(p, cx, cz) < R * aspect + p.fieldEdge + 12) return null;
+  if (!valleyClearCpu(p, cx, cz, R * aspect + 60)) return null; // none in the valley (valley.js)
   const H = p.treeHeightMin + (p.treeHeightMax - p.treeHeightMin) * r(9);
   return { ci, cj, cx, cz, R, aspect, rot, H, id: hash2(seed + 99991, ci, cj) % 65521 };
 }
@@ -70,7 +72,7 @@ export function listBluffs(p, x, z, range, out) {
 }
 
 // ---------- GPU twin ----------
-const cellFn = Fn(({ xz, ci, cj, seed, S, density, rMin, rMax, elong, hillWl, road, roadX, curve, curveLen, edgeMin, off }) => {
+const cellFn = Fn(({ xz, ci, cj, vz, vw, von, vfar, seed, S, density, rMin, rMax, elong, hillWl, road, roadX, curve, curveLen, edgeMin, off }) => {
   const s2 = seed.add(SALT);
   const r = (k) => float(hash2Node(s2.add(k * 7919), ci, cj)).mul(1 / U32);
   const moist = gnoiseNode(seed, vec2(float(ci).add(0.5).mul(S), float(cj).add(0.5).mul(S)).div(hillWl));
@@ -82,7 +84,8 @@ const cellFn = Fn(({ xz, ci, cj, seed, S, density, rMin, rMax, elong, hillWl, ro
   const rot = select(r(6).lessThan(0.5), floor(r(7).add(0.5)).mul(Math.PI * 0.5).add(r(8).sub(0.5).mul(0.25)), r(7).mul(Math.PI));
   const id = hash2Node(s2.add(99991), ci, cj).mod(uint(65521));
   const dRoad = abs(roadD({ roadX, roadCurve: curve, roadCurveLen: curveLen }, vec2(cx, cz))).sub(off).max(0);
-  const present = r(1).lessThan(prob).and(road.lessThan(0.5).or(dRoad.greaterThanEqual(R.mul(aspect).add(edgeMin))));
+  const present = r(1).lessThan(prob).and(road.lessThan(0.5).or(dRoad.greaterThanEqual(R.mul(aspect).add(edgeMin))))
+    .and(vfar.greaterThan(0.5).or(valleyClear({ valleyZ: vz, valleyWidth: vw, valley: von }, vec2(cx, cz), R.mul(aspect).add(60))));
   const d0 = xz.sub(vec2(cx, cz));
   const c = cos(rot.negate()), sn = sin(rot.negate());
   const lx = d0.x.mul(c).sub(d0.y.mul(sn)).div(R.mul(aspect));
@@ -93,33 +96,35 @@ const cellFn = Fn(({ xz, ci, cj, seed, S, density, rMin, rMax, elong, hillWl, ro
   const sd = sqrt(lx.mul(lx).add(lz.mul(lz))).sub(edge).mul(R);
   return select(present, sd, float(1e9));
 }, {
-  xz: 'vec2', ci: 'int', cj: 'int', seed: 'int', S: 'float', density: 'float', rMin: 'float', rMax: 'float',
+  xz: 'vec2', ci: 'int', cj: 'int', vz: 'float', vw: 'float', von: 'float', vfar: 'float', seed: 'int', S: 'float', density: 'float', rMin: 'float', rMax: 'float',
   elong: 'float', hillWl: 'float', road: 'float', roadX: 'float', curve: 'float', curveLen: 'float', edgeMin: 'float',
   off: 'float', return: 'float',
 });
 function max2(a, b) { return select(a.greaterThan(b), a, float(b)); }
 
-const sdFn = Fn(({ n, xz, seed, S, density, rMin, rMax, elong, hillWl, road, roadX, curve, curveLen, edgeMin, on, off }) => {
+const sdFn = Fn(({ n, vz, vw, von, xz, seed, S, density, rMin, rMax, elong, hillWl, road, roadX, curve, curveLen, edgeMin, on, off }) => {
   const ci0 = int(floor(xz.x.div(S).sub(0.5)));
   const cj0 = int(floor(xz.y.div(S).sub(0.5)));
   // a real loop over the 2x2 cells, its bound a uniform (n = 4): the compiler cannot unroll it, so the cell code is
   // compiled once instead of four times (hot-reload compile time, docs/HARNESS.md)
+  // far from the valley, every cell around is clear: one band test here instead of one per cell (|| short-circuits)
+  const vfar = select(valleyClear({ valleyZ: vz, valleyWidth: vw, valley: von }, xz, 1200), float(1), float(0));
   const best = float(1e9).toVar();
   Loop({ start: int(0), end: n }, ({ i }) => {
     const di = i.shiftRight(int(1)), dj = i.bitAnd(int(1));
-    best.assign(min(best, cellFn({ xz, ci: ci0.add(di), cj: cj0.add(dj), seed, S, density, rMin, rMax, elong, hillWl, road,
+    best.assign(min(best, cellFn({ xz, ci: ci0.add(di), cj: cj0.add(dj), vz, vw, von, vfar, seed, S, density, rMin, rMax, elong, hillWl, road,
       roadX, curve, curveLen, edgeMin, off })));
   });
   return select(on.greaterThan(0.5), best, float(1e9));
 }, {
-  n: 'int', xz: 'vec2', seed: 'int', S: 'float', density: 'float', rMin: 'float', rMax: 'float', elong: 'float', hillWl: 'float',
+  n: 'int', vz: 'float', vw: 'float', von: 'float', xz: 'vec2', seed: 'int', S: 'float', density: 'float', rMin: 'float', rMax: 'float', elong: 'float', hillWl: 'float',
   road: 'float', roadX: 'float', curve: 'float', curveLen: 'float', edgeMin: 'float', on: 'float', off: 'float', return: 'float',
 });
 
 // signed distance to the nearest bluff edge (m, negative inside), as a node
 export function bluffSD(u, xz) {
   return sdFn({
-    n: u.cells4, xz: vec2(xz), seed: int(u.seed), S: u.bluffCell, density: u.bluffDensity, rMin: u.bluffRMin, rMax: u.bluffRMax,
+    n: u.cells4, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, xz: vec2(xz), seed: int(u.seed), S: u.bluffCell, density: u.bluffDensity, rMin: u.bluffRMin, rMax: u.bluffRMax,
     elong: u.bluffElong, hillWl: u.hillWavelength, road: u.road, roadX: u.roadX, curve: u.roadCurve,
     curveLen: u.roadCurveLen, edgeMin: u.fieldEdge.add(12), on: u.bluffs, off: u.roadOff,
   });

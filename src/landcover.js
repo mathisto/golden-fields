@@ -4,7 +4,7 @@
 // hash), so tiles, plants and the far shell agree. The quarters east of the highway at the origin stay canola: the
 // golden views and the pixel metric are canola views.
 import { Fn, float, int, uint, vec2, vec4, floor, select, min, abs, step, fract, sin, smoothstep } from 'three/tsl';
-import { valleyCpu, valleyAt } from './valley.js';
+import { valleyCpu, valleyAt, valleyClearCpu, valleyClear, roadCouleeClearCpu, roadCouleeClear } from './valley.js';
 import { roadCenterXcpu, roadCenterX } from './road.js';
 import { hash2 } from './noise.js';
 import { hash2Node } from './noise-gpu.js';
@@ -84,6 +84,8 @@ export function yardOfCpu(p, qi, qj) {
   const c = hash2(seed + 3, qi, qj) % 4; // corner: bit 0 east, bit 1 north
   const sx = c & 1 ? -1 : 1, sz = c & 2 ? -1 : 1; // inward directions
   const ox = qi * Q + (c & 1 ? Q - INSET : INSET), oz = qj * Q + (c & 2 ? Q - INSET : INSET);
+  const lcx = ox + (sx * YARD) / 2, lcz = oz + (sz * YARD) / 2;
+  if (!valleyClearCpu(p, lcx, lcz, 150) || !roadCouleeClearCpu(p, lcx, lcz, 120)) return null; // none in the valley
   return { qi, qj, ox, oz, sx, sz, id: hash2(seed + 9, qi, qj) };
 }
 
@@ -138,7 +140,7 @@ export function gridDist(xz) {
 }
 
 // 1 inside a farmyard lot (crops keep out), GPU twin of yardOfCpu
-const yardFn = Fn(({ xz, seed, dens }) => {
+const yardFn = Fn(({ xz, seed, dens, vz, vw, von, vd, vf, rx, ron }) => {
   const qi = int(floor(xz.x.div(Q))), qj = int(floor(xz.y.div(Q)));
   const s = seed.add(SALT + 101);
   const h = float(hash2Node(s, qi, qj)).div(U32);
@@ -149,9 +151,13 @@ const yardFn = Fn(({ xz, seed, dens }) => {
   const ix = select(east, float(Q - INSET).sub(lx), lx.sub(INSET)); // meters into the lot from its outer corner
   const iz = select(north, float(Q - INSET).sub(lz), lz.sub(INSET));
   const inside = ix.greaterThan(-8).and(ix.lessThan(YARD)).and(iz.greaterThan(-8)).and(iz.lessThan(YARD));
-  return select(hero.not().and(h.lessThan(dens)).and(inside), float(1), float(0));
-}, { xz: 'vec2', seed: 'int', dens: 'float', return: 'float' });
-export function yardAt(u, xz) { return yardFn({ xz: vec2(xz), seed: int(u.seed), dens: u.farmDensity }); }
+  const lotC = vec2(select(east, float(Q - INSET - YARD / 2), float(INSET + YARD / 2)).add(float(qi).mul(Q)),
+    select(north, float(Q - INSET - YARD / 2), float(INSET + YARD / 2)).add(float(qj).mul(Q)));
+  const vu = { valleyZ: vz, valleyWidth: vw, valley: von, valleyDepth: vd, valleyFloor: vf, roadX: rx, road: ron };
+  const clear = valleyClear(vu, lotC, 150).and(roadCouleeClear(vu, lotC, 120));
+  return select(hero.not().and(h.lessThan(dens)).and(inside).and(clear), float(1), float(0));
+}, { xz: 'vec2', seed: 'int', dens: 'float', vz: 'float', vw: 'float', von: 'float', vd: 'float', vf: 'float', rx: 'float', ron: 'float', return: 'float' });
+export function yardAt(u, xz) { return yardFn({ xz: vec2(xz), seed: int(u.seed), dens: u.farmDensity, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, vd: u.valleyDepth, vf: u.valleyFloor, rx: u.roadX, ron: u.road }); }
 
 // Sprayer wheel tracks (landcover research lane 1: tram lines follow the sprayer's wheels; booms 80-120 ft, UNVERIFIED;
 // a grower example with 10 ft wheel spacing, SNIPPET): pairs of tracks BOOM m apart, GAUGE m between the wheels, running
@@ -177,10 +183,12 @@ export function valleyCoverAt(u, xz) {
 }
 
 // { crop (0 = canola), edge (m to the nearest field edge), id (0..1 per field) }
-export function fieldAt(u, xz) {
+// cover: false skips the valley-wall override (the far canopy's fragment blends its own smooth cover masks instead,
+// and the per-pixel valley evaluation cost ~0.9 ms at 5120x1440)
+export function fieldAt(u, xz, { cover = true } = {}) {
   const f = fieldFn({
     xz: vec2(xz), seed: int(u.seed), mixAmt: u.cropMix, vp: vec4(u.valleyZ, u.valleyDepth, u.valleyWidth, u.valleyFloor),
-    vOn: u.valley, roadCx: roadCenterX(u, vec2(xz).y), roadOn: u.road,
+    vOn: cover ? u.valley : float(0), roadCx: roadCenterX(u, vec2(xz).y), roadOn: u.road,
   });
   const ns = step(4, f.w);
   return { crop: f.x, edge: f.y, id: f.z, hay: f.w.sub(ns.mul(4)), ns };

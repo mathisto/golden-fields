@@ -74,6 +74,22 @@ export function valleyCpu(p, x, z, roadCx) {
 // the lake surface (absolute)
 export function lakeLevelCpu(p) { return -p.valleyDepth + 0.6; }
 
+// The valley band: meters from the centerline (no coulees, no road ramp), for placement rules that only need to
+// keep things out of the valley (yards, sloughs, bluffs, turbines). 1e9 with the valley off.
+export function valleyBandCpu(p, x, z) {
+  if (!(p.valley > 0.5)) return 1e9;
+  const zp = A1 * K1 * Math.cos(K1 * x + P1) + A2 * K2 * Math.cos(K2 * x + P2);
+  return Math.abs(z - valleyZcCpu(p, x)) / Math.sqrt(1 + zp * zp);
+}
+// beyond this band distance a site is clear of the valley (rim plus a margin)
+export function valleyClearCpu(p, x, z, margin = 120) { return valleyBandCpu(p, x, z) > p.valleyWidth / 2 + margin; }
+// clear of the road coulee too: the ramp reaches (1.2 D / GRADE) beyond the floor along the highway corridor
+export function roadCouleeClearCpu(p, x, z, margin = 120) {
+  if (!(p.valley > 0.5) || !(p.road > 0.5)) return true;
+  const reach = p.valleyFloor / 2 + (1.2 * p.valleyDepth) / GRADE + 50;
+  return valleyBandCpu(p, x, z) > reach || Math.abs(x - p.roadX) > ROAD_HALF + ROAD_SIDE + 30 + margin;
+}
+
 // ---------- GPU twin ----------
 // vec4(P, floorY, d, lake); vp = (Z0, depth, width, floor), on = valley on, roadCx, roadOn
 const valleyFn = Fn(({ xz, seed, vp, on, roadCx, roadOn }) => {
@@ -121,6 +137,23 @@ const valleyFn = Fn(({ xz, seed, vp, on, roadCx, roadOn }) => {
 function step01(x) { return select(x.greaterThan(0.5), float(1), float(0)); }
 
 // u: the uniforms, or any object with the same fields as nodes (the ground Fn passes its parameters)
+// GPU twin of valleyBandCpu; u: the uniforms or an object of nodes with the same fields
+export function valleyClear(u, xz, margin = 120) {
+  const p = vec2(xz);
+  const zc = float(u.valleyZ).add(sin(p.x.mul(K1).add(P1)).mul(A1)).add(sin(p.x.mul(K2).add(P2)).mul(A2));
+  const zp = cos(p.x.mul(K1).add(P1)).mul(A1 * K1).add(cos(p.x.mul(K2).add(P2)).mul(A2 * K2));
+  const band = abs(p.y.sub(zc)).div(sqrt(zp.mul(zp).add(1)));
+  return band.greaterThan(float(u.valleyWidth).mul(0.5).add(margin)).or(float(u.valley).lessThan(0.5));
+}
+export function roadCouleeClear(u, xz, margin = 120) {
+  const p = vec2(xz);
+  const zc = float(u.valleyZ).add(sin(p.x.mul(K1).add(P1)).mul(A1)).add(sin(p.x.mul(K2).add(P2)).mul(A2));
+  const zp = cos(p.x.mul(K1).add(P1)).mul(A1 * K1).add(cos(p.x.mul(K2).add(P2)).mul(A2 * K2));
+  const band = abs(p.y.sub(zc)).div(sqrt(zp.mul(zp).add(1)));
+  const reach = float(u.valleyFloor).mul(0.5).add(float(u.valleyDepth).mul(1.2 / GRADE)).add(50);
+  return band.greaterThan(reach).or(abs(p.x.sub(u.roadX)).greaterThan(ROAD_HALF + ROAD_SIDE + 30 + margin))
+    .or(float(u.valley).lessThan(0.5)).or(float(u.road).lessThan(0.5));
+}
 export function valleyAt(u, xz, roadCx) {
   const v = valleyFn({
     xz: vec2(xz), seed: int(u.seed), vp: vec4(u.valleyZ, u.valleyDepth, u.valleyWidth, u.valleyFloor), on: float(u.valley),
