@@ -1,0 +1,172 @@
+// window.fields: the agent's handle on the app. Everything is drivable from one javascript_tool call, e.g.
+//   await fields.shot('g1-base', { golden: 'G1', set: { goldCoverage: 0.6 }, t: 0 })
+// returns the metrics and the path of the PNG + JSON it wrote under .scratch/shots/.
+import * as THREE from 'three/webgpu';
+import { color } from 'three/tsl';
+import { GOLDEN, applyCamera } from './cameras.js';
+import { goldStats, photoMetric } from './metric.js';
+import { capture, sha256, upload } from './shot.js';
+import { palette } from './palette.js';
+
+export const SHOT_SIZES = { half: [2560, 720], full: [5120, 1440], small: [1280, 360] };
+
+export function createBridge(app) {
+  const { state, renderer } = app;
+
+  function set(params = {}) {
+    for (const [k, v] of Object.entries(params)) {
+      if (!(k in state.params)) throw new Error(`unknown param "${k}". Known: ${Object.keys(state.params).join(', ')}`);
+      state.params[k] = Number(v);
+    }
+    app.changed();
+    return { ...state.params };
+  }
+
+  function camera(id) {
+    if (typeof id === 'string') app.setGolden(id);
+    else if (id) { Object.assign(state.cam, id); state.golden = null; app.changed(); }
+    return { golden: state.golden, cam: { ...state.cam } };
+  }
+
+  function time(t, { play } = {}) {
+    if (t !== undefined) state.t = Number(t);
+    if (play !== undefined) state.playing = !!play;
+    app.changed();
+    return state.t;
+  }
+
+  async function measure({ size = 'half', box } = {}) {
+    const [w, h] = Array.isArray(size) ? size : SHOT_SIZES[size];
+    const cam = new THREE.PerspectiveCamera();
+    applyCamera(cam, state.cam, state.params, w / h);
+    cam.near = 0.1; cam.far = 20000; cam.updateProjectionMatrix();
+    app.world.apply(state.params, state.t);
+    app.world.follow(cam);
+    const t0 = performance.now();
+    const px = await capture(renderer, app.world.scene, cam, w, h);
+    const captureMs = performance.now() - t0;
+    const t1 = performance.now();
+    const full = goldStats(px, w, h);
+    const lower = goldStats(px, w, h, [0, 0.5, 1, 1]);
+    const custom = box ? goldStats(px, w, h, box) : undefined;
+    const metricMs = performance.now() - t1;
+    const t2 = performance.now();
+    const pixelSha256 = await sha256(px);
+    const hashMs = performance.now() - t2;
+    return {
+      px, w, h,
+      m: {
+        t: state.t, golden: state.golden, cam: { ...state.cam }, params: { ...state.params }, size: [w, h],
+        gold: {
+          share: +full.share.toFixed(5), lumaMean: +full.goldLumaMean.toFixed(5),
+          lowerHalfShare: +lower.share.toFixed(5), lowerHalfLumaMean: +lower.goldLumaMean.toFixed(5),
+          ...(custom && { box, boxShare: +custom.share.toFixed(5), boxLumaMean: +custom.goldLumaMean.toFixed(5) }),
+        },
+        frame: { ...app.frameStats() },
+        ms: { capture: +captureMs.toFixed(1), metric: +metricMs.toFixed(1), hash: +hashMs.toFixed(1) },
+        pixelSha256,
+      },
+    };
+  }
+
+  async function prep(opts) {
+    if (opts.golden) camera(opts.golden);
+    if (opts.cam) camera(opts.cam);
+    if (opts.set) set(opts.set);
+    if (opts.t !== undefined) time(opts.t);
+  }
+
+  // metrics(): numbers only, nothing written.
+  async function metrics(opts = {}) {
+    await prep(opts);
+    return (await measure(opts)).m;
+  }
+
+  // shot(name): render at 32:9, write .scratch/shots/<name>.png + .json, return metrics + file info.
+  async function shot(name = 'shot', opts = {}) {
+    await prep(opts);
+    const { px, w, h, m } = await measure(opts);
+    m.name = name;
+    m.adapter = app.adapterInfo.description || app.adapterInfo.architecture;
+    const t = performance.now();
+    m.file = await upload(name, m, px);
+    m.ms.upload = +(performance.now() - t).toFixed(1);
+    return m;
+  }
+
+  // S1: same shot twice, return both hashes (call again after a reload and compare).
+  async function determinism(name = 's1', opts = { golden: 'G1' }) {
+    const a = await shot(`${name}-a`, opts);
+    const b = await shot(`${name}-b`, opts);
+    return { a: a.pixelSha256, b: b.pixelSha256, identical: a.pixelSha256 === b.pixelSha256, pngA: a.file.pngSha256, pngB: b.file.pngSha256 };
+  }
+
+  // S14 color accuracy: unlit swatches of known sRGB colors through the shot path, and through the visible
+  // canvas (drawImage of the WebGPU canvas in the same task). Both must return the exact sRGB bytes.
+  async function calibrate() {
+    const swatches = [0x000000, 0xffffff, 0x808080, 0x404040, 0xc0c0c0, 0xff0000, 0x00ff00, 0x0000ff,
+      palette.canolaGold, palette.canolaGap, palette.ditchGreen, palette.pasture, palette.asphalt, palette.cloudBase];
+    const scene = new THREE.Scene();
+    const n = swatches.length;
+    swatches.forEach((hex, i) => {
+      const m = new THREE.MeshBasicNodeMaterial();
+      m.colorNode = color(hex);
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m);
+      q.position.set(i + 0.5, 0.5, 0);
+      scene.add(q);
+    });
+    const cam = new THREE.OrthographicCamera(0, n, 1, 0, -1, 1);
+    const W = n * 16, H = 16;
+    const px = await capture(renderer, scene, cam, W, H);
+    const read = (buf, w, x, y) => { const i = (y * w + x) * 4; return (buf[i] << 16) | (buf[i + 1] << 8) | buf[i + 2]; };
+    const hex = (v) => `#${v.toString(16).padStart(6, '0')}`;
+    const shotRows = swatches.map((s, i) => {
+      const got = read(px, W, i * 16 + 8, 8);
+      const d = Math.max(...[16, 8, 0].map((b) => Math.abs(((got >> b) & 255) - ((s >> b) & 255))));
+      return { want: hex(s), got: hex(got), maxDiff: d };
+    });
+    // visible canvas path
+    const canvas = renderer.domElement;
+    renderer.setRenderTarget(null);
+    renderer.render(scene, cam);
+    const c2 = new OffscreenCanvas(canvas.width, canvas.height);
+    const ctx = c2.getContext('2d', { colorSpace: 'srgb', willReadFrequently: true });
+    ctx.drawImage(canvas, 0, 0);
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    const canvasRows = swatches.map((s, i) => {
+      const x = Math.floor(((i + 0.5) / n) * canvas.width), y = Math.floor(canvas.height / 2);
+      const got = read(img, canvas.width, x, y);
+      const d = Math.max(...[16, 8, 0].map((b) => Math.abs(((got >> b) & 255) - ((s >> b) & 255))));
+      return { want: hex(s), got: hex(got), maxDiff: d };
+    });
+    scene.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+    app.requestRender();
+    return {
+      shotMaxDiff: Math.max(...shotRows.map((r) => r.maxDiff)),
+      canvasMaxDiff: Math.max(...canvasRows.map((r) => r.maxDiff)),
+      canvasFormat: navigator.gpu.getPreferredCanvasFormat(),
+      shotRows, canvasRows,
+    };
+  }
+
+  function render() { app.renderNow(); return app.frameStats(); }
+
+  return {
+    state, goldens: GOLDEN, adapter: app.adapterInfo,
+    set, camera, time, render, metrics, shot, determinism, calibrate,
+    photos: photoMetric,
+    status: () => ({ hmr: app.hmr, frame: app.frameStats(), golden: state.golden, t: state.t, cam: { ...state.cam } }),
+    step: (dt = 1 / 60) => app.step(dt),
+    help: () => `fields bridge:
+  set({param: value})        params: ${Object.keys(state.params).join(', ')}
+  camera('G1'..'G4' | {x,z,h,yaw,pitch})
+  time(t, {play})            deterministic clock; step(dt)
+  render()                   one frame on the canvas, returns frame stats
+  await metrics(opts)        gold share + frame time, no files
+  await shot(name, opts)     PNG + JSON to .scratch/shots/; opts: {golden, cam, set, t, size: 'half'|'full'|'small'|[w,h], box:[x0,y0,x1,y1]}
+  await photos()             pixel metric on reference/drive crops
+  await calibrate()          S14 color-accuracy swatches
+  await determinism(name)    S1 same shot twice
+  await status()             hot-reload count and ms, frame stats`,
+  };
+}

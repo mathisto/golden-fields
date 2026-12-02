@@ -1,0 +1,211 @@
+# Inspiration log
+
+Every link Matt drops in chat goes here, newest first, after it has been looked at (watched or read, not just
+titled). Each entry gets a date, the link, tags for which system it feeds, and a short takeaway in our own words.
+Tags: `grass` `wind` `terrain` `water` `caves` `trees` `roads` `structures` `sky` `light` `texture` `workflow` `look`.
+
+Shorts and music-only videos have no transcript; those entries say "read from title and description" when the
+frames were not inspected.
+
+When an entry turns into real research or a decision, link it from the topic's folder under `docs/research/`.
+
+---
+
+## 2026-12-01 — "Three.js Particle-Based Fluids" (Dan Greenheck, 2026-09-28)
+
+<https://www.youtube.com/watch?v=LF8G4DJAgV0> · demo <https://dgreenheck.github.io/threejs-particle-fluids/> ·
+source <https://github.com/dgreenheck/threejs-particle-fluids> · `water` · read from description
+
+- Open-source particle fluid simulation in three.js. Candidate prior art for water at the hydrology milestone
+  (puddles, prairie potholes, ditch runoff after rain). Check its license before reading closely.
+
+## 2026-12-01 — "I Built an Interactive 3D Buddha & Bodhi Tree in ONE HTML File" (The Aparajita Group, 2026-11-16)
+
+<https://www.youtube.com/watch?v=OG9Ol7hpN3g> · `trees` `sky` · read from description
+
+- A ~23 KB single HTML file: procedural tree with 750 instanced leaves (lathe, tube and sphere geometry), lanterns,
+  lotuses, and a GLSL sky you can scrub from night to golden dawn. Paid template; the takeaway is how little code a
+  convincing small scene needs, and the time-of-day sky as one shader.
+
+## 2026-12-01 — "Add an Interactive 3D Model to Your Website" (Dan Greenheck, 2023-06-24)
+
+<https://www.youtube.com/watch?v=aOQuuotM-Ww> · `workflow` · read from description
+
+- A beginner tutorial on loading a downloaded glTF model (a Sketchfab Millennium Falcon). The asset-import route we
+  are deliberately not taking; low priority.
+
+## 2026-12-01 — "Optimizing a Procedural Cyberpunk City in Three.js" (Simone Andreotti, 2026-07-16, short)
+
+<https://www.youtube.com/shorts/dv_31S6hkdc> · sandbox <https://lab.simone-dev.com> · `structures` · read from
+description
+
+- A whole city generated on the fly from asset-free code, with improved building generation, physical streetlights
+  and big rendering optimizations. Reference for towns along the highway (Moose Jaw, Regina) much later.
+
+## 2026-12-01 — "This Ink Painting Is a 3D Game" (Trân Nguyễn, 2026-12-01, short)
+
+<https://www.youtube.com/shorts/sDU7r8JfKCg> · `look` `sky` · read from description
+
+- A live three.js scene turned into an ink-wash painting by **one full-screen shader**: noise brush streaks on the
+  cliffs, ink lines wherever the depth buffer jumps (edge detection), every color drained except red, low-pooling
+  distance mist, then paper fibers and a vignette. The 36 stone pillars are generated from noise, with no textures.
+- Takeaway for `docs/STYLE.md`: proof that the final look can live in a single grade/post pass over an otherwise
+  neutral world. That is how we keep "photographic vs painterly vs stylized" reversible. Also worth stealing:
+  mist that pools low, for prairie mornings and river valleys.
+
+## 2026-12-01 — img2threejs: photo of an object → code-only three.js model (two videos + repo)
+
+<https://www.youtube.com/watch?v=PxEK-k6Efi0> (DesignCourse demo, 2026-07-21) ·
+<https://www.youtube.com/watch?v=Nyj1AOQEdz8> (auto-generated repo podcast, 2026-08-18) · repo
+<https://github.com/hoainho/img2threejs> (Apache-2.0, ~22k stars, v2.0.1, pushed 2026-12-01; README read) ·
+gallery <https://img2threejs.io/> · `structures` `workflow` `look`
+
+- An agent skill (works under Claude Code) that takes one reference image and writes a TypeScript `THREE.Group`
+  factory that rebuilds the object from primitives, procedural shaders and generated geometry: no meshes, no
+  downloads. Output is code with pivots, sockets and colliders, ready to animate. Matt's reaction: "HOLY SHIT".
+- **How it works is the part to steal for our own harness:** staged build passes (blockout, structure, form,
+  material, surface, lighting, interaction, optimization), each rendered from controlled cameras and
+  vision-reviewed against the reference, self-correcting until gates pass. Deterministic Python scripts do the
+  validation and gating; model tokens go only to visual judgment and code. Same shape as our golden-view loop.
+- **Where it fits fields:** man-made props from Matt's photos (the air seeder in `reference/drive/3.webp`, grain
+  elevators, road signs, power poles). Caveat: it rebuilds *one* object; our world wants *families* (every elevator
+  a little different), so a reconstruction would be the starting point that we then parameterize by seed.
+- Before installing: security check per the tool-belt rule (it runs `npx` and Python scripts), and decide it at the
+  props milestone, not now.
+
+## 2026-12-01 — "Zooming past 100km mountains build in Three.js + webgpu" (KennyCreates, 2025-08-14)
+
+<https://www.youtube.com/watch?v=yf-iwefyCNI> · `terrain` · read from title and description
+
+- Fly-through of 100 km-scale mountains from "a quadtree, two textures, and a fly camera" in three.js WebGPU.
+- Takeaway: a **quadtree** is the standard way to stream huge terrain: the ground is split into squares that
+  subdivide near the camera and merge far away. Our prairie drive is long, so terrain needs this; note it for the
+  terrain milestone. A drive across a province is a 100 km problem.
+
+## 2026-12-01 — "Procedurally Generating Planets with Three.js" (Dan Greenheck, 2023-12-10)
+
+<https://www.youtube.com/watch?v=SA1JQORFPlI> · demo <https://dgreenheck.github.io/threejs-procedural-planets/> ·
+source <https://github.com/dgreenheck/threejs-procedural-planets> · `terrain` · read from description
+
+- Open-source planet generator (noise-layered terrain on a sphere). Planet scale is not our plan; useful mainly as
+  readable reference for layered-noise terrain.
+
+## 2026-12-01 — "I Suck At Art So I Made An Open Source Procedural Tree Generator" (Dan Greenheck, 2024-07-18)
+
+<https://www.youtube.com/watch?v=8zMbJmuwEUc> · demo <https://dgreenheck.github.io/tree-js/> · source
+<https://github.com/dgreenheck/tree-js> · `trees` · read from description; 19-minute video with captions
+
+- EZ-Tree: an open-source procedural tree generator for three.js, the same one used in the Grassworks forest demo.
+  Greenheck also wrote the WebGPU/TSL Claude skill noted in `04-code.md` and runs Three.js Roadmap.
+- **To do when trees start:** read the full transcript and the source (check its license), and treat it as the
+  main prior art for shelterbelt and aspen generation.
+
+## 2026-12-01 — "This Forest Has Zero 3D Models" (Trân Nguyễn, 2026-11-27, short)
+
+<https://www.youtube.com/shorts/G1J2fo84JfA> · `trees` · read from description
+
+- Spruces from code: a tapered tube for the trunk, branches in rings rotated by the golden angle (137.5 degrees),
+  instanced so ten trees cost six draw calls.
+- Takeaway: the golden angle is how real plants space leaves and branches (phyllotaxis). Use it for canola's
+  branching and flower spiral too, not only trees.
+
+## 2026-12-01 — "How to create leaves in Three.js" (Bruno Simon, 2025-01-17, short)
+
+<https://www.youtube.com/shorts/sgIv5nlIjGk> · `trees` `texture` · read from title and description
+
+- Leaves in TSL from the author of Three.js Journey. **To do when trees start:** watch it frame by frame.
+
+## 2026-12-01 — "Procedural Generation in Threejs - trees, rocks, stones, grass and terrain" (Lambda Games, 2026-04-19)
+
+<https://www.youtube.com/watch?v=Zg81murknG0> · `trees` `terrain` `texture` · read from title and description
+
+- In-house three.js tools that generate trees, rocks, stones, grass, flowers, textures and terrain for a browser
+  game. Same ambition as ours; no detail in the description. Worth a frame-by-frame look for rocks and textures.
+
+## 2026-12-01 — "Building a Real-Time Woodland Stream in Three.js" (Alex Vainshtein, 2026-11-16)
+
+<https://www.youtube.com/watch?v=HMLfLwvJg4c> · `water` `look` · read from title and description
+
+- A custom three.js environment engine: camera path down a trail to a waterfall, with rocks, riverbanks, vegetation
+  and lighting in the browser. A quality bar for water and riverbanks when hydrology comes.
+
+## 2026-12-01 — "Procedural Planet Generation (WebGL)" (Sergii Filiuk Dev, 2025-03-12)
+
+<https://www.youtube.com/watch?v=uONT7vek3Yo> · `terrain` · read from title and description (no detail given)
+
+- A procedural planet demo. Planet-scale is not our plan (we are a flat-ish prairie), so this is low priority.
+
+## 2026-12-01 — Three.js Grassworks, three more videos (Muhammad Bilal Khan, Oct 2026)
+
+<https://www.youtube.com/watch?v=3Q9x-51x_OE> (v1.1.0) · <https://www.youtube.com/watch?v=KOwpj7d-R_M> (color
+maps preview) · <https://www.youtube.com/watch?v=ywhGEeOQwvA> (forest demo) · `grass` · read from descriptions
+
+- Five Grassworks videos in the log now, so it is clearly the most visible three.js grass system. It is paid and
+  closed source, so we study its feature list rather than its code. Its v1.1.0 fixes read as a checklist of the hard
+  parts: smooth LOD transitions with less popping, billboard grass in the far field, and recovery after trampling.
+- The forest demo mixes procedural grass with EZ-Tree trees and a downloaded Sketchfab house: a good look, but not
+  all from code.
+
+## 2026-12-01 — "Build a playable Three.js game with GPT-6 Astra on PixVerse" (PixVerse, 2026-09-18, short)
+
+<https://www.youtube.com/shorts/YZYXBSjHzec> · `workflow` · read from description
+
+- The scene and character were made by an image/video generation model, then wrapped in a three.js game. This is
+  the opposite of our approach (generated assets, not code), useful as a contrast.
+
+## 2026-12-01 — "This Castle Builds Itself" (Wawa Sensei, 2026-11-21, short)
+
+<https://www.youtube.com/shorts/DXXD4lLsNzM> · `structures` `workflow` · read from title and description; the
+short has no transcript
+
+- Every castle is different, generated by wave function collapse (WFC) in three.js. The full video is "The Algorithm
+  That Generates Infinite Worlds" on the same channel; worth reading if we use WFC.
+- WFC assembles a structure from tiles, each tile allowed only beside compatible neighbors. It fits the *built* world
+  later: farmsteads, towns, grain-elevator sites, fence and shelterbelt layouts. Watch-out for our rules: WFC is
+  usually fed hand-made tile meshes; our tiles would have to be generated too.
+
+## 2026-12-01 — "Three.js world from code: a tiny Paris builds in eight stages" (xar, 2026-11-06, short)
+
+<https://www.youtube.com/shorts/d9oKbhAnfRM> · live demo <https://globetrot.mulualem.com> · `workflow` `terrain`
+`roads` · read from title and description
+
+- A no-modeling three.js world (React Three Fiber, WebGPU with a WebGL2 fallback) whose generator runs in eight
+  ordered stages: height field, terrain, roads, parcels, buildings, props, vegetation, water. AI agents wrote the
+  scripts; the author directed and judged every result. That is our working model exactly.
+- Takeaway for us: an explicit, ordered **generation pipeline** where each stage reads the fields the earlier
+  stages wrote. For the prairie: height, hydrology, survey grid and roads, field parcels (crop per square-mile
+  section), shelterbelts and farmsteads, then plants. Their water comes last; ours should come early, since
+  moisture decides what grows.
+- The Eiffel truss was grown by a Blender script. Code, but it produces a stored mesh; we prefer generating at
+  runtime.
+
+## 2026-12-01 — "GPT-6 Astra + Three.js Creates 3D Trains with Code" (CodeWithRameshAI, 2026-09-11, short)
+
+<https://www.youtube.com/shorts/3b2ALzycwDk> · `structures` · read from title and description
+
+- Trains built at runtime from dimensions and cross-section profiles (profile-based modeling), with code-driven
+  wheel animation and explode/reassemble effects.
+- Takeaway: **profiles swept along paths** are the cheap way to make man-made objects from code. The same idea
+  builds our road (a cross-section swept along the road curve), rails, fences, and grain-elevator walls. Prairie
+  railways run beside the highway; a passing grain train would sell the place.
+
+## 2026-12-01 — "Three.js Grassworks v1.2.0 | Color Maps and More" (Muhammad Bilal Khan, 2026-10-28)
+
+<https://www.youtube.com/watch?v=PDGQAODcI30> · `grass` `texture` · read from description (32 s, no speech)
+
+- The paid three.js grass system (already in research lane 4, `04-code.md`) adds color maps: grass color varies
+  across the world, with an in-scene painting tool and texture export.
+- Takeaway: a color map is the right idea, but for us it is a **generated field**, not a painted texture: color from
+  moisture, soil, crop type, bloom stage and per-clump hash. Same output, no painting.
+
+## 2026-12-01 — "AI Just Changed Everything in Three.js" (Nikandr Surkov, 2026-11-28)
+
+<https://www.youtube.com/watch?v=NH2pyPoNbG8> · `workflow` `look`
+
+- A survey of ~800 three.js posts since Oct 10, 2026. Many no-asset, code-only worlds built with Claude: Leon Lin's
+  ancient Greek city (prompt reportedly public), Chetaslua's world (~12 hours), Blendi's painterly world of ~1.5M
+  brush strokes at ~200 fps (Fable 5.2, under an hour).
+- Why three.js suits an agent: the world is just text; write, open in a browser, look, fix. No engine install.
+- The catch that matters for us: the standout pieces were hours or days of a person steering, not one prompt.
+  That is our plan: a tight loop with Matt's eye on it.
+- Follow-up: lane 3 of the grass/wind research is tracking down those builds' prompts and techniques.

@@ -1,0 +1,106 @@
+// Placeholder world for M0: a seeded rolling heightfield, a flat gold-to-green test material, a sky dome.
+// No canola. Every parameter is a uniform, including seed and terrain shape, so panel drags never recompile or
+// rebuild geometry.
+import * as THREE from 'three/webgpu';
+import {
+  uniform, positionLocal, positionWorld, cameraPosition, vec2, vec3, float, int, mix, clamp, dot, varying,
+  normalize, sin, exp, max, abs, pow, smoothstep, floor, length, hash, color, Fn,
+} from 'three/tsl';
+import { unitHeightNode } from './noise-gpu.js';
+import { palette } from './palette.js';
+
+const SIZE = 8000; // m
+const SEGS = 800; // 10 m quads
+
+// A flat grid; height is computed on the GPU (noise-gpu.js), so nothing here depends on the seed and the grid is
+// built once per page, not per hot reload.
+function flatGrid() {
+  if (window.__fieldsGrid) return window.__fieldsGrid;
+  const g = new THREE.PlaneGeometry(SIZE, SIZE, SEGS, SEGS);
+  g.rotateX(-Math.PI / 2);
+  g.deleteAttribute('normal');
+  g.deleteAttribute('uv');
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), SIZE);
+  return (window.__fieldsGrid = g);
+}
+
+export function createWorld(params) {
+  const scene = new THREE.Scene();
+  const u = {};
+  for (const [k, v] of Object.entries(params)) u[k] = uniform(v);
+  u.time = uniform(0);
+  u.sunDir = uniform(new THREE.Vector3(0, 1, 0));
+  u.windVec = uniform(new THREE.Vector2(1, 0));
+
+  const gold = color(palette.canolaGold);
+  const green = color(palette.ditchGreen);
+  const horizon = color(palette.skyHorizon);
+  const zenith = color(palette.skyZenith);
+
+  // --- terrain ---
+  const mat = new THREE.MeshBasicNodeMaterial();
+  // height and normal from the GPU height field, per vertex (central differences, 1 m)
+  const seedI = int(u.seed);
+  const H = (xz) => unitHeightNode(seedI, u.hillWavelength, xz).mul(u.hillAmp);
+  const pxz = positionLocal.xz;
+  mat.positionNode = vec3(pxz.x, H(pxz), pxz.y);
+  const e = 1.0;
+  const dhdx = H(pxz.add(vec2(e, 0))).sub(H(pxz.sub(vec2(e, 0)))).div(2 * e);
+  const dhdz = H(pxz.add(vec2(0, e))).sub(H(pxz.sub(vec2(0, e)))).div(2 * e);
+  const vN = varying(normalize(vec3(dhdx.negate(), 1, dhdz.negate())));
+  mat.colorNode = Fn(() => {
+    const N = normalize(vN);
+    const toCam = cameraPosition.sub(positionWorld);
+    const dist = length(toCam);
+    const V = toCam.div(dist);
+    // crude stand-in for the view-angle gold effect: grazing views see more gold
+    const grazing = float(1).sub(abs(dot(V, N)));
+    const xz = positionWorld.xz;
+    const phase = dot(xz, u.windVec).sub(u.gustSpeed.mul(u.time)).mul((2 * Math.PI)).div(u.gustWavelength);
+    const coverage = clamp(u.goldCoverage.add(u.grazingGain.mul(grazing.sub(0.5))).add(u.gustAmp.mul(sin(phase))), 0, 1);
+    // world-space 0.3 m cells, each gold or gap; the edge widens with distance so far cells blend instead of alias
+    const cell = floor(xz.div(0.3));
+    const hv = hash(int(cell.x).mul(73856093).bitXor(int(cell.y).mul(19349663)).add(int(u.seed).mul(83492791)));
+    const w = clamp(dist.mul(0.002), 0.02, 0.5);
+    const sel = smoothstep(hv.sub(w), hv.add(w), coverage);
+    const base = mix(green, gold, sel);
+    const lambert = max(dot(N, u.sunDir), 0);
+    const lit = mix(float(1), lambert.mul(0.75).add(0.45), u.lighting);
+    const c = base.mul(lit).mul(u.exposure);
+    const fog = float(1).sub(exp(dist.mul(u.fogDensity).negate()));
+    return mix(c, horizon, fog);
+  })();
+  const terrain = new THREE.Mesh(flatGrid(), mat);
+  terrain.frustumCulled = false;
+  scene.add(terrain);
+
+  // --- sky dome, follows the camera ---
+  const skyMat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false });
+  skyMat.colorNode = Fn(() => {
+    const y = clamp(normalize(positionLocal).y, 0, 1);
+    return mix(horizon, zenith, pow(y, 0.45));
+  })();
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(15000, 48, 24), skyMat);
+  sky.renderOrder = -1;
+  sky.frustumCulled = false;
+  scene.add(sky);
+
+  function apply(p, t) {
+    for (const k of Object.keys(p)) if (u[k]) u[k].value = p[k];
+    u.time.value = t;
+    const el = (p.sunElevation * Math.PI) / 180, az = (p.sunAzimuth * Math.PI) / 180;
+    u.sunDir.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
+    const wd = (p.windDir * Math.PI) / 180;
+    u.windVec.value.set(Math.sin(wd), Math.cos(wd));
+  }
+
+  function follow(camera) {
+    sky.position.copy(camera.position);
+  }
+
+  function dispose() {
+    mat.dispose(); sky.geometry.dispose(); skyMat.dispose();
+  }
+
+  return { scene, apply, follow, dispose };
+}

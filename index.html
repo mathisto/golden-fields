@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>fields</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0c0d0c; overflow: hidden; color: #e8e4d0;
+        font: 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; }
+      #stage { position: absolute; inset: 0; display: grid; place-items: center; }
+      #stage canvas { display: block; outline: none; touch-action: none; }
+      #hud { position: absolute; left: 8px; top: 8px; padding: 4px 8px; background: rgb(0 0 0 / 0.55);
+        border-radius: 4px; white-space: pre; pointer-events: none; z-index: 2; }
+      #fatal { position: absolute; inset: 0; display: none; place-items: center; z-index: 10; background: #1a0d0b; }
+      #fatal div { max-width: 640px; padding: 24px; font-size: 15px; line-height: 1.5; white-space: pre-wrap; }
+      #fatal h1 { font-size: 20px; margin: 0 0 12px; color: #ffb4a0; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div id="hud"></div>
+    <div id="fatal"><div><h1>fields needs WebGPU</h1><span id="fatal-msg"></span></div></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

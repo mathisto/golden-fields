@@ -1,0 +1,113 @@
+# The iteration harness (M0)
+
+Built 2026-12-01. The loop every later system is built in: edit, hot reload, look, measure, compare.
+
+## Run it
+
+```powershell
+npm install
+npm run dev
+```
+
+Then open <http://localhost:5199>. In the Claude desktop app, `preview_start` with the name `fields` (from
+`.claude/launch.json`) opens it in the built-in browser pane.
+
+Stack, pinned: three.js 0.187.0 (r187, `WebGPURenderer` + TSL), Vite 8.4.1, lil-gui 0.21.0, pngjs 7.0.0 (dev
+server only). `npm audit`: 0 vulnerabilities on 2026-12-01.
+
+## What is where
+
+| File | Job |
+| --- | --- |
+| `src/state.js` | The only state: seed, params, camera, time. Lives on `window` (survives hot reload) and in the URL (survives reload). |
+| `src/gpu.js` | Adapter, raised `requiredLimits`, renderer. Created once per page. Fails loudly unless the backend is WebGPU on a real GPU. |
+| `src/main.js` | Boot, loop, free camera, HUD. Self-accepts HMR: an edit anywhere under `src/` rebuilds the scene on the same device and state. |
+| `src/world.js` | Placeholder world: GPU heightfield, gold-to-green test material, sky dome. Every param is a uniform. |
+| `src/noise.js`, `src/noise-gpu.js` | The terrain height field, as CPU and GPU twins (same integer hash, bit for bit). Change both together. |
+| `src/cameras.js` | Golden cameras G1-G4. |
+| `src/metric.js` | The bright-yellow pixel metric and the reference-photo crops. |
+| `src/shot.js` | Offscreen 32:9 capture through the same output transform as the canvas; upload to the dev server. |
+| `src/bridge.js` | `window.fields`, the agent's handle. |
+| `src/panel.js` | lil-gui panel. |
+| `vite.config.js` | Dev server plus `POST /__fields/shot`, which writes `.scratch/shots/<name>.png` and `.json`. |
+
+## The bridge
+
+Every call goes through one stable `window.fields` proxy that waits for any pending hot update, so an edit followed
+straight away by a shot never measures the old code. All methods are async through the proxy: always `await`.
+
+```js
+await fields.shot('g1-base', { golden: 'G1', set: { goldCoverage: 0.6 }, t: 0 })  // PNG + JSON + numbers back
+await fields.metrics({ golden: 'G2', size: 'small', box: [0, 0.5, 1, 1] })           // numbers only, nothing written
+await fields.set({ hillAmp: 8 }); await fields.camera('G3'); await fields.time(12.5)
+await fields.photos()        // pixel metric on the reference crops
+await fields.calibrate()     // S14 color check
+await fields.determinism()   // S1: same shot twice, hashes
+await fields.status()        // last hot-reload time, frame stats
+await fields.help()
+```
+
+Shot sizes: `half` 2560x720 (default), `full` 5120x1440, `small` 1280x360, or `[w, h]`. Metrics returned: gold share
+and mean gold luminance for the whole frame, the lower half and an optional box (B4 needs both numbers), GPU and CPU
+frame time, a SHA-256 of the pixels, per-stage timings, and the file paths.
+
+Frame time comes from **GPU timestamp queries** (three.js `trackTimestamp` + `resolveTimestampsAsync`; the adapter
+grants `timestamp-query`). CPU time is the JS time spent submitting the frame. Both are on the HUD and in `metrics()`.
+
+## Measured 2026-12-01 (built-in browser pane, RTX 5070 Ti)
+
+**S14, the capture path: pass.** The pane runs WebGPU on the NVIDIA card (adapter `nvidia` / `blackwell`, not a
+fallback adapter; Chrome hides the device name). `requiredLimits` were raised to the adapter maximums
+(`maxStorageBufferBindingSize` 2 GiB, `maxStorageBuffersPerShaderStage` 16, `maxBufferSize` 2 GiB). Color: 14 swatches
+(black, white, grays, primaries, the palette) come back **exact, 0 levels off**, both through the shot path and from
+the visible canvas (canvas format `bgra8unorm`). So no Claude in Chrome fallback is needed.
+
+**S1, determinism: pass.** G1-G4 are byte-identical across repeated shots in a session and after a full page reload
+(pixel SHA-256 and PNG SHA-256 both). That holds on this machine only, which is all B14 asks.
+
+**The loop.**
+
+| Step | Time |
+| --- | --- |
+| Hot reload, file change to rebuilt scene | about 17 ms |
+| Shot, 2560x720: capture 9 ms, metric 33 ms, hash 5 ms, gzip + upload + PNG write 95 ms | about 145 ms |
+| Shot, 5120x1440 | about 620 ms |
+| `metrics()` only, no file | about 35 ms |
+| Agent round trip: Edit, then a `javascript_tool` call, then `Read` of the PNG | about 1 s, all tool latency |
+
+Two slow steps were found and fixed on the way: the CPU-built terrain grid made every hot reload take 700 ms (height
+moved to the GPU), and the browser's PNG encoder took 1 s per shot (raw pixels now go gzipped to the dev server,
+which encodes with fast deflate).
+
+**Pixel metric: matches the README.** Run on the reference photos (crops in `src/metric.js`, rebuilt because the
+original boxes were lost):
+
+| Crop | Bright yellow | README says |
+| --- | --- | --- |
+| photo 1, distant band | 98.2% | 97-98% |
+| photo 2, distant band | 99.6% | 97-98% |
+| photo 5, mid | 65.6% | between |
+| photo 7, mid | 50.5% | between |
+| photo 4, near | 0.0% | 0-45% |
+| photo 5, near | 1.4% | 0-45% |
+
+An independent Python/Pillow implementation gives the same numbers to 0.01 points, and the distant-band median color
+(`#a48f10`) matches the README's `#a5900f`. Photo 2's interior reads slightly above 98%; the original crops must have
+included a few band-edge rows.
+
+## Gotchas
+
+- Do not `import()` modules from `src/` in the console. It registers an orphan copy with no HMR boundary, and from
+  then on every edit to that file is a full page reload until the dev server restarts. Use `fields.*` instead.
+- Editing `DEFAULTS` in `state.js` does not change a running session (its state survives hot reload by design). Use
+  "reset params" in the panel or `fields.set`.
+- CPU and GPU ground heights agree within the 10 m mesh's interpolation error. Cameras at 0.5 m or more never clip;
+  0.15 m clipped at 1 of 7 spots at twice the default relief.
+- The browser pane throttles rendering to about 12-40 fps while it is hidden or out of focus. GPU timestamps are
+  unaffected; the HUD's fps is not a measure of the scene then.
+
+## Controls
+
+Drag on the canvas to look; WASD to move, Q/E for eye height, Shift for speed. Moving or looking leaves the golden
+camera; the URL then carries the free camera. The canvas is always the largest 32:9 rectangle in the window, so what
+is on screen is what shots capture.
