@@ -142,7 +142,7 @@ them buys nothing. The only fix that reaches ~0.5 s for `light.js`/`atmosphere.j
 material, alpha-to-coverage and transparency, so it is left for Matt to approve (AUTO row in DECISIONS). Ground and
 wind edits would still rebuild every vertex shader.
 
-**Known issues:** (open 2026-12-02: from ~1 km up the valley lakes show diagonal stripes where the floor's two-sine relief crosses the water level; the relief needs a less regular field, on the CPU and GPU twins alike.) (fixed 2026-12-02: the dark ribbons in the sky from inside the road coulee were the far canopy's
+**Known issues:** (2026-12-02: the valley lakes' floor relief is warped now, so from ~1 km up the marsh around them reads as curving dapples, not diagonal stripes; no crop grows on that floor.) (fixed 2026-12-02: the dark ribbons in the sky from inside the road coulee were the far canopy's
 woods crown layer seen from below; the crowns now settle onto the slope where the camera looks up at them; and no
 fence post stands within 9 m of a section line, so grid roads no longer run through fence corners at T-junctions.)
 
