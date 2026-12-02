@@ -63,8 +63,9 @@ export function createFarTrees(u) {
     const n3 = normalize(cameraPosition.sub(center));
     const upv = normalize(cross(n3, rgt));
     const pos = center.add(n3.mul(R)).add(rgt.mul(cu.mul(halfW))).add(upv.mul(cv.mul(1.04).sub(0.65).mul(H).mul(grow)));
-    // the near fade: crowns hand over from real trees (or appear) over 50 m
-    const fadeIn = smoothstep(near, near.add(50), dist);
+    // the near hand-over: each crown switches on whole at its own distance between near + 5 and near + 50 m (an
+    // alpha fade dithered them into gray ghosts over the real trees)
+    const fadeIn = step(near.add(5).add(seed.mul(45)), dist);
     mat.positionNode = select(fadeIn.greaterThan(0.001), pos, vec3(0, -1e5, 0));
     const vUV = varying(vec2(cu.mul(1.18), cv.mul(1.04))); // x in crown radii, y in tree heights
     const vRH = varying(R.div(H)), vKind = varying(kind), vSeed = varying(seed), vFade = varying(fadeIn);
