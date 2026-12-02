@@ -152,7 +152,12 @@ them buys nothing. The only fix that reaches ~0.5 s for `light.js`/`atmosphere.j
 material, alpha-to-coverage and transparency, so it is left for Matt to approve (AUTO row in DECISIONS). Ground and
 wind edits would still rebuild every vertex shader.
 
-**Known issues:** (2026-12-02: the valley lakes' floor relief is warped now, so from ~1 km up the marsh around them reads as curving dapples, not diagonal stripes; no crop grows on that floor.) (fixed 2026-12-02: the dark ribbons in the sky from inside the road coulee were the far canopy's
+**Known issues:** (2026-12-02, open: G1/G2 shots are not always byte-identical on hopper's M1 Max. ±1 level on 0.02-0.05% of
+pixels, scattered olive ground in the mid band (y 426-714 of 720), mostly on the first shot after a param change but
+sometimes on repeats; it persists with plants 0, insects and birds 0, cloud cover 0 or cloud shadows 0, and predates
+the grade pass (the old output path flickers between the same hashes, G1 `84033ad7`/`9dcdf08c`, G2
+`ed5679ae`/`908e64c2`); T1, N1 and C1 hold. Next: check on Lovelace's 5070 Ti, then bisect by system (traffic, dust,
+far trees, hay, ditch grass) with `determinism('d', {golden: 'G1', set: {...}})` after a plants 1 shot.) (2026-12-02: the valley lakes' floor relief is warped now, so from ~1 km up the marsh around them reads as curving dapples, not diagonal stripes; no crop grows on that floor.) (fixed 2026-12-02: the dark ribbons in the sky from inside the road coulee were the far canopy's
 woods crown layer seen from below; the crowns now settle onto the slope where the camera looks up at them; and no
 fence post stands within 9 m of a section line, so grid roads no longer run through fence corners at T-junctions.)
 

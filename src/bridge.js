@@ -7,6 +7,7 @@ import { windAt, windAtCpu, windClock } from './wind.js';
 import { GOLDEN, applyCamera } from './cameras.js';
 import { goldStats, photoMetric, boxValue } from './metric.js';
 import { capture, renderOnly, sha256, upload } from './shot.js';
+import { render as renderGraded } from './grade.js';
 import { palette } from './palette.js';
 import { listen as listenOffline } from './audio/engine.js';
 import { garageCam, rideCam } from './cars.js';
@@ -155,8 +156,7 @@ export function createBridge(app) {
     });
     // visible canvas path
     const canvas = renderer.domElement;
-    renderer.setRenderTarget(null);
-    renderer.render(scene, cam);
+    renderGraded(renderer, scene, cam, canvas.width, canvas.height);
     const c2 = new OffscreenCanvas(canvas.width, canvas.height);
     const ctx = c2.getContext('2d', { colorSpace: 'srgb', willReadFrequently: true });
     ctx.drawImage(canvas, 0, 0);

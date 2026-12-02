@@ -1,45 +1,25 @@
-// Offscreen capture at an exact size (32:9 by default), through the same output transform as the canvas
-// (linear HalfFloat + 4x MSAA scene target, then renderOutput to sRGB 8-bit). Pixels come back to JS for the
-// metric and are posted raw to the dev server, which writes the PNG.
+// Offscreen capture at an exact size (32:9 by default), through the same grade pass as the canvas (grade.js). Pixels
+// come back to JS for the metric and are posted raw to the dev server, which writes the PNG.
 import * as THREE from 'three/webgpu';
-import { renderOutput, texture } from 'three/tsl';
+import { render } from './grade.js';
 
 const targets = new Map();
 
-function getTargets(w, h) {
+function getOut(w, h) {
   const key = `${w}x${h}`;
-  let t = targets.get(key);
-  if (!t) {
-    const lin = new THREE.RenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 });
-    const out = new THREE.RenderTarget(w, h, { type: THREE.UnsignedByteType, depthBuffer: false });
-    const mat = new THREE.NodeMaterial();
-    mat.fragmentNode = renderOutput(texture(lin.texture), THREE.NoToneMapping, THREE.SRGBColorSpace);
-    const quad = new THREE.QuadMesh(mat);
-    t = { lin, out, quad };
-    targets.set(key, t);
-  }
-  return t;
+  let out = targets.get(key);
+  if (!out) targets.set(key, (out = new THREE.RenderTarget(w, h, { type: THREE.UnsignedByteType, depthBuffer: false })));
+  return out;
 }
 
-// Render only, no readback (for GPU timing).
+// Render only, no readback (for GPU timing); includes the grade pass, like a live frame
 export function renderOnly(renderer, scene, camera, w, h) {
-  const { lin } = getTargets(w, h);
-  scene.userData.prerender?.(renderer, camera, w, h);
-  const prev = renderer.getRenderTarget();
-  renderer.setRenderTarget(lin);
-  renderer.render(scene, camera);
-  renderer.setRenderTarget(prev);
+  render(renderer, scene, camera, w, h, getOut(w, h));
 }
 
 export async function capture(renderer, scene, camera, w, h) {
-  const { lin, out, quad } = getTargets(w, h);
-  scene.userData.prerender?.(renderer, camera, w, h);
-  const prev = renderer.getRenderTarget();
-  renderer.setRenderTarget(lin);
-  renderer.render(scene, camera);
-  renderer.setRenderTarget(out);
-  quad.render(renderer);
-  renderer.setRenderTarget(prev);
+  const out = getOut(w, h);
+  render(renderer, scene, camera, w, h, out);
   let px = await renderer.readRenderTargetPixelsAsync(out, 0, 0, w, h);
   const row = w * 4;
   if (px.length !== row * h) {

@@ -10,6 +10,7 @@ import { createPanel } from './panel.js';
 import { createBridge } from './bridge.js';
 import { createStats } from './stats.js';
 import { createAudio } from './audio/engine.js';
+import { render as renderGraded } from './grade.js';
 import './rpc.js';
 
 // The previous app (if this is a hot reload) keeps rendering until the new scene's pipelines are compiled.
@@ -165,9 +166,7 @@ function renderNow() {
   applyCamera(camera, state.cam, state.params);
   world.apply(state.params, state.t);
   world.follow(camera);
-  world.scene.userData.prerender?.(renderer, camera, renderer.domElement.width, renderer.domElement.height);
-  renderer.setRenderTarget(null);
-  renderer.render(world.scene, camera);
+  renderGraded(renderer, world.scene, camera, renderer.domElement.width, renderer.domElement.height);
   frame.cpuMs = performance.now() - t0;
   if (frame.source !== 'cpu' && !gpuPending) {
     gpuPending = true;
