@@ -119,7 +119,6 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | The moon by params (phase, elevation, azimuth; default new = none, so no view changes): a Lommel-Seeliger sphere with maria, earthshine, a haze halo, lit limb toward the sun; moonlight a weak shadowless second light in shade() (~1/7 of full at a quarter) | `stars.js` moonSky, `light.js`, `world.js` | `moonPhase` 0 |
 | 2026-12-02 | Hot-road mirage: on pavement at view angles under ~0.4 deg below the horizon, beyond ~70-220 m, with a high sun (12-35 deg ramp), the road shows the sky in the mirror direction with a wavering edge (angles UNVERIFIED; no objects mirrored) | `roadmesh.js` | `mirage` param 0 |
 | 2026-12-02 | Ash and poplar belts within the tree range are real trees (3.5 m apart, staggered, 8% missing; aspen geometry stands in for both) over a low skirt of the wall; caragana and spruce keep their wall | `trees.js`, `shelterbelts.js` | `treeRange`; drop the belt block in trees.js |
-
 | 2026-12-02 | Far canopy 256 rings instead of 96 (+0.26 ms at Matt's view; G1 6.49 ms): the valley woods' 11 m rise drew 170 m sawteeth at 2 km; woods patches drawn per pixel | `plant/canopy.js` NR, `landcover.js` valleyWoods | NR 96 |
 | 2026-12-02 | Far tree cards stand one crown radius in front of the trunk and tilt toward the camera from the air; near leaf cards use two offset leaf layers and fade when edge-on | `fartrees.js`, `trees.js` | `farTrees` 0; revert b4c793f, b3cf77b |
 
