@@ -65,6 +65,16 @@ function hay(h) {
   return { state: v < 0.35 ? 0 : v < 0.5 ? 1 : v < 0.75 ? 2 : 3, ns: h & 1 };
 }
 
+// Rail towns (docs/research/rail/SYNTHESIS.md, item 7): a town every TOWN_SPACING m along the line (12-16 km, the
+// one-day wagon haul; lane 3 OPENED), jittered, on the east side of the tracks between the line and the highway.
+// The lot is grass (no crops): the GPU twin is in yardFn. A town k sits at z = TOWN_Z0 + k * TOWN_SPACING + jitter.
+export const TOWN_SPACING = 14000, TOWN_Z0 = -2600, TOWN_X0 = 10, TOWN_X1 = 330, TOWN_HALF = 280;
+export function townCpu(p, k) {
+  const j = hash2(p.seed + SALT + 211, k, 77) / U32;
+  const zc = TOWN_Z0 + k * TOWN_SPACING + (k === 0 ? 0 : (j - 0.5) * 3000);
+  return { k, zc, x0: p.railX + TOWN_X0, x1: p.railX + TOWN_X1, z0: zc - TOWN_HALF, z1: zc + TOWN_HALF, id: hash2(p.seed + SALT + 223, k, 5) };
+}
+
 // The fields of one quarter with their rectangles (for CPU placement: bales)
 export function fieldsOfQuarterCpu(p, qi, qj) {
   const m = hash2(p.seed + SALT, qi, qj) / U32;
@@ -167,7 +177,13 @@ const yardFn = Fn(({ xz, seed, dens, vz, vw, von, vd, vf, rx, ron, rp }) => {
   const vu = { valleyZ: vz, valleyWidth: vw, valley: von, valleyDepth: vd, valleyFloor: vf, roadX: rx, road: ron };
   const clear = valleyClear(vu, lotC, 150).and(roadCouleeClear(vu, lotC, 120))
     .and(rp.y.lessThan(0.5).or(abs(lotC.x.sub(rp.x)).greaterThan(YARD / 2 + 60)));
-  return select(hero.not().and(h.lessThan(dens)).and(inside).and(clear), float(1), float(0));
+  // rail towns: the lot is grass too (townCpu)
+  const tk = floor(xz.y.sub(TOWN_Z0).div(TOWN_SPACING).add(0.5));
+  const tj = float(hash2Node(seed.add(SALT + 211), int(tk), int(77))).div(U32);
+  const tzc = float(TOWN_Z0).add(tk.mul(TOWN_SPACING)).add(select(tk.equal(0), float(0), tj.sub(0.5).mul(3000)));
+  const town = rp.y.greaterThan(0.5).and(xz.x.greaterThan(rp.x.add(TOWN_X0))).and(xz.x.lessThan(rp.x.add(TOWN_X1)))
+    .and(abs(xz.y.sub(tzc)).lessThan(TOWN_HALF));
+  return select(hero.not().and(h.lessThan(dens)).and(inside).and(clear).or(town), float(1), float(0));
 }, { xz: 'vec2', seed: 'int', dens: 'float', vz: 'float', vw: 'float', von: 'float', vd: 'float', vf: 'float', rx: 'float', ron: 'float', rp: 'vec2', return: 'float' });
 export function yardAt(u, xz) { return yardFn({ xz: vec2(xz), seed: int(u.seed), dens: u.farmDensity, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, vd: u.valleyDepth, vf: u.valleyFloor, rx: u.roadX, ron: u.road, rp: vec2(u.railX, u.rail) }); }
 

@@ -12,7 +12,8 @@ import {
   Fn, positionWorld, cameraPosition, dot, max, pow, reflect, mix, smoothstep, select, int, vec2,
 } from 'three/tsl';
 import { shade } from './light.js';
-import { yardOfCpu, Q, YARD } from './landcover.js';
+import { yardOfCpu, Q, YARD, townCpu, TOWN_SPACING, TOWN_HALF, TOWN_X1 } from './landcover.js';
+import { valleyClearCpu } from './valley.js';
 import { groundYcpu } from './road.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { hash2 } from './noise.js';
@@ -107,9 +108,9 @@ export function createFarmyards(u) {
   let key = '';
   const stats = { yards: 0 };
   function follow(camera, p) {
-    group.visible = p.farmyards > 0.5;
+    group.visible = p.farmyards > 0.5 || p.rail > 0.5;
     const cx = Math.round(camera.position.x / 200) * 200, cz = Math.round(camera.position.z / 200) * 200;
-    const k = [cx, cz, p.seed, p.farmDensity, p.farmyards, p.hillAmp, p.hillWavelength, p.road, p.roadDivided].join('|');
+    const k = [cx, cz, p.seed, p.farmDensity, p.farmyards, p.hillAmp, p.hillWavelength, p.road, p.roadDivided, p.rail, p.railX, p.valley].join('|');
     if (k === key) return;
     key = k;
     for (const kd of Object.values(kinds)) kd.n = 0;
@@ -159,6 +160,61 @@ export function createFarmyards(u) {
         put('bin', x, z, 0, 5.5, 8.5, 5.5, [0.44, 0.45, 0.46], 1, 0, 0, p);
       }
     }
+    // rail towns (docs/research/rail/SYNTHESIS.md, item 7): elevators beside the siding, a grid of houses behind
+    let towns = 0;
+    if (p.rail > 0.5) {
+      const k0 = Math.floor((cz - R - TOWN_HALF) / TOWN_SPACING) - 1, k1 = Math.ceil((cz + R + TOWN_HALF) / TOWN_SPACING) + 1;
+      for (let k = k0; k <= k1; k++) {
+        const t = townCpu(p, k);
+        if (Math.abs(t.zc - cz) > R + TOWN_HALF || Math.abs(p.railX - cx) > R) continue;
+        if (!valleyClearCpu(p, p.railX + 150, t.zc, 400)) continue; // no town on the trestle
+        towns++;
+        const rnd = (n) => hash2(t.id % 1000003, n, 13) / U32;
+        // elevators: 9 x 9 m crib to ~22 m, gable roof along the track, cupola, annex on the far side, driveway east
+        // paint (lane 3, colors only): old CPR red, white, silver gray, orange; weathered
+        const PAINTS = [[0.43, 0.14, 0.1], [0.82, 0.81, 0.77], [0.6, 0.61, 0.6], [0.72, 0.4, 0.16]];
+        const nE = 1 + Math.floor(rnd(1) * 3);
+        for (let e = 0; e < nE; e++) {
+          const ex = p.railX + 21, ez = t.zc - 40 + e * 34;
+          const pc = PAINTS[Math.floor(rnd(10 + e) * PAINTS.length)];
+          const f = 0.78 + 0.22 * rnd(20 + e);
+          const col = pc.map((c) => c * f), roofC = [0.2, 0.19, 0.18];
+          const eave = 20.5 + 2.5 * rnd(30 + e);
+          put('box', ex, ez, 0, 9, eave, 9, col, 0, 0, 0, p);
+          put('roof', ex, ez, Math.PI / 2, 9.4, 3.4, 9.4, roofC, 0, 0, eave, p);
+          put('box', ex, ez, 0, 4, 5, 5, col, 0, 0, eave + 1.6, p); // cupola
+          put('roof', ex, ez, Math.PI / 2, 5.4, 1.6, 4.4, roofC, 0, 0, eave + 6.6, p);
+          put('box', ex + 4.5 + 2.5, ez, 0, 5, 5, 8, col, 0, 0, 0, p); // driveway
+          put('roof', ex + 4.5 + 2.5, ez, 0, 5.4, 1.8, 8.4, roofC, 0, 0, 5, p);
+          if (rnd(40 + e) < 0.6) { // a crib annex along the track
+            put('box', ex, ez + 4.5 + 6, 0, 8, 9, 12, col.map((c) => c * 0.95), 0, 0, 0, p);
+            put('roof', ex, ez + 4.5 + 6, Math.PI / 2, 12.4, 2.2, 8.4, roofC, 0, 0, 9, p);
+          }
+        }
+        // a few steel bins by the elevators
+        for (let b = 0; b < 3; b++) put('bin', p.railX + 42, t.zc - 60 - b * 9, 0, 3.6, 5, 3.6, [0.45, 0.46, 0.47], 1, 0, 0.5, p);
+        // houses on a grid east of the tracks: 10 x 8 m, gabled, in varied paint
+        const HOUSE = [[0.86, 0.84, 0.78], [0.82, 0.78, 0.66], [0.6, 0.66, 0.72], [0.55, 0.42, 0.3], [0.74, 0.76, 0.7], [0.68, 0.3, 0.24]];
+        let hi = 0;
+        for (let gx = 0; gx < 4; gx++) for (let gz = -3; gz <= 3; gz++) {
+          if (rnd(100 + hi++) < 0.35) continue;
+          const hx = p.railX + 110 + gx * 45 + (rnd(200 + hi) - 0.5) * 8, hz = t.zc + gz * 40 + (rnd(300 + hi) - 0.5) * 8;
+          const hc = HOUSE[Math.floor(rnd(400 + hi) * HOUSE.length)];
+          put('box', hx, hz, 0, 10, 3.6, 8, hc, 0, 0, 0, p);
+          put('roof', hx, hz, 0, 10.6, 2.6, 8.6, [0.22, 0.2, 0.2], 0, 0, 3.6, p);
+        }
+        // a church with a steeple at the town's south edge
+        const chx = p.railX + 150, chz = t.zc - 190;
+        put('box', chx, chz, 0, 9, 6, 16, [0.88, 0.87, 0.83], 0, 0, 0, p);
+        put('roof', chx, chz, Math.PI / 2, 16.6, 5, 9.6, [0.25, 0.22, 0.2], 0, 0, 6, p);
+        put('box', chx, chz + 9, 0, 3.5, 13, 3.5, [0.88, 0.87, 0.83], 0, 0, 0, p);
+        put('roof', chx, chz + 9, 0, 3.7, 6, 3.7, [0.25, 0.22, 0.2], 0, 0, 13, p);
+        // shelterbelts on the north and west of the houses
+        put('hedge', p.railX + 190, t.zc + TOWN_HALF - 6, 0, 280, 10, 6, [0.06, 0.09, 0.05], 0, 1, 0, p);
+        put('hedge', p.railX + TOWN_X1 - 6, t.zc, Math.PI / 2, 2 * TOWN_HALF, 9, 6, [0.07, 0.1, 0.05], 0, 1, 0, p);
+      }
+    }
+    stats.towns = towns;
     for (const kd of Object.values(kinds)) {
       for (const a of [kd.a0, kd.a1, kd.a2]) a.value.needsUpdate = true;
       kd.mesh.count = kd.n;

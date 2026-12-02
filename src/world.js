@@ -28,7 +28,7 @@ import { createHay } from './hay.js';
 import { createLakes } from './lakes.js';
 import { createRail } from './rail.js';
 import { createTrains } from './trains.js';
-import { valleyCoverAt } from './landcover.js';
+import { valleyCoverAt, yardAt } from './landcover.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { shade } from './light.js';
 import { createTurbines } from './turbines.js';
@@ -119,6 +119,9 @@ export function createWorld(params, renderer) {
   const vN = varying(normalize(vec3(dhdx.negate(), 1, dhdz.negate())));
   // the valley woods' floor: shaded leaf litter and understory under the crown layer (landcover valleyCoverAt)
   const vWoods = varying(valleyCoverAt(u, pxz).x);
+  // farmyards and rail towns: mown grass, not bare field (landcover yardAt, per vertex: lot edges are 10 m coarse)
+  const vYard = varying(yardAt(u, pxz));
+  const lawn = color(0x56682f);
   const forestFloor = color(0x2c3519);
   mat.colorNode = Fn(() => {
     const N = normalize(vN);
@@ -140,7 +143,7 @@ export function createWorld(params, renderer) {
     // the floor under the aspens: dark litter with brighter grass and sun flecks, faded out with distance
     const fl = gnoiseNode(int(u.seed).add(721), xz.div(3.7)).mul(0.6).add(gnoiseNode(int(u.seed).add(723), xz.div(0.9)).mul(0.4));
     const floorC = forestFloor.mul(mix(float(1), mix(0.7, 1.5, fl.mul(0.5).add(0.5)), float(1).sub(smoothstep(30, 200, dist))));
-    return shade(u, mix(base, floorC, vWoods), N, positionWorld);
+    return shade(u, mix(mix(base, lawn.mul(mix(0.85, 1.1, fl.mul(0.5).add(0.5))), vYard), floorC, vWoods), N, positionWorld);
   })();
   const terrain = new THREE.Mesh(flatGrid(), mat);
   terrain.name = 'terrain';
