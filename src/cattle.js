@@ -43,67 +43,82 @@ function h01(a, b, c) {
 }
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-// The template for a 1.0-scale cow (m; z forward, y up). Each vertex carries its part's pivot (xyz) and part id (w):
-// 0 body, 1 neck and head, 2-5 legs (front left, front right, hind left, hind right), 6 tail. position is relative to
-// the pivot, so the shader rotates a part about it.
+// The template for a 1.0-scale cow (m; z forward, y up): withers ~1.3 m, point of shoulder to pin bone ~1.65 m, nose
+// to tailhead ~2.3 m (research/cattle/01, 02). Each vertex carries its part's pivot (xyz) and part id (w): 0 body,
+// 1 neck and head, 2-5 legs (front left, front right, hind left, hind right), 6 tail. position is relative to the
+// pivot, so the shader rotates a part about it; nrm is the rest-pose normal (the shader turns it with the part).
+// Every part is a loft of rounded cross-sections (superellipses) along a path, so the silhouette is a cow's, not
+// boxes': a flat wide back and round belly, hips and pin bones, a deep brisket with a dewlap, a head tapering to a
+// broad muzzle, legs with knee, hock, fetlock and a flared hoof, a tail ending in a switch (Matt, 2026-12-02: the
+// box legs and sausage body read as toys).
 const PART = { BODY: 0, HEAD: 1, LEG: 2, TAIL: 6 };
 function cattleGeometry() {
-  const P = [], V = [];
-  const quad = (a, b, c, d, piv, id) => { for (const q of [a, b, c, a, c, d]) { P.push(q[0] - piv[0], q[1] - piv[1], q[2] - piv[2]); V.push(...piv, id); } };
-  // a box between y0..y1 with half-widths at the bottom and top (a taper), from z0 to z1
-  function box(x0, x1, y0, y1, z0, z1, piv, id, taper = 1, ztaper = 1) {
-    const cx = (x0 + x1) / 2, hx = (x1 - x0) / 2, hxt = hx * taper, cy = (y0 + y1) / 2;
-    // taper: the top's half-width over the bottom's; ztaper: the z1 end's size over the z0 end's (a muzzle)
-    const p = (sx, y, z, top) => {
-      const f = z === z1 ? ztaper : 1;
-      return [cx + sx * (top ? hxt : hx) * f, cy + (y - cy) * f, z];
-    };
-    const A = p(-1, y0, z0, 0), B = p(1, y0, z0, 0), C = p(1, y0, z1, 0), D = p(-1, y0, z1, 0);
-    const E = p(-1, y1, z0, 1), F = p(1, y1, z0, 1), G = p(1, y1, z1, 1), H = p(-1, y1, z1, 1);
-    quad(A, D, C, B, piv, id); quad(E, F, G, H, piv, id); // bottom, top
-    quad(A, B, F, E, piv, id); quad(D, H, G, C, piv, id); // back, front
-    quad(A, E, H, D, piv, id); quad(B, C, G, F, piv, id); // sides
-  }
-  // body: an octagonal barrel along z, slightly deeper at the belly and higher at the hips
-  {
-    // ten-sided rings from the rump to the chest: deep and wide in the barrel, rounding off at both ends; the
-    // back line rises a little at the hips and the withers
-    const piv = [0, 0, 0], N = 10;
-    const ring = (z, s, dy = 0) => Array.from({ length: N }, (_, k) => {
-      const a = (k + 0.5) / N * TAU;
-      return [Math.cos(a) * 0.3 * s, 1.0 + dy + Math.sin(a) * (Math.sin(a) < 0 ? 0.36 : 0.27) * s, z];
-    });
-    const rings = [ring(-0.84, 0.45, 0.06), ring(-0.74, 0.86, 0.04), ring(-0.45, 1, 0.02), ring(0.2, 1.02, 0),
-      ring(0.55, 0.92, 0.03), ring(0.74, 0.55, 0.02)];
-    const r0 = rings[0], r3 = rings[rings.length - 1];
-    for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < N; k++) {
-      const a = rings[i][k], b = rings[i][(k + 1) % N], c = rings[i + 1][(k + 1) % N], d = rings[i + 1][k];
-      quad(a, b, c, d, piv, PART.BODY);
+  const P = [], V = [], NR = [];
+  const push = (q, n, piv, id) => { P.push(q[0] - piv[0], q[1] - piv[1], q[2] - piv[2]); NR.push(...n); V.push(...piv, id); };
+  // a loft: rings [cx, cy, cz, rx, ryUp, ryDown] along a path whose axis is `ax` ('z' for body and head, 'y' for
+  // legs and tail), each ring a superellipse of exponent e with N sides; both ends closed
+  function loft(rings, ax, N, e, piv, id) {
+    const pts = rings.map(([cx, cy, cz, rx, ru, rd]) => Array.from({ length: N }, (_, k) => {
+      const a = ((k + 0.5) / N) * TAU, c = Math.cos(a), s = Math.sin(a);
+      const r1 = rx, r2 = s >= 0 ? ru : rd;
+      const u = Math.sign(c) * Math.abs(c) ** (2 / e), v = Math.sign(s) * Math.abs(s) ** (2 / e);
+      // the superellipse's normal: the gradient of |x/a|^e + |y/b|^e
+      let nu = Math.sign(c) * Math.abs(u) ** (e - 1) / r1, nv = Math.sign(s) * Math.abs(v) ** (e - 1) / r2;
+      const l = Math.hypot(nu, nv) || 1; nu /= l; nv /= l;
+      // ax 'z': the ring lies in x-y; ax 'y': in x-z (v along +z, forward)
+      return ax === 'z' ? { p: [cx + u * r1, cy + v * r2, cz], n: [nu, nv, 0] } : { p: [cx + u * r1, cy, cz + v * r2], n: [nu, 0, nv] };
+    }));
+    for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < N; k++) {
+      const a = pts[i][k], b = pts[i][(k + 1) % N], c = pts[i + 1][(k + 1) % N], d = pts[i + 1][k];
+      // wind so the outside faces out whichever way the path runs (DoubleSide anyway; normals come from nrm)
+      for (const q of [a, b, c, a, c, d]) push(q.p, q.n, piv, id);
     }
-    for (const [r, front] of [[r0, false], [r3, true]]) for (let k = 1; k < N - 1; k++) {
-      const tri = front ? [r[0], r[k], r[k + 1]] : [r[0], r[k + 1], r[k]];
-      for (const q of tri) { P.push(...q); V.push(...piv, PART.BODY); }
+    for (const [ri, sgn] of [[0, -1], [pts.length - 1, 1]]) {
+      const r = pts[ri], n = ax === 'z' ? [0, 0, sgn] : [0, sgn, 0];
+      for (let k = 1; k < N - 1; k++) for (const q of [r[0], r[k], r[k + 1]]) push(q.p, n, piv, id);
     }
   }
-  // neck and head, pivoting at the withers: the neck slopes forward and down, the head hangs below its end
+  // body along z, rump to brisket: [x, center y, z, half width, up, down]; the back line rises at the hips and withers,
+  // the belly is deepest in the barrel, the brisket hangs low in front
+  loft([
+    [0, 1.02, -0.92, 0.09, 0.1, 0.24], [0, 1.0, -0.88, 0.22, 0.2, 0.36], [0, 1.0, -0.78, 0.3, 0.26, 0.38],
+    [0, 1.0, -0.6, 0.33, 0.28, 0.36], [0, 0.98, -0.32, 0.33, 0.27, 0.38], [0, 0.97, 0.02, 0.35, 0.28, 0.41],
+    [0, 0.99, 0.36, 0.32, 0.29, 0.39], [0, 1.0, 0.58, 0.26, 0.29, 0.41], [0, 0.97, 0.74, 0.18, 0.22, 0.36],
+    [0, 0.93, 0.82, 0.08, 0.1, 0.22],
+  ], 'z', 12, 2.6, [0, 0, 0], PART.BODY);
+  // neck and head, pivoting at the withers: the neck slopes forward and a little down with a dewlap under it, the
+  // head (poll, jaw, face) narrows to a broad muzzle
   {
     const piv = [0, 1.12, 0.62];
-    box(-0.15, 0.15, 0.85, 1.25, 0.55, 0.95, piv, PART.HEAD, 0.85); // neck
-    box(-0.13, 0.13, 0.7, 1.1, 0.86, 1.34, piv, PART.HEAD, 0.85, 0.62); // head, narrowing to the muzzle
-    box(-0.2, 0.2, 1.02, 1.06, 0.9, 0.98, piv, PART.HEAD); // ears
+    loft([
+      [0, 1.06, 0.5, 0.19, 0.2, 0.3], [0, 1.08, 0.72, 0.17, 0.16, 0.28], [0, 1.09, 0.9, 0.14, 0.14, 0.2],
+      [0, 1.08, 1.0, 0.14, 0.13, 0.17], [0, 1.03, 1.12, 0.12, 0.11, 0.15], [0, 0.97, 1.26, 0.1, 0.09, 0.1],
+      [0, 0.93, 1.36, 0.09, 0.08, 0.08], [0, 0.92, 1.41, 0.06, 0.05, 0.05],
+    ], 'z', 10, 2.3, piv, PART.HEAD);
+    // ears, out to the sides behind the poll, tipped down a little: flat leaves (two triangles each)
+    for (const sx of [-1, 1]) {
+      const a = [sx * 0.11, 1.13, 1.0], b = [sx * 0.27, 1.09, 0.98], c = [sx * 0.25, 1.08, 1.06], d = [sx * 0.11, 1.12, 1.07];
+      for (const q of [a, b, c, a, c, d]) push(q, [sx * 0.3, 0.95, 0], piv, PART.HEAD);
+    }
   }
-  // legs from the shoulder and hip down to the hoof
-  const legs = [[-0.17, 0.5], [0.17, 0.5], [-0.17, -0.6], [0.17, -0.6]];
-  // (two segments: a thick upper leg tapering into the body, a thin cannon bone below; one straight post read as a box)
-  legs.forEach(([x, z], i) => {
-    box(x - 0.07, x + 0.07, 0.4, 0.86, z - 0.075, z + 0.075, [x, 0.82, z], PART.LEG + i, 1.3);
-    box(x - 0.038, x + 0.038, 0, 0.42, z - 0.045, z + 0.045, [x, 0.82, z], PART.LEG + i, 1.25);
+  // legs from inside the body to the hoof: [x, y, z, half width, front, back]; front legs straight with a knee,
+  // hind legs with the gaskin and the hock pointing back
+  const front = [[0.9, 0, 0.085, 0.11, 0.11], [0.62, 0, 0.07, 0.085, 0.09], [0.42, 0.01, 0.05, 0.055, 0.055],
+    [0.32, 0.005, 0.04, 0.045, 0.045], [0.13, 0.01, 0.038, 0.045, 0.045], [0.07, 0.02, 0.045, 0.06, 0.05], [0, 0.025, 0.052, 0.07, 0.055]];
+  const hind = [[0.9, 0, 0.1, 0.15, 0.17], [0.62, -0.03, 0.075, 0.1, 0.12], [0.44, -0.07, 0.045, 0.05, 0.08],
+    [0.32, -0.05, 0.04, 0.045, 0.05], [0.13, -0.01, 0.038, 0.045, 0.045], [0.07, 0.0, 0.045, 0.06, 0.05], [0, 0.005, 0.052, 0.07, 0.055]];
+  [[-0.17, 0.5, front], [0.17, 0.5, front], [-0.17, -0.6, hind], [0.17, -0.6, hind]].forEach(([x, z, prof], i) => {
+    loft(prof.map(([y, dz, rx, rf, rb]) => [x, y, z + dz + (rf - rb) / 2, rx, (rf + rb) / 2, (rf + rb) / 2]),
+      'y', 7, 2.2, [x, 0.82, z], PART.LEG + i);
   });
-  // tail from the tailhead
-  box(-0.03, 0.03, 0.45, 1.18, -0.82, -0.76, [0, 1.18, -0.79], PART.TAIL);
+  // tail from the tailhead, hanging close to the rump, ending in a switch of hair
+  loft([[0, 1.14, -0.88, 0.035, 0.035, 0.035], [0, 0.9, -0.93, 0.022, 0.022, 0.022], [0, 0.6, -0.91, 0.018, 0.018, 0.018],
+    [0, 0.52, -0.9, 0.04, 0.04, 0.04], [0, 0.38, -0.89, 0.035, 0.035, 0.035], [0, 0.32, -0.89, 0.008, 0.008, 0.008]],
+  'y', 5, 2, [0, 1.18, -0.79], PART.TAIL);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   g.setAttribute('pivot', new THREE.Float32BufferAttribute(V, 4));
+  g.setAttribute('nrm', new THREE.Float32BufferAttribute(NR, 3));
   return g;
 }
 
@@ -145,13 +160,10 @@ export function createCattle(u) {
     const s = scale.mul(grow);
     const w = vec3(local.x.mul(ch).add(local.z.mul(sh)), local.y, local.z.mul(ch).sub(local.x.mul(sh))).mul(s);
     mat.positionNode = r0.xyz.add(w);
-    // rounded normals from the rest pose (the facets' own normals made every box face a flat plane): the barrel
-    // around its long axis, legs and tail around their vertical axes, the head around its own center
+    // normals: the loft's own (nrm), turned by the part's pitch like its position, then by the heading
     const rest = pv.xyz.add(q);
-    const nBody = vec3(rest.x, rest.y.sub(1.0).mul(1.15), rest.z.mul(0.35));
-    const nLeg = vec3(rest.x.sub(pv.x), 0.15, rest.z.sub(pv.z));
-    const nHead = vec3(rest.x, rest.y.sub(0.95), rest.z.sub(1.0).mul(0.7));
-    const nl = select(part.lessThan(0.5), nBody, select(part.lessThan(1.5), nHead, nLeg));
+    const n0 = attribute('nrm', 'vec3');
+    const nl = vec3(n0.x, n0.y.mul(ca).sub(n0.z.mul(sa)), n0.y.mul(sa).add(n0.z.mul(ca)));
     const vN = varying(vec3(nl.x.mul(ch).add(nl.z.mul(sh)), nl.y, nl.z.mul(ch).sub(nl.x.mul(sh))));
     const vPart = varying(part), vL = varying(rest), vCoat = varying(r2.y), vA = varying(min(float(1), px.div(1.2)));
     mat.colorNode = Fn(() => {
@@ -162,7 +174,7 @@ export function createCattle(u) {
         select(k.lessThan(2.5), vec3(...COATS[2].body), select(k.lessThan(3.5), vec3(...COATS[3].body), vec3(...COATS[4].body)))));
       // white faces (Hereford, baldie): the front of the head; Herefords also white underneath and on the lower legs
       const whiteFace = step(1.5, k).mul(step(k, 2.5)).add(step(3.5, k));
-      const face = step(0.5, vPart).mul(step(vPart, 1.5)).mul(step(0.95, vL.z)).mul(step(0.8, vL.y)).mul(whiteFace); // the whole face, poll to muzzle
+      const face = step(0.5, vPart).mul(step(vPart, 1.5)).mul(step(1.02, vL.z)).mul(step(0.8, vL.y)).mul(whiteFace); // the whole face, poll to muzzle
       const here = step(1.5, k).mul(step(k, 2.5));
       const belly = step(vPart, 0.5).mul(step(vL.y, 0.8)).mul(here);
       const sock = step(1.5, vPart).mul(step(vPart, 5.5)).mul(step(vL.y, 0.25)).mul(here);
@@ -170,7 +182,7 @@ export function createCattle(u) {
       const hoof = step(1.5, vPart).mul(step(vPart, 5.5)).mul(step(vL.y, 0.06));
       let col = mix(mix(body, white, max(face, max(belly, sock))), vec3(0.04, 0.035, 0.03), hoof);
       // the nose: a dark (pinkish on white faces) muzzle at the head's tip, so a white face does not read as a snout
-      const nose = step(0.5, vPart).mul(step(vPart, 1.5)).mul(step(1.27, vL.z));
+      const nose = step(0.5, vPart).mul(step(vPart, 1.5)).mul(step(1.33, vL.z));
       col = mix(col, mix(vec3(0.06, 0.05, 0.05), vec3(0.32, 0.22, 0.22), whiteFace), nose);
       // a summer coat's sheen: a broad highlight along the back toward the sun (what shapes a black cow in sunlight)
       const V = normalize(cameraPosition.sub(p)), H = normalize(V.add(u.sunDir));
