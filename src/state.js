@@ -116,7 +116,7 @@ export const DEFAULTS = {
   shelterbelts: 1, // field shelterbelts on the north-south quarter lines (shelterbelts.js); 0 off, >1 more
   cattle: 1, // herds on the grazed pastures (cattle.js; 0 = none, up to 2 = twice the herds)
   waterfowl: 1, // ducks, coots and broods on the sloughs (waterfowl.js; 0 = none)
-  roadFlowers: 1, // July ditch wildflowers past the mown strip (ditchflowers.js; 0 = none, >1 = more clover)
+  roadFlowers: 0, // July ditch wildflowers past the mown strip (ditchflowers.js; 0 = none, >1 = more clover). Off: up close the racemes read as floating yellow blocks on stalks (Matt, 2026-12-02)
   farTrees: 1, // distant trees as lit crowns beyond the real trees (fartrees.js; 0 = the old shells and walls only)
   storms: 0, // EXPERIMENTAL, off: share of 70 km cells that grow a thunderstorm once every 4 h (storms.js)
   mirage: 1, // the hot-road mirage on sunny days (roadmesh.js)
