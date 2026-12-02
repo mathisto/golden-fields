@@ -69,23 +69,38 @@ export function createBridge(app) {
     };
   }
 
-  async function prep(opts) {
-    if (opts.golden) camera(opts.golden);
-    if (opts.cam) camera(opts.cam);
-    if (opts.set) set(opts.set);
-    if (opts.t !== undefined) time(opts.t);
+  // Shot and metrics options apply to that capture only: the live view (which Matt may be driving) is restored
+  // afterwards. Use set(), camera() and time() to change the live view on purpose.
+  async function withOpts(opts, fn) {
+    const snap = { params: { ...state.params }, cam: { ...state.cam }, golden: state.golden, t: state.t };
+    if (opts.golden) {
+      const g = GOLDEN[opts.golden];
+      if (!g) throw new Error(`unknown golden "${opts.golden}". Known: ${Object.keys(GOLDEN).join(', ')}`);
+      Object.assign(state.cam, g.cam); state.t = g.t; state.golden = opts.golden;
+    }
+    if (opts.cam) { Object.assign(state.cam, opts.cam); state.golden = null; }
+    if (opts.set) for (const [k, v] of Object.entries(opts.set)) {
+      if (!(k in state.params)) throw new Error(`unknown param "${k}". Known: ${Object.keys(state.params).join(', ')}`);
+      state.params[k] = Number(v);
+    }
+    if (opts.t !== undefined) state.t = Number(opts.t);
+    try {
+      return await fn();
+    } finally {
+      Object.assign(state.params, snap.params); Object.assign(state.cam, snap.cam);
+      state.golden = snap.golden; state.t = snap.t;
+      app.changed(); // re-sync URL and panel, in case a panel touch mid-shot synced the temporary state
+    }
   }
 
   // metrics(): numbers only, nothing written.
   async function metrics(opts = {}) {
-    await prep(opts);
-    return (await measure(opts)).m;
+    return withOpts(opts, async () => (await measure(opts)).m);
   }
 
   // shot(name): render at 32:9, write .scratch/shots/<name>.png + .json, return metrics + file info.
   async function shot(name = 'shot', opts = {}) {
-    await prep(opts);
-    const { px, w, h, m } = await measure(opts);
+    const { px, m } = await withOpts(opts, () => measure(opts));
     m.name = name;
     m.adapter = app.adapterInfo.description || app.adapterInfo.architecture;
     const t = performance.now();
@@ -151,9 +166,16 @@ export function createBridge(app) {
 
   function render() { app.renderNow(); return app.frameStats(); }
 
+  // diff('a', 'b'): changed pixels between two shots already on disk, plus a heatmap PNG.
+  async function diff(a, b) {
+    const r = await fetch(`/__fields/diff?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`);
+    if (!r.ok) throw new Error(await r.text());
+    return r.json();
+  }
+
   return {
     state, goldens: GOLDEN, adapter: app.adapterInfo,
-    set, camera, time, render, metrics, shot, determinism, calibrate,
+    set, camera, time, render, metrics, shot, diff, determinism, calibrate,
     photos: photoMetric,
     status: () => ({ hmr: app.hmr, frame: app.frameStats(), golden: state.golden, t: state.t, cam: { ...state.cam } }),
     step: (dt = 1 / 60) => app.step(dt),
@@ -164,6 +186,7 @@ export function createBridge(app) {
   render()                   one frame on the canvas, returns frame stats
   await metrics(opts)        gold share + frame time, no files
   await shot(name, opts)     PNG + JSON to .scratch/shots/; opts: {golden, cam, set, t, size: 'half'|'full'|'small'|[w,h], box:[x0,y0,x1,y1]}
+  await diff(a, b)           changed pixels between two shots + heatmap PNG
   await photos()             pixel metric on reference/drive crops
   await calibrate()          S14 color-accuracy swatches
   await determinism(name)    S1 same shot twice

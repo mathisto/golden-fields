@@ -29,7 +29,7 @@ server only). `npm audit`: 0 vulnerabilities on 2026-12-01.
 | `src/shot.js` | Offscreen 32:9 capture through the same output transform as the canvas; upload to the dev server. |
 | `src/bridge.js` | `window.fields`, the agent's handle. |
 | `src/panel.js` | lil-gui panel. |
-| `vite.config.js` | Dev server plus `POST /__fields/shot`, which writes `.scratch/shots/<name>.png` and `.json`. |
+| `vite.config.js` | Dev server plus `POST /__fields/shot` (writes `.scratch/shots/<name>.png` and `.json`) and `GET /__fields/diff`. |
 
 ## The bridge
 
@@ -40,12 +40,16 @@ straight away by a shot never measures the old code. All methods are async throu
 await fields.shot('g1-base', { golden: 'G1', set: { goldCoverage: 0.6 }, t: 0 })  // PNG + JSON + numbers back
 await fields.metrics({ golden: 'G2', size: 'small', box: [0, 0.5, 1, 1] })           // numbers only, nothing written
 await fields.set({ hillAmp: 8 }); await fields.camera('G3'); await fields.time(12.5)
+await fields.diff('a', 'b')  // changed pixels between two shots, heatmap PNG next to them
 await fields.photos()        // pixel metric on the reference crops
 await fields.calibrate()     // S14 color check
 await fields.determinism()   // S1: same shot twice, hashes
 await fields.status()        // last hot-reload time, frame stats
 await fields.help()
 ```
+
+Options on `shot` and `metrics` (`golden`, `cam`, `set`, `t`) apply to that capture only; the live view, which Matt
+may be driving at the same time, is restored afterwards. `set`, `camera` and `time` change the live view on purpose.
 
 Shot sizes: `half` 2560x720 (default), `full` 5120x1440, `small` 1280x360, or `[w, h]`. Metrics returned: gold share
 and mean gold luminance for the whole frame, the lower half and an optional box (B4 needs both numbers), GPU and CPU
