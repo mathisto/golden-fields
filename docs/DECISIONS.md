@@ -136,6 +136,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Sloughs have July states (wet-lows research fan): 45% open water, 35% wet meadow, the rest dry basins (30% of those with a salt rim), wetter and bigger basins holding water more often; crops still keep out of every basin. W1 retargeted to an open slough (its R 15 m one turned dry, now W2); W3 added | `slough.js`, `cattails.js`, `waterfowl.js`, `cattle.js`, `birds.js` | `sloughOpen` 1 |
 | 2026-12-02 | Grassed swales (`swale.js`): a noise zero set, ~1% of the land, 14 m wide strips of grass in the crop shell, canola keeps out. Costs 0.3 ms in a swale region (M1 8.26 ms, just under 8.3) | `swale.js`, `plant/canopy.js`, `plant/canola.js` | `swaleShare` 0 (keeps ~0.1 ms of shader overhead) |
 | 2026-12-02 | Cropped-through wet lows (12% of sloughs): no slough drawn, the crop runs across, the shell paints late green; near plants unchanged (thinning them cost a second slough lookup per plant). M1 now ~8.4 ms, over the 8.3 goal by ~0.1; clouds are 1.4 ms of it | `slough.js`, `plant/canopy.js` | `sloughCropped` 0 |
+| 2026-12-02 | Insects (research fan `insects/`): butterflies, bees and darners as CPU records near the camera, gated by wind and daylight (10% at dawn and dusk, so few at Matt's sunset) | `insects.js` | `insects` 0 |
 
 ## Open (needs Matt eventually, not blocking)
 

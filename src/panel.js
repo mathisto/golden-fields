@@ -79,6 +79,7 @@ export function createPanel(app) {
   road.add(p, 'trains', { off: 0, on: 1 }).name('trains').onChange(on);
   road.add(p, 'trainHeadway', 5, 120, 1).name('train headway (min)').onChange(on);
   road.add(p, 'birds', { off: 0, on: 1 }).name('birds').onChange(on);
+  add(road, 'insects', 0, 4, 0.05).name('insects (density)');
   road.add(p, 'machinery', { off: 0, on: 1 }).name('farm machinery').onChange(on);
   road.add(p, 'dust', { off: 0, on: 1 }).name('grid-road dust').onChange(on);
   road.add(p, 'nightLights', { off: 0, on: 1 }).name('night lights').onChange(on);

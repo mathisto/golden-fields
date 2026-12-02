@@ -128,6 +128,7 @@ export const DEFAULTS = {
   dust: 1, // dust plumes behind vehicles on the gravel grid roads (dust.js)
   machinery: 1, // sprayers, haying and crop dusters at work (machinery.js)
   birds: 1, // hawks, swallows and blackbird flocks (birds.js)
+  insects: 1, // butterflies and bees over the crops, darners over open sloughs (insects.js; a density multiplier)
   trainHeadway: 20, // minutes between trains each way (real traffic ~23 a day; this is for the view)
   cereal: 1, // upper stems and heads of wheat, durum and flax near the camera
   gridRoads: 1, // gravel roads on the section lines (N-S every mile, E-W every 2 miles)
