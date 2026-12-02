@@ -22,7 +22,7 @@ export const GOLDEN = {
   TP1: { label: 'TP1 one aspen, side on (tree T1)', cam: { x: 0, z: 34, h: 1.7, yaw: 0, pitch: 12 }, t: 0, set: { treeLayout: 1, plants: 0, road: 0 } },
   TP2: { label: 'TP2 aspen contact sheet, 10 seeds', cam: { x: 0, z: 92, h: 1.7, yaw: 0, pitch: 7 }, t: 0, set: { treeLayout: 2, plants: 0, road: 0 } },
   TP3: { label: 'TP3 under one aspen, looking up into the crown', cam: { x: 4, z: 6, h: 1.7, yaw: 30, pitch: 35 }, t: 0, set: { treeLayout: 1, plants: 0, road: 0 } },
-  TG1: { label: 'TG1 a bluff ~250 m off across canola, eye 1.5 m (trees T2)', cam: { x: -2490, z: -2140, h: 1.5, yaw: 90, pitch: 1 }, t: 0, set: { plantLayout: 3, bluffs: 1 } },
+  TG1: { label: 'TG1 a bluff ~250 m off across lentils and wheat (canola before the crop patchwork), eye 1.5 m (trees T2)', cam: { x: -2490, z: -2140, h: 1.5, yaw: 90, pitch: 1 }, t: 0, set: { plantLayout: 3, bluffs: 1 } },
   TP4: { label: 'TP4 one aspen from 8 m, looking up: real near leaves and sprigs (trees-near)', cam: { x: 0, z: 8, h: 1.7, yaw: 0, pitch: 35 }, t: 20, set: { treeLayout: 1, plants: 0, road: 0, sunElevation: 30, cloudCover: 0.2 } },
   TG2: { label: 'TG2 walking up to a bluff, 13 m from its edge: edge trees, real leaves, no shell overhead', cam: { x: -2727, z: -2140, h: 1.5, yaw: 90, pitch: 14 }, t: 20, set: { plantLayout: 3, bluffs: 1, sunElevation: 30, cloudCover: 0.2 } },
   V3: { label: 'V3 a valley lake from its shore: open water, the trestle, wooded walls', cam: { x: 2500, z: 3700, h: 2, yaw: 90, pitch: 0 }, t: 20, set: { sunElevation: 25 } },
