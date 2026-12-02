@@ -100,6 +100,37 @@ against tissue paper in a violent wind" and the same wherever he flew; v2 is the
 Matt's ear (2026-12-02) set the defaults to 30.5 dB(A) at 3 m/s and 0.5 dB per m/s, so A8's slope bar now follows
 his value, not the tree-noise 1.5 (whose numbers above were measured at 45 and 1.5).
 
+### Point emitters and the distance chain (sound M2, 2026-12-02)
+
+`listen(name, {emit: [...]})` and live `fields.emit(spec)` add point emitters: `{kind: 'tone' | 'noise', x, z, h,
+vx, vz, db, freq, on, off}`, with world position, height above ground, velocity in m/s, dB SPL at 1 m, a tone's
+frequency, and world on/off times. `emit(null)` clears the live ones. They ride in the snapshot as records, and the
+mixer evaluates each at retarded time (t_e = t - r(t_e) / c, three fixed-point passes at each quantum's ends), so
+arrival delay and Doppler come from geometry for both listener and source motion. Generators are pure functions of
+emission time, so a voice that leaves the pool and comes back resumes where the sound would be. Level: spherical
+spreading, the ISO 9613-2 ground term, ISO 9613-1 absorption (exact for tones; noise gets a filter fit, spike S-A4),
+a weather gain (wind along the path and night, ramped in from 100 to 250 m), and equal-power pan. The 256 loudest
+emitters get voices, with 3 dB hysteresis and 30 ms fades. Offline world time is exact; live, the worklet runs its
+own world clock and slews it toward each snapshot, so frame jitter never jumps a phase. Probe tones are for offline
+shots only: never play them to Matt.
+
+| Check (headless, M1 Max) | Result | Bar |
+| --- | --- | --- |
+| Absorption at 1 km, 1 / 2 / 4 kHz | 59.72 / 54.89 / 37.50 dB, all within 0.01 of ISO 9613-1 | 1 dB |
+| Ground term at 100 m (Agr 4.40) | within 0.01 dB of the formula | 0.5 dB |
+| Arrival delay at 1 km | 3389.1 ms, to the sample | 1 ms |
+| Doppler, approaching at 30 m/s | ratio 1.09469 vs 1.09476 (-0.006%) | 0.5% |
+| A1, 256 emitters (half noise) | 281 us per quantum (tones 0.92 us per voice, noise 1.2) | 800 |
+| A1, 300 emitters (pool full) | 340 us per quantum | 800 |
+| Determinism with a moving emitter | same PCM hash twice | equal |
+| Live emitter | plays, 0 underruns | — |
+
+Not yet checked: the pool's hysteresis by itself (it runs in the 300-emitter shot, but nothing measures which voices
+it keeps); the weather gain by ear.
+
+Gotcha: `sampleRate` is a getter on the worklet's global scope. Read per sample, it made each noise voice cost
+12 us per quantum instead of 1.2; read it once at module level.
+
 The panel's Sound folder holds the listening gain (dB over physical level, per browser, default +20) and the bed's
 level and slope params.
 

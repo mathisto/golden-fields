@@ -83,8 +83,11 @@ A single vehicle is a point source near the road and the stream only behaves as 
 about the vehicle spacing over pi; at 180 vehicles per hour per direction and 30 m/s the spacing is about 300 m, so
 inside ~100 m we hear separate pass-bys and beyond ~500 m a continuous roar (UNVERIFIED arithmetic).
 
-**Air absorption (ISO 9613-1).** We computed the ISO 9613-1 pure-tone formula (transcribed from memory, so the
-formula is UNVERIFIED, but it reproduces the ISO 9613-2 Table 2 row 0.1 / 0.3 / 1.1 / 2.8 / 5.0 / 9.0 / 22.9 / 76.6
+**Air absorption (ISO 9613-1).** VERIFIED 2026-12-02: every coefficient matches sengpielaudio.com/AirdampingFormula.htm,
+and the formula reproduces ISO 9613-2:1996 Table 2 within its rounding (max 0.43 dB/km over six T/RH rows, at the
+exact midband frequencies; at nominal 8000 Hz the 20 C / 70% value is 77.6, not 76.6). Original note: we computed the
+ISO 9613-1 pure-tone formula (transcribed from memory, so the
+formula was UNVERIFIED, but it reproduces the ISO 9613-2 Table 2 row 0.1 / 0.3 / 1.1 / 2.8 / 5.0 / 9.0 / 22.9 / 76.6
 dB/km at 20 C, 70% within 0.2 dB, which we also hold from memory). The CCRMA table (VERIFIED) gives larger values at
 2-4 kHz (12 and 63 dB/km at 70%); it is older data, so we prefer ISO.
 

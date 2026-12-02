@@ -26,6 +26,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | Date | Decision | Where | How to change |
 | --- | --- | --- | --- |
 | 2026-12-02 | Sound: listening gain +20 dB over physical level by default (the 45 dB(A) bed near -35 dBFS), per browser in the panel's Sound folder, until the HDR window (S-A7) | `src/audio/engine.js` | move the slider |
+| 2026-12-02 | Sound M2: weather gain +3.5 dB downwind, -7.5 dB upwind, scaled by U10 / 5 m/s, ramped in from 100 to 250 m; +6 dB at night (sun below the horizon); 30 ms pool fades | `src/audio/worklet/mixer.js` | say so; M10 retunes by ear |
 | 2026-12-02 | Sound M1 v2: rustle covers and bands (canola 150-1400 Hz, cereal 250-2800, pulse 150-1100, grass 350-4200, stubble 500-3800), no grain AM; offsets cereal +2, pulse -4, grass -2, stubble -10 dB; bed 45 dB(A) at canopy wind 3 m/s, +1.5 dB per m/s; near ring 4 voices at 3 m, far ring 8 at 25 m, shares by area integral; air voice 14 dB(A) + 2.6 per m/s of wind at eye height | `src/audio/worklet/mixer.js`, `src/audio/scene.js`, params `rustleLevel`, `rustleSlope` | say what sounds wrong; the params move the whole bed |
 | 2026-12-02 | Sound: no measured HRIRs (recorded data); stereo pan plus a head model from code | `docs/research/sound/SYNTHESIS.md` | allow a measured HRIR set |
 | 2026-12-02 | Sound: cross-origin isolation (COOP/COEP) on the dev server for the SharedArrayBuffer snapshot, postMessage fallback | `vite.config.js` (M0) | drop the headers; the fallback carries everything |

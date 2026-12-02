@@ -51,6 +51,10 @@ CC recording; analysis only, nothing stored). L3's measurements are VERIFIED (me
   wind", the same everywhere. v2 drops the grain AM (our UNVERIFIED addition to Farnell, the crinkle), darkens the
   bands to the measured 1-2 kHz vegetation peak, adds a near ring by area integral and an air voice at the ears. Offline shots take a
   precomputed snapshot timeline instead of `suspend()` stepping: same determinism, no round trips.
+- **M2 built (2026-12-02):** point emitters at retarded time, spreading, ground term, ISO absorption (formula now
+  VERIFIED against ISO 9613-2 Table 2), weather gain, 256-voice pool. A7 passes to 0.01 dB, the sample and 0.006%;
+  A1 281 us per quantum at 256 voices. Numbers in `docs/HARNESS.md`. Nothing new to hear until a system emits
+  (M3 wires, M4 traffic).
 - **Gaps the draft found in the code, now plan items:** gusts exist only on the GPU (M1 builds the CPU twin from
   `gnoise`, checked by S-A5); records built inside `follow` closures (trains, birds, insects, cattle, waterfowl,
   machinery) move to exported `xxxAt()` functions as each source is added; rail crossings are not drawn (the horn uses
