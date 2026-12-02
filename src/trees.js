@@ -413,6 +413,45 @@ export function createTrees(u) {
     nearMat.alphaToCoverage = true;
   }
   const nearLeaves = new THREE.Mesh(templateGeometry(4, quadIndex(1)), nearMat);
+  // sprigs: SPR thin twigs per near card, from the card's attachment out through its leaf cluster, so the real leaves
+  // hang on something (they floated in the sparse outer crown); camera-facing ribbons, tapered, bark-dark
+  const SPR = 4;
+  const sprigMat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+  {
+    const inst = instanceIndex;
+    const slot = inst.div(uint(CARDS * SPR)), rem = inst.mod(uint(CARDS * SPR));
+    const q = rem.div(uint(SPR)), k = rem.mod(uint(SPR));
+    const vid = vertexIndex.toUint().mod(uint(4));
+    const along = float(vid.div(uint(2))), side = float(vid.mod(uint(2))).mul(2).sub(1);
+    const live = float(slot).lessThan(u.nearN).and(u.nearLeaves.greaterThan(0.5));
+    const vSp = varyingProperty('vec3', 'vSprigP'), vSf = varyingProperty('float', 'vSprigFade');
+    sprigMat.positionNode = Fn(() => {
+      const out = vec3(0, -1e5, 0).toVar();
+      If(live, () => {
+        const T = treeOf(u, rec, uint(nearSlots.element(slot)));
+        const card = cardOf(u, T, q);
+        const hs = (j) => toUnit(mix32(T.seed.add(q.mul(uint(0x8da6b343))).add(k.mul(uint(0x27d4eb2d))).add(uint(j))));
+        const aa = hs(1).mul(6.283);
+        const dir = normalize(card.e1s.mul(cos(aa)).add(card.e2s.mul(sin(aa))).add(vec3(0, -0.15, 0)));
+        const a0 = T.root.add(card.local).sub(dir.mul(card.size.mul(0.15)));
+        const p = a0.add(dir.mul(card.size.mul(mix(0.45, 0.65, hs(2))).mul(along)));
+        const perp = normalize(cross(dir, cameraPosition.sub(p)));
+        const w = mix(float(0.006), float(0.002), along); // ~1.2 cm at the base, tapering
+        const pos = p.add(perp.mul(side.mul(w)));
+        out.assign(pos); vSp.assign(pos); vSf.assign(step(card.camD, card.rc(19).mul(4).add(NEAR_R - 4)));
+      });
+      return out;
+    })();
+    sprigMat.colorNode = Fn(() => {
+      If(vSf.lessThan(0.5), () => { Discard(); });
+      return shade(u, vec3(0.16, 0.15, 0.12), normalize(cameraPosition.sub(vSp)), vSp, { hemi: 1 });
+    })();
+  }
+  const sprigs = new THREE.Mesh(templateGeometry(4, quadIndex(1)), sprigMat);
+  sprigs.name = 'aspen-near-sprigs';
+  sprigs.frustumCulled = false;
+  sprigs.count = NEAR * CARDS * SPR;
+  group.add(sprigs);
   nearLeaves.name = 'aspen-near-leaves';
   nearLeaves.frustumCulled = false;
   nearLeaves.count = NEAR * CARDS * LPC;
@@ -444,7 +483,7 @@ export function createTrees(u) {
     edge.near = nearPrev.length; edge.nearCand = cand.length; edge.nearRecs = n;
     u.nearLeaves.value = on ? 1 : 0;
     u.nearLeafSize.value = p.nearLeafSize ?? 0.085;
-    nearLeaves.visible = nearPrev.length > 0;
+    nearLeaves.visible = sprigs.visible = nearPrev.length > 0;
   }
 
   wood.name = 'aspen-wood'; leaves.name = 'aspen-leaves';
@@ -573,7 +612,7 @@ export function createTrees(u) {
     wood.count = leaves.count = n;
     wood.visible = leaves.visible = n > 0;
   }
-  function dispose() { for (const m of [wood, leaves, nearLeaves]) { m.geometry.dispose(); m.material.dispose(); } }
+  function dispose() { for (const m of [wood, leaves, nearLeaves, sprigs]) { m.geometry.dispose(); m.material.dispose(); } }
   return { group, apply, follow, dispose, counts: TREE_COUNTS, edge };
 }
 
