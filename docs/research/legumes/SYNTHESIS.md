@@ -50,3 +50,9 @@ Written 2026-12-02. The lead review at the top wins.
   should set them.
 - Row structure: drilled rows (15-30 cm) are not visible once a canopy closes; we skip them near and keep the shell's
   tramlines far.
+
+**Forage grass (2026-12-02):** from eye height the forage sheet (grazed 0.3 m, standing 0.55 m, stubble 0.08 m) read as
+a smeared floor under the cattle. `forage.js` stands blades out of it within 25 m with the ditch-grass recipe: short
+grazed blades varying from fresh green to sun-dried tan, rank tufts the cattle left (12%, taller and darker with pale
+seed tips), deep green standing hay, stiff straw stubble from the ground on cut fields, and native grass on the
+right-of-way and the valley walls. Sizes UNVERIFIED.

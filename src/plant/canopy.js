@@ -18,7 +18,7 @@ import { bluffSD } from '../bluff.js';
 import { fieldAt, yardAt, gridDist, WINDROW, trackDist, valleyWallAt, valleyWoods } from '../landcover.js';
 
 // in the field being cut (hay.js, the nearest one), standing hay behind the windrower reads as windrows (hay state 2)
-function cutHay(u, xz, hay, ns) {
+export function cutHay(u, xz, hay, ns) {
   const inCut = xz.x.greaterThan(u.cutRect.x).and(xz.x.lessThan(u.cutRect.z)).and(xz.y.greaterThan(u.cutRect.y)).and(xz.y.lessThan(u.cutRect.w));
   const across = select(ns.greaterThan(0.5), xz.x, xz.y), along = select(ns.greaterThan(0.5), xz.y, xz.x);
   const c = floor(across.div(WINDROW)).add(0.5).mul(WINDROW);

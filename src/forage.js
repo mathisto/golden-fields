@@ -1,0 +1,148 @@
+// Forage grass near the camera: pastures, hay and the rail right-of-way. The far shell (plant/canopy.js) draws a
+// forage field as a flat sheet at its height (grazed 0.3 m, standing hay 0.55 m, stubble 0.08 m); from eye height a
+// few meters off it read as a smeared floor under the cattle (K1). This adds the blades that stand out of it, with
+// the ditch grass's recipe (ditchgrass.js: tapered strips bending in the shared wind, a minimum width on screen):
+//   grazed pasture   short blades just over the sheet, with rank tufts the cattle left (taller, darker, a seed head
+//                    color at the tip) in ~12% of the cells
+//   standing hay     taller, deeper green blades (alfalfa and tame grass at bud)
+//   stubble          cut fields: short, stiff straw stems from the ground, a little green regrowth between them
+// A camera-following 0.25 m grid (snapped), 5 blades per tuft, thinned by distance (all, 1/2, 1/4, 1/8 at 6, 12,
+// 18 m), sinking into the sheet toward 25 m. Cheap tests first; the field lookup, ground and wind only for the
+// tufts that pass them (as in legumes.js).
+import * as THREE from 'three/webgpu';
+import {
+  float, vec2, vec3, uint, int, sin, cos, mix, max, min, normalize, cross, dot, length, smoothstep, select, step,
+  sqrt, hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, If, varyingProperty,
+  uniform,
+} from 'three/tsl';
+import { shade } from './light.js';
+import { palette } from './palette.js';
+import { windAt } from './wind.js';
+import { fieldAt, fieldAtCpu, yardAt, gridDist } from './landcover.js';
+import { roadClear } from './road.js';
+import { cutHay } from './plant/canopy.js';
+
+const CELL = 0.25;
+const N = 200; // cells per side (50 m)
+const BLADES = 5;
+const SEG = 3;
+const VPB = (SEG + 1) * 2;
+
+export function createForage(u, groundH) {
+  u.forageX0 ??= uniform(0); u.forageZ0 ??= uniform(0);
+  u.forage ??= uniform(1);
+  const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+  const inst = instanceIndex;
+  const ix = int(inst.mod(uint(N))), iz = int(inst.div(uint(N)));
+  const cx = int(floor(u.forageX0.div(CELL).add(0.5))).add(ix), cz = int(floor(u.forageZ0.div(CELL).add(0.5))).add(iz);
+  const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
+  const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
+  const dist = length(xz.sub(u.camPos.xz));
+  const keep = select(dist.lessThan(6), float(1), select(dist.lessThan(12), float(0.5), select(dist.lessThan(18), float(0.25), float(0.125))));
+  const pre = hk(3).lessThan(keep).and(dist.lessThan(25)).and(u.forage.greaterThan(0.5));
+  const widen = sqrt(float(1).div(keep));
+  const vid = vertexIndex.toUint();
+  const b = vid.div(uint(VPB)), v = vid.mod(uint(VPB));
+  const t = float(v.div(uint(2))).div(SEG);
+  const sideW = float(v.mod(uint(2))).mul(2).sub(1);
+  const hb = (salt) => hash(uint(cx).mul(2654435761).bitXor(uint(cz).mul(40503)).bitXor(b.mul(97)).add(uint(salt)));
+  // kind: 0 grazed, 1 rank tuft, 2 standing hay, 3 stubble, 4 native (right-of-way, valley walls; not the woods); set inside, read in the fragment
+  const vKindP = varyingProperty('float', 'vForageKind');
+  const vNP = varyingProperty('vec3', 'vForageN');
+  const vTintP = varyingProperty('float', 'vForageTint');
+  mat.positionNode = Fn(() => {
+    const out = vec3(0, -10000, 0).toVar();
+    If(pre, () => {
+      const f = fieldAt(u, xz);
+      const clear = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(yardAt(u, xz).lessThan(0.5))
+        .and(gridDist(xz).greaterThan(10.5));
+      If(f.crop.greaterThan(5.5).and(f.crop.lessThan(7.5)).and(clear), () => {
+        const hay = cutHay(u, xz, f.hay, f.ns);
+        const rank = step(hk(4), 0.12).mul(step(hay, 0.5));
+        const kind = select(f.crop.greaterThan(6.5), float(4), select(hay.lessThan(0.5), rank, select(hay.lessThan(1.5), float(2), float(3))));
+        const isStub = step(2.5, kind).mul(step(kind, 3.5));
+        // the sheet's height (canopy.js): blades rise from inside it and stand a little over it; toward the grid's
+        // edge they sink into it
+        const sheet = select(kind.lessThan(1.5), float(0.3), select(kind.lessThan(2.5), float(0.55), select(kind.lessThan(3.5), float(0.08), float(0.3))));
+        const sink = smoothstep(16, 25, dist);
+        const over = select(kind.lessThan(0.5), mix(0.04, 0.2, hb(1)), select(kind.lessThan(1.5), mix(0.2, 0.45, hb(1)),
+          select(kind.lessThan(2.5), mix(0.05, 0.25, hb(1)), select(kind.lessThan(3.5), mix(0.0, 0.06, hb(1)), mix(0.1, 0.35, hb(1))))));
+        const g = groundH(xz);
+        const rootY = select(isStub.greaterThan(0.5), g, g.add(sheet.mul(0.55)));
+        const tall = select(isStub.greaterThan(0.5), sheet.add(over), sheet.mul(0.45).add(over)).mul(float(1).sub(sink.mul(0.8)));
+        const ang = hb(2).mul(6.283);
+        const base = vec3(xz.x, rootY, xz.y).add(vec3(cos(ang), 0, sin(ang)).mul(hb(3).mul(0.1)));
+        const face = hb(4).mul(6.283);
+        const leanDir = vec3(cos(face), 0, sin(face));
+        const w = windAt(u, xz, { h: 0.4, bands: 2 });
+        const wdir = vec3(w.dir.x, 0, w.dir.y);
+        // stubble is stiff: a fixed lean, no wind
+        const bend = min(w.speed.mul(w.speed).mul(0.006), 0.8).add(sin(u.time.mul(mix(2, 3.2, hb(5))).add(hb(6).mul(6.28))).mul(0.04))
+          .mul(float(1).sub(isStub));
+        const lean = leanDir.mul(mix(0.1, 0.5, hb(7)).mul(mix(1, 0.3, isStub))).add(wdir.mul(bend));
+        const p = base.add(vec3(0, tall.mul(t).mul(float(1).sub(t.mul(t).mul(0.15))), 0)).add(lean.mul(tall).mul(t.mul(t)));
+        const tangent = normalize(vec3(0, 1, 0).add(lean.mul(t.mul(2))));
+        const toCam = normalize(cameraPosition.sub(p));
+        const perp = normalize(mix(vec3(leanDir.z.negate(), 0, leanDir.x), normalize(cross(tangent, toCam)), 0.6));
+        const pxW = length(cameraPosition.sub(p)).mul(0.0007);
+        const w0 = select(isStub.greaterThan(0.5), float(0.004), float(0.007));
+        const wid = max(w0.mul(widen), pxW).mul(float(1).sub(t).mul(mix(0.9, 0.5, isStub)).add(0.1));
+        out.assign(p.add(perp.mul(sideW.mul(wid))));
+        vNP.assign(normalize(cross(perp, tangent).add(perp.mul(sideW).mul(0.4))));
+        vKindP.assign(kind);
+        vTintP.assign(mix(0.88, 1.12, f.id));
+      });
+    });
+    return out;
+  })();
+
+  const vT = varying(t), vH = varying(hb(8));
+  const cPasture = color(palette.cropPasture), cHay = color(palette.hayStanding), cStub = color(palette.hayStubble);
+  const cNative = color(palette.nativeGrass), green = color(palette.ditchGreen), straw = color(0xb0a468);
+  mat.colorNode = Fn(() => {
+    const N0 = normalize(vNP);
+    const Nn = select(dot(N0, cameraPosition.sub(positionWorld)).lessThan(0), N0.negate(), N0);
+    const k = vKindP;
+    // the sheet's own color at the base (so the blades grow out of it), greener and lighter blades above; rank tufts
+    // darker with a pale seed-head tip; stubble straw with a few green regrowth blades
+    const sheetC = select(k.lessThan(1.5), cPasture, select(k.lessThan(2.5), cHay, select(k.lessThan(3.5), cStub, cNative))).mul(vTintP);
+    const bladeC = select(k.lessThan(0.5), mix(green.mul(1.6), straw, vH.mul(vH).mul(0.8)), select(k.lessThan(1.5), green.mul(0.85),
+      select(k.lessThan(2.5), cHay.mul(1.15), select(k.lessThan(3.5), select(vH.lessThan(0.75), straw, green), mix(cNative, straw, 0.3)))));
+    const tipC = select(k.greaterThan(0.5).and(k.lessThan(1.5)), mix(bladeC, straw, 0.6), bladeC.mul(mix(0.95, 1.15, vH)));
+    const c = mix(sheetC.mul(0.8), mix(bladeC, tipC, smoothstep(0.6, 1, vT)), smoothstep(0, 0.5, vT));
+    return shade(u, c, Nn, positionWorld, { translucent: 0.35 });
+  })();
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(BLADES * VPB * 3), 3));
+  const idx = [];
+  for (let a = 0; a < BLADES; a++) {
+    const o = a * VPB;
+    for (let s = 0; s < SEG; s++) { const i = o + s * 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
+  }
+  geo.setIndex(idx);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'forage-grass';
+  mesh.frustumCulled = false;
+  mesh.count = N * N;
+
+  // the grid runs only when a forage field (or the right-of-way) is within its reach: a 7x7 CPU probe of the field
+  // map, redone when the camera crosses a 4 m cell (otherwise its 40k empty tufts cost ~0.13 ms in canola, M1)
+  let on = false, near = false, key = '';
+  function follow(camera, p) {
+    u.forageX0.value = Math.floor(camera.position.x / CELL) * CELL - (N / 2) * CELL;
+    u.forageZ0.value = Math.floor(camera.position.z / CELL) * CELL - (N / 2) * CELL;
+    if (p) {
+      const k = [Math.round(camera.position.x / 4), Math.round(camera.position.z / 4), p.seed, p.cropMix, p.valley, p.rail, p.road].join('|');
+      if (k !== key) {
+        key = k; near = false;
+        for (let i = -3; i <= 3 && !near; i++) for (let j = -3; j <= 3 && !near; j++)
+          { const c = fieldAtCpu(p, camera.position.x + i * 8.4, camera.position.z + j * 8.4).crop; if (c > 5.5 && c < 7.5) near = true; }
+      }
+    }
+    mesh.visible = on && near;
+  }
+  function apply(p) { on = (p.forage ?? 1) > 0.5 && p.plants > 0.5 && p.cropMix > 0; mesh.visible = on && near; }
+  function dispose() { geo.dispose(); mat.dispose(); }
+  return { mesh, follow, apply, dispose };
+}

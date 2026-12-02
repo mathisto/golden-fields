@@ -25,6 +25,7 @@ import { createSloughs } from './slough.js';
 import { createFarmyards } from './farmyards.js';
 import { createCereal } from './cereal.js';
 import { createLegumes } from './legumes.js';
+import { createForage } from './forage.js';
 import { createHay } from './hay.js';
 import { createLakes } from './lakes.js';
 import { createRail } from './rail.js';
@@ -202,6 +203,7 @@ export function createWorld(params, renderer) {
   const yards = hot(createFarmyards, D, () => createFarmyards(u));
   const cereal = hot(createCereal, D, () => createCereal(u, H));
   const legumes = hot(createLegumes, D, () => createLegumes(u, H));
+  const forage = hot(createForage, D, () => createForage(u, H));
   const hay = hot(createHay, D, () => createHay(u, H));
   const lakes = hot(createLakes, D, () => createLakes(u));
   const rail = hot(createRail, D, () => createRail(u, H));
@@ -225,6 +227,7 @@ export function createWorld(params, renderer) {
   scene.add(yards.group);
   scene.add(cereal.mesh);
   scene.add(legumes.mesh);
+  scene.add(forage.mesh);
   scene.add(hay.group);
   scene.add(lakes.mesh);
   scene.add(rail.group);
@@ -297,6 +300,7 @@ export function createWorld(params, renderer) {
     flowers.apply(p);
     cereal.apply(p);
     legumes.apply(p);
+    forage.apply(p);
     hay.apply(p);
     lakes.apply(p);
     rail.apply(p);
@@ -425,6 +429,7 @@ export function createWorld(params, renderer) {
     yards.follow(camera, lastParams);
     cereal.follow(camera);
     legumes.follow(camera);
+    forage.follow(camera, lastParams);
     hay.follow(camera, lastParams, lastT);
     lakes.follow(camera);
     rail.follow(camera);

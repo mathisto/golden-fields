@@ -73,6 +73,7 @@ export function createPanel(app) {
   road.add(p, 'cereal', { off: 0, on: 1 }).name('cereal heads').onChange(on);
   road.add(p, 'legumes', { off: 0, on: 1 }).name('legume tops').onChange(on);
   road.add(p, 'hay', { off: 0, on: 1 }).name('hay: windrows, bales').onChange(on);
+  road.add(p, 'forage', { off: 0, on: 1 }).name('pasture and hay grass').onChange(on);
   road.add(p, 'rail', { off: 0, on: 1 }).name('rail line').onChange(on);
   road.add(p, 'trains', { off: 0, on: 1 }).name('trains').onChange(on);
   road.add(p, 'trainHeadway', 5, 120, 1).name('train headway (min)').onChange(on);
