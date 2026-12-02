@@ -112,8 +112,9 @@ reloads), clouds lit at their own height.
 
 **Loop:** an edit inside one system reloads in ~110-170 ms (`src/hot.js` keeps every other system and its pipelines).
 An edit to shared shading that changes the WGSL (`light.js`, `wind.js`, `atmosphere.js`) rebuilds every material:
-~0.6 s away from canola, ~1.7 s at G1 (the canola plant pipelines, and since the valley, a bigger ground function in
-every vertex shader). Measured per
+~0.6 s away from canola, ~1.8-2.2 s at G1 (the canola plant pipelines; since the valley, a bigger ground function in
+every vertex shader; since the rail, ~8 more pipelines). The driver compiles pipelines about one at a time, so this
+grows with total shader volume; a system edit stays ~140 ms. Measured per
 pipeline (`docs/HARNESS.md`, "Shared-module reloads"): the driver compiles pipelines about one at a time, so the
 cost is total shader volume; JS node builds are ~120-250 ms and yields cost nothing. Next cuts: fewer canola plant
 pipelines (the near/mid/far rings share code), smaller fragments.
