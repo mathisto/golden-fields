@@ -11,7 +11,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, int, sin, cos, mix, max, min, abs, normalize, cross, length, smoothstep, select, step,
   sqrt, hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, dot, fract,
-  dFdx, dFdy, clamp,
+  dFdx, dFdy, clamp, If, varyingProperty,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
@@ -30,38 +30,46 @@ export function createLegumes(u, groundH) {
   const cx = int(floor(u.legumeX0.div(CELL).add(0.5))).add(ix), cz = int(floor(u.legumeZ0.div(CELL).add(0.5))).add(iz);
   const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
   const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
-  const f = fieldAt(u, xz);
-  const isLentil = step(2.5, f.crop).mul(step(f.crop, 3.5));
-  const isPea = step(3.5, f.crop).mul(step(f.crop, 4.5));
   const dist = length(xz.sub(u.camPos.xz));
   const keep = select(dist.lessThan(8), float(1), select(dist.lessThan(16), float(0.5), float(0.25)));
-  const clear = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(yardAt(u, xz).lessThan(0.5))
-    .and(gridDist(xz).greaterThan(10.5));
-  const alive = isLentil.add(isPea).greaterThan(0.5).and(hk(3).lessThan(keep)).and(dist.lessThan(26)).and(clear)
-    .and(u.legumes.greaterThan(0.5));
+  // the cheap tests first; the field lookup, ground and wind only for cells that pass them (as in cereal.js)
+  const pre = hk(3).lessThan(keep).and(dist.lessThan(26)).and(u.legumes.greaterThan(0.5));
   const widen = sqrt(float(1).div(keep));
-  const g = groundH(xz);
-  const top = mix(float(0.35), float(0.55), isPea).sub(smoothstep(14, 26, dist).mul(0.22));
-
   // one leaf-cluster quad: corner from the vertex index, pose from the quad's hash
   const vid = vertexIndex.toUint();
   const q = vid.div(uint(4)), corner = vid.mod(uint(4));
   const hq = (salt) => hash(uint(cx).mul(2654435761).bitXor(uint(cz).mul(40503)).bitXor(q.mul(97)).add(uint(salt)));
   const yaw = hq(1).mul(6.283), tilt = mix(0.25, 1.1, hq(2)); // mostly facing up, some steep
-  const size = mix(float(0.12), float(0.2), hq(3)).mul(mix(1, 1.25, isPea)).mul(widen);
-  const w = windAt(u, xz, { h: 0.5, bands: 2 });
-  const sway = vec3(w.dir.x, 0, w.dir.y).mul(min(w.speed.mul(w.speed).mul(0.004), 0.06))
-    .add(vec3(sin(u.time.mul(2.1).add(hq(4).mul(6.28))), 0, cos(u.time.mul(1.7).add(hq(5).mul(6.28)))).mul(0.008));
-  // the clusters ride just above the shell (the crop's mass at its height), like the cereal heads
-  const center = vec3(xz.x.add(hq(6).sub(0.5).mul(CELL)), g.add(top).add(float(0.03).add(hq(7).mul(0.09))), xz.y.add(hq(8).sub(0.5).mul(CELL))).add(sway);
   const ax = vec3(cos(yaw), 0, sin(yaw));
   const up = normalize(vec3(cos(yaw.add(1.5708)).mul(sin(tilt)), cos(tilt), sin(yaw.add(1.5708)).mul(sin(tilt))));
   const e2 = normalize(cross(up, ax));
   const cxq = float(corner.mod(uint(2))).mul(2).sub(1), cyq = float(corner.div(uint(2))).mul(2).sub(1);
-  const pos = center.add(ax.mul(cxq.mul(size))).add(e2.mul(cyq.mul(size)));
-  mat.positionNode = select(alive, pos, vec3(0, -10000, 0));
+  const vPeaP = varyingProperty('float', 'vLegPea');
+  mat.positionNode = Fn(() => {
+    const out = vec3(0, -10000, 0).toVar();
+    If(pre, () => {
+      const f = fieldAt(u, xz);
+      const isLentil = step(2.5, f.crop).mul(step(f.crop, 3.5));
+      const isPea = step(3.5, f.crop).mul(step(f.crop, 4.5));
+      const clear = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(yardAt(u, xz).lessThan(0.5))
+        .and(gridDist(xz).greaterThan(10.5));
+      If(isLentil.add(isPea).greaterThan(0.5).and(clear), () => {
+        const g = groundH(xz);
+        const top = mix(float(0.35), float(0.55), isPea).sub(smoothstep(14, 26, dist).mul(0.22));
+        const size = mix(float(0.12), float(0.2), hq(3)).mul(mix(1, 1.25, isPea)).mul(widen);
+        const w = windAt(u, xz, { h: 0.5, bands: 2 });
+        const sway = vec3(w.dir.x, 0, w.dir.y).mul(min(w.speed.mul(w.speed).mul(0.004), 0.06))
+          .add(vec3(sin(u.time.mul(2.1).add(hq(4).mul(6.28))), 0, cos(u.time.mul(1.7).add(hq(5).mul(6.28)))).mul(0.008));
+        // the clusters ride just above the shell (the crop's mass at its height), like the cereal heads
+        const center = vec3(xz.x.add(hq(6).sub(0.5).mul(CELL)), g.add(top).add(float(0.03).add(hq(7).mul(0.09))), xz.y.add(hq(8).sub(0.5).mul(CELL))).add(sway);
+        out.assign(center.add(ax.mul(cxq.mul(size))).add(e2.mul(cyq.mul(size))));
+        vPeaP.assign(isPea);
+      });
+    });
+    return out;
+  })();
 
-  const vUV = varying(vec2(cxq, cyq)), vPea = varying(isPea), vQ = varying(hq(9)), vN = varying(up);
+  const vUV = varying(vec2(cxq, cyq)), vPea = vPeaP, vQ = varying(hq(9)), vN = varying(up);
   const leafC = color(palette.cropLentils), peaC = color(palette.cropPeas);
   // leaflet shapes, as signed distances in the quad (-1..1)
   const ellipse = (p, c, r, a) => {
