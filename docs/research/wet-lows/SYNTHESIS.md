@@ -41,4 +41,11 @@ prairie photos (`docs/inspiration/README.md`, 2026-12-02): "a few dark green wet
   `sloughSD(u, xz, { openOnly })` gives cattails the open ones only; ducks, coots and drinking cattle follow open water.
   Params `sloughOpen`, `sloughMeadow`. Goldens: W1 now aims at an open slough (its old one is a dry basin, kept as W2);
   W3 a wet meadow.
-- Next: swales (step 2), cropped-through basins (step 3).
+- **Step 2 (2026-12-02): grassed swales.** `src/swale.js`: the zero set of one warped gradient-noise octave (~520 m),
+  distance |n|/|grad n| by finite differences, a regional mask (`swaleShare` 0.35: about 1% of the land, ~0.7 km of
+  swale per km2) tapering the ends, half-width `swaleWidth` 7 m breathing +-30%. The crop shell paints a green strip
+  with a frayed edge (evaluated per vertex as a signed distance and interpolated: per pixel it cost ~0.4 ms in a swale
+  region), keeps its shell over the strip inside the canola hole, and canola plants keep out with a ragged edge. Cost:
+  M1 (in a swale region) 7.93 -> 8.26 ms, other views within noise. Reads like the reference from the air; from eye
+  height the canola hides it until you are close.
+- Next: cropped-through basins (step 3); grass blades in the swale near the camera.

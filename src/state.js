@@ -136,6 +136,8 @@ export const DEFAULTS = {
   sloughs: 1, // prairie potholes: open water ringed by reeds
   sloughCell: 350, // m, at most one visible slough per cell
   sloughDensity: 0.35, // chance per cell, weighted to low ground
+  swaleShare: 0.35, // share of the land a grassed swale runs through (swale.js; 0 = none)
+  swaleWidth: 7, // m, half-width of a swale's grass strip
   sloughOpen: 0.45, // share of sloughs holding open water in July (the rest: wet meadow, then dry basin; wet-lows)
   sloughMeadow: 0.35, // share that are wet meadows (green sedge, no water)
   sloughReed: 5, // m, width of the cattail and sedge ring

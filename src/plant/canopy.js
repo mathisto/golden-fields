@@ -7,7 +7,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, int, uint, mix, step, clamp, dot, normalize, abs, pow, max, length, smoothstep, floor, hash, cos, sin,
-  uniform, cameraPosition, positionLocal, positionWorld, varying, color, Fn, select, fract, dFdx, dFdy, cross,
+  uniform, cameraPosition, positionLocal, positionWorld, varying, color, Fn, select, fract, dFdx, dFdy, cross, If,
 } from 'three/tsl';
 import { palette } from '../palette.js';
 import { shade } from '../light.js';
@@ -27,6 +27,7 @@ export function cutHay(u, xz, hay, ns) {
 }
 import { gnoiseNode } from '../noise-gpu.js';
 import { sloughSD } from '../slough.js';
+import { swaleSW } from '../swale.js';
 
 const NR = 280; // rings, log-spaced from 0.3 m (96 drew the valley woods' 11 m rise as 170 m sawteeth at 2 km)
 const NA = 384; // segments around
@@ -92,6 +93,8 @@ export function createCanopy(u, groundH) {
   // the wall mask is smooth over hundreds of meters: the fragment interpolates it instead of re-evaluating the valley,
   // and redraws the woods patches from it per pixel (interpolated, they were sawteeth between the coarse vertices)
   const vVW = varying(vw);
+  // the swale (swale.js), signed meters and half-width, per vertex; none past 1.6 km (under a pixel there)
+  const vSwale = varying(select(rad.lessThan(1600), swaleSW(u, xz), vec2(1e4, 0)));
   const vVC = { y: lakeNative(vVW) };
   // the woods are a crown shell with nothing under it (real aspens stand only within treeRange): from above it reads
   // as a forest, but from below (down in a coulee, looking up at its wall) the sky showed between the slope and the
@@ -206,6 +209,16 @@ export function createCanopy(u, groundH) {
     const gravelM = smoothstep(float(4.5).add(fwG), float(4.5).sub(fwG), gd).mul(u.gridRoads);
     const ditchM = smoothstep(float(10).add(fwG), float(9.5).sub(fwG), gd).mul(u.gridRoads);
     let c0 = select(f.crop.lessThan(0.5), canolaC, otherC);
+    // a grassed swale through the crop (swale.js, wet-lows step 2): a green strip with a ragged edge, a band-limited
+    // edge, gone beyond ~1.5 km where it is under a pixel
+    // (evaluated per vertex as a signed distance and interpolated: per pixel it cost ~0.4 ms in a swale region)
+    const sw = vec2(abs(vSwale.x), vSwale.y);
+    const fwS = abs(dFdx(sw.x)).add(abs(dFdy(sw.x))).max(0.05).min(20);
+    const swRag = mot.sub(1).mul(4); // the shell's own mottle frays the edge (no extra noise)
+    const swM = smoothstep(sw.y.add(swRag).add(fwS), sw.y.add(swRag).sub(fwS), sw.x).mul(smoothstep(0.5, 2, sw.y))
+      .mul(float(1).sub(smoothstep(1000, 1600, dist)));
+    const swC = mix(color(0x55733a), color(0x435d2e), mott.mul(0.5).add(0.5)).mul(mot);
+    c0 = mix(c0, swC, swM.mul(0.92));
     c0 = mix(c0, cWeed.mul(mot), ditchM);
     c0 = mix(c0, cGravel.mul(mot), gravelM);
     // valley cover over whatever crop (canola included) the field would otherwise grow
@@ -225,10 +238,19 @@ export function createCanopy(u, groundH) {
   // canola fields: no shell inside `inner`, where the plants stand (other crops cover the near ground)
   const hDist = length(positionWorld.xz.sub(cameraPosition.xz));
   // (except on grid roads, where no plants stand: the shell draws the gravel there)
+  // (the swale's grass keeps its shell near the camera, where the canola plants stand around it)
   const canolaHole = step(fFrag.crop, 0.5).mul(step(hDist, inner)).mul(float(1).sub(vVC.y))
     .mul(float(1).sub(step(gridDist(positionWorld.xz), 10).mul(u.gridRoads)));
-  mat.opacityNode = Fn(() => float(1).sub(u.road.mul(float(1).sub(step(u.fieldEdge, roadClear(u, positionWorld.xz)))))
-    .mul(step(0, bluffSD(u, positionWorld.xz))).mul(step(0, sloughSD(u, positionWorld.xz))).mul(float(1).sub(canolaHole)).mul(float(1).sub(yardAt(u, positionWorld.xz))))(); // and none inside bluffs or sloughs
+  mat.opacityNode = Fn(() => {
+    // the swale is tested only inside the canola hole (a few hundred pixels' worth of the shell)
+    const hole = canolaHole.toVar();
+    If(hole.greaterThan(0.5), () => {
+      const sw = swaleSW(u, positionWorld.xz);
+      If(abs(sw.x).lessThan(sw.y.add(0.6)).and(sw.y.greaterThan(0.5)), () => { hole.assign(0); });
+    });
+    return float(1).sub(u.road.mul(float(1).sub(step(u.fieldEdge, roadClear(u, positionWorld.xz)))))
+      .mul(step(0, bluffSD(u, positionWorld.xz))).mul(step(0, sloughSD(u, positionWorld.xz))).mul(float(1).sub(hole)).mul(float(1).sub(yardAt(u, positionWorld.xz))); // and none inside bluffs or sloughs
+  })();
   mat.alphaTest = 0.5;
   const mesh = new THREE.Mesh(annulus(), mat);
   mesh.frustumCulled = false;

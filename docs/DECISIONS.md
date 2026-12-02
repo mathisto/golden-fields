@@ -134,6 +134,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Cattails (`cattails.js`): strap leaves and brown spikes (1 stem in 6 in the inner belt) out of the slough reed band within 65 m, sedges at its outer edge; the band sinks to 40% under them near the camera. The ditch-grass recipe on the wetland research's zones, so no new fan; a CPU slough probe hides the grid when none is near. W1 6.16 -> 6.55 ms | `cattails.js`, `slough.js` | `cattails` 0 |
 | 2026-12-02 | Flax bloom as an area color: only beyond ~14-40 m (cereal.js draws the flowers nearer), and up to 65% at grazing angles (was 45%: the far sheet read as gray pavement). No measured color for a blooming flax field; tune against a photo if Matt has one | `plant/canopy.js` flaxC | the two numbers |
 | 2026-12-02 | Sloughs have July states (wet-lows research fan): 45% open water, 35% wet meadow, the rest dry basins (30% of those with a salt rim), wetter and bigger basins holding water more often; crops still keep out of every basin. W1 retargeted to an open slough (its R 15 m one turned dry, now W2); W3 added | `slough.js`, `cattails.js`, `waterfowl.js`, `cattle.js`, `birds.js` | `sloughOpen` 1 |
+| 2026-12-02 | Grassed swales (`swale.js`): a noise zero set, ~1% of the land, 14 m wide strips of grass in the crop shell, canola keeps out. Costs 0.3 ms in a swale region (M1 8.26 ms, just under 8.3) | `swale.js`, `plant/canopy.js`, `plant/canola.js` | `swaleShare` 0 (keeps ~0.1 ms of shader overhead) |
 
 ## Open (needs Matt eventually, not blocking)
 

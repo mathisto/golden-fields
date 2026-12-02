@@ -100,6 +100,8 @@ export function createPanel(app) {
   add(road, 'sloughDensity', 0, 1, 0.01).name('slough density');
   add(road, 'sloughReed', 1, 15, 0.1).name('reed ring (m)');
   add(road, 'sloughOpen', 0, 1, 0.01).name('sloughs with water');
+  add(road, 'swaleShare', 0, 1, 0.01).name('grassed swales');
+  add(road, 'swaleWidth', 2, 20, 0.5).name('swale half-width (m)');
   add(road, 'sloughMeadow', 0, 1, 0.01).name('sloughs as wet meadow');
   road.add(p, 'roadDivided', { 'two-lane': 0, 'four-lane divided': 1 }).name('highway').onChange(on);
   add(road, 'roadMedian', 6, 60, 0.5).name('median (m)');

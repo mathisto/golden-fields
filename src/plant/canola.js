@@ -28,6 +28,7 @@ import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
 import { fieldAt, yardAt, gridDist, trackDist } from '../landcover.js';
 import { sloughSD } from '../slough.js';
+import { swaleSW } from '../swale.js';
 
 const AXES = 7; // main + up to 6 side racemes
 const PLANT_CAP = 262144; // max plants per ring (records buffers: 32 bytes per plant)
@@ -110,6 +111,9 @@ function plantCore(u, groundH, src, id) {
     fade = fade.mul(step(r(107).mul(1.5).add(10), gridDist(xz)).max(float(1).sub(u.gridRoads)));
     // and not in sloughs (a little bare margin around the reeds)
     fade = fade.mul(step(r(106).mul(1.2).add(0.5), sloughSD(u, xz)));
+    // and not in a grassed swale (a ragged edge; swale.js)
+    const sw = swaleSW(u, xz);
+    fade = fade.mul(step(sw.y.add(r(110).mul(1.2)).add(0.2), abs(sw.x)).max(step(sw.y, 0.5)));
     // survivors widen so canopy coverage holds: density /4 at R0, /16 at R1 -> size x2, x4
     widen = float(1).add(smoothstep(u.fadeR0.mul(0.8), u.fadeR0, d)).add(smoothstep(u.fadeR1.mul(0.8), u.fadeR1, d).mul(2));
   } else {
