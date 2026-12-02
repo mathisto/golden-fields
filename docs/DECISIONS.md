@@ -19,6 +19,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision | Where | How to change |
 | --- | --- | --- | --- |
+| 2026-12-02 | Storms redrawn as lit billboards (a crisp silhouette with pseudo-3D shading) instead of a ray march; still off by default because they would join G1's horizon | `clouds.js` stormMarch | storms 0..1 (share of storm cells) |
 | 2026-12-02 | Cattle on half the grazed pastures at 0.8 head/ha (UNVERIFIED), coats 53% black, 17% red, 15% baldy, 10% Charolais, 5% Hereford; none on hayland in July; lying share 12% at low sun to ~50% at midday | `cattle.js` CATTLE, COATS | cattle param (0 = none, 2 = twice the herds) |
 | 2026-12-02 | Crepuscular rays in the sky: shaded air below the slab loses 0.8 of its in-scatter; on from 3-5 deg of sun, off by 30 (G1 at 0.3 deg unchanged); sky only, not over the ground yet | `clouds.js` shaftLoss | rays 0 = off |
 | 2026-12-02 | East-west field shelterbelts on the east-west quarter lines, on ~1 line in 10 (north-south ones stay at 1 in 6); they stop short of the highway right-of-way and the rail; G1 gains a far belt line on its horizon | `shelterbelts.js` beltsAt | the 0.1 share in the E-W loop |

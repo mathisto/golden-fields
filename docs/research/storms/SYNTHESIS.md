@@ -8,6 +8,17 @@ the rendering lane opened no slide decks.
 
 ## Lead review (the decisions)
 
+**Third pass (2026-12-02, supersedes the march in items 2 and 5): storms are lit billboards.** A storm stands 18-190
+km away, where parallax is nil, so each is a vertical plane through its center facing the camera, drawn in the cloud
+pass: a 2D smooth union of the CPU bubbles projected onto the plane, each bubble the top of a column standing on the
+flat base; the edge pushed into billows by two noise octaves (~5 px wide at any distance, so the half-resolution pass
+does not stair-step); a lens-shaped anvil, thickest over the tower and frayed downwind; rain streaks under the
+downwind side. Shading on the plane's frame: sphere normals per bubble plus lobes from the gradient of two noise
+scales (one strong cellular scale shaded as a golf ball), wrapped diffuse from the sun at 9 km (pink at sunset), the
+lower tower in its own shadow, a silver rim when backlit, skylight by height, lightning glow. No grain (no march),
+0.065 ms with a storm in view (S2). Still off by default (`storms` 0): on, they would join Matt's G1 horizon, and that
+is his call. Next: mammatus under the anvil, an overshooting dome, lightning checked on screen at night.
+
 1. **What**: one or two cumulonimbus 30-190 km off: a broad tower to 11-13 km, a flanking line of smaller towers
    upwind, a thin flat anvil streaming downwind, an overshooting dome, a rain curtain under the downwind side
    (lane 1). Storm cells live ~90 min (supercells 2-4 h), drift toward the east-northeast (lane 1, UNVERIFIED).
