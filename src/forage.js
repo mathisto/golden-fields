@@ -13,12 +13,13 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, int, sin, cos, mix, max, min, normalize, cross, dot, length, smoothstep, select, step,
   sqrt, hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, If, varyingProperty,
-  uniform,
+  uniform, abs,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
 import { fieldAt, fieldAtCpu, yardAt, gridDist, yardOfCpu, Q, YARD } from './landcover.js';
+import { swaleSW, swaleCpu } from './swale.js';
 import { roadClear } from './road.js';
 import { sloughSD } from './slough.js';
 import { cutHay } from './plant/canopy.js';
@@ -60,10 +61,14 @@ export function createForage(u, groundH) {
         .and(gridDist(xz).greaterThan(10.5)).and(sloughSD(u, xz).greaterThan(0)) /* not out over a slough's water and reeds */;
       // farmyards: a mown lawn (kind 5), short blades from the ground (the lawn was flat green paint)
       const lawn = inYard.and(roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)));
-      If(f.crop.greaterThan(5.5).and(f.crop.lessThan(7.5)).and(clear).or(lawn), () => {
+      // a grassed swale through a crop field (swale.js): tall rank grass with seed heads (kind 1), rising out of the
+      // shell's strip like a pasture's ungrazed tufts
+      const swv = swaleSW(u, xz);
+      const swale = abs(swv.x).lessThan(swv.y.add(0.3)).and(swv.y.greaterThan(0.5)).and(clear);
+      If(f.crop.greaterThan(5.5).and(f.crop.lessThan(7.5)).and(clear).or(lawn).or(swale), () => {
         const hay = cutHay(u, xz, f.hay, f.ns);
         const rank = step(hk(4), 0.12).mul(step(hay, 0.5));
-        const kind = select(lawn, float(5), select(f.crop.greaterThan(6.5), float(4), select(hay.lessThan(0.5), rank, select(hay.lessThan(1.5), float(2), float(3)))));
+        const kind = select(lawn, float(5), select(f.crop.lessThan(5.5).or(f.crop.greaterThan(7.5)), float(1), select(f.crop.greaterThan(6.5), float(4), select(hay.lessThan(0.5), rank, select(hay.lessThan(1.5), float(2), float(3))))));
         const isLawn = step(4.5, kind);
         const isStub = step(2.5, kind).mul(step(kind, 3.5)).add(isLawn); // from the ground, short
         // the sheet's height (canopy.js): blades rise from inside it and stand a little over it; toward the grid's
@@ -138,14 +143,15 @@ export function createForage(u, groundH) {
     u.forageX0.value = Math.floor(camera.position.x / CELL) * CELL - (N / 2) * CELL;
     u.forageZ0.value = Math.floor(camera.position.z / CELL) * CELL - (N / 2) * CELL;
     if (p) {
-      const k = [Math.round(camera.position.x / 4), Math.round(camera.position.z / 4), p.seed, p.cropMix, p.valley, p.rail, p.road, p.farmDensity].join('|');
+      const k = [Math.round(camera.position.x / 4), Math.round(camera.position.z / 4), p.seed, p.cropMix, p.valley, p.rail, p.road, p.farmDensity, p.swaleShare, p.swaleWidth].join('|');
       if (k !== key) {
         key = k; near = false;
         for (let i = -3; i <= 3 && !near; i++) for (let j = -3; j <= 3 && !near; j++)
           { const x = camera.position.x + i * 8.4, z = camera.position.z + j * 8.4;
             const c = fieldAtCpu(p, x, z).crop; if (c > 5.5 && c < 7.5) near = true;
             const y = yardOfCpu(p, Math.floor(x / Q), Math.floor(z / Q)); // a farmyard's lawn
-            if (y && (x - y.ox) * y.sx >= 0 && (x - y.ox) * y.sx <= YARD && (z - y.oz) * y.sz >= 0 && (z - y.oz) * y.sz <= YARD) near = true; }
+            if (y && (x - y.ox) * y.sx >= 0 && (x - y.ox) * y.sx <= YARD && (z - y.oz) * y.sz >= 0 && (z - y.oz) * y.sz <= YARD) near = true;
+            const sw = swaleCpu(p, x, z); if (sw.hw > 0.5 && sw.d < sw.hw + 6) near = true; }
       }
     }
     mesh.visible = on && near;
