@@ -11,7 +11,7 @@
 //   flutter   per plant, added by the plant itself
 import { float, vec2, sin, dot, max, min, int, log, pow, select, smoothstep, mix, clamp } from 'three/tsl';
 import { fbmNode, gnoiseNode } from './noise-gpu.js';
-import { hash2 } from './noise.js';
+import { hash2, gnoise } from './noise.js';
 
 const HC = 1.2; // canopy top, m (profile anchor)
 const Z_SAT = 220; // surface-layer top, m (0.1 of a 2.2 km July afternoon boundary layer)
@@ -59,6 +59,34 @@ export function windProfileCpu(p, h) {
 export function windDirCpu(p, h) {
   const a = ((p.windDir + p.windVeer * (1 - Math.exp(-h / VEER_SCALE))) * Math.PI) / 180;
   return [Math.sin(a), Math.cos(a)];
+}
+
+// windAtCpu: the CPU twin of windAt (same bands, same integer-hash noise), for sound and anything else that needs the
+// wind at a few points per frame. `clock` is windClock(p, t) (pass it in when sampling many points). Keep it in step
+// with windAt below; fields.windTwin() measures the difference.
+export function windAtCpu(p, x, z, clock, h = HC) {
+  const wd = (p.windDir * Math.PI) / 180, dx = Math.sin(wd), dz = Math.cos(wd);
+  const along = x * dx + z * dz, across = -x * dz + z * dx, D = clock.D;
+  const sstep = (a, b, v) => { const q = Math.min(Math.max((v - a) / (b - a), 0), 1); return q * q * (3 - 2 * q); };
+  const k10 = sstep(2, 10, h), sigma = p.gustStrength * 0.9 * (1 + (0.5 - 1) * sstep(HC, 12, h));
+  const n = [];
+  let sum = 0;
+  for (let i = 0; i < BANDS.length; i++) {
+    const [wl, asp, adv, w0, w10] = BANDS[i];
+    const half = p.gustSize * (wl / 2);
+    const s = along - D * adv + i * 1731.7;
+    const v = gnoise(p.seed + 7777 + i * 101, s / half, (across + i * 977.3) / (half / asp)) * UNIT * (w0 + (w10 - w0) * k10);
+    n.push(v);
+    sum += v;
+  }
+  const gust = Math.max(1 + sum * sigma, 0);
+  const gate = Math.min(Math.max(1 + (n[2] + n[3]) * sigma * 1.4, 0), 1.5);
+  const lambda = Math.max((p.waveSpeedRatio * p.windSpeed) / p.waveFreq, 0.3);
+  const travel = along - D * p.waveSpeedRatio;
+  const lat = gnoise(p.seed + 9191, along / (lambda * 4), across / (lambda * 4)) * 3.0;
+  const wave = Math.sin((travel / lambda) * Math.PI * 2 + lat) * p.waveAmp * gate;
+  const mean = clock.U * (h <= HC ? 1 : windProfileCpu(p, h));
+  return { speed: Math.max(mean * gust * (1 + wave), 0), gust, wave, mean };
 }
 
 // ---------- GPU ----------

@@ -2,7 +2,8 @@
 //   await fields.shot('g1-base', { golden: 'G1', set: { goldCoverage: 0.6 }, t: 0 })
 // returns the metrics and the path of the PNG + JSON it wrote under .scratch/shots/.
 import * as THREE from 'three/webgpu';
-import { color } from 'three/tsl';
+import { color, Fn, instanceIndex, storage, vec4 } from 'three/tsl';
+import { windAt, windAtCpu, windClock } from './wind.js';
 import { GOLDEN, applyCamera } from './cameras.js';
 import { goldStats, photoMetric, boxValue } from './metric.js';
 import { capture, renderOnly, sha256, upload } from './shot.js';
@@ -269,6 +270,32 @@ export function createBridge(app) {
     return { compileMs: +compileMs.toFixed(0), materials: mats.length, totalKB: +totalKB.toFixed(0), mats };
   }
 
+  // windTwin(n): the CPU wind twin (windAtCpu, used by sound) against the GPU windAt at n random points around the
+  // camera, at the live time. Returns the largest differences in speed, gust and wave.
+  async function windTwin(n = 256, range = 2000) {
+    const u = window.__fieldsU, p = state.params, t = state.t, c = state.cam;
+    app.world.apply(p, t);
+    const pts = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) { pts[2 * i] = c.x + (Math.random() * 2 - 1) * range; pts[2 * i + 1] = c.z + (Math.random() * 2 - 1) * range; }
+    const inAttr = new THREE.StorageBufferAttribute(pts, 2), outAttr = new THREE.StorageBufferAttribute(new Float32Array(n * 4), 4);
+    const inp = storage(inAttr, 'vec2', n).toReadOnly(), out = storage(outAttr, 'vec4', n);
+    const k = Fn(() => { const w = windAt(u, inp.element(instanceIndex)); out.element(instanceIndex).assign(vec4(w.speed, w.gust, w.wave, w.mean)); })().compute(n);
+    await renderer.computeAsync(k);
+    const g = new Float32Array(await renderer.getArrayBufferAsync(outAttr));
+    const clock = windClock(p, t);
+    const err = { speed: 0, gust: 0, wave: 0, mean: 0 };
+    let meanSpeed = 0;
+    for (let i = 0; i < n; i++) {
+      const w = windAtCpu(p, pts[2 * i], pts[2 * i + 1], clock);
+      err.speed = Math.max(err.speed, Math.abs(w.speed - g[4 * i])); err.gust = Math.max(err.gust, Math.abs(w.gust - g[4 * i + 1]));
+      err.wave = Math.max(err.wave, Math.abs(w.wave - g[4 * i + 2])); err.mean = Math.max(err.mean, Math.abs(w.mean - g[4 * i + 3]));
+      meanSpeed += g[4 * i] / n;
+    }
+    const t0 = performance.now();
+    for (let i = 0; i < 1000; i++) windAtCpu(p, pts[(2 * i) % (2 * n)], pts[(2 * i + 1) % (2 * n)], clock);
+    return { n, maxErr: Object.fromEntries(Object.entries(err).map(([k, v]) => [k, +v.toExponential(2)])), meanSpeed: +meanSpeed.toFixed(3), cpuUsPerPoint: +((performance.now() - t0)).toFixed(2) };
+  }
+
   // diff('a', 'b'): changed pixels between two shots already on disk, plus a heatmap PNG.
   async function diff(a, b) {
     const r = await fetch(`/__fields/diff?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`);
@@ -278,7 +305,7 @@ export function createBridge(app) {
 
   return {
     state, goldens: GOLDEN, adapter: app.adapterInfo,
-    set, camera, time, render, metrics, shot, diff, bench, compileStats, shader, determinism, calibrate,
+    set, camera, time, render, metrics, shot, diff, bench, compileStats, shader, determinism, calibrate, windTwin,
     // listen(name, opts): offline audio shot -> numbers + .scratch/shots/<name>.wav, .spec.png, .audio.json;
     // opts: golden, cam, set, t (as shot) plus secs and probe {kind: 'sine' | 'pink', freq, db}
     listen: (name = 'listen', opts = {}) => withOpts(opts, () => listenOffline(app, name, opts)),
