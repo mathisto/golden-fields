@@ -7,6 +7,7 @@ Everything we have learned, so no research is done twice. Each topic folder hold
 | --- | --- | --- |
 | Grass, canola and wind | `docs/research/grass-wind/` | built through M3 first cut; M4 gold tuning open |
 | Trees (aspen bluffs, shelterbelts) | `docs/research/trees/` | T0-T3 done (aspen, bluff field and shell, edge-band trees); T4-T5 open; far crown impostors (07) and the Dec 2 shimmer fix |
+| `research/trees-near/` | Near aspens: games, techniques, aspen numbers, three.js code; synthesis: self-shadowing by crown chord, backlit glow, one leaf pass | 2026-12-02 |
 | One universal wind (boundary layer, gusts, coupling) | `docs/research/wind/` | B built: clock, profile, veer, 4 gust bands, turbines, trees, clouds |
 | Physical sky and volumetric clouds | `docs/research/sky-clouds/` | C1-C4 built: LUT atmosphere, aerial perspective, volumetric cumulus, shadows |
 | Cars on Highway 1 | `docs/research/cars/` | D v1 built: traffic field, body template, wheels, shadows; divided highway next |

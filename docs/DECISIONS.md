@@ -122,6 +122,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Far canopy 256 rings instead of 96 (+0.26 ms at Matt's view; G1 6.49 ms): the valley woods' 11 m rise drew 170 m sawteeth at 2 km; woods patches drawn per pixel | `plant/canopy.js` NR, `landcover.js` valleyWoods | NR 96 |
 | 2026-12-02 | Far tree cards stand one crown radius in front of the trunk and tilt toward the camera from the air; near leaf cards use two offset leaf layers and fade when edge-on | `fartrees.js`, `trees.js` | `farTrees` 0; revert b4c793f, b3cf77b |
 | 2026-12-02 | MATT: ditch wildflowers off by default; up close (eye height in the ditch) the sweet clover racemes read as floating yellow blocks on stalks, which he took for broken canola. Canola itself was not changed (the tile-picker speedup renders pixel-identical, checked A/B at his view) | `state.js` roadFlowers 0 | `roadFlowers` 1 |
+| 2026-12-02 | Near-tree lighting: crown self-shadowing by the sun's path through the crown (`crownDensity` 0.25/m) and backlit leaf glow (`leafGlow` 1.2, an opt-in `transmit` lobe in `shade()`), near and far; valley woods as their own wide crown kind | `trees.js`, `fartrees.js`, `light.js`; docs/research/trees-near/SYNTHESIS.md | `crownDensity` 0, `leafGlow` 0 |
 
 ## Open (needs Matt eventually, not blocking)
 

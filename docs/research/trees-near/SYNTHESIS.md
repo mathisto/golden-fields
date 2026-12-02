@@ -1,0 +1,36 @@
+# Near trees: synthesis and lead review (2026-12-02)
+
+Lanes: `01-games.md` (shipped games and engines), `02-techniques.md` (papers and techniques), `03-aspen.md` (aspen
+facts and numbers), `04-code.md` (open-source three.js and WebGL foliage). Triggered by Matt's feedback on the near
+aspens ("look like shit", shimmer, flat). Several lane sources were recalled, not fetched; treat their links as leads.
+
+## Lead review (this wins over the lanes)
+
+All four lanes agree on the order: volume lighting first (crown-aware normals, self-shadowing, transmission), then
+band-limited leaf detail, then a calm motion hierarchy; individual leaf geometry only if the cards still fall short
+inside ~10 m, and only after measuring fill cost.
+
+**Already in place before this research** (`src/trees.js`): crown-ellipsoid normals blended with the card normal
+(`crownNormals` 0.7), crown-depth darkening (`crownAO` 0.7), footprint fade of the painted leaves to one soft blob
+below ~2.5 px with alpha to coverage, a calm hierarchy (tree sway, branch sway, card quake only within 60 m at
+`leafFlutter` 0.12 rad), per-leaf static tilts, gust silvering as a smooth share.
+
+**Built now:**
+1. **Self-shadowing without a shadow map** (lane 2 item 1): per card, the sun ray's path to the crown ellipsoid's
+   surface, `exp(-k L)` with `crownDensity` k = 0.25/m (~20% light left after a 6.5 m crown; the stand passes ~30%,
+   lane 3), plus stable sunflecks on ~12% of cards. Fed into `shade()` as `sunMul`. Per card, so it cannot shimmer.
+2. **Backlit glow** (lanes 1, 2): an opt-in `transmit` term in `shade()`, a pow-4 forward-scatter lobe toward the sun
+   (Crysis, GPU Gems 3 ch. 16), on near leaves (`leafGlow` 1.2) and far crowns (x0.6). Materials that do not pass it
+   compile the same code as before, so no other golden moved.
+3. **One leaf pass:** color and coverage computed together, empty pixels discarded before lighting: the near-bluff view
+   went 8.45 -> 7.86 ms, which paid for 1 and 2.
+
+**Rejected for now:** Nanite-style voxels, full subsurface models, whole-leaf tumble (lane 1 item 8), texture-map
+leaves (lane 4). **Deferred:** instanced individual leaves inside ~10-20 m (lane 2 item 7): measure overdraw first.
+
+**Open, in order:**
+- Leaf size: ours are ~17 cm, real aspen blades 3-7 cm (lane 3). Smaller leaves need the footprint fade to start
+  closer; try ~9 cm with the fade measured by the flicker metric (crown pixels changing per frame).
+- Hemispheric ambient (sky from above, ground bounce from below, by normal y) so crown tops and undersides differ, and
+  backlit trunks darken (they stay chalk-white against the sun because the ambient is uniform).
+- Leaf flutter at aspen's 3-5 Hz (lane 3, Roden 2003) with an amplitude capped by a pixel-per-frame budget (lane 2).
