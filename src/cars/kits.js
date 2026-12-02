@@ -173,50 +173,57 @@ export function flatbed({ load = true } = {}) {
   return B;
 }
 
-// Super B grain hoppers (Lode-King / Doepker / Wilson; 05 section 4.8, 08): lead 8.6 m with a tridem and a rear
-// deck carrying its own fifth wheel, pup 9.2 m with a tandem; 2.59 m wide, sidewalls to 3.36 m under a 0.3 m roll
-// tarp (top 3.66 m), two V hoppers per trailer down to 0.56 m with gates. d is meters back from the trailer's nose.
-export const HOPPER = { fifth: 7.75, pin: 0.46, leadAxles: [4.8, 6.1, 7.4], pupAxles: [5.8, 7.1] };
+// Super B grain hoppers (research/cars/13-prairie-heavies.md section 1, Doepker OPENED): the lead's box 8.48 m on a
+// frame to 11.7 m that carries the tridem (1.524 m spread) and its own fifth wheel at 10.24 m, under the pup's nose
+// (a 1.3 m gap between the boxes); the pup 9.14 m on a tandem (1.245 m). 2.59 m wide; walls 1.58 to 3.48 m under a
+// welded tarp hood to 3.66 m (Legacy aluminum); two V hoppers per trailer, the front one 59% of the volume, gates at
+// 0.58 m. d is meters back from the trailer's nose.
+export const HOPPER = { fifth: 10.24, pin: 0.457, leadAxles: [8.13, 9.65, 11.18], pupAxles: [7.24, 8.48] };
 export function hopper(lead = true) {
-  const B = new Builder(), L = lead ? 8.6 : 9.2, Z = (d) => L / 2 - d, hw = 1.295;
-  const body = lead ? 7.2 : L, cones = lead ? [2.1, 3.9] : [1.9, 4.0];
-  // the box: sidewalls from the bottom rail to the top rail, rounded front and rear lower corners
-  sheet(B, [[Z(0), 1.5, true], [Z(0.25), 1.25, true], [Z(body - 0.25), 1.25, true], [Z(body), 1.5, true], [Z(body), 3.36], [Z(0), 3.36]].map(([z, y, s]) => [z, y, s]),
-    hw, { b: 0.06, mat: MAT.galv });
-  // top and bottom rails, side posts
-  for (const y of [3.33, 1.3]) box(B, [0, y, Z(body / 2)], [hw + 0.015, 0.05, body / 2 - 0.05], { b: 0.01, mat: MAT.alu });
-  for (let d = 0.9; d < body - 0.5; d += 1.2) for (const sx of [-1, 1]) box(B, [sx * (hw + 0.01), 2.3, Z(d)], [0.012, 1.0, 0.04], { b: 0, mat: MAT.alu });
-  // roll tarp hood
-  box(B, [0, 3.5, Z(body / 2)], [1.08, 0.16, body / 2 - 0.12], { b: 0.14, mat: MAT.tarp });
-  // V hoppers and their gates
-  for (const c of cones) {
-    sheet(B, [[Z(c - 0.95), 1.26], [Z(c + 0.95), 1.26], [Z(c + 0.28), 0.66], [Z(c - 0.28), 0.66]], 1.05, { b: 0.04, mat: MAT.galv });
-    box(B, [0, 0.6, Z(c)], [0.55, 0.06, 0.3], { b: 0.01, mat: MAT.under });
+  const B = new Builder(), L = lead ? 11.7 : 9.14, Z = (d) => L / 2 - d, hw = 1.295;
+  const body = lead ? 8.48 : L, yw = 1.58, yt = 3.48;
+  // hoppers: [top edge from, to, gate flat from, to]
+  const hoppers = lead ? [[0.12, 4.95, 2.04, 3.03], [4.95, 8.36, 5.95, 7.36]] : [[0.12, 5.35, 2.2, 3.3], [5.35, 9.02, 7.4, 8.3]];
+  sheet(B, [[Z(0), yw], [Z(body), yw], [Z(body), yt], [Z(0), yt]], hw, { b: 0.06, mat: MAT.galv });
+  // top and bottom rails, side posts (Legacy's vertical ribs)
+  for (const y of [yt - 0.03, yw]) box(B, [0, y, Z(body / 2)], [hw + 0.015, 0.05, body / 2 - 0.05], { b: 0.01, mat: MAT.alu });
+  for (let d = 0.6; d < body - 0.3; d += 0.9) for (const sx of [-1, 1]) box(B, [sx * (hw + 0.01), (yw + yt) / 2, Z(d)], [0.012, (yt - yw) / 2 - 0.05, 0.04], { b: 0, mat: MAT.alu });
+  // the tarp hood, 0.18 m over the walls
+  box(B, [0, yt + 0.09, Z(body / 2)], [hw - 0.05, 0.09, body / 2 - 0.12], { b: 0.08, mat: MAT.tarp });
+  // V hoppers, their gates and chute housings
+  for (const [a, b, g0, g1] of hoppers) {
+    sheet(B, [[Z(a), yw], [Z(b), yw], [Z(g1), 0.66], [Z(g0), 0.66]], 1.05, { b: 0.04, mat: MAT.galv });
+    box(B, [0, 0.6, Z((g0 + g1) / 2)], [0.55, 0.06, (g1 - g0) / 2], { b: 0.01, mat: MAT.under });
   }
-  // frame under the box between and behind the hoppers, landing gear behind the kingpin
-  for (const sx of [-1, 1]) box(B, [sx * 0.45, 1.12, Z(L / 2)], [0.05, 0.12, L / 2 - 0.1], { b: 0.01, mat: MAT.under });
+  // main beams under the box and along the lead's rear frame, landing gear behind the kingpin
+  for (const sx of [-1, 1]) box(B, [sx * 0.45, 1.15, Z(L / 2)], [0.05, 0.15, L / 2 - 0.1], { b: 0.01, mat: MAT.under });
   for (const sx of [-1, 1]) {
-    box(B, [sx * 0.9, 0.72, Z(1.05)], [0.07, 0.47, 0.07], { b: 0.01, mat: MAT.galv });
+    box(B, [sx * 0.9, 0.8, Z(1.05)], [0.07, 0.53, 0.07], { b: 0.01, mat: MAT.galv });
     box(B, [sx * 0.9, 0.27, Z(1.05)], [0.14, 0.03, 0.14], { b: 0.01, mat: MAT.under });
   }
-  // ladder on the front wall, tail lamps, mud flaps; the lead's deck and fifth wheel over the tridem
-  for (const sx of [-0.25, 0.25]) box(B, [sx, 2.3, Z(-0.03)], [0.02, 1.0, 0.02], { b: 0, mat: MAT.alu });
-  for (let y = 1.5; y < 3.3; y += 0.3) box(B, [0, y, Z(-0.03)], [0.25, 0.012, 0.012], { b: 0, mat: MAT.alu });
-  const axles = lead ? HOPPER.leadAxles : HOPPER.pupAxles, rear = axles[axles.length - 1];
-  for (const sx of [-1, 1]) box(B, [sx * 0.95, 0.62, Z(rear + 0.75)], [0.3, 0.3, 0.01], { b: 0, mat: MAT.rubber });
-  if (lead) {
-    box(B, [0, 1.25, Z((body + L) / 2)], [hw - 0.1, 0.08, (L - body) / 2], { b: 0.02, mat: MAT.under });
-    box(B, [0, 1.36, Z(HOPPER.fifth)], [0.7, 0.05, 0.4], { b: 0.02, mat: MAT.under });
-  } else {
-    box(B, [0, 0.5, Z(L - 0.2)], [hw - 0.15, 0.06, 0.06], { b: 0.01, mat: MAT.trim });
-    rearTape(B, hw, 0.5, Z(L) + 0.136, 3.2, Z(L) - 0.005, hw - 0.15);
-    for (const x of [-0.95, 0.95]) lamp(B, [x, 1.4, Z(L) - 0.03], [0.17, 0.07, 0.03], LAMP.tail, BACK);
-    for (const x of [-0.2, 0, 0.2, -hw + 0.08, hw - 0.08]) lamp(B, [x, 3.25, Z(L) - 0.06], [0.04, 0.025, 0.02], LAMP.red, BACK, 0.005);
+  // ladder on the front wall, flat checkerplate fenders over the axles, full-width mud flaps behind them
+  for (const sx of [-0.25, 0.25]) box(B, [sx, (yw + yt) / 2, Z(-0.03)], [0.02, (yt - yw) / 2, 0.02], { b: 0, mat: MAT.alu });
+  for (let y = yw + 0.15; y < yt; y += 0.3) box(B, [0, y, Z(-0.03)], [0.25, 0.012, 0.012], { b: 0, mat: MAT.alu });
+  const axles = lead ? HOPPER.leadAxles : HOPPER.pupAxles, front = axles[0], rear = axles[axles.length - 1];
+  for (const sx of [-1, 1]) {
+    box(B, [sx * 1.1, 1.1, Z((front + rear) / 2)], [0.2, 0.02, (rear - front) / 2 + 0.6], { b: 0, mat: MAT.alu });
+    box(B, [sx * 0.95, 0.55, Z(rear + 0.62)], [0.3, 0.3, 0.01], { b: 0, mat: MAT.rubber });
   }
-  // corner clearance lamps up front on the lead; side markers on the bottom rail (the pup's rear ones red)
-  if (lead) for (const x of [-hw + 0.08, hw - 0.08]) lamp(B, [x, 3.25, Z(0) + 0.02], [0.04, 0.025, 0.02], LAMP.amber, FWD, 0.005);
-  for (const sx of [-1, 1]) for (const [d, k] of lead ? [[0.35, LAMP.amber], [body / 2, LAMP.amber]] : [[body / 2, LAMP.amber], [body - 0.35, LAMP.red]])
-    lamp(B, [sx * (hw + 0.03), 1.3, Z(d)], [0.012, 0.03, 0.05], k, [sx, 0, 0], 0.005);
+  if (lead) {
+    // rear deck and the fifth wheel under the pup's nose; tail clusters at the frame end
+    box(B, [0, 1.2, Z((body + L) / 2)], [hw - 0.1, 0.06, (L - body) / 2], { b: 0.02, mat: MAT.under });
+    box(B, [0, 1.25, Z(HOPPER.fifth)], [0.7, 0.05, 0.4], { b: 0.02, mat: MAT.under });
+    for (const x of [-0.95, 0.95]) lamp(B, [x, 1.0, Z(L) - 0.03], [0.17, 0.07, 0.03], LAMP.tail, BACK);
+  } else {
+    box(B, [0, 0.53, Z(L - 0.2)], [hw - 0.15, 0.03, 0.06], { b: 0.01, mat: MAT.trim });
+    rearTape(B, hw, 0.53, Z(L) + 0.136, yt - 0.1, Z(L) - 0.005, hw - 0.15);
+    for (const x of [-0.95, 0.95]) lamp(B, [x, 1.4, Z(L) - 0.03], [0.17, 0.07, 0.03], LAMP.tail, BACK);
+    for (const x of [-0.2, 0, 0.2, -hw + 0.08, hw - 0.08]) lamp(B, [x, 3.4, Z(L) - 0.06], [0.04, 0.025, 0.02], LAMP.red, BACK, 0.005);
+  }
+  // corner clearance lamps up front on the lead; side markers, amber at the front and middle, red at the rear
+  if (lead) for (const x of [-hw + 0.08, hw - 0.08]) lamp(B, [x, yt - 0.05, Z(0) + 0.02], [0.04, 0.025, 0.02], LAMP.amber, FWD, 0.005);
+  for (const sx of [-1, 1]) for (const [d, k, y] of lead ? [[0.35, LAMP.amber, 1.45], [5.8, LAMP.amber, 1.45], [11.4, LAMP.red, 1.15]] : [[0.35, LAMP.amber, 1.45], [4.6, LAMP.amber, 1.45], [8.8, LAMP.red, 1.45]])
+    lamp(B, [sx * (hw + 0.03), y, Z(d)], [0.012, 0.03, 0.05], k, [sx, 0, 0], 0.005);
   return B;
 }
 

@@ -39,34 +39,36 @@ const PRESET = [
   [5.98, 2.07, 2.57, 0], // cargo van (Transit 148 medium roof)
   [8.60, 2.44, 4.05, 0.52], // tractor (sleeper)
   [16.15, 2.60, 4.11, 0.50], // 53 ft van
-  [8.60, 2.59, 3.66, 0.50], // Super B lead hopper
+  [11.70, 2.59, 3.66, 0.527], // Super B lead hopper (box 8.48 m on an 11.7 m frame)
   [8.00, 2.44, 3.20, 0], // travel trailer
-  [9.20, 2.59, 3.66, 0.50], // Super B pup hopper
+  [9.14, 2.59, 3.66, 0.527], // Super B pup hopper
   [16.15, 2.60, 4.11, 0.50], // 53 ft reefer
   [7.30, 2.44, 3.08, 0.52], // day cab tractor
   [16.15, 2.60, 2.9, 0.50], // 53 ft flatbed, loaded
   [16.15, 2.60, 2.9, 0.50], // 53 ft flatbed, empty
 ];
 // vehicle kinds: chains of bodies, weights from the July Highway 1 mix (05 section 2: light vehicles 0.62 by sales and
-// Saskatchewan's pickup share; trucks 0.38 by lane 1's class shares, the unbuilt tanker, livestock and straight
-// trucks folded into the built ones; day cabs about 20% of tractors)
+// Saskatchewan's pickup share; trucks 0.38 by cars/13-prairie-heavies.md section 7.2, the Maranchuk 2016 Highway 1
+// counts: per 100 trucks dry vans 39 + Turnpike doubles 12 + containers and other 4, reefers 11, flats 15, hoppers
+// 5.5; the unbuilt tankers, pots, dumps and straight trucks (13.5) spread over the built ones; day cabs pull about a
+// fifth of the vans and the empty flats)
 const KINDS = [
   { w: 0.10, chain: [ARCH.sedan] },
   { w: 0.22, chain: [ARCH.crossover] },
   { w: 0.20, chain: [ARCH.pickup] },
   { w: 0.04, chain: [ARCH.minivan] },
   { w: 0.03, chain: [ARCH.van] },
-  { w: 0.14, chain: [ARCH.tractor, ARCH.trailer] },
-  { w: 0.08, chain: [ARCH.tractor, ARCH.hopper, ARCH.pup] },
+  { w: 0.189, chain: [ARCH.tractor, ARCH.trailer] },
+  { w: 0.024, chain: [ARCH.tractor, ARCH.hopper, ARCH.pup] },
   { w: 0.03, chain: [ARCH.pickup, ARCH.rv] },
-  { w: 0.04, chain: [ARCH.daycab, ARCH.trailer] },
-  { w: 0.07, chain: [ARCH.tractor, ARCH.reefer] },
-  { w: 0.03, chain: [ARCH.tractor, ARCH.flatbed] },
-  { w: 0.02, chain: [ARCH.daycab, ARCH.flatbedEmpty] },
+  { w: 0.053, chain: [ARCH.daycab, ARCH.trailer] },
+  { w: 0.048, chain: [ARCH.tractor, ARCH.reefer] },
+  { w: 0.040, chain: [ARCH.tractor, ARCH.flatbed] },
+  { w: 0.026, chain: [ARCH.daycab, ARCH.flatbedEmpty] },
 ];
 // chains hang from hitches: the next body's front is this tractor's fifth wheel less the trailer's kingpin distance
 // (08-truck-anatomy; replaces a fixed 0.9 m overlap that put the sleeper inside the trailer)
-const PIN = { [ARCH.trailer]: 0.91, [ARCH.reefer]: 0.91, [ARCH.flatbed]: 0.91, [ARCH.flatbedEmpty]: 0.91, [ARCH.hopper]: 0.76, [ARCH.pup]: HOPPER.pin }; // Super B settings from dealer listings (11 section 6, SNIPPET)
+const PIN = { [ARCH.trailer]: 0.91, [ARCH.reefer]: 0.91, [ARCH.flatbed]: 0.91, [ARCH.flatbedEmpty]: 0.91, [ARCH.hopper]: 0.762, [ARCH.pup]: HOPPER.pin }; // Super B kingpin settings (Doepker, 13 section 1, OPENED)
 function nextFront(a, next, Lb, sz = 1) {
   if (next === undefined) return Lb;
   if (TRACTORS[a]) return TRACTORS[a].fifth * sz - (PIN[next] ?? 0.9);

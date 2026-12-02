@@ -84,10 +84,18 @@ retroreflection toward the 12 nearest vehicles' headlights (a lobe about a degre
 Rear tape (bar and upper corners, FMVSS 108) added. Phase 4 (lane 7) done: measured paint albedos, a metallic broad
 lobe, geometric specular AA, panel seams, graded cabin glass.
 
+Later the same day: the minivan (Toyota Sienna) and cargo van (Transit 148 medium roof) from lane 12's measured
+profiles with measured lamp centers (`hl`, `tl`); the Super B from lane 13's Doepker geometry (lead box 8.48 m on an
+11.7 m frame with the tridem at 8.13-11.18 and its fifth wheel at 10.24, the pup 1.3 m behind the box, walls 1.58 to
+3.48 m under a hood to 3.66 m); wheel tubs close every light vehicle's arches; the truck mix from lane 13's Highway 1
+counts (Super B 21% of trucks -> 6%, vans up).
+
 Left, in order:
-1. Minivan, cargo van and Super B from drawings (lane 11 section 8 lists the sources we could not open).
-2. Photo checks from `reference/drive/` (cab gap, mix, skirt share): blocked until the photos are on hopper.
-3. Tanker, livestock pot, long-hood conventional, straight grain truck (lane 5 section 2, "later").
+1. Turnpike doubles (12 per 100 trucks, folded into vans for now): a converter dolly body and a 53 ft + 53 ft chain.
+2. Long-hood conventional (Peterbilt 389, lane 13 section 3, an OPENED drawing), about 10% of tractors, 30% on flats.
+3. Tankers (5 per 100), livestock pot (1.5), straight grain truck (2), dump (3): lane 13 sections 2, 4, 5 (weaker
+   sources).
+4. Photo checks from `reference/drive/` (cab gap, mix, skirt share): blocked until the photos are on hopper.
 
 ### Phases (sequencing, not durations)
 
