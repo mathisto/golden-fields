@@ -25,6 +25,37 @@ const INSET = 2.5; // m inside the field edge (the road allowance is outside it)
 const STRANDS = [[1.07, 0.79, 0.61, 0.42], [0.92, 0.55]];
 const SP = [5.0, 9.75];
 
+// Fence sides within R of (cx, cz): the one source for the posts and wires drawn here and for the wind singing in
+// the wire (src/audio/scene.js). Each side is a straight run from (ax, az) to (bx, bz), or, along Highway 1, a row
+// that follows the right-of-way edge (rowX(z)); type 0 barbed (4 strands), 1 electric (2).
+export function fenceSidesCpu(p, cx, cz, R) {
+  const out = [];
+  if ((p.fences ?? 1) < 0.5) return out;
+  const q0 = Math.floor((cx - R) / Q), q1 = Math.floor((cx + R) / Q), z0 = Math.floor((cz - R) / Q), z1 = Math.floor((cz + R) / Q);
+  const roadOff = roadOffCpu(p);
+  for (let qi = q0; qi <= q1; qi++) for (let qj = z0; qj <= z1; qj++) for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
+    if (f.crop !== PASTURE) continue;
+    const h = (k) => hash2((f.id % 1000003) + 911, k, 3) / U32;
+    if (f.hay !== HAY.pasture && h(1) > 0.6) continue; // grazed pasture always, hayland mostly
+    const type = h(2) < 0.6 ? 0 : 1;
+    // each side's inset: past the road allowance where it lies on a grid road, else just inside the line
+    const ins = (x, z) => (p.gridRoads > 0.5 && gridDistCpu(x, z) < 3 ? 12 : INSET);
+    const iW = ins(f.x0, (f.z0 + f.z1) / 2), iE = ins(f.x1, (f.z0 + f.z1) / 2), iS = ins((f.x0 + f.x1) / 2, f.z0), iN = ins((f.x0 + f.x1) / 2, f.z1);
+    const c = [[f.x0 + iW, f.z0 + iS], [f.x1 - iE, f.z0 + iS], [f.x1 - iE, f.z1 - iN], [f.x0 + iW, f.z1 - iN]];
+    // a side along Highway 1 follows the right-of-way edge instead (where the crop starts), curving with the road
+    const fcx = (f.x0 + f.x1) / 2;
+    const rowX = (z) => { const rc = roadCenterXcpu(p, z); return rc + Math.sign(fcx - rc) * (roadOff + p.fieldEdge + 2); };
+    for (let e = 0; e < 4; e++) {
+      const [ax, az] = c[e], [bx, bz] = c[(e + 1) % 4];
+      const alongZ = Math.abs(bx - ax) < 1e-6;
+      const onHwy = p.road > 0.5 && alongZ && Math.abs(ax - roadCenterXcpu(p, (az + bz) / 2)) < roadOff + p.fieldEdge + 40;
+      const L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
+      out.push({ f, e, type, ax, az, bx, bz, L, dx, dz, onHwy, rowX, id: (f.id % 1000003) * 4 + e });
+    }
+  }
+  return out;
+}
+
 export function createRoadside(u) {
   const group = new THREE.Group();
   const wppAt = (p) => length(p.sub(cameraPosition)).mul(2).div(cameraProjectionMatrix.element(1).y.mul(screenSize.y));
@@ -160,29 +191,13 @@ export function createRoadside(u) {
     if (kk === key) return;
     key = kk;
     const P0 = pa[0].value.array, P1 = pa[1].value.array, W0 = wa[0].value.array, W1 = wa[1].value.array;
-    let np = 0, nw = 0, fields = 0;
+    let np = 0, nw = 0;
     stats.nearFence = null;
-    const q0 = Math.floor((cx - R_POST) / Q), q1 = Math.floor((cx + R_POST) / Q);
-    const z0 = Math.floor((cz - R_POST) / Q), z1 = Math.floor((cz + R_POST) / Q);
-    for (let qi = q0; qi <= q1; qi++) for (let qj = z0; qj <= z1; qj++) for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
-      if (f.crop !== PASTURE) continue;
-      const h = (k) => hash2((f.id % 1000003) + 911, k, 3) / U32;
-      if (f.hay !== HAY.pasture && h(1) > 0.6) continue; // grazed pasture always, hayland mostly
-      const type = h(2) < 0.6 ? 0 : 1;
+    const roadOff = roadOffCpu(p), fieldIds = new Set();
+    for (const { f, e, type, ax, az, L, dx, dz, onHwy, rowX } of fenceSidesCpu(p, cx, cz, R_POST)) {
       const sp = SP[type];
-      fields++;
-      // each side's inset: past the road allowance where it lies on a grid road, else just inside the line
-      const ins = (x, z) => (p.gridRoads > 0.5 && gridDistCpu(x, z) < 3 ? 12 : INSET);
-      const iW = ins(f.x0, (f.z0 + f.z1) / 2), iE = ins(f.x1, (f.z0 + f.z1) / 2), iS = ins((f.x0 + f.x1) / 2, f.z0), iN = ins((f.x0 + f.x1) / 2, f.z1);
-      const c = [[f.x0 + iW, f.z0 + iS], [f.x1 - iE, f.z0 + iS], [f.x1 - iE, f.z1 - iN], [f.x0 + iW, f.z1 - iN]];
-      // a side along Highway 1 follows the right-of-way edge instead (where the crop starts), curving with the road
-      const fcx = (f.x0 + f.x1) / 2, roadOff = roadOffCpu(p);
-      const rowX = (z, xs) => { const rc = roadCenterXcpu(p, z); return rc + Math.sign(fcx - rc) * (roadOff + p.fieldEdge + 2); };
-      for (let e = 0; e < 4; e++) {
-        const [ax, az] = c[e], [bx, bz] = c[(e + 1) % 4];
-        const alongZ = Math.abs(bx - ax) < 1e-6;
-        const onHwy = p.road > 0.5 && alongZ && Math.abs(ax - roadCenterXcpu(p, (az + bz) / 2)) < roadOff + p.fieldEdge + 40;
-        const L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
+      fieldIds.add(f.id);
+      {
         // the stretch of this side within reach of the camera
         const t0 = (camera.position.x - ax) * dx + (camera.position.z - az) * dz;
         const dd = Math.abs((camera.position.x - ax) * dz - (camera.position.z - az) * dx);
@@ -238,7 +253,7 @@ export function createRoadside(u) {
     }
     for (const a of [...pa, ...wa, ...sa]) a.value.needsUpdate = true;
     posts.count = np; wires.count = nw; signs.count = ns;
-    stats.fencedFields = fields; stats.posts = np; stats.spans = nw; stats.signs = ns;
+    stats.fencedFields = fieldIds.size; stats.posts = np; stats.spans = nw; stats.signs = ns;
   }
   function dispose() { for (const m of [posts, wires, signs]) { m.geometry.dispose(); m.material.dispose(); } }
   return { group, follow, dispose, stats };
