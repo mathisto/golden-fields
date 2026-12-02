@@ -97,10 +97,14 @@ tandem converter A-dolly from Strick's ordering guide (DOLLY-PS 8/21, OPENED: ey
 fifth-wheel center, fifth wheel 1.205 m, axles 1.245 m apart, 295/75R22.5 duals), the eye 0.4 m behind the lead's
 sill on its pintle hook: boxes 2.0 m apart, 40.2 m overall against Saskatchewan's 41 m. Lane 13 section 8 says "53 ft
 plus a 28 ft pup", but its own Headingley count is the 9-axle Turnpike (3 + 2 + 2 + 2), which is two 53s; we built that.
+Then the rest of lane 13: fuel tankers (polished oval barrels 2.44 x 1.85 m with dished heads and a 0.2 m double
+taper; a B-train on the Super B's hitch and a 13.4 m semi; 5 per 100 trucks), the livestock pot (belly to 0.45 m,
+air-slot rows under posts every 21 in, a 3.2 m spread tandem; 1.5), and the tandem straight grain truck (an
+UNVERIFIED box-and-cab composition from dealer listings; 1 per 100 in July, a twentieth of grid traffic). Their weight
+came out of the sleeper + van kind. Tractor per body follows 13 section 7.2.
 
 Left, in order:
-1. Tankers (5 per 100), livestock pot (1.5), straight grain truck (2), dump (3): lane 13 sections 2, 4, 5 (weaker
-   sources).
+1. Dump (3 per 100): no shape in lane 13; research in `14-prairie-dumps.md`.
 2. Photo checks from `reference/drive/` (cab gap, mix, skirt share): blocked until the photos are on hopper.
 
 ### Phases (sequencing, not durations)
