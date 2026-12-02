@@ -32,9 +32,10 @@ disagree, this section wins.
 8. **Order:** T0, T1, T2 as drafted. T1 stays small (one turntable aspen, the contact sheet) so the bluff shell, which
    carries most views, arrives soon.
 
-Still open for Matt: how close the camera gets to trees (draft question 1), bluffs versus shelterbelts first
-(question 2), how hard the 120 fps rule binds in tree-heavy views (question 7), and the photographic versus painterly
-look (question 3, which the grade keeps reversible and does not block T0 to T3).
+9. **Matt answered (2026-12-02):** the camera walks up to a bluff's edge (about 5 m) but never inside, so the near
+   tier is a thin edge band and bluffs need no interior; aspen bluffs come first, shelterbelts at T6 as drafted; the
+   project targets hold in tree views (60 fps floor, 120 fps goal), so TB6's 1.0 ms is a goal, not a gate. Still open:
+   photographic versus painterly (question 3), which the grade keeps reversible and does not block T0 to T3.
 
 ---
 

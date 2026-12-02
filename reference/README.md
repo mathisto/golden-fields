@@ -48,3 +48,19 @@ coverage.
 **Matt confirmed this from memory (2026-12-01):** the field looked perfectly yellow only from certain angles; when
 the wind bent the plants it showed more green stalk, and the gold seemed to ripple and appear before him like a wave.
 This is the north-star effect for the first build.
+
+## Trees measured from the photos (2026-12-02, tree research T0)
+
+Medians from cropped regions; same exposure caveat as above (the sky set the exposure, so use ratios and hue).
+
+| Sample | Color | Luminance vs sky beside it | Notes |
+| --- | --- | --- | --- |
+| Round aspen bluff, photo 4 (whole mass) | `#0d120d` | 0.065 vs 0.62: about 0.10 | nearly black; hue ~120, sat ~0.3 |
+| Same bluff, upper crown | `#111810` | 0.084 | crown top lighter than the base |
+| Same bluff, lower band | `#0a0e0a` | 0.049 | stems and shade at the foot |
+| Distant tree lines, photos 2, 4 (right), 5 | `#1c251c` to `#2e3926` | 0.14 to 0.21 vs 0.62 to 0.70: 0.2 to 0.3 | aerial perspective: farther lines read lighter |
+
+**Bluff shape (photo 4):** height about 0.4 of width. The top edge rises over only about 10 to 20% of the width on
+each side (steep, rounded shoulders), then runs nearly flat with small lumps (about 4% of the bluff height). If the
+trees are 12 to 15 m tall, that bluff is about 30 to 37 m wide. Bluffs read as walls with a flat lumpy top, not domes.
+
