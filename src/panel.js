@@ -74,7 +74,9 @@ export function createPanel(app) {
   add(road, 'fieldEdge', 12, 40, 0.5).name('canola starts at (m)');
 
   const tr = gui.addFolder('Trees (aspen)');
-  tr.add(p, 'treeLayout', { none: 0, 'one tree': 1, 'row of 10': 2 }).name('layout').onChange(on);
+  tr.add(p, 'treeLayout', { 'bluff edges': 0, 'one tree': 1, 'row of 10': 2 }).name('layout').onChange(on);
+  add(tr, 'treeRange', 0, 1500, 10).name('real trees out to (m)');
+  add(tr, 'treeSpacing', 1.5, 10, 0.1).name('edge spacing (m)');
   add(tr, 'trees', 0, 1, 1).name('show trees');
   add(tr, 'treeSeed', 0, 500, 1).name('tree seed');
   add(tr, 'treeHeightMin', 4, 30, 0.5).name('height min (m)');

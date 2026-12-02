@@ -94,7 +94,9 @@ export const DEFAULTS = {
   maxRpm: 11, // large rotors turn ~6-11 rpm
   // trees (T1: one aspen and a contact sheet; bluffs come in T2). docs/research/trees/SYNTHESIS.md
   trees: 1, // 0 hides them
-  treeLayout: 0, // 0 = none, 1 = one tree at the origin, 2 = row of 10 (contact sheet)
+  treeLayout: 0, // 0 = bluff edge band, 1 = one tree at the origin, 2 = row of 10 (contact sheet)
+  treeRange: 350, // m, real trees in the bluff edge band out to this distance (the shell carries the rest)
+  treeSpacing: 3.5, // m between edge-band trees along a row
   treeSeed: 0,
   treeHeightMin: 11, // m (forest aspen 20-25 m; prairie bluffs shorter, PROPOSED start)
   treeHeightMax: 16,

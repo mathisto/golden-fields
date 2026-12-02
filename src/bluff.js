@@ -33,7 +33,7 @@ export function bluffCellCpu(p, ci, cj) {
   return { ci, cj, cx, cz, R, aspect, rot, H, id: hash2(seed + 99991, ci, cj) % 65521 };
 }
 
-function edgeCpu(id, theta) {
+export function edgeCpu(id, theta) {
   return 1 + 0.22 * gnoise(SALT + id, Math.cos(theta) * 1.3 + id * 0.37, Math.sin(theta) * 1.3);
 }
 

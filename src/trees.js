@@ -18,6 +18,7 @@ import {
 import { palette } from './palette.js';
 import { shade } from './light.js';
 import { windAt } from './wind.js';
+import { edgeCpu } from './bluff.js';
 
 const N1 = 12; // main branches
 const N2 = 4; // twigs per branch
@@ -56,9 +57,12 @@ function ribbon(p, T, w, side) {
 function treeOf(u, rec) {
   const t = rec.element(instanceIndex);
   const root = t.xyz;
-  const seed = uint(t.w);
+  // w = seed + height / 64 m: bluff edge trees carry their height (the shell's profile at their inset);
+  // a whole number means "pick a height from the seed" (the lab layouts)
+  const seed = uint(floor(t.w));
+  const hFrac = fract(t.w);
   const r = (k) => toUnit(mix32(seed.add(uint((k * 0x632be5ab) >>> 0))));
-  const H = mix(u.treeHeightMin, u.treeHeightMax, r(1));
+  const H = select(hFrac.greaterThan(0.001), hFrac.mul(64), mix(u.treeHeightMin, u.treeHeightMax, r(1)));
   const cb = mix(0.4, 0.55, r(2)); // crown base, fraction of height
   const crownR = H.mul(mix(0.16, 0.24, r(3))).mul(u.treeCrownWidth);
   const yaw = r(4).mul(Math.PI * 2);
@@ -251,10 +255,13 @@ export function createTrees(u) {
   for (const m of [wood, leaves]) { m.frustumCulled = false; m.count = 0; group.add(m); }
 
   let layoutKey = '';
+  let groundYfn = null;
   function apply(p, groundY) {
     group.visible = p.trees > 0.5;
+    groundYfn = groundY;
+    if (p.treeLayout < 0.5) return; // the bluff edge band (follow) owns the records
     // T1 layouts: one tree at the origin, or a row of 10 (contact sheet); seeds from treeSeed
-    const n = p.treeLayout < 0.5 ? 0 : p.treeLayout < 1.5 ? 1 : 10;
+    const n = p.treeLayout < 1.5 ? 1 : 10;
     const key = `${n}|${p.treeSeed}|${p.seed}|${p.hillAmp}|${p.hillWavelength}|${p.road}`;
     if (key !== layoutKey) {
       layoutKey = key;
@@ -269,8 +276,57 @@ export function createTrees(u) {
     wood.count = leaves.count = n;
     wood.visible = leaves.visible = n > 0;
   }
+  // T3: real aspens in the edge band of the bluffs near the camera (docs/research/trees/SYNTHESIS.md: interior trunks
+  // hide behind the edge trees and the shell, so only rows just inside the outline are built). Rows sit 1.5 m and
+  // 5.5 m inside, trees ~3.5 m apart with jitter; each tree's height is the shell's profile at its inset times
+  // 0.9-1.15, so the crowns meet the shell's surface and break its silhouette. CPU records, refreshed when the
+  // camera crosses a 25 m cell; the shell alone carries bluffs beyond treeRange.
+  const edge = { n: 0 };
+  function follow(camera, p, bluffList) {
+    if (p.treeLayout >= 0.5 || p.trees < 0.5) return;
+    const R = p.treeRange;
+    const cx = Math.round(camera.position.x / 25) * 25, cz = Math.round(camera.position.z / 25) * 25;
+    const key = ['edge', cx, cz, R, p.seed, bluffList.length, bluffList[0]?.id, p.bluffEdgeHeight, p.treeSpacing,
+      p.hillAmp, p.hillWavelength].join('|');
+    if (key === layoutKey) return;
+    layoutKey = key;
+    const a = recAttr.value.array;
+    let n = 0;
+    const hash = (x) => { let h = Math.imul(x ^ 0x9e3779b9, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+    for (const b of bluffList) {
+      const far = Math.hypot(b.cx - cx, b.cz - cz) - b.R * b.aspect;
+      if (far > R) continue;
+      const c = Math.cos(b.rot), s = Math.sin(b.rot);
+      const perim = 2 * Math.PI * b.R * Math.sqrt((1 + b.aspect * b.aspect) / 2);
+      for (let row = 0; row < 2; row++) {
+        const inset = 1.5 + row * 4;
+        const count = Math.floor(perim / p.treeSpacing);
+        for (let i = 0; i < count && n < MAX_TREES; i++) {
+          const k = b.id * 7919 + row * 104729 + i;
+          const th = ((i + 0.35 + 0.3 * hash(k)) / count) * Math.PI * 2;
+          const e = edgeCpu(b.id, th);
+          const rr = Math.max(e - (inset + (hash(k + 11) - 0.5) * 1.5) / b.R, 0.05);
+          const lx = Math.cos(th) * rr * b.R * b.aspect, lz = Math.sin(th) * rr * b.R;
+          const x = b.cx + lx * c - lz * s, z = b.cz + lx * s + lz * c;
+          if (Math.hypot(x - camera.position.x, z - camera.position.z) > R) continue;
+          const din = Math.max(e * b.R - rr * b.R, 0);
+          const t = Math.min(Math.max(din / (0.6 * b.R), 0), 1);
+          const prof = p.bluffEdgeHeight + (1 - p.bluffEdgeHeight) * t * t * (3 - 2 * t);
+          const H = Math.min(b.H * prof * (0.9 + 0.25 * hash(k + 23)), 63);
+          const seed = (k * 2654435761 >>> 0) % 65536;
+          a[n * 4] = x; a[n * 4 + 1] = groundYfn ? groundYfn(x, z) : 0; a[n * 4 + 2] = z;
+          a[n * 4 + 3] = seed + Math.max(H / 64, 0.002);
+          n++;
+        }
+      }
+    }
+    recAttr.value.needsUpdate = true;
+    edge.n = n;
+    wood.count = leaves.count = n;
+    wood.visible = leaves.visible = n > 0;
+  }
   function dispose() { for (const m of [wood, leaves]) { m.geometry.dispose(); m.material.dispose(); } }
-  return { group, apply, dispose, counts: TREE_COUNTS };
+  return { group, apply, follow, dispose, counts: TREE_COUNTS, edge };
 }
 
 function stripIndex(axes, seg) {

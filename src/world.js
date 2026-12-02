@@ -187,6 +187,7 @@ export function createWorld(params, renderer) {
     if (renderer && nodes.length) renderer.compute(nodes);
     turbines.follow(camera, lastParams);
     bluffs.follow(camera, lastParams);
+    trees.follow(camera, lastParams, bluffs.list);
   }
 
   function dispose() {

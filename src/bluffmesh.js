@@ -6,7 +6,7 @@
 //   value        wall base darker than the crown (photo: upper crown ~1.7x the lower band)
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, int, cos, sin, mix, smoothstep, clamp, normalize, cross, dFdx, dFdy, select, positionLocal,
+  float, vec2, vec3, int, cos, sin, mix, smoothstep, clamp, normalize, cross, dFdx, dFdy, select, positionLocal, length, step,
   positionWorld, instanceIndex, varying, color, Fn, attributeArray, storage,
 } from 'three/tsl';
 import { gnoiseNode } from './noise-gpu.js';
@@ -58,8 +58,16 @@ export function createBluffShells(u, groundH) {
   const bulge = gnoiseNode(int(id).add(SALT + 21), ring.add(vec2(wallH.mul(2.2), wallH.mul(1.3)))).mul(0.05)
     .add(smoothstep(0, 0.5, wallH).mul(0.04)).sub(float(1).sub(smoothstep(0, 0.25, wallH)).mul(0.05));
   const fr = select(isTop, f, float(1).add(bulge));
-  const lx = cos(th).mul(edge).mul(fr).mul(R.mul(aspect));
-  const lz = sin(th).mul(edge).mul(fr).mul(R);
+  // within real-tree range the edge-band aspens (trees.js) are the bluff's boundary: the shell steps ~7 m inward and
+  // its top drops a little, becoming the dark interior behind them (per instance, by the nearest edge's distance)
+  const dNear = length(center.sub(u.camPos.xz)).sub(R.mul(aspect));
+  const edgeTrees = float(1).sub(step(0.5, u.treeLayout)).mul(step(0.5, u.trees));
+  const near = smoothstep(u.treeRange, u.treeRange.mul(0.85), dNear).mul(edgeTrees);
+  // the lowest wall band keeps the full outline: a shrub skirt (wolf willow, chokecherry) under the edge trees
+  const skirt = select(isTop, float(1), smoothstep(0.15, 0.4, wallH));
+  const shrink = float(1).sub(near.mul(skirt).mul(7).div(R.mul(edge)).min(0.6));
+  const lx = cos(th).mul(edge).mul(fr).mul(R.mul(aspect)).mul(shrink);
+  const lz = sin(th).mul(edge).mul(fr).mul(R).mul(shrink);
   const c = cos(rot), s = sin(rot);
   const xz = center.add(vec2(lx.mul(c).sub(lz.mul(s)), lx.mul(s).add(lz.mul(c))));
   const din = float(1).sub(select(isTop, f, float(1))).mul(edge).mul(R); // meters inside the outline
@@ -68,7 +76,7 @@ export function createBluffShells(u, groundH) {
   const lump = hump.mul(0.65).add(gnoiseNode(int(id).add(SALT + 13), xz.div(16)).mul(0.35));
   const prof = mix(float(u.bluffEdgeHeight), float(1), smoothstep(0, R.mul(0.6), din)).mul(float(1).add(lump.mul(u.bluffLumps)));
   const g = groundH(xz);
-  const yTop = g.add(H.mul(prof));
+  const yTop = g.add(H.mul(prof).mul(float(1).sub(near.mul(0.12))));
   const y = select(isTop, yTop, g.sub(0.3).add(yTop.sub(g).add(0.3).mul(wallH)));
   const wp = vec3(xz.x, y, xz.y);
   mat.positionNode = wp;
