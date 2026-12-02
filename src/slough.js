@@ -214,7 +214,11 @@ export function createSloughs(u, groundH) {
     // wet meadow: lush sedge green, darker toward the wet center, mottled; dry basin: a straw foxtail ring, a white
     // salt rim on some, pale cracked mud in the middle (cracks band-limited by the pixel footprint)
     const mot = gnoiseNode(int(1801), p.xz.div(2.5)).mul(0.6).add(gnoiseNode(int(1803), p.xz.div(0.7)).mul(0.4));
-    const meadowC = mix(color(0x4f7a3a), color(0x3b5a32), smoothstep(0.3, 0.8, vFrac)).mul(float(1).add(mot.mul(0.22))).mul(0.82);
+    // sedge tussocks: darker clumps ~1 m apart with paler, sun-bleached tops between them (faded once sub-pixel)
+    const tq = p.xz.div(1.1);
+    const tus = smoothstep(-0.15, 0.45, gnoiseNode(int(1815), tq)).mul(float(1).sub(clamp(fwidth(tq.x).add(fwidth(tq.y)).mul(2), 0, 1)));
+    const meadowC = mix(color(0x5c7138), color(0x3e5430), smoothstep(0.3, 0.8, vFrac)).mul(float(1).add(mot.mul(0.22))).mul(0.82)
+      .mul(mix(float(1.12), float(0.72), tus));
     const rimC = mix(reed, reedTip, hc.mul(0.4));
     const meadowAll = mix(rimC, meadowC, smoothstep(u.sloughReed.mul(0.5), u.sloughReed, vDin));
     const cq = p.xz.div(0.6).add(vec2(gnoiseNode(int(1805), p.xz.div(1.3)), gnoiseNode(int(1807), p.xz.div(1.3))).mul(0.5));
