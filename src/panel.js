@@ -188,6 +188,7 @@ export function createPanel(app) {
   add(sky, 'cloudDensity', 0, 3, 0.01).name('cloud density');
   add(sky, 'cirrus', 0, 1, 0.01).name('cirrus');
   add(sky, 'cloudShadowStrength', 0, 1, 0.01).name('cloud shadows');
+  add(sky, 'rays', 0, 1, 0.01).name('crepuscular rays');
   add(sky, 'atmoMie', 0, 10, 0.01).name('aerosol haze (x clean)');
   add(sky, 'atmoRayleigh', 0, 4, 0.01).name('blue (x Rayleigh)');
   add(sky, 'groundAlbedo', 0, 1, 0.01).name('ground bounce');

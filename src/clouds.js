@@ -349,6 +349,36 @@ export function createClouds(u) {
     return float(1).sub(float(1).sub(exp(tau.negate())).mul(u.cloudShadowStrength));
   }
 
+  // ---------- crepuscular rays (docs/research/rays/SYNTHESIS.md) ----------
+  // The sky's in-scattered light assumes sunlit air all the way. Below the slab, air in a cloud's shadow only gives the
+  // multiply scattered part. The aerial LUT's increments along the view ray are the in-scatter of each segment,
+  // already attenuated to the camera, so the light lost to shadow is sum (1 - shadow_i) * dA_i, times the share of
+  // single scattering (the rays param). Marched to the cloud base or 39 km, stratified quadratic steps with the cloud
+  // march's per-pixel jitter. Returns the loss in sky units (x skyGain).
+  const RAY_STEPS = 24;
+  u.rays ??= uniform(0.8);
+  function shaftLoss(dir, cam) {
+    const loss = vec3(0).toVar();
+    // from 3 deg of sun up (below that the shadow lookup's projection, clamped at 3 deg, is wrong, and the shading
+    // clouds are hundreds of km away, outside the weather window), fading out by 30 deg (no rays to speak of)
+    const fade = smoothstep(0.05, 0.085, u.sunDir.y).mul(smoothstep(0.5, 0.4, u.sunDir.y));
+    If(u.rays.greaterThan(0).and(dir.y.greaterThan(0)).and(fade.greaterThan(0)).and(u.cloudCover.greaterThan(0)), () => {
+      const tM = min(tFor(cam.y, dir.y, u.cloudBase), 39000);
+      const sc = screenCoordinate;
+      const jit = hash(uint(sc.x).add(uint(sc.y).mul(8191)).add(uint(7919)));
+      const prev = vec3(0).toVar();
+      Loop(RAY_STEPS, ({ i }) => {
+        const f = float(i).add(jit).div(RAY_STEPS);
+        const P = cam.add(dir.mul(tM.mul(f.mul(f))));
+        const A = u.atmo.aerial(P, cam).L;
+        loss.addAssign(A.sub(prev).mul(float(1).sub(shadowAt(P))));
+        prev.assign(A);
+      });
+      loss.assign(min(loss.mul(u.rays.mul(fade)), prev).mul(u.skyGain)); // never more than the segment's own in-scatter
+    });
+    return loss;
+  }
+
   // ---------- the half-resolution cloud pass ----------
   // The march runs in a fullscreen quad at half size per axis (a quarter of the pixels; clouds are soft, so the
   // bilinear upsample is invisible) before the scene renders. The quad has its own camera, so the view ray comes
@@ -372,7 +402,11 @@ export function createClouds(u) {
     const s1 = stormMarch(u.stormA1, u.stormB1, u.stormF1, u.stormBlobs1, dir, u.cloudCamPos, sSun, amb);
     const s0 = stormMarch(u.stormA0, u.stormB0, u.stormF0, u.stormBlobs0, dir, u.cloudCamPos, sSun, amb);
     const st = vec4(s0.rgb.add(s0.a.mul(s1.rgb)), s0.a.mul(s1.a));
-    return vec4(slab.rgb.add(slab.a.mul(st.rgb)), slab.a.mul(st.a));
+    // the rays: the air between us and the cloud base loses the in-scatter of its shadowed parts. That segment is
+    // counted once either way (in the sky through a gap, in the march's haze in front of a cloud), so the loss is
+    // not scaled by the clouds' transmittance; rgb may go negative (half float), overSky adds it to sky x a
+    const aT = slab.a.mul(st.a);
+    return vec4(slab.rgb.add(slab.a.mul(st.rgb)).sub(shaftLoss(dir, u.cloudCamPos)), aT);
   })();
   const quad = new THREE.QuadMesh(qMat);
   const blank = new THREE.DataTexture(new Uint16Array([0, 0, 0, 15360]), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);

@@ -47,6 +47,7 @@ export const DEFAULTS = {
   cloudDensity: 1,
   cirrus: 0.2, // high streaks
   cloudShadowStrength: 0.7, // how dark cloud shadows are on the ground
+  rays: 0.8, // crepuscular rays: the share of the sky's in-scatter that a cloud's shadow removes from the air (0 = off)
   fov: 30, // vertical degrees; at 32:9 that is about 87 degrees horizontal
   groundPattern: 0, // 1 = the M0 gold/green test pattern, 0 = plain ground under the crop
   // canola (M1). Botany: 06-real-prairie.md 2.1. Branch numbers are UNVERIFIED starting points.

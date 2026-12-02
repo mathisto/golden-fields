@@ -19,6 +19,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision | Where | How to change |
 | --- | --- | --- | --- |
+| 2026-12-02 | Crepuscular rays in the sky: shaded air below the slab loses 0.8 of its in-scatter; on from 3-5 deg of sun, off by 30 (G1 at 0.3 deg unchanged); sky only, not over the ground yet | `clouds.js` shaftLoss | rays 0 = off |
 | 2026-12-02 | East-west field shelterbelts on the east-west quarter lines, on ~1 line in 10 (north-south ones stay at 1 in 6); they stop short of the highway right-of-way and the rail; G1 gains a far belt line on its horizon | `shelterbelts.js` beltsAt | the 0.1 share in the E-W loop |
 | 2026-12-02 | The valley woods' crown layer settles onto the slope where the camera looks up at it more steeply than ~2 deg (it is a shell with no trunks: from below, it hung in the sky) | `plant/canopy.js` | the smoothstep(0.02, 0.06) on upSlope |
 | 2026-12-02 | Twilight exposure adaptation: below the horizon the scene is lifted by rel^-0.8 (rel = our measured sky curve), capped at 15 stops; nothing changes with the sun up | `world.js` twilightAdapt | adaptation 0 = fixed exposure; adaptMaxEV |
