@@ -5,7 +5,7 @@
 import { defineConfig } from 'vite';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { posix, resolve } from 'node:path';
 import { PNG } from 'pngjs';
 import { gunzipSync } from 'node:zlib';
 
@@ -20,6 +20,32 @@ function readBody(req) {
   });
 }
 
+// --- Public gate ---------------------------------------------------------------------------------------------
+// fields.mattkelly.io reaches this same dev server through a Cloudflare tunnel, so everyone watches the live,
+// hot-reloading world. Cloudflare stamps every request with cf-connecting-ip (clients cannot remove it); those
+// requests may load only the app itself. Agent endpoints (/__fields/*: they write files and drive the page),
+// reference/ (Matt's private photos), docs, shots and /@fs/ stay tailnet- and localhost-only.
+const isPublic = (req) => Boolean(req.headers['cf-connecting-ip']);
+const PUBLIC_OK = /^\/(index\.html)?$|^\/(src|@vite|node_modules)\/|^\/@id\/__x00__/;
+const publicSockets = new WeakSet(); // net sockets of HMR websockets that came through Cloudflare
+
+function publicGatePlugin() {
+  return {
+    name: 'fields-public-gate',
+    configureServer(server) {
+      server.httpServer?.on('upgrade', (req, socket) => { if (isPublic(req)) publicSockets.add(socket); });
+      server.middlewares.use((req, res, next) => {
+        if (!isPublic(req)) return next();
+        let path;
+        try { path = posix.normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)); } catch { path = ''; }
+        if (PUBLIC_OK.test(path) && !path.includes('/.') || path.startsWith('/node_modules/.vite/')) return next();
+        res.statusCode = 404;
+        res.end();
+      });
+    },
+  };
+}
+
 // --- RPC to the page ---------------------------------------------------------------------------------------
 // Pages announce themselves (src/rpc.js). A call goes to exactly one page: the focused one, else a visible one,
 // else the most recent. GET /__fields/rpc lists the pages.
@@ -32,8 +58,10 @@ function rpcPlugin() {
       let rids = 0;
       const alive = (p) => !p.client.socket || p.client.socket.readyState === 1;
 
-      server.ws.on('fields:hello', (data, client) => pages.set(data.id, { ...data, at: performance.now(), client }));
-      server.ws.on('fields:rpc-result', (data) => { pending.get(data.rid)?.(data); });
+      // pages opened through the public site never become RPC targets and cannot answer calls
+      const trusted = (client) => !publicSockets.has(client?.socket?._socket);
+      server.ws.on('fields:hello', (data, client) => { if (trusted(client)) pages.set(data.id, { ...data, at: performance.now(), client }); });
+      server.ws.on('fields:rpc-result', (data, client) => { if (trusted(client)) pending.get(data.rid)?.(data); });
 
       function pick() {
         for (const [id, p] of pages) if (!alive(p)) pages.delete(id);
@@ -153,10 +181,10 @@ function shotsPlugin() {
 }
 
 export default defineConfig({
-  plugins: [shotsPlugin(), rpcPlugin()],
+  plugins: [publicGatePlugin(), shotsPlugin(), rpcPlugin()],
   // allowedHosts: the page is also served tailnet-only over HTTPS from hopper (tailscale serve -> localhost:5199;
   // WebGPU needs a secure context), whose Host header is the tailnet name
-  server: { port: 5199, strictPort: true, host: 'localhost', allowedHosts: ['.ts.net'] },
+  server: { port: 5199, strictPort: true, host: 'localhost', allowedHosts: ['.ts.net', 'fields.mattkelly.io'] },
   // Shots and scratch files must never trigger a reload.
   // reference/drive is served in dev only, for the photo pixel metric; it is gitignored and never built.
 });
