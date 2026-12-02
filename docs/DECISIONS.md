@@ -124,6 +124,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | MATT: ditch wildflowers off by default; up close (eye height in the ditch) the sweet clover racemes read as floating yellow blocks on stalks, which he took for broken canola. Canola itself was not changed (the tile-picker speedup renders pixel-identical, checked A/B at his view) | `state.js` roadFlowers 0 | `roadFlowers` 1 |
 | 2026-12-02 | Near-tree lighting: crown self-shadowing by the sun's path through the crown (`crownDensity` 0.25/m) and backlit leaf glow (`leafGlow` 1.2, an opt-in `transmit` lobe in `shade()`), near and far; valley woods as their own wide crown kind | `trees.js`, `fartrees.js`, `light.js`; docs/research/trees-near/SYNTHESIS.md | `crownDensity` 0, `leafGlow` 0 |
 | 2026-12-02 | Far land in the sky dome below the horizon (beyond the ~4-6 km land meshes): survey-grid quarter sections, 40% canola / 35% cereal / 25% pasture (UNVERIFIED shares), lit and hazed by shade(); was a dark navy band from the air. Also: houses with siding, trim and doors; corrugated bins and sheds; car rims and dark underbodies | `sky.js`, `farmyards.js`, `cars.js` | drop the `If(dir.y < 0)` block in sky.js |
+| 2026-12-02 | Real leaves on the 12 nearest trees within 16 m (56 per card, 8.5 cm blades), swapping per card with the painted cards between 12 and 16 m | `trees.js` | `nearLeaves` 0 |
 
 ## Open (needs Matt eventually, not blocking)
 

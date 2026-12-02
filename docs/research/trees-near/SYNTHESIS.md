@@ -44,3 +44,12 @@ to break the flat-sheet look: subtle in shots, but crown pixels changing per fra
 an earlier edge-on fade (from ~75 deg instead of ~82 deg) made it 14%, as quaking cards blinked across the threshold.
 The flicker metric (crown pixels changing by > 30/255 between frames 1/30 s apart, inside a bluff) is the gate for
 any leaf change.
+
+**Built (2026-12-02, deferred item 7): real leaves near the camera.** The 12 nearest trees within 16 m (picked every
+frame on the CPU, after the records rebuild) get 56 real leaves on each of their 372 cards: each leaf on its card's
+still frame (no quake), at its own depth in the cluster (~0.4 card-sizes), tilted up to ~55 deg off the card and spun,
+a round-ovate blade with a short point (`nearLeafSize` 0.085 m), fluttering about its own petiole at the card's quake
+rate. Each card and its leaves swap whole at the card's own distance between 12 and 16 m (an alpha cross-fade
+dithered both into ghosts). Only the trees in a slot run the leaf shader (If), so the cost is ~0.1 ms per near tree;
+looking up into a grove at 6 m, crown flicker 25.6% with or without them (it was 34% while the leaves orbited their
+quaking card). `nearLeaves` 0 returns to cards only.
