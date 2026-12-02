@@ -89,9 +89,11 @@ Stop starting big work near the deadline; leave everything committed with a hand
 | B wind | one wind: a clock (integrated travel, no teleporting gusts), height profile and veer, four Kaimal gust bands; turbines read hub wind (6.7 m/s, 6.8 rpm), trees sample at 0.7 H, clouds drift at the cloud-level wind | canola compute 0.13 ms |
 | C sky | Hillaire LUT atmosphere and aerial perspective (replaces Preetham and fog); volumetric cumulus at half resolution; cloud shadows from the same weather map; clouds lit by the sun's color at their own height (bright and orange at sunset after the fields dim), view-independent skylight, soft cirrus | near-bluff view 8.8 -> 5.3 ms; clouds 2.3 ms in a sky-heavy view |
 | F ditch grass | Tsushima blades in tufts on the verge, one wind | 0.46 ms at G1 |
-| D cars | traffic field (no overlaps, any t), 8 kinds incl. semis and B-trains, wheels, shadows, clearcoat and glints; the four-lane divided highway with a grass median and a passing lane | 0.3 ms |
+| D cars | traffic field (no overlaps, any t), 8 kinds incl. semis and B-trains, wheels, shadows, clearcoat and glints; the four-lane divided highway with a grass median and a passing lane; daytime running lights, and at dusk headlights and taillights with glow sprites so distant traffic reads as paired lights | 0.3 ms |
 | Land cover | a July crop patchwork on the survey grid (canola, wheat, durum, lentils, peas, flax, pasture and hay), sloughs with reeds and open water, farmyards (shelterbelts, bins, quonset, house, shed), gravel grid roads on the section lines, a power line along the highway | G2 5.6 ms |
 | Near crops | cereal heads (wheat, durum, flax) within 30 m; pea and lentil leaf tufts within 26 m (SDF leaflets, alpha-to-coverage); hay: forage fields grazed, standing, in windrows or baled, windrow ribbons within 150 m, net-wrapped round bales with shadows to 4 km | pea field 4.3 ms; bale view 4.2 ms |
+| Field detail | sprayer wheel tracks in canola (plants and far canopy); flax blooms blue in the morning (azimuth stands in for the clock); soft, patchy cirrus | G1 5.8 ms |
+| Fixes | template coordinates from `positionGeometry` (a `positionLocal` varying carries world coordinates once `positionNode` is set): car and bale shadows, bale shading, pole normals, turbine haze; the terrain grid follows the camera | golden hash unchanged by the terrain move |
 
 Whole frame: G1 (car window) 5.8 ms, pea field 4.3 ms, bale field 4.2 ms, near a bluff 5.6 ms, sky-heavy 4.7 ms: all
 inside the 120 fps goal (8.3 ms). Golden shots byte-identical on repeat (`fields.determinism`) after every system.
@@ -113,6 +115,10 @@ pipeline (`docs/HARNESS.md`, "Shared-module reloads"): the driver compiles pipel
 cost is total shader volume; JS node builds are ~120-250 ms and yields cost nothing. Next cuts: fewer canola plant
 pipelines (the near/mid/far rings share code), smaller fragments.
 
+**In progress:** valley country (Matt's reference 3, Qu'Appelle-like): research fan in `docs/research/valleys/`, then a
+valley field in the ground twins north of the hero quarters, the highway descending and climbing out, aspen on the
+north-facing walls, lakes on the floor.
+
 **Next, in order:** cloud bodies at sunset (purple-gray tops with lit undersides, as in Matt's reference; needs the
-sun below the cloud base), the canola plant pipelines for the G1 reload, the morning blue of flax (lane 2: flowers
-open each morning and drop by early afternoon), soybeans for a Manitoba stretch, the grade layer.
+sun below the cloud base), the canola plant pipelines for the G1 reload, soybeans for a Manitoba stretch, the grade
+layer.
