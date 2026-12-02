@@ -232,6 +232,10 @@ cloud weather map re-centers every 8 km of drift.
   the change. To look at or bench a view without touching the live params, use `shot` with `cam` and `set` (per-shot
   overrides), or `camera({x, z, h, yaw, pitch})`. If it happens, restore with `set({...})` and rewrite the query
   (`history.replaceState`) and `localStorage['fields:lastQuery']`: the bridge's `set` does not sync the URL.
+- **Sweeping every view (2026-12-02).** `for (const k of Object.keys(fields.goldens)) await fields.shot('rv-' + k,
+  { golden: k, size: 'small' })` restores the live params afterwards, but the URL syncs mid-loop to the last view's
+  `set` (P1's `plantLayout=0&road=0&g=P1` stuck there). Check `location.search` after a sweep and rewrite it (and
+  `localStorage['fields:lastQuery']`) if it drifted. A contact sheet of the 28 views: `.scratch/shots/rv-*.png`.
 - **Never build a second world in the page.** With the hot cache, a second `createWorld` reuses the live systems and
   `scene.add` moves their meshes into the new scene (an object has one parent); disposing it left the live view black.
   `fields.compileStats()` now measures the live world in place.
