@@ -146,6 +146,8 @@ wind edits would still rebuild every vertex shader.
 woods crown layer seen from below; the crowns now settle onto the slope where the camera looks up at them; and no
 fence post stands within 9 m of a section line, so grid roads no longer run through fence corners at T-junctions.)
 
+**Budget pass, rerun late 2026-12-02 after the tree, detail and sky passes:** F2 9.4 ms, M1 8.45 (over the 8.3 goal by ~0.15; was 8.2), F1 7.9, X1 7.9, T1 7.8, N2 7.7, R2 7.5, V1 7.2, TG1 7.1, G1 6.75; CPU 1.3-2.1 ms. Next saving to look for: the sprayer view's boom and the near canola under it.
+
 **Budget pass (2026-12-02, all goldens at 5120x1440 with Matt's live params):** every view is inside 8.3 ms except
 F2 (the synthetic full-screen plant patch, 9.2 ms); M1 (sprayer) 8.2 ms, X1 7.7, F1 7.6, T1 7.5; CPU 1.1-2.5 ms. A
 probe that stripped all shading from the canola flowers and stems bought only 0.8 ms at F2 and 0.2 ms at G1, so
