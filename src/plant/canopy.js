@@ -196,7 +196,12 @@ export function createCanopy(u, groundH) {
     c0 = mix(c0, cWeed.mul(mot), ditchM);
     c0 = mix(c0, cGravel.mul(mot), gravelM);
     // valley cover over whatever crop (canola included) the field would otherwise grow
-    c0 = mix(mix(c0, cNative.mul(mot), vcf.y), woodsC, vcf.x);
+    // native grass on the walls: patchy at every distance (grass mottling at ~30 and ~9 m), with dark clumps of
+    // buckbrush and wolf willow (UNVERIFIED shares); a flat tan sheet otherwise beyond ~300 m
+    const nP = gnoiseNode(int(u.seed).add(731), p.xz.div(30)).mul(0.6).add(gnoiseNode(int(u.seed).add(733), p.xz.div(9)).mul(0.4));
+    const shrub = smoothstep(0.32, 0.5, gnoiseNode(int(u.seed).add(737), p.xz.div(16)));
+    const nativeC = mix(cNative.mul(mot).mul(nP.mul(0.2).add(1)), cNative.mul(vec3(0.5, 0.62, 0.42)), shrub.mul(0.75));
+    c0 = mix(mix(c0, nativeC, vcf.y), woodsC, vcf.x);
     const nF = normalize(cross(dFdx(p), dFdy(p)));
     const nWoods = normalize(mix(select(nF.y.lessThan(0), nF.negate(), nF), vec3(0, 1, 0), 0.35));
     const Nc = normalize(mix(N, nWoods, vcf.x.mul(0.8)));
