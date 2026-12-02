@@ -422,21 +422,28 @@ export function createTrees(u) {
   let nearPrev = [];
   function updateNear(camera, p) {
     const a = recAttr.value.array, flags = nearFlagAttr.value.array, slots = nearSlotAttr.value.array;
-    for (const i of nearPrev) flags[i] = 0;
     const n = wood.count, cand = [];
     const on = (p.nearLeaves ?? 1) > 0 && p.trees > 0.5;
+    const cx = camera.position.x, cz = camera.position.z, R = NEAR_R + 2.5;
     if (on) for (let i = 0; i < n; i++) {
-      const d = Math.hypot(a[i * 4] - camera.position.x, a[i * 4 + 2] - camera.position.z) - 2.5;
+      const dx = a[i * 4] - cx; if (dx > R || dx < -R) continue;
+      const dz = a[i * 4 + 2] - cz; if (dz > R || dz < -R) continue;
+      const d = Math.hypot(dx, dz) - 2.5;
       if (d < NEAR_R) cand.push([d, i]);
     }
     cand.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
-    nearPrev = cand.slice(0, NEAR).map((c) => c[1]);
-    nearPrev.forEach((i, k) => { flags[i] = 1; slots[k] = i; });
+    const next = cand.slice(0, NEAR).map((c) => c[1]);
+    // upload only when the set changes (the flags are a 16 KB buffer: every frame cost ~2 ms of CPU in a belt view)
+    if (next.length !== nearPrev.length || next.some((i, k) => i !== nearPrev[k])) {
+      for (const i of nearPrev) flags[i] = 0;
+      next.forEach((i, k) => { flags[i] = 1; slots[k] = i; });
+      nearFlagAttr.value.needsUpdate = true; nearSlotAttr.value.needsUpdate = true;
+      nearPrev = next;
+    }
     u.nearN.value = nearPrev.length;
     edge.near = nearPrev.length; edge.nearCand = cand.length; edge.nearRecs = n;
     u.nearLeaves.value = on ? 1 : 0;
     u.nearLeafSize.value = p.nearLeafSize ?? 0.085;
-    nearFlagAttr.value.needsUpdate = true; nearSlotAttr.value.needsUpdate = true;
     nearLeaves.visible = nearPrev.length > 0;
   }
 
