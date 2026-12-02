@@ -241,7 +241,9 @@ class Mixer extends AudioWorkletProcessor {
       const th = ((Math.sin(Math.atan2(A1.x - lx, A1.z - lz) - yaw) + 1) * Math.PI) / 4;
       const gl1 = amp * Math.SQRT2 * Math.cos(th), gr1 = amp * Math.SQRT2 * Math.sin(th);
       if (fresh || v.gl === 0 && v.gr === 0) { v.gl = gl1; v.gr = gr1; }
-      // noise: air absorption as two one-poles fitted at 4 kHz. ponytail: placeholder until spike S-A4 picks the fit
+      // noise: air absorption as two one-poles fitted at 4 kHz, up to ~5 dB off per octave. ponytail: spike S-A4's
+      // resonant biquad + one-pole (docs/research/sound/s-a4-airfilter.js, 0.4-1 dB) replaces it with the first real
+      // broadband point source; its per-weather table takes ~0.5 s to build, so build it in a Worker
       let k1 = 1;
       if (kind === 2) {
         const a4 = v.alpha4k * r;

@@ -55,6 +55,12 @@ CC recording; analysis only, nothing stored). L3's measurements are VERIFIED (me
   VERIFIED against ISO 9613-2 Table 2), weather gain, 256-voice pool. A7 passes to 0.01 dB, the sample and 0.006%;
   A1 281 us per quantum at 256 voices. Numbers in `docs/HARNESS.md`. Nothing new to hear until a system emits
   (M3 wires, M4 traffic).
+- **S-A4 answered (2026-12-02):** broadband voices need a 3rd-order resonant shape (α·d grows as f², ~20 dB per
+  octave skirts): an RBJ low-pass biquad with Q 1.3 (falling to 0.5 past 1.5 km) then a bilinear one-pole, fitted
+  per distance, within 0.4-1 dB per octave for bands under 20-30 dB down (one-pole 7.8, two one-poles 5.0). The fit
+  depends on T/RH, so a 36-knot table is rebuilt per weather state (~0.5 s: a Worker, not the loop). Code and
+  self-test: `docs/research/sound/s-a4-airfilter.js` (`node` it). Adopted with the first broadband point source;
+  tones and octave-band vehicles take exact α·d and never need it.
 - **Gaps the draft found in the code, now plan items:** gusts exist only on the GPU (M1 builds the CPU twin from
   `gnoise`, checked by S-A5); records built inside `follow` closures (trains, birds, insects, cattle, waterfowl,
   machinery) move to exported `xxxAt()` functions as each source is added; rail crossings are not drawn (the horn uses
