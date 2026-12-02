@@ -26,7 +26,7 @@ import { windAt } from '../wind.js';
 import { TILE, MAX_TILES } from './tiles.js';
 import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
-import { fieldAt, yardAt } from '../landcover.js';
+import { fieldAt, yardAt, gridDist } from '../landcover.js';
 import { sloughSD } from '../slough.js';
 
 const AXES = 7; // main + up to 6 side racemes
@@ -103,6 +103,8 @@ function plantCore(u, groundH, src, id) {
     fade = fade.mul(step(u.bluffSkirt.add(r(105).mul(1.5)), bluffSD(u, xz)));
     // canola only grows in canola fields (landcover.js)
     fade = fade.mul(step(fieldAt(u, xz).crop, 0.5)).mul(float(1).sub(yardAt(u, xz)));
+    // and off the grid roads and their ditches (10 m from the centerline)
+    fade = fade.mul(step(r(107).mul(1.5).add(10), gridDist(xz)).max(float(1).sub(u.gridRoads)));
     // and not in sloughs (a little bare margin around the reeds)
     fade = fade.mul(step(r(106).mul(1.2).add(0.5), sloughSD(u, xz)));
     // survivors widen so canopy coverage holds: density /4 at R0, /16 at R1 -> size x2, x4

@@ -71,6 +71,19 @@ const fieldFn = Fn(({ xz, seed, mixAmt }) => {
   return vec4(crop, edge, id, 0);
 }, { xz: 'vec2', seed: 'int', mixAmt: 'float', return: 'vec4' });
 
+// Grid roads (landcover research lane 2): gravel on the section lines, north-south every mile (2 quarters) and
+// east-west every 2 miles; meters to the nearest one's centerline
+export const GRID_NS = 2 * Q, GRID_EW = 4 * Q;
+export function gridDistCpu(x, z) {
+  const dx = Math.abs(x - Math.round(x / GRID_NS) * GRID_NS), dz = Math.abs(z - Math.round(z / GRID_EW) * GRID_EW);
+  return Math.min(dx, dz);
+}
+export function gridDist(xz) {
+  const dx = abs(xz.x.sub(floor(xz.x.div(GRID_NS).add(0.5)).mul(GRID_NS)));
+  const dz = abs(xz.y.sub(floor(xz.y.div(GRID_EW).add(0.5)).mul(GRID_EW)));
+  return min(dx, dz);
+}
+
 // 1 inside a farmyard lot (crops keep out), GPU twin of yardOfCpu
 const yardFn = Fn(({ xz, seed, dens }) => {
   const qi = int(floor(xz.x.div(Q))), qj = int(floor(xz.y.div(Q)));

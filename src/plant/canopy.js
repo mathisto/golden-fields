@@ -14,7 +14,7 @@ import { shade } from '../light.js';
 import { windAt } from '../wind.js';
 import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
-import { fieldAt, yardAt } from '../landcover.js';
+import { fieldAt, yardAt, gridDist } from '../landcover.js';
 import { gnoiseNode } from '../noise-gpu.js';
 import { sloughSD } from '../slough.js';
 
@@ -64,6 +64,7 @@ export function createCanopy(u, groundH) {
   const cropH = select(fv.crop.lessThan(0.5), canopyH,
     select(fv.crop.lessThan(2.5), float(0.85), select(fv.crop.lessThan(3.5), float(0.35),
       select(fv.crop.lessThan(4.5), float(0.55), select(fv.crop.lessThan(5.5), float(0.6), float(0.3))))));
+  // (grid roads keep the shell's height and only change its color: lowering it per vertex smears into sawteeth)
   const y = H(xz).add(cropH);
   mat.positionNode = vec3(xz.x, y, xz.y);
   const dx = H(xz.add(vec2(e, 0))).sub(H(xz.sub(vec2(e, 0))));
@@ -74,6 +75,7 @@ export function createCanopy(u, groundH) {
   const cWheat = color(palette.cropWheat), cDurum = color(palette.cropDurum), cLentils = color(palette.cropLentils);
   const cPeas = color(palette.cropPeas), cFlax = color(palette.cropFlax), cPasture = color(palette.cropPasture);
   const cWeed = color(palette.ditchGreen);
+  const cGravel = color(palette.gravel);
   const gap = color(palette.stalkGreen).mul(0.55);
   mat.colorNode = Fn(() => {
     const N = normalize(vN);
@@ -118,12 +120,22 @@ export function createCanopy(u, groundH) {
     const headC = mix(cropC, vec3(0.6, 0.64, 0.4), cereal.mul(0.35));
     const sheenC = mix(cropC, headC, pow(grazing, 2).mul(0.6));
     const otherC = mix(sheenC.mul(tint).mul(mot).mul(float(1).add(lean.mul(u.tiltSheen).mul(1.5))).mul(float(1).sub(tram)), cWeed, weed.mul(0.6));
-    return shade(u, select(f.crop.lessThan(0.5), canolaC, otherC), N, p);
+    // grid roads: 9 m of gravel, then grassy ditches out to 10 m (band-limited edges)
+    const gd = gridDist(p.xz);
+    const fwG = abs(dFdx(gd)).add(abs(dFdy(gd)));
+    const gravelM = smoothstep(float(4.5).add(fwG), float(4.5).sub(fwG), gd).mul(u.gridRoads);
+    const ditchM = smoothstep(float(10).add(fwG), float(9.5).sub(fwG), gd).mul(u.gridRoads);
+    let c0 = select(f.crop.lessThan(0.5), canolaC, otherC);
+    c0 = mix(c0, cWeed.mul(mot), ditchM);
+    c0 = mix(c0, cGravel.mul(mot), gravelM);
+    return shade(u, c0, N, p);
   })();
   // no canopy over the road and its ditch
   // canola fields: no shell inside `inner`, where the plants stand (other crops cover the near ground)
   const hDist = length(positionWorld.xz.sub(cameraPosition.xz));
-  const canolaHole = step(fieldAt(u, positionWorld.xz).crop, 0.5).mul(step(hDist, inner));
+  // (except on grid roads, where no plants stand: the shell draws the gravel there)
+  const canolaHole = step(fieldAt(u, positionWorld.xz).crop, 0.5).mul(step(hDist, inner))
+    .mul(float(1).sub(step(gridDist(positionWorld.xz), 10).mul(u.gridRoads)));
   mat.opacityNode = Fn(() => float(1).sub(u.road.mul(float(1).sub(step(u.fieldEdge, roadClear(u, positionWorld.xz)))))
     .mul(step(0, bluffSD(u, positionWorld.xz))).mul(step(0, sloughSD(u, positionWorld.xz))).mul(float(1).sub(canolaHole)).mul(float(1).sub(yardAt(u, positionWorld.xz))))(); // and none inside bluffs or sloughs
   mat.alphaTest = 0.5;
