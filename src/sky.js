@@ -22,9 +22,11 @@ function cirrusDensity(u, xz) {
   // streaks: stretched along the wind
   const along = dot(p, u.cloudVec), across = dot(p, vec2(u.cloudVec.y.negate(), u.cloudVec.x));
   // soft wisps: three octaves (a fourth drew hair-thin lines that read as scratches near the horizon), a wide ramp
-  const q = vec2(along.div(9000), across.div(1500));
+  const q = vec2(along.div(9000), across.div(2600));
   const n = fbmNode(seed.add(4242), q.add(fbmNode(seed.add(77), q.mul(0.7), 2).mul(0.6)), 3).mul(0.5).add(0.5);
-  return smoothstep(0.5, 0.95, n).mul(u.cirrus);
+  // cirrus comes in patches (a sheet of wisps here, clear sky there), not an even hatching over the whole sky
+  const patch = smoothstep(0.45, 0.75, fbmNode(seed.add(919), p.div(26000), 2).mul(0.5).add(0.5));
+  return smoothstep(0.5, 0.95, n).mul(patch).mul(u.cirrus);
 }
 
 // ---------- the sky dome ----------
