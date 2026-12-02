@@ -26,6 +26,7 @@ import { windAt } from '../wind.js';
 import { TILE, MAX_TILES } from './tiles.js';
 import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
+import { fieldAt } from '../landcover.js';
 
 const AXES = 7; // main + up to 6 side racemes
 const PLANT_CAP = 262144; // max plants per ring (records buffers: 32 bytes per plant)
@@ -99,6 +100,8 @@ function plantCore(u, groundH, src, id) {
     fade = fade.mul(float(1).sub(u.roadMask.mul(float(1).sub(step(edge, roadClear(u, xz))))));
     // no crop under aspen bluffs (the bluff field); a ragged skirt of bare ground at the edge
     fade = fade.mul(step(u.bluffSkirt.add(r(105).mul(1.5)), bluffSD(u, xz)));
+    // canola only grows in canola fields (landcover.js)
+    fade = fade.mul(step(fieldAt(u, xz).crop, 0.5));
     // survivors widen so canopy coverage holds: density /4 at R0, /16 at R1 -> size x2, x4
     widen = float(1).add(smoothstep(u.fadeR0.mul(0.8), u.fadeR0, d)).add(smoothstep(u.fadeR1.mul(0.8), u.fadeR1, d).mul(2));
   } else {

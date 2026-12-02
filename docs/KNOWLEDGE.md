@@ -10,6 +10,7 @@ Everything we have learned, so no research is done twice. Each topic folder hold
 | One universal wind (boundary layer, gusts, coupling) | `docs/research/wind/` | B built: clock, profile, veer, 4 gust bands, turbines, trees, clouds |
 | Physical sky and volumetric clouds | `docs/research/sky-clouds/` | C1-C4 built: LUT atmosphere, aerial perspective, volumetric cumulus, shadows |
 | Cars on Highway 1 | `docs/research/cars/` | D v1 built: traffic field, body template, wheels, shadows; divided highway next |
+| Land cover: crops, farmyards, lines | `docs/research/landcover/` | v1 built: crop patchwork on the survey grid, power line; sloughs, grid roads, farmyards next |
 
 Other records:
 

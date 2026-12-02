@@ -5,6 +5,14 @@ export const palette = {
   canolaGap: 0x4c4701, // dark olive between flower clusters
   ditchGreen: 0x454c0f,
   pasture: 0x858844,
+  // July crops other than canola (landcover.js). UNVERIFIED guesses from crop descriptions (research landcover lane 1);
+  // tune against photos of those fields when we have some
+  cropWheat: 0x667c34, // spring wheat, barley, oats: green, heading
+  cropDurum: 0x6f8048, // durum: a bluer, paler green
+  cropLentils: 0x8a8e44, // low, pale yellow-green
+  cropPeas: 0x4f7f2a, // bright green, flowering
+  cropFlax: 0x5f7448, // gray-green (blue flowers close by midday)
+  cropPasture: 0x8a8650, // tan-green hay and pasture
   aspen: 0x0e140d,
   cloudBase: 0x5d7a8d,
   asphalt: 0x737370,

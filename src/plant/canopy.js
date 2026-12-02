@@ -7,13 +7,14 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, int, uint, mix, step, clamp, dot, normalize, abs, pow, max, length, smoothstep, floor, hash, cos, sin,
-  cameraPosition, positionLocal, positionWorld, varying, color, Fn,
+  cameraPosition, positionLocal, positionWorld, varying, color, Fn, select, fract, dFdx, dFdy,
 } from 'three/tsl';
 import { palette } from '../palette.js';
 import { shade } from '../light.js';
 import { windAt } from '../wind.js';
 import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
+import { fieldAt } from '../landcover.js';
 
 const NR = 96; // rings, log-spaced
 const NA = 384; // segments around
@@ -45,21 +46,32 @@ export function createCanopy(u, groundH) {
   // sooner than the geometry alone says: x2.5 on the height closes the bare disk under a flying camera
   const hk = hAbove.mul(2.5);
   const inner = max(innerFlat.mul(innerFlat).sub(hk.mul(hk)), 0.25).sqrt();
+  // the mesh reaches in to 2 m: other crops have no plants, so their shell covers the near ground too; canola
+  // fields cut it out inside `inner` (opacity below), where the plants stand
+  const meshInner = float(2);
   const outer = float(6000);
   const rf = positionLocal.x;
   const af = positionLocal.z.mul(Math.PI * 2);
-  const rad = inner.mul(pow(outer.div(inner), rf));
+  const rad = meshInner.mul(pow(outer.div(meshInner), rf));
   const xz = cameraPosition.xz.add(vec2(cos(af), sin(af)).mul(rad));
   const canopyH = mix(u.plantHeightMin, u.plantHeightMax, 0.5).mul(u.canopyLift);
   const e = 1.5;
   const H = (p) => groundH(p);
-  const y = H(xz).add(canopyH);
+  // the shell sits at the crop's top: canola as before, others at their July height (UNVERIFIED, lane 1)
+  const fv = fieldAt(u, xz);
+  const cropH = select(fv.crop.lessThan(0.5), canopyH,
+    select(fv.crop.lessThan(2.5), float(0.85), select(fv.crop.lessThan(3.5), float(0.35),
+      select(fv.crop.lessThan(4.5), float(0.55), select(fv.crop.lessThan(5.5), float(0.6), float(0.3))))));
+  const y = H(xz).add(cropH);
   mat.positionNode = vec3(xz.x, y, xz.y);
   const dx = H(xz.add(vec2(e, 0))).sub(H(xz.sub(vec2(e, 0))));
   const dz = H(xz.add(vec2(0, e))).sub(H(xz.sub(vec2(0, e))));
   const vN = varying(normalize(vec3(dx.negate(), 2 * e, dz.negate())));
 
   const gold = color(palette.canolaGold);
+  const cWheat = color(palette.cropWheat), cDurum = color(palette.cropDurum), cLentils = color(palette.cropLentils);
+  const cPeas = color(palette.cropPeas), cFlax = color(palette.cropFlax), cPasture = color(palette.cropPasture);
+  const cWeed = color(palette.ditchGreen);
   const gap = color(palette.stalkGreen).mul(0.55);
   mat.colorNode = Fn(() => {
     const N = normalize(vN);
@@ -79,11 +91,39 @@ export function createCanopy(u, groundH) {
     const wdt = clamp(dist.mul(0.012), 0.04, 0.5);
     const sel = smoothstep(hv.sub(wdt), hv.add(wdt), cov);
     const sheen = float(1).add(lean.mul(u.tiltSheen));
-    return shade(u, mix(gap, gold, sel).mul(sheen), N, p);
+    const canolaC = mix(gap, gold, sel).mul(sheen);
+    // other crops: a per-field color with a tint, tramlines and a weedy edge band, band-limited by the pixel footprint
+    const f = fieldAt(u, p.xz);
+    const pick = (i) => step(float(i).sub(0.5), f.crop).mul(step(f.crop, float(i).add(0.5)));
+    const cropC = cWheat.mul(pick(1)).add(cDurum.mul(pick(2))).add(cLentils.mul(pick(3))).add(cPeas.mul(pick(4)))
+      .add(cFlax.mul(pick(5))).add(cPasture.mul(pick(6)));
+    const tint = mix(0.88, 1.12, f.id).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3))));
+    // tramlines every 24 m along a per-field direction (north-south or east-west)
+    const ns = step(0.5, fract(f.id.mul(7.3)));
+    const s = select(ns.greaterThan(0.5), p.x, p.z).div(24);
+    const dm = abs(fract(s).sub(0.5)).mul(24); // meters from the line's center
+    const fw = abs(dFdx(s)).add(abs(dFdy(s))).mul(24); // meters per pixel along the row coordinate
+    const tram = smoothstep(float(0.4).add(fw), float(0.4), dm).mul(clamp(float(1).sub(fw.div(4)), 0, 1)).mul(0.35);
+    // weedy, darker edge band along field boundaries (hides the hand-off, lane 3)
+    const fwE = abs(dFdx(f.edge)).add(abs(dFdy(f.edge)));
+    const weed = smoothstep(float(2).add(fwE), float(0.5), f.edge).mul(clamp(float(1).sub(fwE.div(6)), 0, 1));
+    // life in the carpet: fine mottling (faded with distance), the heads' pale sheen at grazing angles (cereals and
+    // flax), and the shared wind's lean, so gusts sweep through every crop as they do through the canola
+    const mc = floor(p.xz.div(0.7));
+    const mott = hash(int(mc.x).mul(73856093).bitXor(int(mc.y).mul(19349663)).add(int(u.seed).mul(7)));
+    const mot = mix(mott, float(0.5), smoothstep(30, 200, dist)).mul(0.16).add(0.92);
+    const cereal = step(0.5, f.crop).mul(step(f.crop, 2.5)).add(pick(5));
+    const headC = mix(cropC, vec3(0.6, 0.64, 0.4), cereal.mul(0.35));
+    const sheenC = mix(cropC, headC, pow(grazing, 2).mul(0.6));
+    const otherC = mix(sheenC.mul(tint).mul(mot).mul(float(1).add(lean.mul(u.tiltSheen).mul(1.5))).mul(float(1).sub(tram)), cWeed, weed.mul(0.6));
+    return shade(u, select(f.crop.lessThan(0.5), canolaC, otherC), N, p);
   })();
   // no canopy over the road and its ditch
+  // canola fields: no shell inside `inner`, where the plants stand (other crops cover the near ground)
+  const hDist = length(positionWorld.xz.sub(cameraPosition.xz));
+  const canolaHole = step(fieldAt(u, positionWorld.xz).crop, 0.5).mul(step(hDist, inner));
   mat.opacityNode = Fn(() => float(1).sub(u.road.mul(float(1).sub(step(u.fieldEdge, roadClear(u, positionWorld.xz)))))
-    .mul(step(0, bluffSD(u, positionWorld.xz))))(); // and none inside bluffs
+    .mul(step(0, bluffSD(u, positionWorld.xz))).mul(float(1).sub(canolaHole)))(); // and none inside bluffs
   mat.alphaTest = 0.5;
   const mesh = new THREE.Mesh(annulus(), mat);
   mesh.frustumCulled = false;
