@@ -174,7 +174,7 @@ waste 25-75% of shading). This model reproduces the measured ring populations wi
   (17 M vertices at G1) plus everything else that is not per pixel.
 - **No shading: -0.8 ms at F2, -0.2 ms at G1.** Shading ALU is small. What remains is fixed function and memory: triangle
   setup, coverage at 4 samples, depth and color writes at 4x HalfFloat, the 2x2 quad structure, and discards that block
-  early depth writes. We cannot tell which from these probes. The missing probes are in `02-techniques.md` section 9, step 0.
+  early depth writes. We cannot tell which from these probes. The missing probes are in `02-techniques.md` section 11, step 0.
 - **A hypothesis worth testing first:** 4x MSAA with thin geometry makes nearly every canola pixel an edge pixel, so the color and
   depth compression that makes MSAA cheap on large triangles does not apply, and the 5120x1440 x 4 sample x (8 B + 4 B) = 354 MB
   framebuffer is written (and the color resolved) every frame. UNVERIFIED; one line to test (`samples: 2` in `shot.js:13` and `gpu.js:43`).

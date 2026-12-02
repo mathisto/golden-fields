@@ -239,6 +239,10 @@ export function createPanel(app) {
   add(light, 'aurora', 0, 4, 0.05).name('aurora');
   add(light, 'auroraDist', 150, 1100, 10).name('aurora distance (km N)');
   add(light, 'exposure', 0.2, 3, 0.01);
+  add(light, 'grade', 0, 1, 1);
+  add(light, 'shoulderKnee', 0.5, 0.95, 0.01);
+  add(light, 'shoulderDesat', 0, 1, 0.01);
+  add(light, 'shoulderHue', 0, 1, 0.01);
   add(light, 'adaptation', 0, 1, 0.01).name('twilight adaptation');
   add(light, 'adaptMaxEV', 0, 20, 0.5).name('adaptation cap (EV)');
   add(light, 'landDusk', 0, 4, 0.05).name('land darkening at dusk');

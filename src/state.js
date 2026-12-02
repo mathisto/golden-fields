@@ -21,6 +21,12 @@ export const DEFAULTS = {
   sunGain: 0.75, // direct sun on surfaces (light.js shade)
   ambientGain: 0.45, // skylight on surfaces (light.js shade)
   exposure: 1.0,
+  // grade layer (docs/research/grade/01-grade-layer.md): 0 = the legacy per-material knee, 1 = materials return
+  // radiance and one grade pass does mesopic and a peak-preserving shoulder (hue kept in sunsets)
+  grade: 0,
+  shoulderKnee: 0.75, // the shoulder starts where the brightest channel passes this
+  shoulderDesat: 0.15, // how fast the brightest highlights go to white (peak-preserving shoulder)
+  shoulderHue: 0, // 0 = per-channel shoulder (bright reds clip toward yellow, the legacy look), 1 = hue kept
   // twilight (docs/research/twilight/SYNTHESIS.md): below the horizon the eye adapts. adapt = rel^-adaptation, where
   // rel is our sky's luminance against the sun at the horizon (measured from the LUT sky), capped at adaptMaxEV stops;
   // the land drops a further landDusk * sqrt(depression) stops below the sky (2-3 at -4 deg). 0 = fixed exposure.

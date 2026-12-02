@@ -7,7 +7,8 @@
 // Lane 1: from a highway eye height a ground pool 300 m off is a sliver; what reads at distance is the lit walls, so
 // the farm buildings take the light too (cosine with the surface normal).
 import * as THREE from 'three/webgpu';
-import { float, vec2, vec3, uniform, uniformArray, Loop, int, max, min, dot, sqrt, abs, smoothstep, exp, normalize, If } from 'three/tsl';
+import { float, vec2, vec3, uniform, uniformArray, Loop, int, max, min, dot, sqrt, abs, smoothstep, exp, normalize, If, select } from 'three/tsl';
+import { gradeU } from './atmosphere.js';
 
 export const POOLS = 16, CARS = 12;
 
@@ -56,4 +57,5 @@ export function headLight(u, p) {
 
 // add lamp light to a shaded color s (display units) on a surface of albedo a
 // (written as s + (1 - s)(1 - exp(-E a)) so that with no lamps it returns s bit for bit)
-export function addLamps(s, E, a) { return s.add(float(1).sub(s).mul(float(1).sub(exp(E.mul(a).negate())))); }
+// (grade 1: s is radiance and the lamp light simply adds; the grade pass's shoulder does the rest)
+export function addLamps(s, E, a) { return select(gradeU.greaterThan(0.5), s.add(E.mul(a)), s.add(float(1).sub(s).mul(float(1).sub(exp(E.mul(a).negate()))))); }

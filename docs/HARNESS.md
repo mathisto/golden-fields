@@ -358,6 +358,34 @@ spent ~6 ms of CPU per frame behind a 5 ms GPU frame, holding the live page at 6
 `createShaderModule`). If the console fills with "Invalid ComputePipeline ... due to a previous error" after a hot
 reload, reload the page: a broken pipeline from an earlier edit can survive on the persistent device.
 
+## The grade pass (2026-12-02)
+
+`src/grade.js` owns the scene target (HalfFloat, 4x MSAA) and the quad that maps it to the display. The live view,
+`capture`, `renderOnly` (so `fields.bench` now includes the output pass, as a live frame does) and `calibrate` all go
+through `render()`. Before this, three made that target and quad itself for the canvas and `shot.js` copied the path.
+
+`grade` (Light folder) picks where the display curve runs:
+
+- **0, legacy (default):** every material ends in `displayKnee` (per-channel knee at 0.75), as before. Bit-identical
+  to the old code at T1, G1, N1 and C1 once each view settles (hashes `31029e4c`, `35bd5d03`, `a63139ce`, `c6d57b8a`).
+- **1:** materials return radiance (mesopic still per material, so lamp light added after it keeps its color), and
+  the pass applies the shoulder once per pixel. `shoulderKnee` (0.75) and `shoulderDesat` (0.15) are uniforms;
+  editing them or grade.js rebuilds one quad (0.35-0.45 s on the M1 Max, against 1.5-2.1 s for all materials).
+  `shoulderHue` blends the per-channel shoulder (0, the legacy look) with a peak-preserving one (1, hue kept).
+
+| A/B (headless, M1 Max) | Result |
+| --- | --- |
+| grade 1, hue 0 vs grade 0 at T1 | 26 pixels differ, max 7 |
+| ... at G1 | sky ±1 (fp16), power-line wires against the sky up to 15 levels lighter (HDR MSAA resolve, study risk 1) |
+| ... at N1 | headlight pools on the road up to 24 levels brighter (lamps add radiance), otherwise equal |
+| ... at sunset (C1, sun 0.3 deg) | silhouette edges against the glow only; equal at 4x zoom |
+| grade 1, hue 1 at sunset | glow beside the sun hue 25 -> 14, S 0.81 -> 0.65; the sun disc yellow (255, 237, 52) -> pink-white (255, 195, 186) |
+| grade 1, hue 1 at G1 | sky near the horizon a few levels bluer (r, g -2 to -6) |
+
+The legacy per-channel skew turns a bright red glow yellow, which is also what eyes (Bezold-Brucke) and film do, so
+hue 1 is a look choice, not a fix. The rest of the study (exposure into the pass, look block, local exposure) waits
+until Matt picks grade 1; a frame-time A/B belongs on the 5070 Ti (the M1 Max bench reads 118-240 ms at G1).
+
 ## Sky, wind and clouds (2026-12-02, autonomous run)
 
 Bench at 5120x1440, near a bluff with half the frame sky (TG1 area, pitch 1): 8.8-9.2 ms with the Preetham sky and the

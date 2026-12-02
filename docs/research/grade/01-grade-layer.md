@@ -12,6 +12,10 @@ ones).
 
 ## TL;DR
 
+**Status (2026-12-02):** M1 and M2 built (`src/grade.js`, `docs/HARNESS.md` "The grade pass"); two changes from
+the plan: mesopic stays per material (in the pass it turned the headlight pools blue), and the shoulder has a
+`shoulderHue` blend, since at hue 1 the sunset glow goes pink (hue 25 -> 14). `grade` stays 0 for Matt's A/B.
+
 1. We already have a full-screen output pass and did not know it: with `outputColorSpace` sRGB the renderer renders
    the scene into a half-float 4x-MSAA frame-buffer target and runs an output quad (three r187
    `Renderer.js:2932`, `:1888`, `:2293`). `shot.js` copies that path. So a "post pass" costs almost nothing extra;

@@ -320,15 +320,23 @@ export function sunTintCpu(p, sunY, hKm = 0.01) {
 // luminance in a scotopic blue (0.72, 1, 1.86 has Rec. 709 luminance 1); bright ones (lamps, beacons) keep their
 // color. world.js sets the strength from the sun's depression; 0 by day, where mix() returns c exactly.
 export const mesopicU = uniform(0);
+// grade 1 (docs/research/grade/01-grade-layer.md): materials return scene-referred radiance and the grade pass
+// (grade.js) does the shoulder once per pixel; grade 0 keeps the per-material knee below, bit for bit
+export const gradeU = uniform(0);
+function mesopic(c, m) {
+  const y = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  return mix(c, vec3(0.72, 1.0, 1.86).mul(y), m.mul(float(1).sub(smoothstep(0.03, 0.3, y))));
+}
 // the display curve shared by sky and surfaces: identity below the knee, a smooth exponential shoulder above
 export function displayKnee(c0, knee = 0.75) {
-  // a uniform branch: by day (mesopicU 0) the canola's heavy overdraw skips it (it cost ~0.3 ms at G1 unbranched)
   const c = vec3(c0).toVar();
-  If(mesopicU.greaterThan(0), () => {
-    const y = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c.assign(mix(c, vec3(0.72, 1.0, 1.86).mul(y), mesopicU.mul(float(1).sub(smoothstep(0.03, 0.3, y)))));
+  // a uniform branch: by day (mesopicU 0) the canola's heavy overdraw skips it (it cost ~0.3 ms at G1 unbranched).
+  // It stays per material in both grades, so lamp light added afterwards keeps its color (addLamps)
+  If(mesopicU.greaterThan(0), () => { c.assign(mesopic(c, mesopicU)); });
+  If(gradeU.lessThan(0.5), () => {
+    const k = float(knee);
+    const over = max(c.sub(k), 0);
+    c.assign(min(c, k).add(float(1 - knee).mul(float(1).sub(exp(over.div(-(1 - knee)))))));
   });
-  const k = float(knee);
-  const over = max(c.sub(k), 0);
-  return min(c, k).add(float(1 - knee).mul(float(1).sub(exp(over.div(-(1 - knee))))));
+  return c;
 }
