@@ -66,7 +66,7 @@ const KINDS = [
 ];
 // chains hang from hitches: the next body's front is this tractor's fifth wheel less the trailer's kingpin distance
 // (08-truck-anatomy; replaces a fixed 0.9 m overlap that put the sleeper inside the trailer)
-const PIN = { [ARCH.trailer]: 0.91, [ARCH.reefer]: 0.91, [ARCH.flatbed]: 0.91, [ARCH.flatbedEmpty]: 0.91, [ARCH.hopper]: 0.9, [ARCH.pup]: HOPPER.pin };
+const PIN = { [ARCH.trailer]: 0.91, [ARCH.reefer]: 0.91, [ARCH.flatbed]: 0.91, [ARCH.flatbedEmpty]: 0.91, [ARCH.hopper]: 0.76, [ARCH.pup]: HOPPER.pin }; // Super B settings from dealer listings (11 section 6, SNIPPET)
 function nextFront(a, next, Lb, sz = 1) {
   if (next === undefined) return Lb;
   if (TRACTORS[a]) return TRACTORS[a].fifth * sz - (PIN[next] ?? 0.9);

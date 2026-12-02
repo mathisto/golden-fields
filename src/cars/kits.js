@@ -61,31 +61,33 @@ export function van53({ skirts = true, reefer = false } = {}) {
   return B;
 }
 
-// Aero sleeper tractor (Cascadia / VNL / T680 / 579 class, 05 section 4.2 and 08): 8.6 m bumper to frame end,
-// front axle 1.36 m back, 6.0 m wheelbase (drive tandem 6.70 and 8.02 m), raised-roof sleeper to 4.05 m ending
-// 4.84 m back, cab 2.2 m wide, side fairings and extenders, fifth wheel 6.85 m back (a 1.1 m gap to a van's nose,
+// Aero sleeper tractor (Cascadia / VNL / T680 / 579 class, 05 section 4.2 and 08; profile from the Cascadia 126 and
+// 579 drawings, 11 section 4): 8.6 m bumper to frame end, front axle 1.36 m back, 6.0 m wheelbase (drive tandem 6.70
+// and 8.02 m), hood edge 1.59 m, cowl and windshield base at 1.5 m, windshield top at 1.98 m, the roof fairing a long
+// wedge to 4.06 m over a sleeper ending 4.84 m back (60 in raised roof), frame 0.79 to 1.06 m, cab 2.2 m wide, side fairings and extenders, fifth wheel 6.85 m back (a 1.1 m gap to a van's nose,
 // AUTO: lanes 5 and 8 give 0.9-1.5 m). d is meters back from the bumper; z = L/2 - d.
 export const TRACTOR = { L: 8.6, fifth: 6.85, axles: [1.36, 6.70, 8.02], r: 0.52 };
-// Aero day cab (Cascadia / VNL 300 day cab, 05: about 20% of tractors): the same front, a low-roof cab ending 2.95 m
-// back, a 4.7 m wheelbase, no chassis fairings; the fifth wheel 5.6 m back leaves a wider gap than a sleeper's.
+// Aero day cab (Cascadia / VNL 300 day cab, 05: about 20% of tractors): the same front, a low-roof cab ending 3.15 m
+// back (579-124 BBC 3.15, 11 section 4), a 4.7 m wheelbase, no chassis fairings; the fifth wheel 5.6 m back leaves a
+// wider gap than a sleeper's.
 export const DAYCAB = { L: 7.3, fifth: 5.6, axles: [1.36, 5.4, 6.7], r: 0.52 };
 export function tractor({ day = false } = {}) {
-  const T = day ? DAYCAB : TRACTOR, back = day ? 2.95 : 4.84;
+  const T = day ? DAYCAB : TRACTOR, back = day ? 3.15 : 4.84;
   const B = new Builder(), L = T.L, Z = (d) => L / 2 - d, P = (pts) => pts.map(([d, y, s]) => [Z(d), y, s]);
   // hood: sloped aero nose from the bumper line up to the cowl, narrowing forward
-  sheet(B, P([[0.12, 0.9], [0.05, 1.35, true], [0.3, 1.68, true], [1.0, 1.86, true], [1.98, 2.06], [1.98, 0.95]]),
-    (z) => 0.86 + 0.2 * Math.min(1, Math.max(0, (Z(0.1) - z) / 1.6)), { b: 0.08 });
+  sheet(B, P([[0.06, 0.78], [0.02, 1.45, true], [0.14, 1.59, true], [0.27, 1.71, true], [0.62, 1.83, true], [1.49, 2.06], [1.53, 2.06], [1.53, 0.95]]),
+    (z) => 0.86 + 0.16 * Math.min(1, Math.max(0, (Z(0.1) - z) / 1.2)), { b: 0.08 });
   // cab and raised-roof sleeper as one side profile
-  sheet(B, P(day ? [[1.95, 1.0], [1.95, 2.06], [2.62, 2.96], [2.78, 3.06, true], [2.95, 3.08], [2.95, 1.0]]
-    : [[1.95, 1.0], [1.95, 2.06], [2.62, 2.96], [2.85, 3.12, true], [3.4, 3.72, true], [3.9, 4.0, true], [4.84, 4.05], [4.84, 1.0]]),
-    1.12, { b: 0.07 });
+  sheet(B, P(day ? [[1.5, 1.0], [1.5, 2.08], [1.98, 2.82], [2.09, 3.0, true], [3.15, 3.03], [3.15, 1.0]]
+    : [[1.5, 1.0], [1.5, 2.08], [1.98, 2.82], [2.09, 3.0, true], [2.34, 3.23, true], [2.83, 3.6, true], [3.6, 3.96, true], [4.3, 4.06, true], [4.84, 4.06], [4.84, 1.0]]),
+    1.02, { b: 0.07 });
   // glass: raked windshield, door windows
   const ws = (d, y) => [Z(d), y];
-  for (const [d0, y0, d1, y1] of [[1.99, 2.1, 2.6, 2.93]]) {
+  for (const [d0, y0, d1, y1] of [[1.53, 2.12, 1.96, 2.78]]) {
     const [za, ya] = ws(d0, y0), [zb, yb] = ws(d1, y1);
-    panel(B, [[-0.98, ya, za + 0.012], [0.98, ya, za + 0.012], [0.92, yb, zb + 0.012], [-0.92, yb, zb + 0.012]], [0, Math.sin(0.83), Math.cos(0.83)]);
+    panel(B, [[-0.9, ya, za + 0.012], [0.9, ya, za + 0.012], [0.86, yb, zb + 0.012], [-0.86, yb, zb + 0.012]], [0, Math.sin(0.6), Math.cos(0.6)]);
   }
-  for (const sx of [-1, 1]) panel(B, [[sx * 1.125, 2.12, Z(2.1)], [sx * 1.125, 2.86, Z(2.62)], [sx * 1.125, 2.86, Z(2.95)], [sx * 1.125, 2.12, Z(2.95)]], [sx, 0, 0]);
+  for (const sx of [-1, 1]) panel(B, [[sx * 1.025, 2.12, Z(1.62)], [sx * 1.025, 2.76, Z(1.97)], [sx * 1.025, 2.76, Z(2.5)], [sx * 1.025, 2.12, Z(2.5)]], [sx, 0, 0]);
   // bumper, grille (chrome surround, dark core), headlamps
   box(B, [0, 0.62, Z(0.16)], [1.2, 0.22, 0.16], { b: 0.05, mat: MAT.trim });
   box(B, [0, 1.22, Z(0.07)], [0.55, 0.3, 0.04], { b: 0.03, mat: MAT.chrome });
@@ -98,21 +100,22 @@ export function tractor({ day = false } = {}) {
   for (const sx of [-1, 1]) sheet(B, P(arch), 0.17, { b: 0.02, x0: sx * 1.0, mat: MAT.paint });
   // steps and fuel tanks under the door, chassis fairings behind them to the drive axles, extenders behind the sleeper
   for (const sx of [-1, 1]) {
-    box(B, [sx * 1.0, 0.68, Z(2.35)], [0.16, 0.26, 0.28], { b: 0.02, mat: MAT.under });
-    lathe(B, [sx * 0.9, 0.74, Z(3.45)], [[0, -0.6], [0.31, -0.6], [0.33, -0.55], [0.33, 0.55], [0.31, 0.6], [0, 0.6]], { axis: 'z', seg: 18, mat: MAT.alu, cap: false });
+    box(B, [sx * 0.98, 0.66, Z(2.0)], [0.16, 0.24, 0.3], { b: 0.02, mat: MAT.under });
+    lathe(B, [sx * 0.9, 0.66, Z(2.95)], [[0, -0.6], [0.31, -0.6], [0.33, -0.55], [0.33, 0.55], [0.31, 0.6], [0, 0.6]], { axis: 'z', seg: 18, mat: MAT.alu, cap: false });
     if (!day) box(B, [sx * 1.17, 0.85, Z(5.1)], [0.03, 0.32, 1.0], { b: 0.02, mat: MAT.paint });
-    box(B, [sx * 1.16, day ? 2.05 : 2.65, Z(back + 0.31)], [0.015, day ? 0.95 : 1.25, 0.32], { b: 0.01, mat: MAT.paint });
-    // mirror on an arm
-    box(B, [sx * 1.45, 2.5, Z(2.05)], [0.05, 0.22, 0.09], { b: 0.02, mat: MAT.trim });
-    box(B, [sx * 1.27, 2.35, Z(2.05)], [0.15, 0.015, 0.015], { b: 0, mat: MAT.trim });
+    box(B, [sx * 1.06, day ? 2.05 : 2.65, Z(back + 0.31)], [0.015, day ? 0.95 : 1.25, 0.32], { b: 0.01, mat: MAT.paint });
+    // door mirror on an arm (head out to 1.53 m, 11 section 4.1) and the hood mirror
+    box(B, [sx * 1.46, 2.29, Z(1.75)], [0.06, 0.25, 0.09], { b: 0.02, mat: MAT.trim });
+    box(B, [sx * 1.24, 2.2, Z(1.75)], [0.2, 0.015, 0.015], { b: 0, mat: MAT.trim });
+    box(B, [sx * 1.12, 1.92, Z(0.5)], [0.04, 0.1, 0.06], { b: 0.01, mat: MAT.trim });
     // mud flaps behind the drive tandem
     box(B, [sx * 0.95, 0.62, Z(L - 0.15)], [0.3, 0.3, 0.01], { b: 0, mat: MAT.rubber });
   }
   // frame rails, fifth wheel, exhaust stack behind the cab (passenger side), the five amber roof lamps
-  for (const sx of [-1, 1]) box(B, [sx * 0.43, 0.98, Z((1.4 + L) / 2)], [0.05, 0.13, (L - 1.4) / 2], { b: 0.01, mat: MAT.under });
+  for (const sx of [-1, 1]) box(B, [sx * 0.43, 0.925, Z((1.4 + L) / 2)], [0.05, 0.135, (L - 1.4) / 2], { b: 0.01, mat: MAT.under });
   box(B, [0, 1.2, Z(T.fifth)], [0.7, 0.07, 0.45], { b: 0.02, mat: MAT.under });
   lathe(B, [-0.95, 0, Z(back + 0.21)], [[0.075, 1.1], [0.075, 3.9], [0.06, 4.0]], { axis: 'y', seg: 12, mat: MAT.chrome });
-  for (const x of [-0.6, -0.3, 0, 0.3, 0.6]) box(B, [x, day ? 3.1 : 3.17, Z(day ? 2.75 : 2.9)], [0.035, 0.02, 0.03], { b: 0.005, mat: MAT.amber });
+  for (const x of [-0.6, -0.3, 0, 0.3, 0.6]) box(B, [x, 3.02, Z(2.03)], [0.035, 0.02, 0.03], { b: 0.005, mat: MAT.amber });
   return B;
 }
 
@@ -160,7 +163,7 @@ export function flatbed({ load = true } = {}) {
 // Super B grain hoppers (Lode-King / Doepker / Wilson; 05 section 4.8, 08): lead 8.6 m with a tridem and a rear
 // deck carrying its own fifth wheel, pup 9.2 m with a tandem; 2.59 m wide, sidewalls to 3.36 m under a 0.3 m roll
 // tarp (top 3.66 m), two V hoppers per trailer down to 0.56 m with gates. d is meters back from the trailer's nose.
-export const HOPPER = { fifth: 7.75, pin: 0.4, leadAxles: [4.8, 6.1, 7.4], pupAxles: [5.8, 7.1] };
+export const HOPPER = { fifth: 7.75, pin: 0.46, leadAxles: [4.8, 6.1, 7.4], pupAxles: [5.8, 7.1] };
 export function hopper(lead = true) {
   const B = new Builder(), L = lead ? 8.6 : 9.2, Z = (d) => L / 2 - d, hw = 1.295;
   const body = lead ? 7.2 : L, cones = lead ? [2.1, 3.9] : [1.9, 4.0];
