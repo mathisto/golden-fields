@@ -35,8 +35,8 @@ const PRESET = [
   [4.75, 1.82, 1.43, 0], // sedan
   [4.60, 1.86, 1.68, 0], // crossover
   [5.89, 2.03, 1.91, 0], // pickup
-  [5.19, 1.99, 1.77, 0], // minivan
-  [6.70, 2.07, 2.80, 0], // cargo van
+  [5.17, 1.99, 1.76, 0], // minivan (Sienna)
+  [5.98, 2.07, 2.57, 0], // cargo van (Transit 148 medium roof)
   [8.60, 2.44, 4.05, 0.52], // tractor (sleeper)
   [16.15, 2.60, 4.11, 0.50], // 53 ft van
   [8.60, 2.59, 3.66, 0.50], // Super B lead hopper
