@@ -206,8 +206,11 @@ export function loft(B, st) {
   };
   for (let i = 0; i + 1 < n; i++) for (let k = 0; k + 1 < K; k++) {
     const m = segMat(st[i].side !== st[i + 1].side || st[i].top !== st[i + 1].top || st[i].bed !== st[i + 1].bed ? { side: st[i].side && st[i + 1].side, top: st[i].top && st[i + 1].top, bed: st[i].bed && st[i + 1].bed } : st[i], k);
-    const a = B.v(P(i, k), N(i, k, k, 1), m), b = B.v(P(i, k + 1), N(i, k + 1, k, 1), m);
-    const c = B.v(P(i + 1, k + 1), N(i + 1, k + 1, k, -1), m), d = B.v(P(i + 1, k), N(i + 1, k, k, -1), m);
+    // glass carries its height in the window as the material's fraction (0.1 at the beltline .. 0.45 at the roof), so
+    // the shader can grade the cabin behind it (lane 7: dash and seats lighter low, headliner dark high)
+    const g = (j, q) => m !== MAT.glass ? m : m + 0.1 + 0.35 * Math.min(1, Math.max(0, (P(j, q)[1] - st[j].ybl) / (st[j].yr - st[j].ybl || 1)));
+    const a = B.v(P(i, k), N(i, k, k, 1), g(i, k)), b = B.v(P(i, k + 1), N(i, k + 1, k, 1), g(i, k + 1));
+    const c = B.v(P(i + 1, k + 1), N(i + 1, k + 1, k, -1), g(i + 1, k + 1)), d = B.v(P(i + 1, k), N(i + 1, k, k, -1), g(i + 1, k));
     B.quad(a, b, c, d);
   }
   // end caps (fascia and tail): a fan around the ring, facing along the body

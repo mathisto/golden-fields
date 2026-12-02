@@ -327,6 +327,9 @@ export function createCars(u) {
         [MAT.tarp, vec3(0.09, 0.09, 0.085), 0.03, 0.55], [MAT.deck, vPaint, 0.03, 0.7],
         [MAT.tapeRed, vec3(0.45, 0.03, 0.03), 0.04, 0.1], [MAT.strap, vec3(0.55, 0.42, 0.06), 0.02, 0.6],
       ]) { const c = is(k); alb = select(c, a, alb); f0 = select(c, float(f), f0); rough = select(c, float(r), rough); }
+      // the cabin behind loft glass, graded by height in the window (fraction 0.1-0.45; panel glass has none)
+      const gt = vM.sub(MAT.glass);
+      alb = select(is(MAT.glass).and(gt.greaterThan(0.05)), vec3(mix(float(0.07), float(0.015), smoothstep(0.15, 0.75, gt.sub(0.1).div(0.35)))), alb);
       // prairie dust on the lower body; it also dulls the gloss
       const dust = smoothstep(1.0, 0.15, vH).mul(vDirt);
       alb = mix(alb, vec3(0.42, 0.38, 0.31), dust.mul(0.6));
