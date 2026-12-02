@@ -80,6 +80,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Bird densities: a hawk in 34% of 1.2 km cells, 0-3 swallows per 150 m cell within 450 m, a flock in 25% of 500 m cells within 1.8 km; circle radius 40-90 m at 60-220 m (UNVERIFIED) | `birds.js` | constants at the top of each block |
 | 2026-12-02 | Birds thin out from 2 deg below the horizon and are gone by -6 deg | `birds.js` follow | `sm(-6, -2, ...)` |
 | 2026-12-02 | Twilight clouds left physically dim (no boost): the fix is exposure adaptation in the grade layer | `world.js` sunTints | — |
+| 2026-12-02 | Farm machinery: sprayers on canola tramlines first (one canola field in eight, at work 45% of the time, 20 km/h, generic paint), then an aerial applicator and a baler; windrowers deferred | `machinery.js`, `docs/research/machinery/SYNTHESIS.md` | `machinery` param off |
 
 ## Open (needs Matt eventually, not blocking)
 

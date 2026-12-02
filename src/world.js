@@ -29,6 +29,7 @@ import { createLakes } from './lakes.js';
 import { createRail } from './rail.js';
 import { createTrains } from './trains.js';
 import { createBirds } from './birds.js';
+import { createMachinery } from './machinery.js';
 import { valleyCoverAt, yardAt } from './landcover.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { shade } from './light.js';
@@ -170,6 +171,7 @@ export function createWorld(params, renderer) {
   const rail = hot(createRail, D, () => createRail(u, H));
   const trains = hot(createTrains, D, () => createTrains(u));
   const birds = hot(createBirds, D, () => createBirds(u));
+  const machines = hot(createMachinery, D, () => createMachinery(u));
   road.mesh.name = 'road';
   scene.add(road.mesh);
   scene.add(ditch.mesh);
@@ -184,6 +186,7 @@ export function createWorld(params, renderer) {
   scene.add(rail.group);
   scene.add(trains.group);
   scene.add(birds.group);
+  scene.add(machines.group);
   const turbines = hot(createTurbines, D, () => createTurbines(u));
   scene.add(turbines.group);
   const trees = hot(createTrees, D, () => createTrees(u));
@@ -293,17 +296,18 @@ export function createWorld(params, renderer) {
     rail.follow(camera);
     trains.follow(camera, lastParams, lastT);
     birds.follow(camera, lastParams, lastT);
+    machines.follow(camera, lastParams, lastT);
     trees.follow(camera, lastParams, bluffs.list);
   }
 
   function dispose() {
     mat.dispose();
-    for (const sys of [skyDome, ditch, cars, power, sloughs, yards, cereal, legumes, hay, lakes, rail, trains, birds, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
+    for (const sys of [skyDome, ditch, cars, power, sloughs, yards, cereal, legumes, hay, lakes, rail, trains, birds, machines, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
   }
 
   // passes that must run before the scene renders at a given size (the half-resolution clouds); every render path
   // calls it: the live loop (main.js) and shots and benches (shot.js)
   scene.userData.prerender = (r, cam, w, h) => u.clouds.prerender(r, cam, w, h);
 
-  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind, clouds: u.clouds, cars, sloughs, yards, hay, trains, birds };
+  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind, clouds: u.clouds, cars, sloughs, yards, hay, trains, birds, machines };
 }
