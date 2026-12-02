@@ -26,8 +26,8 @@ import { palette } from './palette.js';
 const MAXT = 32768;
 const RANGE = 5500;
 const U32 = 4294967296;
-// kinds: 0 aspen (bluffs), 1 ash/elm, 2 poplar, 3 spruce, 4 caragana / yard hedge
-const KINDS = 5;
+// kinds: 0 aspen (bluffs), 1 ash/elm, 2 poplar, 3 spruce, 4 caragana / yard hedge, 5 aspen woods (closed canopy)
+const KINDS = 6;
 
 function h01(a, b, c) {
   let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
@@ -75,7 +75,7 @@ export function createFarTrees(u) {
       const uv = vUV;
       const k = vKind;
       const isCone = step(2.5, k).mul(step(k, 3.5));
-      const cb = select(k.lessThan(0.5), float(0.42), select(k.lessThan(2.5), float(0.3), select(k.lessThan(3.5), float(0.06), float(0.05)))); // crown base (belt spruce are skirted to the ground)
+      const cb = select(k.lessThan(0.5), float(0.42), select(k.lessThan(2.5), float(0.3), select(k.lessThan(3.5), float(0.06), select(k.lessThan(4.5), float(0.05), float(0.16))))); // crown base (belt spruce are skirted to the ground; the woods' edge is leafy nearly to the ground)
       // crown space: x in radii, y in radii from the crown's middle
       const rh = vRH;
       const midY = cb.add(float(1).sub(cb).mul(0.5));
@@ -131,13 +131,13 @@ export function createFarTrees(u) {
       const nl = normalize(mix(mix(nrm, vec3(0, 0.3, 1), far.mul(0.6)), nCone, isCone));
       const N = normalize(vRgt.mul(nl.x).add(vUp.mul(nl.y)).add(vFwd.mul(nl.z)));
       // color by kind with per-tree variation; darker toward the crown's base and its inside
-      const leaf = select(k.lessThan(0.5), cAspen, select(k.lessThan(1.5), cAspen.mul(vec3(0.95, 0.95, 0.85)),
+      const leaf = select(k.lessThan(0.5).or(k.greaterThan(4.5)), cAspen, select(k.lessThan(1.5), cAspen.mul(vec3(0.95, 0.95, 0.85)),
         select(k.lessThan(2.5), cAspen.mul(vec3(1.05, 1.08, 0.9)), select(k.lessThan(3.5), cAspen.mul(vec3(0.5, 0.62, 0.68)), cAspen.mul(vec3(0.9, 1.0, 0.8))))));
       // the real aspens' sunlit yellow-green, varying tree to tree; less self-shadow (it read as one dark lump), the
       // tops lit by the sky
       const vari = mix(0.85, 1.3, vSeed);
       const ao = mix(0.7, 1, smoothstep(-1.2, 0.8, cy)).mul(mix(0.85, 1, nl.z)).mul(float(1).add(max(nl.y, 0).mul(0.25)));
-      const bark = select(k.lessThan(0.5), vec3(0.62, 0.6, 0.52), vec3(0.16, 0.14, 0.12));
+      const bark = select(k.lessThan(0.5).or(k.greaterThan(4.5)), vec3(0.62, 0.6, 0.52), vec3(0.16, 0.14, 0.12));
       const isTrunk = trunk.mul(float(1).sub(crown));
       const base = mix(leaf.mul(vari).mul(ao).mul(1.2), bark, isTrunk);
       // coverage goes to alpha to coverage (MSAA): soft, stable edges without TAA
@@ -318,7 +318,7 @@ export function createFarTrees(u) {
     sampleWoods(p, camera.position.x, camera.position.z);
     for (const [x, z, r, y] of woods) {
       const H = 9 + 5 * r;
-      put(x, z, H, H * (0.2 + 0.08 * h01(Math.round(x), Math.round(z), 5)), 0, r, 140, y);
+      put(x, z, H, H * (0.3 + 0.1 * h01(Math.round(x), Math.round(z), 5)), 5, r, 140, y); // wide clumps that close the canopy
     }
     stats.woods = woods.length;
     for (const a of arrs) a.value.needsUpdate = true;
