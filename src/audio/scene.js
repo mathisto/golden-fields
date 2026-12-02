@@ -22,13 +22,14 @@ import { roadDcpu, roadOffCpu, roadCenterXcpu, XS, groundYcpu } from '../road.js
 import { fenceSidesCpu } from '../roadside.js';
 import { listBluffs } from '../bluff.js';
 import { vehicleSources } from '../cars.js';
+import { birdSources } from '../birds.js';
 import { placeTurbines, rotorCpu, MAX_TURBINES } from '../turbines.js';
 
 export const NEAR = 4, FAR = 8, VOICES = NEAR + FAR, HEAD = 7, STRIDE = 4;
 export const EH = HEAD + VOICES * STRIDE, EHN = 16, REC = 16, MAX_REC = 512;
 export const snapFloats = (n = MAX_REC) => EH + EHN + n * REC;
 export const SNAP_FLOATS = snapFloats();
-export const EMIT_KIND = { tone: 1, noise: 2, aeolian: 3, aspen: 4, vehicle: 5, turbine: 6 };
+export const EMIT_KIND = { tone: 1, noise: 2, aeolian: 3, aspen: 4, vehicle: 5, turbine: 6, bird: 7 };
 
 // The world's own emitters (M3), rebuilt every frame from the same fields the picture draws, in reserved id ranges
 // above anything the bridge places (ids are float32: exact below 2^24).
@@ -86,7 +87,28 @@ function worldEmitters(p, clock, cam, out, t) {
         freq: w, a: (3 * (r.angle + turb.arr[o + 3] * Math.PI * 2)) % (Math.PI * 2), b: m });
     }
   }
+  // birds (M5): the drawn birds call (sound/06 Part B); freq = species (0 hawk, 1 swallow, 2 blackbird flock, 3 gull
+  // flock, 4 duck group), a = head count (a hawk's: its scream-rate multiplier), b = the species' activity by the sun
+  // (06 Part C), which thins the calls; the mixer builds each call from the species' note tables. db is the loudest
+  // note at 1 m: hawk 98, swallow 78, a blackbird's check 78, gull 95, mallard hen 98 (06; only the blackbird OPENED)
+  if (p.birds > 0.5) {
+    const act = birdActivity(p);
+    for (const b of birdSources(p, t, cam.x, cam.z)) {
+      if (Math.hypot(b.x - cam.x, b.z - cam.z) > BIRD_R[b.k] || act[b.k] <= 0) continue;
+      out.push({ id: b.id, kind: 'bird', t, x: b.x, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz, h: b.y - groundYcpu(p, b.x, b.z),
+        db: BIRD_DB[b.k] + p.birdLevel, freq: b.k, a: b.count, b: act[b.k] });
+    }
+  }
   return out.sort((m, n) => m.id - n.id);
+}
+const BIRD_R = [1500, 250, 1000, 1500, 1500], BIRD_DB = [98, 78, 78, 95, 98];
+// call rate by the sun (06 Part C, design values): hawks and gulls by day; blackbirds full from dawn to midmorning,
+// a third at midday, half in the evening; ducks most at dawn and dusk; swallows chip all day
+function birdActivity(p) {
+  const e = p.sunElevation, am = ((p.sunAzimuth % 360) + 360) % 360 < 180, sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const bb = 0.8 * sm(-6, -2, e) * (e < 30 ? (am ? 1 : 0.5) : 0.3);
+  const duck = sm(-8, -4, e) * (e < 10 ? (am ? 1 : 0.6) : 0.25);
+  return [sm(5, 20, e), 0.85 * sm(-6, -2, e), bb, sm(3, 15, e), duck];
 }
 const R_TRAFFIC = 3000, R_TURBINE = 3000, turb = { key: '', n: 0, arr: new Float32Array(MAX_TURBINES * 4) };
 export const STEP = 768; // offline snapshot step, frames (16 ms at 48 kHz, six render quanta)
@@ -160,7 +182,7 @@ export function writeScene(f32, p, t, cam, force = null, placed = [], world = tr
     p.airTemp, p.humidity, wd, clock.U * windProfileCpu(p, 10), p.sunElevation], EH);
   for (let i = 0; i < n; i++) {
     const e = emitters[i], dt = t - (e.t ?? 0), x = e.x + (e.vx ?? 0) * dt, z = e.z + (e.vz ?? 0) * dt, hs = e.h ?? 1;
-    f32.set([e.id, EMIT_KIND[e.kind] ?? 1, x, groundYcpu(p, x, z) + hs, z, e.vx ?? 0, 0, e.vz ?? 0, e.db, e.freq ?? 1000,
+    f32.set([e.id, EMIT_KIND[e.kind] ?? 1, x, groundYcpu(p, x, z) + hs, z, e.vx ?? 0, e.vy ?? 0, e.vz ?? 0, e.db, e.freq ?? 1000,
       (e.on ?? -1e9) - t, (e.off ?? 1e9) - t, hs, e.a ?? 0, e.b ?? 0], EH + EHN + i * REC);
   }
   return snapFloats(n);

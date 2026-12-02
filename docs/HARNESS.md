@@ -182,6 +182,26 @@ name throws inside the worklet while `addModule` resolves, so the name carries t
 `import.meta.hot.on` listeners when the module re-executes, so register them at module level, never behind a
 window guard; `touch` does not trigger Vite (it compares content).
 
+### Birds (sound M5, part 1: the drawn birds, 2026-12-02)
+
+`birds.js` now generates every bird through `birdsAround(p, t, cx, cz, put)`, a pure function the picture and the
+sound share; `birdSources` asks it for one source per hawk and swallow and one per blackbird flock, gull flock and
+duck group (with its head count). Each is a kind-7 voice (`bird`): `freq` = species, `a` = head count (a hawk's:
+scream-rate multiplier, 2 over the mowing), `b` = activity by the sun (`birdActivity` in `audio/scene.js`, research
+sound/06 Part C). The mixer schedules calls in slots of S / count seconds, each slot's call a pure function of (seed,
+slot), and builds them from note tables (06 Part B): tone notes as harmonics of a piecewise-linear F0 contour with
+the phase integrated in closed form (Doppler exact), noise notes through the species' band. `birdLevel` trims all.
+
+| Check (headless, M1 Max) | Result | Bar |
+| --- | --- | --- |
+| Hawk scream, 150 s under a hawk (`cam 627, 437`) | one scream, 1.75 s; partial 2 at 3.0 -> 2.85 kHz, F0 1.5 -> 1.43 kHz, ending near 1 kHz; 47 dB at the ear | 06 B4: 1.5-1.8 s, partial 2 2.9 +-0.15 kHz |
+| 20 s at G1 (traffic, wires, turbines off) | swallow chips and twitters, a mallard group's quack series, LAeq 30.9, LAmax 45.3 dB(A) | |
+| Cost | 17 bird voices 58-60 us per quantum; 22 voices 46 us | 800 |
+| Determinism | same hash twice (`247424b4`) | equal |
+
+Not yet: the unseen singers (meadowlark on the fences, red-winged song and yellow-headed buzz at the sloughs,
+killdeer, sparrows, sora), ducklings and coots on the water, and Matt's ear.
+
 ### Turbines (sound M8, 2026-12-02)
 
 Every turbine within 3 km is a kind-6 voice (`turbine`) at hub height: 104 dB(A) sound power (`turbineLevel`, a

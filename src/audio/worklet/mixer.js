@@ -140,6 +140,66 @@ const TONE_H = [[1, 0.55], [2, 0.3], [3, 0.15]]; // firing harmonics' power shar
 const TB_F = 600, TB_Q = bandpass(TB_F, 0.6);
 const TB_U = (() => { let m = 0; for (let k = 1; k < 2048; k++) m += power(TB_Q, (k / 2048) * (SR / 2)); return 1 / Math.sqrt(m / 2048 / 3); })();
 
+// Bird voice (kind 7, sound M5; research sound/06 Parts A-B): a call is a list of notes, each a pure function of
+// emission time. A species schedules calls in slots of S / count seconds (count = rec a: a flock's head count, a
+// hawk's rate multiplier): slot k holds one call at a hashed offset, sung when a hashed draw falls under the
+// activity (rec b), so the voice can be evaluated at retarded time and a call is the same whenever it is heard.
+// Tone notes (K1) sum harmonics of a piecewise-linear F0 contour whose phase is integrated in closed form, so Doppler
+// is exact; noise notes (K3) gate seeded noise through the species' band. Each note is normalized to RMS g, so the
+// record's dB is the loudest note at 1 m; one air absorption per species, at its main band (fa).
+const TAU = 2 * Math.PI;
+function tone(t0, knots, h, g = 1, { att = 0.008, rel = 0.02, vib = 0, vr = 0 } = {}) {
+  const cum = [0];
+  for (let i = 1; i < knots.length; i++) { const [u0, f0] = knots[i - 1], [u1, f1] = knots[i]; cum.push(cum[i - 1] + TAU * (u1 - u0) * (f0 + f1) / 2); }
+  return { t0, d: knots[knots.length - 1][0], k: knots, cum, h, g: g / Math.sqrt(h.reduce((s, a) => s + a * a, 0) / 2), att, rel, vib, vr };
+}
+const noise = (t0, d, g, att = 0.001, rel = 0.004) => ({ t0, d, g, att, rel, nz: true });
+const res = (f, fc, Q) => 1 / Math.sqrt(1 + Q * Q * (f / fc - fc / f) ** 2);
+const QUACK_H = Array.from({ length: 20 }, (_, j) => res(230 * (j + 1), 1600, 2.5) + 0.25 * res(230 * (j + 1), 3200, 2.5));
+const BIRDS = [
+  { // 0 Swainson's hawk scream (B4, MEASURED XC364809): 1.5-1.8 s, partial 2 strongest, a 3.7 Hz waver; one per
+    // ~2.5 min (UNVERIFIED), twice as often over the mowing
+    S: 150, fa: 2900, dur: 1.8, call(r) {
+      const p = 1 + 0.1 * (r(1) - 0.5), d = 1.5 + 0.3 * r(2);
+      return [tone(0, [[0, 1200 * p], [0.12, 1700 * p], [0.22, 1500 * p], [d - 0.12, 1350 * p], [d, 900 * p]], [0.6, 1, 0.5, 0.4, 0.2], 1, { rel: 0.05, vib: 0.02, vr: 3.7 })];
+    } },
+  { // 1 barn swallow (B5): a flight chip (3.0 -> 5.3 kHz, 80 ms, -4 dB) every ~2 s, now and then a twitter of
+    // upsweeps every 83 ms for 0.6-1.2 s
+    S: 2.25, fa: 4000, dur: 1.3, call(r) {
+      if (r(1) < 0.06) {
+        const out = [], T = 0.6 + 0.6 * r(2);
+        for (let t = 0, i = 0; t < T; i++) {
+          const c = r(10 + i);
+          out.push(c < 0.33 ? tone(t, [[0, 2000], [0.07, 3700]], [1, 0.15]) : c < 0.66 ? tone(t, [[0, 3000], [0.06, 5300]], [1, 0.4]) : tone(t, [[0, 2400], [0.04, 3200]], [1, 0.15], 0.8));
+          t += 0.083 + 0.05 * (r(40 + i) - 0.5);
+        }
+        return out;
+      }
+      return [tone(0, [[0, 3000], [0.08, 5300]], [1, 0.4], 0.63)];
+    } },
+  { // 2 red-winged blackbird flock (B2): each bird's "check" every ~2.2 s, a hiss of checks from the flock: a 5 ms
+    // click (2-7 kHz), then a 4.3 -> 3.2 kHz drop in 70 ms and a short tail; +-3 dB per call
+    S: 2.2, fa: 3500, dur: 0.17, band: [4000, 0.8], call(r) {
+      const p = 1 + 0.08 * (r(1) - 0.5), g = 10 ** ((r(2) - 0.5) * 0.3);
+      return [noise(0, 0.006, 0.5 * g), tone(0.004, [[0, 4300 * p], [0.07, 3200 * p], [0.16, 3150 * p]], [1, 0.25], g, { att: 0.004, rel: 0.07 })];
+    } },
+  { // 3 Franklin's gull flock (B6): each gull every ~10 s, a long call (0.9 s, F0 1.0 -> 1.15 -> 0.9 kHz, partial 2
+    // strongest) or a pair of "ha" notes
+    S: 10, fa: 2100, dur: 0.9, call(r) {
+      const p = 1 + 0.1 * (r(1) - 0.5), H = [0.5, 1, 0.8, 0.4, 0.3, 0.2, 0.15];
+      if (r(2) < 0.35) return [tone(0, [[0, 1000 * p], [0.3, 1150 * p], [0.9, 900 * p]], H, 1, { att: 0.02, rel: 0.06, vib: 0.02, vr: 6 })];
+      return [tone(0, [[0, 1250 * p], [0.2, 1300 * p]], H, 0.8, { att: 0.015, rel: 0.04 }), tone(0.35, [[0, 1230 * p], [0.18, 1280 * p]], H, 0.7, { att: 0.015, rel: 0.04 })];
+    } },
+  { // 4 mallard hen in a flying group (B14): 2-4 quacks 0.3 s apart, each 1.5 dB softer; a voiced note at F0 230 Hz
+    // sagging 8%, its harmonics shaped by a formant at 1.6 kHz (and 3.2 kHz, -12 dB)
+    S: 6, fa: 1600, dur: 1.2, call(r) {
+      const n = 2 + Math.floor(3 * r(1)), p = 1 + 0.08 * (r(2) - 0.5), out = [];
+      for (let i = 0; i < n; i++) out.push(tone(0.3 * i, [[0, 230 * p], [0.22, 212 * p]], QUACK_H, 10 ** (-1.5 * i / 20), { att: 0.01, rel: 0.04 }));
+      return out;
+    } },
+];
+for (const b of BIRDS) if (b.band) { b.bq = bandpass(b.band[0], b.band[1]); let m = 0; for (let k = 1; k < 2048; k++) m += power(b.bq, (k / 2048) * (SR / 2)); b.bu = 1 / Math.sqrt(m / 2048 / 3); }
+
 class Voice { // one noise voice: two biquads of state, glided level, pan angle and low-pass multiplier
   constructor(k) { this.k = k; this.z = new Float64Array(8); this.lev = 0; this.th = Math.PI / 4; this.m = 0; this.kind = -1; this.l = null; }
 }
@@ -355,6 +415,49 @@ class Mixer extends AudioWorkletProcessor {
             const y = k * bq(TB_Q, z, 0, rand(s, Math.floor(ae * SR) | 0) * 2 - 1) * (1 + m * Math.sin(a0p + wbp * (we - tSnap)));
             if (!edge || (we >= on && we < off)) { const gy = g * y; L[i] += gl * gy; R[i] += gr * gy; }
             g += dg; gl += dgl; gr += dgr;
+          }
+        } else if (kind === 7) {
+          const sp = BIRDS[f | 0] ?? BIRDS[0], act = q[14], slot = sp.S / Math.max(1, q[13]), K = Math.min(8, Math.ceil(sp.dur / slot));
+          const s = (seed * 2654435761) ^ (e.id * 40503), kab = 10 ** (-alphaDbPerM(sp.fa, tc, rh) * r / 20);
+          // the notes sounding in this quantum, from the calls of the slots that can reach it
+          const calls = (v.calls ??= new Map()), k1 = Math.floor(A1.we / slot), act0 = [];
+          for (let k = Math.floor(A0.we / slot) - K; k <= k1; k++) {
+            let c = calls.get(k);
+            if (c === undefined) {
+              const rk = (i) => rand(s ^ Math.imul(k, 0x2c1b3c6d), i);
+              c = rk(0) < act ? { start: k * slot + rk(999) * Math.max(slot - sp.dur, slot * 0.999), notes: sp.call(rk) } : null;
+              calls.set(k, c);
+            }
+            if (c) for (const nt of c.notes) if (A1.we >= c.start + nt.t0 && A0.we < c.start + nt.t0 + nt.d) act0.push([c.start + nt.t0, nt]);
+          }
+          for (const k of calls.keys()) if (k < k1 - K - 2) calls.delete(k);
+          if (act0.length) {
+            const z = (v.z ??= new Float64Array(4));
+            let ae = A0.ae;
+            for (let i = 0; i < len; i++, we += dwe, ae += dae) {
+              let y = 0, xn = 0;
+              for (const [ts, nt] of act0) {
+                const u = we - ts;
+                if (u < 0 || u >= nt.d) continue;
+                let en = Math.min(1, u / nt.att, (nt.d - u) / nt.rel);
+                en = en * en * (3 - 2 * en);
+                if (nt.nz) { xn += en * nt.g; continue; }
+                const kn = nt.k;
+                let j = 0;
+                while (j < kn.length - 2 && u >= kn[j + 1][0]) j++;
+                const x = u - kn[j][0], fj = kn[j][1], sl = (kn[j + 1][1] - fj) / (kn[j + 1][0] - kn[j][0]);
+                let ph = nt.cum[j] + TAU * (fj * x + 0.5 * sl * x * x);
+                if (nt.vib) ph += (nt.vib * fj / nt.vr) * (1 - Math.cos(TAU * nt.vr * u));
+                // harmonics by the Chebyshev recurrence: one sine and one cosine per note per sample
+                const s1 = Math.sin(ph), c2 = 2 * Math.cos(ph), h = nt.h;
+                let a = h[0] * s1, sk = s1, sp0 = 0;
+                for (let m = 1; m < h.length; m++) { const sn = c2 * sk - sp0; sp0 = sk; sk = sn; a += h[m] * sn; }
+                y += en * nt.g * a;
+              }
+              if (sp.bq) y += sp.bu * bq(sp.bq, z, 0, xn * (rand(s, Math.floor(ae * SR) | 0) * 2 - 1));
+              if (!edge || (we >= on && we < off)) { const gy = g * y * kab; L[i] += gl * gy; R[i] += gr * gy; }
+              g += dg; gl += dgl; gr += dgr;
+            }
           }
         } else if (kind === 5) {
           if (v.vk !== f || v.vc !== q[13]) { v.vk = f; v.vc = q[13]; v.vb = vehicleBands(q[13], f); }

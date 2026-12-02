@@ -65,6 +65,233 @@ function sines(terms, t) {
   return [p, v, a];
 }
 
+// Every bird around (cx, cz) at time t, a closed-form function of (params, seed, t): put(x, y, z, kind, vx, vy, vz,
+// roll, wing angles, fold, id, count). id is stable per bird (per flock or group for blackbirds, gulls and ducks), and
+// count is the head count on the first member of a flock or group (0 on the rest), so sound can voice a flock once.
+export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
+  const out = { hawks: 0, swallows: 0, flocks: 0, gulls: 0, ducks: 0 };
+  const dim = sm(-6, -2, p.sunElevation); // birds thin out after sunset
+  const seed = (p.seed | 0) * 101 + 7;
+
+  // ---------- Swainson's hawks: soaring circles over 1.2 km cells ----------
+  {
+    const C = 1200, RNG = 3200;
+    const i0 = Math.floor((cx - RNG) / C), i1 = Math.floor((cx + RNG) / C);
+    const j0 = Math.floor((cz - RNG) / C), j1 = Math.floor((cz + RNG) / C);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      if (h01(i, j, seed + 1) > 0.34 * dim) continue;
+      const r = (k) => h01(i * 13 + k, j * 7 + k, seed + 2);
+      const Rr = 40 + 50 * r(1), v = 10 + 3 * r(2), dir = r(3) < 0.5 ? 1 : -1;
+      const w = dir * v / Rr;
+      const ox = (i + 0.2 + 0.6 * r(4)) * C + 160 * Math.sin(0.0041 * t + TAU * r(5));
+      const oz = (j + 0.2 + 0.6 * r(6)) * C + 160 * Math.sin(0.0033 * t + TAU * r(7));
+      const a = w * t + TAU * r(8);
+      const x = ox + Rr * Math.cos(a), z = oz + Rr * Math.sin(a);
+      if (Math.hypot(x - cx, z - cz) > RNG) continue;
+      const y = ground(p, ox, oz) + 60 + 160 * r(9) + 25 * Math.sin(0.011 * t + TAU * r(10));
+      const vx = -Rr * w * Math.sin(a), vz = Rr * w * Math.cos(a);
+      const roll = bank(vx, vz, -w * w * Rr * Math.cos(a), -w * w * Rr * Math.sin(a)) + 0.07 * Math.sin(0.8 * t + TAU * r(11));
+      const dih = 0.12 + 0.04 * Math.sin(0.6 * t + TAU * r(12)); // a slight dihedral, the tips a little flatter
+      put(x, y, z, HAWK, vx, 0.04 * v * Math.cos(0.011 * t), vz, roll, dih, dih * 0.5, 0, bid(HAWK, i, j, 1), 1);
+      out.hawks++;
+    }
+  }
+
+  // ---------- barn swallows: darting low over the ditches and the crop ----------
+  {
+    const C = 150, RNG = 450;
+    const i0 = Math.floor((cx - RNG) / C), i1 = Math.floor((cx + RNG) / C);
+    const j0 = Math.floor((cz - RNG) / C), j1 = Math.floor((cz + RNG) / C);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const cnt = Math.floor(h01(i, j, seed + 3) * 4.2 * dim) - 1; // 0-3
+      for (let b = 0; b < cnt; b++) {
+        const r = (k) => h01(i * 31 + k, j * 17 + b * 5 + k, seed + 4);
+        const ox = (i + 0.5) * C, oz = (j + 0.5) * C;
+        const w1 = 0.2 + 0.08 * r(1);
+        const X = sines([[45, w1, TAU * r(2)], [14, w1 * 3.13, TAU * r(3)], [5, w1 * 7.7, TAU * r(4)]], t);
+        const Z = sines([[45, w1 * 1.21, TAU * r(5)], [14, w1 * 2.71, TAU * r(6)], [5, w1 * 8.3, TAU * r(7)]], t);
+        const x = ox + X[0], z = oz + Z[0];
+        if (Math.hypot(x - cx, z - cz) > RNG) continue;
+        const H = sines([[0.8, 0.9, TAU * r(8)], [0.3, 2.3, TAU * r(9)]], t);
+        const y = ground(p, x, z) + 1.9 + H[0];
+        // flapping in bursts at ~8 Hz, short glides with the wings swept back a little
+        const gate = sm(-0.2, 0.2, Math.sin(TAU * (0.55 + 0.2 * r(10)) * t + TAU * r(11)));
+        const ph = TAU * 8 * t + TAU * r(12);
+        const th1 = gate * 0.75 * Math.sin(ph) + (1 - gate) * 0.05;
+        const th2 = gate * 0.95 * Math.sin(ph - 0.6) + (1 - gate) * 0.02;
+        put(x, y, z, SWALLOW, X[1], H[1], Z[1], bank(X[1], Z[1], X[2], Z[2]), th1, th2, (1 - gate) * 0.35, bid(SWALLOW, i, j, b), 1);
+        out.swallows++;
+      }
+    }
+  }
+
+  // ---------- blackbird flocks: a looping leader; members follow it delayed by how far behind it they sit ----------
+  {
+    const C = 500, RNG = 1800;
+    const i0 = Math.floor((cx - RNG) / C), i1 = Math.floor((cx + RNG) / C);
+    const j0 = Math.floor((cz - RNG) / C), j1 = Math.floor((cz + RNG) / C);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      if (h01(i, j, seed + 5) > 0.25 * dim) continue;
+      const r = (k) => h01(i * 19 + k, j * 23 + k, seed + 6);
+      const ox = (i + 0.5) * C, oz = (j + 0.5) * C;
+      const w = 0.075 + 0.03 * r(1), A = 130;
+      const tx = [[A, w, TAU * r(2)], [A * 0.35, w * 2.37, TAU * r(3)]];
+      const tz = [[A, w * 1.31, TAU * r(4)], [A * 0.35, w * 2.9, TAU * r(5)]];
+      const lead = (tt) => {
+        const X = sines(tx, tt), Z = sines(tz, tt);
+        return [ox + X[0], oz + Z[0], X[1], Z[1], X[2], Z[2]];
+      };
+      const L0 = lead(t);
+      if (Math.hypot(L0[0] - cx, L0[1] - cz) > RNG + 60) continue;
+      const gy = ground(p, L0[0], L0[1]) + 6 + 16 * r(6);
+      const count = 15 + Math.floor(65 * r(7) * r(7));
+      const rf = 3 + 0.9 * Math.sqrt(count);
+      const v = Math.hypot(L0[2], L0[3]);
+      for (let m = 0; m < count; m++) {
+        if (leadsOnly && m) break;
+        const q = (k) => h01(i * 7 + m * 131 + k, j * 11 + k, seed + 7);
+        // an offset in a flattened ball: across, up, behind
+        const ux = q(1) * 2 - 1, uy = q(2) * 2 - 1, uz = q(3);
+        const rr = rf * Math.cbrt(q(4));
+        const ax = ux * rr, ay = uy * rr * 0.35, back = uz * rr * 2;
+        const L = lead(t - back / Math.max(v, 4));
+        const sp = Math.hypot(L[2], L[3]) || 1;
+        const rx = -L[3] / sp, rz = L[2] / sp; // right of the delayed heading
+        const wob = 0.6 * Math.sin(1.3 * t + TAU * q(5));
+        const x = L[0] + rx * (ax + wob), z = L[1] + rz * (ax + wob);
+        const y = gy + ay + 0.5 * Math.sin(0.9 * t + TAU * q(6));
+        // undulating: a burst of beats at ~12 Hz, then a bound with the wings folded
+        const gate = sm(-0.35, 0.05, Math.sin(TAU * (1.1 + 0.3 * q(7)) * t + TAU * q(8)));
+        const ph = TAU * 12 * t + TAU * q(9);
+        const th1 = gate * 0.7 * Math.sin(ph) - (1 - gate) * 0.1;
+        const th2 = gate * 0.9 * Math.sin(ph - 0.5) - (1 - gate) * 0.15;
+        put(x, y, z, BLACKBIRD, L[2], 0.3 * Math.cos(0.9 * t + TAU * q(6)), L[3], bank(L[2], L[3], L[4], L[5]), th1, th2, 1 - gate, bid(BLACKBIRD, i, j, 0), m ? 0 : count);
+      }
+      out.flocks++;
+    }
+  }
+
+  // ---------- Swainson's hawks over the mowing (lane 1: drawn to haying for the flushed prey): a few circling low ----------
+  {
+    const RNG = 3000;
+    const q0 = Math.floor((cx - RNG) / Q), q1 = Math.floor((cx + RNG) / Q);
+    const s0 = Math.floor((cz - RNG) / Q), s1 = Math.floor((cz + RNG) / Q);
+    for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
+      const pl = cutterPlan(p, f);
+      if (!pl) continue;
+      const g = cutterAt(pl, t);
+      if (!g) continue;
+      const bx = pl.alongX ? g.along : g.c, bz = pl.alongX ? g.c : g.along;
+      if (Math.hypot(bx - cx, bz - cz) > RNG) continue;
+      const gy = ground(p, bx, bz);
+      const count = Math.round((2 + 4 * h01(f.id | 0, 33, seed)) * dim);
+      for (let m = 0; m < count; m++) {
+        const r = (k) => h01((f.id | 0) + m * 613, k, seed + 13);
+        const ox = bx + (r(1) - 0.5) * 160, oz = bz + (r(2) - 0.5) * 160;
+        const R = 30 + 40 * r(3), w = (r(4) < 0.5 ? 1 : -1) * (9 + 3 * r(5)) / R;
+        const a = w * t + TAU * r(6);
+        const x = ox + R * Math.cos(a), z = oz + R * Math.sin(a);
+        const y = gy + 18 + 50 * r(7) + 6 * Math.sin(0.05 * t + TAU * r(8));
+        const vx = -R * w * Math.sin(a), vz = R * w * Math.cos(a);
+        const roll = bank(vx, vz, -w * w * R * Math.cos(a), -w * w * R * Math.sin(a));
+        const dih = 0.12 + 0.04 * Math.sin(0.6 * t + TAU * r(9));
+        put(x, y, z, HAWK, vx, 0, vz, roll, dih, dih * 0.5, 0, bid(HAWK, f.id | 0, m, 2), 2);
+        out.hawks++;
+      }
+    }
+  }
+
+  // ---------- Franklin's gulls wheeling behind the balers (lane 1: gulls follow farm machinery) ----------
+  {
+    const RNG = 2500;
+    let gulls = 0;
+    const q0 = Math.floor((cx - RNG) / Q), q1 = Math.floor((cx + RNG) / Q);
+    const s0 = Math.floor((cz - RNG) / Q), s1 = Math.floor((cz + RNG) / Q);
+    for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
+      const pl = balerPlan(p, f);
+      if (!pl) continue;
+      const g = balerAt(pl, t);
+      if (!g) continue;
+      const bx = pl.alongX ? g.along : g.c, bz = pl.alongX ? g.c : g.along;
+      if (Math.hypot(bx - cx, bz - cz) > RNG) continue;
+      const hx = pl.alongX ? g.ha : g.hc, hz = pl.alongX ? g.hc : g.ha;
+      const gy = ground(p, bx, bz);
+      const count = Math.round((12 + 28 * h01(f.id | 0, 31, seed)) * dim);
+      for (let m = 0; m < count; m++) {
+        if (leadsOnly && m) break;
+        const r = (k) => h01((f.id | 0) + m * 977, k, seed + 9);
+        // each gull wheels on its own loop centered 6-30 m behind the machine (most close in), low over the cut hay
+        const back = 6 + 24 * r(1) * r(1), side = (r(2) - 0.5) * 22;
+        const ox = bx - hx * back - hz * side, oz = bz - hz * back + hx * side;
+        const R = 4 + 9 * r(3), w = (r(4) < 0.5 ? 1 : -1) * (6.5 + 3 * r(5)) / R;
+        const a = w * t + TAU * r(6);
+        const x = ox + R * Math.cos(a), z = oz + R * Math.sin(a);
+        const y = gy + 1.6 + 6 * r(7) * r(7) + 1.4 * Math.sin(0.7 * t + TAU * r(8));
+        const vx = -R * w * Math.sin(a), vz = R * w * Math.cos(a);
+        const roll = bank(vx, vz, -w * w * R * Math.cos(a), -w * w * R * Math.sin(a));
+        // slow deep beats in bursts, long glides
+        const gate = sm(-0.1, 0.3, Math.sin(TAU * 0.35 * t + TAU * r(9)));
+        const ph = TAU * 3.4 * t + TAU * r(10);
+        put(x, y, z, GULL, vx, 0.6 * Math.cos(0.7 * t + TAU * r(8)), vz, roll, gate * 0.6 * Math.sin(ph) + (1 - gate) * 0.08, gate * 0.75 * Math.sin(ph - 0.5) - (1 - gate) * 0.1, 0, bid(GULL, f.id | 0, 0, 0), m ? 0 : count);
+        gulls++;
+      }
+    }
+    out.gulls = gulls;
+  }
+
+  // ---------- ducks flying low between neighboring sloughs (wetlands lane 1): a pair or a few, every few minutes ----------
+  {
+    let ducks = 0;
+    const RNG = 2200;
+    const kk = [Math.round(cx / 200), Math.round(cz / 200), p.seed, p.sloughCell, p.sloughDensity, p.road, p.sloughs, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
+    if (kk !== SL.key) { SL.key = kk; listSloughs(p, cx, cz, RNG + 1500, SL.list); }
+    const sloughs = SL.list;
+    if ((p.waterfowl ?? 1) > 0) for (const b of sloughs) {
+      if (b.state !== 0 || Math.hypot(b.cx - cx, b.cz - cz) > RNG) continue; // flights between open water
+      // the route: to the nearest other slough within 1.5 km
+      let c = null, dc = 1500;
+      for (const o of sloughs) { if (o === b || o.state !== 0) continue; const d = Math.hypot(o.cx - b.cx, o.cz - b.cz); if (d < dc) { dc = d; c = o; } }
+      if (!c) continue;
+      const r = (k) => h01(b.id, k, seed + 4093);
+      const v = 17 + 4 * r(1), P = 240 + 360 * r(2), Dur = dc / v + 6;
+      const tl = (((t + r(3) * P) % P) + P) % P;
+      if (tl > Dur) continue;
+      const s = tl / Dur, e = s * s * (3 - 2 * s), de = 6 * s * (1 - s) / Dur;
+      const dx = c.cx - b.cx, dz = c.cz - b.cz, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L;
+      const nGroup = 2 + Math.floor(r(4) * 4);
+      for (let m = 0; m < nGroup; m++) {
+        if (leadsOnly && m) break;
+        const q = (k) => h01(b.id * 31 + m, k, seed + 77);
+        const back = m * (2.5 + 2 * q(1)), side = (q(2) - 0.5) * 4;
+        const x = b.cx + dx * e - ux * back - uz * side, z = b.cz + dz * e - uz * back + ux * side;
+        const hs = Math.sin(Math.PI * s), y = ground(p, x, z) + 0.5 + (9 + 6 * r(5)) * Math.pow(hs, 0.7) + q(3);
+        const vy = (9 + 6 * r(5)) * 0.7 * Math.pow(Math.max(hs, 1e-3), -0.3) * Math.PI * Math.cos(Math.PI * s) / Dur;
+        const ph = TAU * 6 * t + TAU * q(4);
+        put(x, y, z, DUCK, dx * de, vy, dz * de, 0, 0.65 * Math.sin(ph), 0.85 * Math.sin(ph - 0.5), 0, bid(DUCK, b.id | 0, 0, 0), m ? 0 : nGroup);
+        ducks++;
+      }
+    }
+    out.ducks = ducks;
+  }
+  return out;
+}
+// what sound needs (audio/scene.js): one source per hawk and swallow, one per flock or group with its head count
+// (a hawk's count is its scream-rate multiplier: 2 over the mowing)
+export function birdSources(p, t, cx, cz) {
+  const out = [];
+  if ((p.birds ?? 1) > 0.5) birdsAround(p, t, cx, cz, (x, y, z, k, vx, vy, vz, roll, a, b, c, id, count) => { if (count) out.push({ id, k, x, y, z, vx, vy, vz, count }); }, true);
+  return out;
+}
+const SL = { key: '', list: [] }; // sloughs near the last caller (the draw and the sound ask about the same place)
+const ground = (p, x, z) => groundYcpu(p, x, z);
+// bank from the horizontal acceleration across the heading: positive rolls the up vector toward the right
+function bank(vx, vz, ax, az) {
+  const l = Math.hypot(vx, vz) || 1;
+  const rx = -vz / l, rz = vx / l; // right of the heading (forward x up)
+  return Math.atan2(ax * rx + az * rz, G);
+}
+const bid = (k, a, b, c) => 6e6 + k * 6e5 + Math.floor(h01(a, b + 977 * c, 4271) * 6e5); // sound ids, 6e6-9e6
+
 export function createBirds(u) {
   const group = new THREE.Group();
   const arrs = [0, 1, 2].map(() => attributeArray(MAXB, 'vec4'));
@@ -140,10 +367,8 @@ export function createBirds(u) {
   const stats = { birds: 0, hawks: 0, swallows: 0, flocks: 0, gulls: 0, ducks: 0, near: [null, null, null, null, null] }; // near: per kind, for cameras
   let n = 0, camX = 0, camZ = 0;
   const nearD = [0, 0, 0, 0, 0];
-  const sloughs = []; let sKey = '';
   let A0, A1, A2;
-  const ground = (p, x, z) => groundYcpu(p, x, z);
-  function put(x, y, z, k, vx, vy, vz, roll, th1, th2, fold) {
+  function put(x, y, z, k, vx, vy, vz, roll, th1, th2, fold) { // (id, count: for sound)
     if (n >= MAXB) return;
     const i = n * 4;
     A0[i] = x; A0[i + 1] = y; A0[i + 2] = z; A0[i + 3] = KIND[k].span;
@@ -154,13 +379,6 @@ export function createBirds(u) {
     const d = Math.hypot(x - camX, z - camZ);
     if (d < nearD[k]) { nearD[k] = d; stats.near[k] = [Math.round(x), Math.round(y), Math.round(z)]; }
   }
-  // bank from the horizontal acceleration across the heading: positive rolls the up vector toward the right
-  function bank(vx, vz, ax, az) {
-    const l = Math.hypot(vx, vz) || 1;
-    const rx = -vz / l, rz = vx / l; // right of the heading (forward x up)
-    return Math.atan2(ax * rx + az * rz, G);
-  }
-
   function follow(camera, p, t) {
     group.visible = (p.birds ?? 1) > 0.5;
     if (!group.visible) return;
@@ -168,210 +386,10 @@ export function createBirds(u) {
     n = 0;
     const cx = camera.position.x, cz = camera.position.z;
     camX = cx; camZ = cz; nearD.fill(Infinity); stats.near = [null, null, null, null, null];
-    const out = sm(-6, -2, p.sunElevation); // birds thin out after sunset
-    const seed = (p.seed | 0) * 101 + 7;
-    let hawks = 0, swallows = 0, flocks = 0;
-
-    // ---------- Swainson's hawks: soaring circles over 1.2 km cells ----------
-    {
-      const C = 1200, RNG = 3200;
-      const i0 = Math.floor((cx - RNG) / C), i1 = Math.floor((cx + RNG) / C);
-      const j0 = Math.floor((cz - RNG) / C), j1 = Math.floor((cz + RNG) / C);
-      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-        if (h01(i, j, seed + 1) > 0.34 * out) continue;
-        const r = (k) => h01(i * 13 + k, j * 7 + k, seed + 2);
-        const Rr = 40 + 50 * r(1), v = 10 + 3 * r(2), dir = r(3) < 0.5 ? 1 : -1;
-        const w = dir * v / Rr;
-        const ox = (i + 0.2 + 0.6 * r(4)) * C + 160 * Math.sin(0.0041 * t + TAU * r(5));
-        const oz = (j + 0.2 + 0.6 * r(6)) * C + 160 * Math.sin(0.0033 * t + TAU * r(7));
-        const a = w * t + TAU * r(8);
-        const x = ox + Rr * Math.cos(a), z = oz + Rr * Math.sin(a);
-        if (Math.hypot(x - cx, z - cz) > RNG) continue;
-        const y = ground(p, ox, oz) + 60 + 160 * r(9) + 25 * Math.sin(0.011 * t + TAU * r(10));
-        const vx = -Rr * w * Math.sin(a), vz = Rr * w * Math.cos(a);
-        const roll = bank(vx, vz, -w * w * Rr * Math.cos(a), -w * w * Rr * Math.sin(a)) + 0.07 * Math.sin(0.8 * t + TAU * r(11));
-        const dih = 0.12 + 0.04 * Math.sin(0.6 * t + TAU * r(12)); // a slight dihedral, the tips a little flatter
-        put(x, y, z, HAWK, vx, 0.04 * v * Math.cos(0.011 * t), vz, roll, dih, dih * 0.5, 0);
-        hawks++;
-      }
-    }
-
-    // ---------- barn swallows: darting low over the ditches and the crop ----------
-    {
-      const C = 150, RNG = 450;
-      const i0 = Math.floor((cx - RNG) / C), i1 = Math.floor((cx + RNG) / C);
-      const j0 = Math.floor((cz - RNG) / C), j1 = Math.floor((cz + RNG) / C);
-      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-        const cnt = Math.floor(h01(i, j, seed + 3) * 4.2 * out) - 1; // 0-3
-        for (let b = 0; b < cnt; b++) {
-          const r = (k) => h01(i * 31 + k, j * 17 + b * 5 + k, seed + 4);
-          const ox = (i + 0.5) * C, oz = (j + 0.5) * C;
-          const w1 = 0.2 + 0.08 * r(1);
-          const X = sines([[45, w1, TAU * r(2)], [14, w1 * 3.13, TAU * r(3)], [5, w1 * 7.7, TAU * r(4)]], t);
-          const Z = sines([[45, w1 * 1.21, TAU * r(5)], [14, w1 * 2.71, TAU * r(6)], [5, w1 * 8.3, TAU * r(7)]], t);
-          const x = ox + X[0], z = oz + Z[0];
-          if (Math.hypot(x - cx, z - cz) > RNG) continue;
-          const H = sines([[0.8, 0.9, TAU * r(8)], [0.3, 2.3, TAU * r(9)]], t);
-          const y = ground(p, x, z) + 1.9 + H[0];
-          // flapping in bursts at ~8 Hz, short glides with the wings swept back a little
-          const gate = sm(-0.2, 0.2, Math.sin(TAU * (0.55 + 0.2 * r(10)) * t + TAU * r(11)));
-          const ph = TAU * 8 * t + TAU * r(12);
-          const th1 = gate * 0.75 * Math.sin(ph) + (1 - gate) * 0.05;
-          const th2 = gate * 0.95 * Math.sin(ph - 0.6) + (1 - gate) * 0.02;
-          put(x, y, z, SWALLOW, X[1], H[1], Z[1], bank(X[1], Z[1], X[2], Z[2]), th1, th2, (1 - gate) * 0.35);
-          swallows++;
-        }
-      }
-    }
-
-    // ---------- blackbird flocks: a looping leader; members follow it delayed by how far behind it they sit ----------
-    {
-      const C = 500, RNG = 1800;
-      const i0 = Math.floor((cx - RNG) / C), i1 = Math.floor((cx + RNG) / C);
-      const j0 = Math.floor((cz - RNG) / C), j1 = Math.floor((cz + RNG) / C);
-      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-        if (h01(i, j, seed + 5) > 0.25 * out) continue;
-        const r = (k) => h01(i * 19 + k, j * 23 + k, seed + 6);
-        const ox = (i + 0.5) * C, oz = (j + 0.5) * C;
-        const w = 0.075 + 0.03 * r(1), A = 130;
-        const tx = [[A, w, TAU * r(2)], [A * 0.35, w * 2.37, TAU * r(3)]];
-        const tz = [[A, w * 1.31, TAU * r(4)], [A * 0.35, w * 2.9, TAU * r(5)]];
-        const lead = (tt) => {
-          const X = sines(tx, tt), Z = sines(tz, tt);
-          return [ox + X[0], oz + Z[0], X[1], Z[1], X[2], Z[2]];
-        };
-        const L0 = lead(t);
-        if (Math.hypot(L0[0] - cx, L0[1] - cz) > RNG + 60) continue;
-        const gy = ground(p, L0[0], L0[1]) + 6 + 16 * r(6);
-        const count = 15 + Math.floor(65 * r(7) * r(7));
-        const rf = 3 + 0.9 * Math.sqrt(count);
-        const v = Math.hypot(L0[2], L0[3]);
-        for (let m = 0; m < count && n < MAXB; m++) {
-          const q = (k) => h01(i * 7 + m * 131 + k, j * 11 + k, seed + 7);
-          // an offset in a flattened ball: across, up, behind
-          const ux = q(1) * 2 - 1, uy = q(2) * 2 - 1, uz = q(3);
-          const rr = rf * Math.cbrt(q(4));
-          const ax = ux * rr, ay = uy * rr * 0.35, back = uz * rr * 2;
-          const L = lead(t - back / Math.max(v, 4));
-          const sp = Math.hypot(L[2], L[3]) || 1;
-          const rx = -L[3] / sp, rz = L[2] / sp; // right of the delayed heading
-          const wob = 0.6 * Math.sin(1.3 * t + TAU * q(5));
-          const x = L[0] + rx * (ax + wob), z = L[1] + rz * (ax + wob);
-          const y = gy + ay + 0.5 * Math.sin(0.9 * t + TAU * q(6));
-          // undulating: a burst of beats at ~12 Hz, then a bound with the wings folded
-          const gate = sm(-0.35, 0.05, Math.sin(TAU * (1.1 + 0.3 * q(7)) * t + TAU * q(8)));
-          const ph = TAU * 12 * t + TAU * q(9);
-          const th1 = gate * 0.7 * Math.sin(ph) - (1 - gate) * 0.1;
-          const th2 = gate * 0.9 * Math.sin(ph - 0.5) - (1 - gate) * 0.15;
-          put(x, y, z, BLACKBIRD, L[2], 0.3 * Math.cos(0.9 * t + TAU * q(6)), L[3], bank(L[2], L[3], L[4], L[5]), th1, th2, 1 - gate);
-        }
-        flocks++;
-      }
-    }
-
-    // ---------- Swainson's hawks over the mowing (lane 1: drawn to haying for the flushed prey): a few circling low ----------
-    {
-      const RNG = 3000;
-      const q0 = Math.floor((cx - RNG) / Q), q1 = Math.floor((cx + RNG) / Q);
-      const s0 = Math.floor((cz - RNG) / Q), s1 = Math.floor((cz + RNG) / Q);
-      for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
-        const pl = cutterPlan(p, f);
-        if (!pl) continue;
-        const g = cutterAt(pl, t);
-        if (!g) continue;
-        const bx = pl.alongX ? g.along : g.c, bz = pl.alongX ? g.c : g.along;
-        if (Math.hypot(bx - cx, bz - cz) > RNG) continue;
-        const gy = ground(p, bx, bz);
-        const count = Math.round((2 + 4 * h01(f.id | 0, 33, seed)) * out);
-        for (let m = 0; m < count; m++) {
-          const r = (k) => h01((f.id | 0) + m * 613, k, seed + 13);
-          const ox = bx + (r(1) - 0.5) * 160, oz = bz + (r(2) - 0.5) * 160;
-          const R = 30 + 40 * r(3), w = (r(4) < 0.5 ? 1 : -1) * (9 + 3 * r(5)) / R;
-          const a = w * t + TAU * r(6);
-          const x = ox + R * Math.cos(a), z = oz + R * Math.sin(a);
-          const y = gy + 18 + 50 * r(7) + 6 * Math.sin(0.05 * t + TAU * r(8));
-          const vx = -R * w * Math.sin(a), vz = R * w * Math.cos(a);
-          const roll = bank(vx, vz, -w * w * R * Math.cos(a), -w * w * R * Math.sin(a));
-          const dih = 0.12 + 0.04 * Math.sin(0.6 * t + TAU * r(9));
-          put(x, y, z, HAWK, vx, 0, vz, roll, dih, dih * 0.5, 0);
-          hawks++;
-        }
-      }
-    }
-
-    // ---------- Franklin's gulls wheeling behind the balers (lane 1: gulls follow farm machinery) ----------
-    {
-      const RNG = 2500;
-      let gulls = 0;
-      const q0 = Math.floor((cx - RNG) / Q), q1 = Math.floor((cx + RNG) / Q);
-      const s0 = Math.floor((cz - RNG) / Q), s1 = Math.floor((cz + RNG) / Q);
-      for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
-        const pl = balerPlan(p, f);
-        if (!pl) continue;
-        const g = balerAt(pl, t);
-        if (!g) continue;
-        const bx = pl.alongX ? g.along : g.c, bz = pl.alongX ? g.c : g.along;
-        if (Math.hypot(bx - cx, bz - cz) > RNG) continue;
-        const hx = pl.alongX ? g.ha : g.hc, hz = pl.alongX ? g.hc : g.ha;
-        const gy = ground(p, bx, bz);
-        const count = Math.round((12 + 28 * h01(f.id | 0, 31, seed)) * out);
-        for (let m = 0; m < count; m++) {
-          const r = (k) => h01((f.id | 0) + m * 977, k, seed + 9);
-          // each gull wheels on its own loop centered 6-30 m behind the machine (most close in), low over the cut hay
-          const back = 6 + 24 * r(1) * r(1), side = (r(2) - 0.5) * 22;
-          const ox = bx - hx * back - hz * side, oz = bz - hz * back + hx * side;
-          const R = 4 + 9 * r(3), w = (r(4) < 0.5 ? 1 : -1) * (6.5 + 3 * r(5)) / R;
-          const a = w * t + TAU * r(6);
-          const x = ox + R * Math.cos(a), z = oz + R * Math.sin(a);
-          const y = gy + 1.6 + 6 * r(7) * r(7) + 1.4 * Math.sin(0.7 * t + TAU * r(8));
-          const vx = -R * w * Math.sin(a), vz = R * w * Math.cos(a);
-          const roll = bank(vx, vz, -w * w * R * Math.cos(a), -w * w * R * Math.sin(a));
-          // slow deep beats in bursts, long glides
-          const gate = sm(-0.1, 0.3, Math.sin(TAU * 0.35 * t + TAU * r(9)));
-          const ph = TAU * 3.4 * t + TAU * r(10);
-          put(x, y, z, GULL, vx, 0.6 * Math.cos(0.7 * t + TAU * r(8)), vz, roll, gate * 0.6 * Math.sin(ph) + (1 - gate) * 0.08, gate * 0.75 * Math.sin(ph - 0.5) - (1 - gate) * 0.1, 0);
-          gulls++;
-        }
-      }
-      stats.gulls = gulls;
-    }
-
-    // ---------- ducks flying low between neighboring sloughs (wetlands lane 1): a pair or a few, every few minutes ----------
-    {
-      let ducks = 0;
-      const RNG = 2200;
-      const kk = [Math.round(cx / 200), Math.round(cz / 200), p.seed, p.sloughCell, p.sloughDensity, p.road, p.sloughs, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
-      if (kk !== sKey) { sKey = kk; listSloughs(p, cx, cz, RNG + 1500, sloughs); }
-      if ((p.waterfowl ?? 1) > 0) for (const b of sloughs) {
-        if (b.state !== 0 || Math.hypot(b.cx - cx, b.cz - cz) > RNG) continue; // flights between open water
-        // the route: to the nearest other slough within 1.5 km
-        let c = null, dc = 1500;
-        for (const o of sloughs) { if (o === b || o.state !== 0) continue; const d = Math.hypot(o.cx - b.cx, o.cz - b.cz); if (d < dc) { dc = d; c = o; } }
-        if (!c) continue;
-        const r = (k) => h01(b.id, k, seed + 4093);
-        const v = 17 + 4 * r(1), P = 240 + 360 * r(2), Dur = dc / v + 6;
-        const tl = (((t + r(3) * P) % P) + P) % P;
-        if (tl > Dur) continue;
-        const s = tl / Dur, e = s * s * (3 - 2 * s), de = 6 * s * (1 - s) / Dur;
-        const dx = c.cx - b.cx, dz = c.cz - b.cz, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L;
-        const nGroup = 2 + Math.floor(r(4) * 4);
-        for (let m = 0; m < nGroup; m++) {
-          const q = (k) => h01(b.id * 31 + m, k, seed + 77);
-          const back = m * (2.5 + 2 * q(1)), side = (q(2) - 0.5) * 4;
-          const x = b.cx + dx * e - ux * back - uz * side, z = b.cz + dz * e - uz * back + ux * side;
-          const hs = Math.sin(Math.PI * s), y = ground(p, x, z) + 0.5 + (9 + 6 * r(5)) * Math.pow(hs, 0.7) + q(3);
-          const vy = (9 + 6 * r(5)) * 0.7 * Math.pow(Math.max(hs, 1e-3), -0.3) * Math.PI * Math.cos(Math.PI * s) / Dur;
-          const ph = TAU * 6 * t + TAU * q(4);
-          put(x, y, z, DUCK, dx * de, vy, dz * de, 0, 0.65 * Math.sin(ph), 0.85 * Math.sin(ph - 0.5), 0);
-          ducks++;
-        }
-      }
-      stats.ducks = ducks;
-    }
-
+    const got = birdsAround(p, t, cx, cz, put);
     for (const a of arrs) a.value.needsUpdate = true;
     mesh.count = n;
-    stats.birds = n; stats.hawks = hawks; stats.swallows = swallows; stats.flocks = flocks;
+    stats.birds = n; stats.hawks = got.hawks; stats.swallows = got.swallows; stats.flocks = got.flocks; stats.gulls = got.gulls; stats.ducks = got.ducks;
   }
   function dispose() { mesh.geometry.dispose(); mat.dispose(); }
   return { group, follow, dispose, stats };

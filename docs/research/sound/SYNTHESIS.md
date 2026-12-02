@@ -65,6 +65,11 @@ CC recording; analysis only, nothing stored). L3's measurements are VERIFIED (me
   A truck pass-by ~20 m from the lane peaks at 80 dB(A) (research: ~78-80); a receding car falls 57 to 45 dB in 25 s.
   No separate roar bed: distant vehicles are voices too (27 in range at the ditch view, 126-270 us per quantum).
   Deferred: tire directivity (front bias), engine brakes, rumble strips, the listener's own car when riding.
+- **M5 part 1 built (2026-12-02):** the drawn birds call (research sound/06): Swainson's hawk screams, barn swallow
+  chips and twitters, blackbird flock checks, Franklin's gull long calls and "ha" notes, mallard quack series from
+  flying groups. One kind-7 voice per bird or flock; calls scheduled per hashed slot and thinned by activity; tone
+  notes in closed-form phase, noise notes through a band. Hawk scream measured against card B4. Left for M5: the
+  unseen singers by habitat (meadowlark, red-winged and yellow-headed songs, killdeer, sparrows, sora).
 - **M8 built (2026-12-02):** every turbine within 3 km is a hub-height voice, 104 dB(A) in a 600 Hz band, amplitude
   modulated at blade pass with its phase from the drawn rotor (`rotorCpu`, shared with the renderer); depth 2.6 dB
   by day, 5 dB after sunset. 45 dB(A) at 300 m (Health Canada: up to 46 at homes); swish period 1.83 s at 11 rpm.
