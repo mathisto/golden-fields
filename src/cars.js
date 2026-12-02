@@ -122,7 +122,7 @@ export function trafficAt(p, t, camX, camZ, R) {
 const GRID_KINDS = [
   { w: 0.6, chain: [ARCH.pickup], dust: 1 },
   { w: 0.14, chain: [ARCH.crossover], dust: 0.8 },
-  { w: 0.2, chain: [ARCH.tractor, ARCH.hopper], dust: 1.8 },
+  { w: 0.2, chain: [ARCH.tractor, ARCH.hopper], dust: 2.2 }, // AP-42 weight term: 2.1x empty to 3.7x loaded
   { w: 0.06, chain: [ARCH.sedan], dust: 0.7 },
 ];
 const GSLOT = 240, GPRES = 0.25, GLANE = 2.2;

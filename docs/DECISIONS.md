@@ -153,6 +153,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Cropped-through wet lows (12% of sloughs): no slough drawn, the crop runs across, the shell paints late green; near plants unchanged (thinning them cost a second slough lookup per plant). M1 now ~8.4 ms, over the 8.3 goal by ~0.1; clouds are 1.4 ms of it | `slough.js`, `plant/canopy.js` | `sloughCropped` 0 |
 | 2026-12-02 | Insects (research fan `insects/`): butterflies, bees and darners as CPU records near the camera, gated by wind and daylight (10% at dawn and dusk, so few at Matt's sunset) | `insects.js` | `insects` 0 |
 | 2026-12-02 | MATT: every page load starts muted; `M` turns sound on (no longer remembered per browser) | `audio/engine.js` | `muted: false` and the stored `fields:mute` |
+| 2026-12-02 | Grid-road dust thinned per `dust/04-plume-audit.md` (Matt: "way too much smog"): density 22 to 7, lifetime 70 to 55 s, modes 0.65/3.5 s + 0.35/30 s, grain truck weight 2.2; `dust` is now a 0-1 dryness slider. No visible exhaust on any vehicle (DPF-era fleet, constant speeds) | `dust.js`, `cars.js` | 22, 70 s, 1.8 |
 
 ## Open (needs Matt eventually, not blocking)
 

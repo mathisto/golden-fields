@@ -20,7 +20,8 @@ import { gnoiseNode } from './noise-gpu.js';
 
 const MAXS = 1024;
 const DT = 1.0; // s per segment
-const AGE = 70; // s, the oldest segment
+const AGE = 55; // s, the oldest segment (04-plume-audit: visible 300-700 m behind a pickup)
+const D0 = 7; // column density scale (04-plume-audit: 22 put tau ~1 at 200 m; lane 2 says 0.1-0.5)
 const NSEG = Math.ceil(AGE / DT) + 1;
 
 // erf (Abramowitz-Stegun 7.1.26, |error| < 1.5e-7)
@@ -99,7 +100,8 @@ export function createDust(u) {
   const stats = { plumes: 0, segments: 0, near: null }; // near: the closest dusty vehicle [x, z, heading x, z]
   const segs = [];
   function follow(camera, p, t, windVec) {
-    group.visible = (p.dust ?? 1) > 0.5 && p.traffic > 0.5 && p.gridRoads > 0.5;
+    const k = p.dust ?? 1; // 0..1: a wet road (PM10 ~ moisture^-0.2) to bone dry
+    group.visible = k > 0.01 && p.traffic > 0.5 && p.gridRoads > 0.5;
     if (!group.visible) return;
     const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
     const W = 1.6 * (p.windSpeed ?? 2); // m/s at a few meters (UNVERIFIED ratio)
@@ -127,10 +129,10 @@ export function createDust(u) {
         const tb = (n0 - k) * DT;
         const cur = at(tb);
         const a = (prev.a + cur.a) / 2, sg = (prev.sg + cur.sg) / 2;
-        // two modes: coarse settles (~4 s), fine lasts (~40 s); the oldest fades out
-        const m = 0.55 * Math.exp(-a / 4) + 0.45 * Math.exp(-a / 40);
-        const fade = Math.min(1, Math.max(0, (AGE - a) / 12));
-        const dens = 22 * e * m * fade;
+        // two modes: coarse settles (~3.5 s), fine lasts (~30 s); the oldest fades out
+        const m = 0.65 * Math.exp(-a / 3.5) + 0.35 * Math.exp(-a / 30);
+        const fade = Math.min(1, Math.max(0, (AGE - a) / 10));
+        const dens = D0 * k * e * m * fade;
         if (dens > 0.002) segs.push([cur.x, cur.y, cur.z, sg, prev.x, prev.y, prev.z, dens, Math.hypot((cur.x + prev.x) / 2 - cx, (cur.y + prev.y) / 2 - cy, (cur.z + prev.z) / 2 - cz), Math.min(cur.gy, prev.gy), g.v * tb, a]);
         prev = cur;
       }
