@@ -192,9 +192,9 @@ export function createBridge(app) {
       }
       ms.sort((a, b) => a - b);
       const cn = app.world.canola;
-      const ringsOut = cn.rings.map((r, i) => ({ ring: r.cfg.name, tiles: cn.stats.tiles[i], plants: cn.stats.plants[i], vertsPerPlant: r.verts }));
+      const ringsOut = cn.rings.map((r, i) => ({ ring: r.cfg.name, tiles: cn.stats.tiles[i], plants: cn.stats.plants[i], vertsPerPlant: r.drawnVerts ?? r.verts }));
       const plants = ringsOut.reduce((s, r) => s + r.plants, 0) + cn.stats.single;
-      const verts = ringsOut.reduce((s, r) => s + r.plants * r.vertsPerPlant, 0) + cn.stats.single * cn.single.verts;
+      const verts = ringsOut.reduce((s, r) => s + r.plants * r.vertsPerPlant, 0) + cn.stats.single * (cn.single.drawnVerts ?? cn.single.verts);
       return {
         size: [w, h], frames: ms.length, gpuMsMedian: +ms[ms.length >> 1].toFixed(3),
         gpuMsMin: +ms[0].toFixed(3), gpuMsMax: +ms[ms.length - 1].toFixed(3),
@@ -206,7 +206,7 @@ export function createBridge(app) {
   // compileStats(): build a throwaway world with fresh materials and time how long its pipelines take to compile,
   // plus the generated WGSL size per material. The number to watch when shaders get slow to hot reload.
   async function compileStats({ sizes = true } = {}) {
-    const w = createWorld(state.params);
+    const w = createWorld(state.params, renderer);
     const cam = new THREE.PerspectiveCamera();
     applyCamera(cam, state.cam, state.params, 32 / 9);
     cam.near = 0.1; cam.far = 20000; cam.updateProjectionMatrix();

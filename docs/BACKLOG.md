@@ -12,12 +12,13 @@ memory and need a source before they become numbers in code.
 - Road with shoulder and ditch, as a field.
 - Sky: Preetham atmosphere, world-space cumulus and cirrus, cloud shadows, sky haze.
 - Wind turbines: farms as a field on the prevailing-wind grid, rotors yaw into the wind and spin from it.
+- Per-plant compute pass + draws trimmed to the slots in use: mid-field at 0.09 m spacing 13.8 -> 8.1 ms.
 
 ## Next up (rough order, Matt decides)
 
 | Item | What it needs | Notes |
 | --- | --- | --- |
-| Per-plant compute pass | compute once per plant per frame, vertices read a buffer | Headroom for density; plants are vertex-bound. Mid-field at 0.09 m spacing: 61k plants, 13.7 ms at 5120x1440 (2026-12-02) |
+| Cull faded plants (indirect draw) | compute pass compacts visible plants, writes indirect args (S2) | Plants faded by distance or the road still draw as collapsed geometry; about half the frame is now pixel cost (thin MSAA triangles), the other half vertices |
 | Gold effect tuning (M4) | B1-B4 against the photos; decide the lean sign (S8) | Matt set lean -> gold to -0.81 live; to be confirmed |
 | Ditch grass (M5) | blade function on the same plant plumbing | Verge is painted today |
 

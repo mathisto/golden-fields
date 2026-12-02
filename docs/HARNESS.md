@@ -135,6 +135,21 @@ Result: an uncached shader change goes from file save to the new scene on screen
 cached ~260 ms. The plant parts are now the biggest shaders (~30 KB of vertex code each); making the plant
 function itself a WGSL function is the next lever if compiles creep up again. `fields.compileStats()` measures it.
 
+## Plant cost (2026-12-02)
+
+Mid-field at 0.09 m spacing (61k plants) cost 13.8 ms at 5120x1440. Measured before fixing: the same view at a
+sixteenth of the pixels still took 8.1 ms, so most of it was per-vertex and per-triangle, not shading. Two changes:
+
+- A compute pass per ring writes one record per visible plant (root, height, wind lean, fade, widen, seed) each
+  frame; the vertex shaders read it instead of recomputing ground height and wind per vertex. Note: compute passes
+  have no camera, so they use `u.camPos`, set from the rendering camera right before the dispatch.
+- Draws are trimmed to the slots in use (axes = branchesMax + 1, buds + flowers, pods): slot strides are uniforms
+  and the draw range covers only real slots, so sliders never recompile. With Matt's settings that is 410 of 1190
+  vertices per plant.
+
+Result: 13.8 -> 8.1 ms, shots byte-identical. Remaining: faded plants still draw as collapsed geometry (an indirect
+draw with compaction would drop them), and about half the frame is pixel cost from thin MSAA triangles.
+
 ## Gotchas
 
 - A bare URL (for example after a dev-server restart reopens the page) restores the last session from

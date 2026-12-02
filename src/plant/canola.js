@@ -16,7 +16,7 @@ import * as THREE from 'three/webgpu';
 import {
   uint, float, vec2, vec3, cos, sin, max, min, clamp, mix, normalize, cross, dot, length, abs, pow, atan,
   select, step, smoothstep, varying, vertexIndex, instanceIndex, cameraPosition, faceDirection, color, Fn, floor,
-  int, attributeArray,
+  int, attributeArray, storage, vec4, uintBitsToFloat, floatBitsToUint,
 } from 'three/tsl';
 import { palette } from '../palette.js';
 import { shade } from '../light.js';
@@ -25,6 +25,7 @@ import { TILE, MAX_TILES } from './tiles.js';
 import { roadD } from '../road.js';
 
 const AXES = 7; // main + up to 6 side racemes
+const PLANT_CAP = 262144; // max plants per ring (records buffers: 32 bytes per plant)
 const GOLDEN_ANGLE = 2.399963;
 
 // Detail per mesh set. Rings 0 and 1 share part counts so a plant crossing from ring 0 to 1 does not change
@@ -58,11 +59,11 @@ function bayerCell(k) {
   return vec2(x, y);
 }
 
-// --- the plant function: shared by all parts of one mesh set ---
-function plantOf(u, groundH, src) {
-  const id = instanceIndex.toUint();
-  let cell, idKey, xz, fade = float(1), widen = float(1);
-
+// --- per-plant core: everything that is the same for every vertex of a plant ---
+// Runs once per plant per frame in the compute pass (tiled rings), or inline per vertex for the 1-10 lab plants.
+// Returns { root, Hp, theta, fade, widen, pseed }.
+function plantCore(u, groundH, src, id) {
+  let cell, xz, fade = float(1), widen = float(1);
   if (src.tiles) {
     const per = uint(src.perTile);
     const slot = id.div(per);
@@ -70,14 +71,12 @@ function plantOf(u, groundH, src) {
     const t = src.tiles.element(slot);
     cell = vec2(t.x, t.y).mul(TILE).add(bayerCell(k));
   } else {
-    // layouts 0/1: a row of plants by id, spaced 0.8 m
-    const idF = float(id);
-    cell = vec2(idF, 0);
+    cell = vec2(float(id), 0); // layouts 0/1: a row of plants by id
   }
   const cellKey = uint(int(cell.x)).mul(uint(0x8da6b343)).bitXor(uint(int(cell.y)).mul(uint(0xd8163841)));
-  idKey = src.tiles ? cellKey : id.mul(uint(0x85ebca6b));
-  const pseedBase = mix32(uint(u.seed.toUint()).mul(uint(0x9e3779b1)).bitXor(idKey).add(u.plantSeed.toUint().mul(uint(0x27d4eb2d))));
-  const r = (k) => toUnit(mix32(pseedBase.add(uint((k * 0x632be5ab) >>> 0))));
+  const idKey = src.tiles ? cellKey : id.mul(uint(0x85ebca6b));
+  const pseed = mix32(uint(u.seed.toUint()).mul(uint(0x9e3779b1)).bitXor(idKey).add(u.plantSeed.toUint().mul(uint(0x27d4eb2d))));
+  const r = (k) => toUnit(mix32(pseed.add(uint((k * 0x632be5ab) >>> 0))));
 
   let rootY;
   if (src.tiles) {
@@ -89,7 +88,8 @@ function plantOf(u, groundH, src) {
     const reach = select(k.lessThan(uint(16)), u.fadeR2, select(k.lessThan(uint(64)), u.fadeR1, u.fadeR0));
     const dmax = reach.mul(mix(0.8, 1.0, r(103)));
     // 3D distance, so flying up thins the plants below instead of drawing sub-pixel flowers at full density
-    const d = length(vec3(xz.x, rootY, xz.y).sub(cameraPosition));
+    // (u.camPos, not cameraPosition: this runs in a compute pass, which has no camera)
+    const d = length(vec3(xz.x, rootY, xz.y).sub(u.camPos));
     fade = clamp(dmax.sub(d).div(dmax.mul(0.15)), 0, 1);
     // no crop on the road or in the ditch; a slightly ragged field edge
     const edge = u.fieldEdge.add(r(104).sub(0.5).mul(0.8));
@@ -101,15 +101,7 @@ function plantOf(u, groundH, src) {
     xz = vec2(float(id).sub(n.sub(1).mul(0.5)).mul(0.8), 0);
     rootY = groundH(xz);
   }
-  const root = vec3(xz.x, rootY, xz.y);
-
   const Hp = mix(u.plantHeightMin, u.plantHeightMax, r(1));
-  const nb = floor(mix(u.branchesMin, u.branchesMax.add(0.999), r(2)));
-  const yaw = r(3).mul(Math.PI * 2);
-  const lean = vec2(r(4).sub(0.5), r(5).sub(0.5)).mul(0.08);
-  const mainP0 = vec3(0, 0, 0);
-  const mainP2 = vec3(lean.x, Hp, lean.y);
-  const mainP1 = vec3(lean.x.mul(0.3), Hp.mul(0.5), lean.y.mul(0.3));
 
   // Wind response, stateless (S10 decides later whether plants need memory): tilt ~ drag ~ speed^2, y^2 bend
   // profile, plus a per-plant flutter near the plant's own frequency. Same wind for every vertex of a plant.
@@ -118,7 +110,48 @@ function plantOf(u, groundH, src) {
   const f0 = u.waveFreq.mul(mix(0.85, 1.15, r(10)));
   const flutter = sin(u.time.mul(f0).mul(Math.PI * 2).add(phase)).mul(u.flutter).mul(w.speed.div(max(u.windSpeed, 0.5)));
   const theta = min(w.speed.mul(w.speed).mul(u.bendGain).add(flutter), 1.2); // tip lean, radians-ish
-  const wdir = vec3(w.dir.x, 0, w.dir.y);
+  return { root: vec3(xz.x, rootY, xz.y), Hp, theta, fade, widen, pseed };
+}
+
+// The compute pass for one ring: one thread per plant slot, two vec4 records per plant:
+//   rec0 = (root.xyz, Hp)   rec1 = (theta, fade, widen, pseed bits)
+function createRecordPass(u, groundH, tiles, perTile, capacity) {
+  const rec0 = attributeArray(capacity, 'vec4');
+  const rec1 = attributeArray(capacity, 'vec4');
+  const node = Fn(() => {
+    const id = instanceIndex.toUint();
+    const c = plantCore(u, groundH, { tiles, perTile }, id);
+    rec0.element(id).assign(vec4(c.root, c.Hp));
+    rec1.element(id).assign(vec4(c.theta, c.fade, c.widen, uintBitsToFloat(c.pseed)));
+  })().compute(capacity);
+  return {
+    node,
+    rec0: storage(rec0.value, 'vec4', capacity).toReadOnly(),
+    rec1: storage(rec1.value, 'vec4', capacity).toReadOnly(),
+  };
+}
+
+// --- the plant function: shared by all parts of one mesh set ---
+function plantOf(u, groundH, src) {
+  const id = instanceIndex.toUint();
+  let c;
+  if (src.records) {
+    const a0 = src.records.rec0.element(id), a1 = src.records.rec1.element(id);
+    c = { root: a0.xyz, Hp: a0.w, theta: a1.x, fade: a1.y, widen: a1.z, pseed: floatBitsToUint(a1.w) };
+  } else {
+    c = plantCore(u, groundH, src, id);
+  }
+  const { root, Hp, theta, fade, widen } = c;
+  const pseedBase = c.pseed;
+  const r = (k) => toUnit(mix32(pseedBase.add(uint((k * 0x632be5ab) >>> 0))));
+
+  const nb = floor(mix(u.branchesMin, u.branchesMax.add(0.999), r(2)));
+  const yaw = r(3).mul(Math.PI * 2);
+  const lean = vec2(r(4).sub(0.5), r(5).sub(0.5)).mul(0.08);
+  const mainP0 = vec3(0, 0, 0);
+  const mainP2 = vec3(lean.x, Hp, lean.y);
+  const mainP1 = vec3(lean.x.mul(0.3), Hp.mul(0.5), lean.y.mul(0.3));
+  const wdir = vec3(u.windVec.x, 0, u.windVec.y);
   const bend = (p) => {
     const s = clamp(p.y.div(Hp), 0, 1.2);
     const a = theta.mul(s); // local lean grows with height
@@ -191,8 +224,8 @@ function templateGeometry(verts, index) {
 export const vertsPerPlant = (c) => AXES * ((c.seg + 1) * 2 + c.fmax * 4 + c.pmax * 4);
 
 // One set of three meshes (stems, florets, pods) for one ring (or the single-plant layouts).
-function createPartSet(u, groundH, cfg, tiles) {
-  const src = { tiles, perTile: cfg.perTile };
+function createPartSet(u, groundH, cfg, tiles, records) {
+  const src = { tiles, perTile: cfg.perTile, records };
   const cGold = color(palette.canolaGold);
   const cBud = color(palette.budGreen);
   const cStem = color(palette.stalkGreen);
@@ -229,8 +262,10 @@ function createPartSet(u, groundH, cfg, tiles) {
     const vid = vertexIndex.toUint();
     const q = vid.div(uint(4));
     const corner = vid.mod(uint(4));
-    const a = q.div(uint(FMAX));
-    const j = q.mod(uint(FMAX));
+    // stride = floret slots in use (buds + open flowers), so the draw range covers only real flowers
+    const stride = cfg.far ? uint(FMAX) : u.floretSlots.toUint();
+    const a = q.div(stride);
+    const j = q.mod(stride);
     const jF = float(j);
     const ax = P.axis(a);
     // far plants: a few big open flowers stand in for the whole cluster
@@ -298,8 +333,9 @@ function createPartSet(u, groundH, cfg, tiles) {
     const vid = vertexIndex.toUint();
     const q = vid.div(uint(4));
     const corner = vid.mod(uint(4));
-    const a = q.div(uint(PMAX));
-    const j = q.mod(uint(PMAX));
+    const stride = u.podSlots.toUint();
+    const a = q.div(stride);
+    const j = q.mod(stride);
     const jF = float(j);
     const ax = P.axis(a);
     const used = step(jF.add(0.5), u.podsPerRaceme);
@@ -325,13 +361,28 @@ function createPartSet(u, groundH, cfg, tiles) {
   }
 
   meshes.forEach((m, i) => { m.frustumCulled = false; m.count = 0; m.name = `${cfg.name}-${['stems', 'florets', 'pods'][i]}`; });
-  return { meshes, cfg, verts: vertsPerPlant(cfg) };
+  // Draw only the slots in use: axes = branchesMax + 1, florets = buds + flowers, pods = pods per raceme. The
+  // templates keep their maximum size; the draw range trims them (no rebuild, no recompile when sliders move).
+  function trim(p) {
+    const axes = Math.min(AXES, Math.max(1, Math.round(p.branchesMax) + 1));
+    const fl = cfg.far ? cfg.fmax : Math.min(cfg.fmax, Math.max(1, Math.round(p.budsPerRaceme + p.floretsPerRaceme)));
+    const pods = Math.min(cfg.pmax, Math.max(0, Math.round(p.podsPerRaceme)));
+    meshes[0].geometry.setDrawRange(0, axes * cfg.seg * 6);
+    meshes[1].geometry.setDrawRange(0, axes * fl * 6);
+    if (meshes[2]) meshes[2].geometry.setDrawRange(0, axes * pods * 6);
+    return axes * ((cfg.seg + 1) * 2 + fl * 4 + (meshes[2] ? pods * 4 : 0));
+  }
+  return { meshes, cfg, verts: vertsPerPlant(cfg), trim };
 }
 
 export function createCanola(u, groundH) {
   const group = new THREE.Group();
   const tileBufs = RINGS.map(() => attributeArray(MAX_TILES, 'vec4').toReadOnly());
-  const rings = RINGS.map((cfg, i) => createPartSet(u, groundH, cfg, tileBufs[i]));
+  // per-ring plant records, written by a compute pass each frame (capacity caps the plants per ring)
+  const caps = RINGS.map((cfg) => Math.min(MAX_TILES * cfg.perTile, PLANT_CAP));
+  const passes = RINGS.map((cfg, i) => createRecordPass(u, groundH, tileBufs[i], cfg.perTile, caps[i]));
+  const rings = RINGS.map((cfg, i) => createPartSet(u, groundH, cfg, tileBufs[i], passes[i]));
+  const active = [];
   const single = createPartSet(u, groundH, SINGLE, null);
   for (const s of [...rings, single]) for (const m of s.meshes) group.add(m);
 
@@ -341,21 +392,31 @@ export function createCanola(u, groundH) {
 
   // per-frame: tile lists from tiles.js -> storage buffers and instance counts
   function setTiles(lists) {
+    active.length = 0;
     for (let i = 0; i < rings.length; i++) {
       const list = lists ? lists[i] : null;
-      const n = list ? list.count : 0;
+      const per = rings[i].cfg.perTile;
+      const n = list ? Math.min(list.count, Math.floor(caps[i] / per)) : 0;
       if (n) {
         const attr = tileBufs[i].value;
         attr.array.set(list.data.subarray(0, n * 4));
         attr.needsUpdate = true;
+        passes[i].node.count = n * per;
+        active.push(passes[i].node);
       }
       stats.tiles[i] = n;
-      stats.plants[i] = n * rings[i].cfg.perTile;
+      stats.plants[i] = n * per;
       setCount(rings[i], stats.plants[i]);
     }
   }
 
+  // compute passes to dispatch before the next render (one per ring with plants)
+  function computeNodes() { return active; }
+
   function apply(p) {
+    u.floretSlots.value = Math.min(28, Math.max(1, Math.round(p.budsPerRaceme + p.floretsPerRaceme)));
+    u.podSlots.value = Math.min(10, Math.max(1, Math.round(p.podsPerRaceme)));
+    for (const set of [...rings, single]) set.drawnVerts = set.trim(p);
     const on = p.plants > 0.5;
     group.visible = on;
     stats.single = p.plantLayout < 0.5 ? 1 : p.plantLayout < 1.5 ? 10 : 0;
@@ -373,5 +434,5 @@ export function createCanola(u, groundH) {
     for (const s of [...rings, single]) for (const m of s.meshes) { m.geometry.dispose(); m.material.dispose(); }
   }
 
-  return { group, apply, setTiles, dispose, stats, rings, single };
+  return { group, apply, setTiles, computeNodes, dispose, stats, rings, single };
 }

@@ -32,7 +32,7 @@ function flatGrid() {
   return (window.__fieldsGrid = g);
 }
 
-export function createWorld(params) {
+export function createWorld(params, renderer) {
   const scene = new THREE.Scene();
   const u = {};
   for (const [k, v] of Object.entries(params)) u[k] = uniform(v);
@@ -43,6 +43,9 @@ export function createWorld(params) {
   u.plantCols = uniform(1);
   u.fadeR0 = uniform(12);
   u.roadMask = uniform(1);
+  u.floretSlots = uniform(24);
+  u.camPos = uniform(new THREE.Vector3()); // the camera about to render, for compute passes
+  u.podSlots = uniform(8);
   u.skySunE = uniform(1000);
   u.rotorAngle = uniform(0);
   u.skyBetaR = uniform(new THREE.Vector3());
@@ -148,7 +151,11 @@ export function createWorld(params) {
   // Called right before every render with the camera about to render (live view, shot, bench).
   function follow(camera) {
     sky.position.copy(camera.position);
+    u.camPos.value.copy(camera.position);
     canola.setTiles(pickTiles(camera, lastParams));
+    // per-plant records for the visible tiles, computed once per plant before the plants are drawn
+    const nodes = canola.computeNodes();
+    if (nodes.length && renderer) renderer.compute(nodes);
     turbines.follow(camera, lastParams);
   }
 

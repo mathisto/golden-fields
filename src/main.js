@@ -19,7 +19,7 @@ const hud = document.getElementById('hud');
 if (renderer.domElement.parentElement !== stage) stage.appendChild(renderer.domElement);
 renderer.domElement.tabIndex = 0;
 
-const world = createWorld(state.params);
+const world = createWorld(state.params, renderer);
 const camera = new THREE.PerspectiveCamera(state.params.fov, 32 / 9, 0.1, 20000);
 
 // Compile every pipeline the current view needs off-screen (async, so the browser can build them in parallel)
