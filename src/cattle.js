@@ -94,7 +94,11 @@ function cattleGeometry() {
   }
   // legs from the shoulder and hip down to the hoof
   const legs = [[-0.17, 0.5], [0.17, 0.5], [-0.17, -0.6], [0.17, -0.6]];
-  legs.forEach(([x, z], i) => box(x - 0.055, x + 0.055, 0, 0.82, z - 0.06, z + 0.06, [x, 0.82, z], PART.LEG + i, 1.35));
+  // (two segments: a thick upper leg tapering into the body, a thin cannon bone below; one straight post read as a box)
+  legs.forEach(([x, z], i) => {
+    box(x - 0.07, x + 0.07, 0.4, 0.86, z - 0.075, z + 0.075, [x, 0.82, z], PART.LEG + i, 1.3);
+    box(x - 0.038, x + 0.038, 0, 0.42, z - 0.045, z + 0.045, [x, 0.82, z], PART.LEG + i, 1.25);
+  });
   // tail from the tailhead
   box(-0.03, 0.03, 0.45, 1.18, -0.82, -0.76, [0, 1.18, -0.79], PART.TAIL);
   const g = new THREE.BufferGeometry();
