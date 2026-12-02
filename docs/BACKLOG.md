@@ -18,7 +18,6 @@ memory and need a source before they become numbers in code.
 | Item | What it needs | Notes |
 | --- | --- | --- |
 | Per-plant compute pass | compute once per plant per frame, vertices read a buffer | Headroom for density; plants are vertex-bound. Mid-field at 0.09 m spacing: 61k plants, 13.7 ms at 5120x1440 (2026-12-02) |
-| Sky | sky model + cloud layers (cumulus, cirrus, haze), sun | Half of every reference photo; ours is a flat gradient |
 | Gold effect tuning (M4) | B1-B4 against the photos; decide the lean sign (S8) | Matt set lean -> gold to -0.81 live; to be confirmed |
 | Ditch grass (M5) | blade function on the same plant plumbing | Verge is painted today |
 
