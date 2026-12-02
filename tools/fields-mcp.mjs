@@ -86,7 +86,8 @@ server.registerTool('shot', {
     const m = await rpc('shot', [name || `mcp-${stamp()}`, clean(o)]);
     const content = [text(summary(m))];
     if (image) {
-      const p = previewPNG(m.file.png);
+      // the dev server writes the preview from the raw pixels it already holds (decoding the full PNG here cost ~65 ms)
+      const p = m.file.preview ? { data: readFileSync(m.file.preview).toString('base64'), w: m.file.previewSize[0], h: m.file.previewSize[1] } : previewPNG(m.file.png);
       content.push({ type: 'image', data: p.data, mimeType: 'image/png' });
       content.push(text(`image above is a ${p.w}x${p.h} preview of ${m.size[0]}x${m.size[1]}`));
     }

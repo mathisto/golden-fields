@@ -27,11 +27,22 @@ to the same live server, so every edit hot-reloads for everyone:
   Cloudflare: `/__fields/*`, `reference/`, `docs/`, `.scratch/` and config files are 404 there, and public pages never
   become RPC targets. So the agent's pane must stay on the tailnet URL. Details: `~/projects/homelab/2026-12-02-fields-public-site.md`.
 
-Shot upload over the tailnet, measured 2026-12-02 (G1, 2560x720, `file.phases`): page gzip 170-205 ms, body receive
-137-192 ms for 1.96 MB (hopper is on Wi-Fi, ~10-14 MB/s from Lovelace), gunzip 11 ms, PNG encode 77 ms, request
-overhead ~60 ms: ~470-550 ms in all (it was ~145 ms with page and server on one machine). Deflate filters do not
-shrink the frame (~2 MB lossless is the floor), so the network share is ~140 ms on this link. Next: gzip in parallel
-workers overlapped with the upload; wired Ethernet on hopper is the biggest single win.
+Shot upload over the tailnet (G1, 2560x720, `file.phases`), 2026-12-02:
+
+| Phase | Before | After |
+| --- | --- | --- |
+| Page gzip | 170-205 ms, one thread, RGBA | 17-30 ms: RGB strips in 8 workers, hidden under the transfer |
+| Transfer, 1.97 MB | 137-192 ms + ~60 ms request overhead | 105-119 ms, streamed (one HTTP/2 POST, strips enqueued in order as they finish) |
+| Server gunzip + PNG encode | 11 + 77 ms after the last byte | 1-3 ms after the last byte (rows are Sub-filtered and deflated as they stream in) |
+| MCP preview | decode the full PNG again, ~65 ms | the server writes `.scratch/shots/preview/<name>.png` (1280 wide) from the raw pixels |
+| **Upload total** | **~470-550 ms** | **~157 ms** |
+
+The floor is the link: hopper is on Wi-Fi and moves the ~2 MB lossless frame at ~17 MB/s, and deflate filters do not
+shrink it further. Wired Ethernet on hopper is the next lever. A shot is now ~210 ms in the page (capture 22, metric
+25, hash 5, upload 157). PNGs are RGB now (alpha was always 255), 2.18 MB instead of 2.52 MB; pixels and the pixel
+hash are unchanged, and the PNG decodes to exactly the hashed pixels. Streaming needs HTTP/2: on plain
+`http://localhost` the page falls back to one POST after all strips are done (`phases.streamed: false`). The gzip
+worker pool lives on `window` across hot reloads, so an edit to its `WORKER` source needs a page reload.
 
 ## What is where
 
@@ -58,7 +69,7 @@ metrics **and** the image in one tool result, so the agent loop is edit, then sh
 
 | Tool | What it does |
 | --- | --- |
-| `shot` | Options `name`, `golden`, `cam`, `set`, `t`, `size`, `box`, `image`. Writes the PNG + JSON, returns the summary metrics and a 1280-wide preview (the file keeps full size). About 370 ms at 2560x720. |
+| `shot` | Options `name`, `golden`, `cam`, `set`, `t`, `size`, `box`, `image`. Writes the PNG + JSON, returns the summary metrics and a 1280-wide preview (the file keeps full size). About 210 ms at 2560x720 over the tailnet (2026-12-02). |
 | `metrics` | Same options, numbers only. About 55 ms. |
 | `diff` | Two shot names; returns changed pixels and the heatmap image. |
 | `call` | Any bridge method: `set`, `camera`, `time` (these change the live view), `status`, `photos`, `calibrate`, `determinism`, `help`. |

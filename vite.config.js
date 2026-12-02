@@ -7,9 +7,35 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 import { PNG } from 'pngjs';
-import { gunzipSync } from 'node:zlib';
+import { createDeflate, createGunzip, crc32 } from 'node:zlib';
+import { pipeline } from 'node:stream';
 
 const SHOTS = resolve(import.meta.dirname, '.scratch/shots');
+const PREVIEWS = resolve(SHOTS, 'preview'); // what the MCP shot tool returns to the model (1280 wide)
+const PREVIEW_MAX_W = 1280;
+
+const PNG_SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+function pngChunk(type, data) {
+  const b = Buffer.alloc(12 + data.length);
+  b.writeUInt32BE(data.length, 0);
+  b.write(type, 4, 'latin1');
+  data.copy(b, 8);
+  b.writeUInt32BE(crc32(b.subarray(4, 8 + data.length)), 8 + data.length);
+  return b;
+}
+
+// Integer-factor box downscale to RGB, so the image the model sees has no resampling surprises.
+function preview(px, w, h, ch) {
+  const f = Math.max(1, Math.ceil(w / PREVIEW_MAX_W)), pw = Math.floor(w / f), ph = Math.floor(h / f), n = f * f;
+  const data = Buffer.alloc(pw * ph * 3);
+  for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) {
+    let r = 0, g = 0, b = 0;
+    for (let dy = 0; dy < f; dy++) for (let dx = 0, i = ((y * f + dy) * w + x * f) * ch; dx < f; dx++, i += ch) { r += px[i]; g += px[i + 1]; b += px[i + 2]; }
+    const o = (y * pw + x) * 3;
+    data[o] = Math.round(r / n); data[o + 1] = Math.round(g / n); data[o + 2] = Math.round(b / n);
+  }
+  return { width: pw, height: ph, data };
+}
 
 function readBody(req) {
   return new Promise((ok, fail) => {
@@ -109,29 +135,55 @@ function shotsPlugin() {
         try {
           const url = new URL(req.url, 'http://x');
           const name = (url.searchParams.get('name') || 'shot').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120);
-          // Body (gzipped): 4-byte big-endian JSON length, JSON metrics, then raw RGBA8 rows (top row first).
-          // PNG encoding happens here: the browser's canvas PNG encoder took about 1 s per 2560x720 shot.
+          // Body (gzip, possibly several members): 4-byte big-endian JSON length, JSON metrics, then raw 8-bit rows
+          // (RGB from the page; top row first). The PNG is encoded as the body streams in: each complete row is
+          // Sub-filtered and fed to deflate, so only deflate's tail is left when the last byte lands.
           const tr = performance.now();
-          const raw = await readBody(req);
+          const gun = createGunzip();
+          pipeline(req, gun, (err) => { if (err) gun.destroy(err); });
+          let head = [], meta, w, h, ch, stride, pixels, filled = 0, rows = 0;
+          const def = createDeflate({ level: 1 }), idat = [];
+          def.on('data', (c) => idat.push(c));
+          const deflated = new Promise((ok, fail) => { def.on('end', ok); def.on('error', fail); });
+          for await (let c of gun) {
+            if (!meta) {
+              head.push(c);
+              const b = Buffer.concat(head);
+              if (b.length < 4 || b.length < 4 + b.readUInt32BE(0)) continue;
+              const jlen = b.readUInt32BE(0);
+              meta = JSON.parse(b.subarray(4, 4 + jlen).toString('utf8'));
+              [w, h] = meta.size;
+              ch = meta.channels ?? 4;
+              stride = w * ch;
+              pixels = Buffer.alloc(stride * h);
+              c = b.subarray(4 + jlen);
+            }
+            if (filled + c.length > pixels.length) throw new Error(`more than ${pixels.length} pixel bytes`);
+            c.copy(pixels, filled);
+            filled += c.length;
+            for (; rows < h && (rows + 1) * stride <= filled; rows++) {
+              const row = pixels.subarray(rows * stride, (rows + 1) * stride), out = Buffer.allocUnsafe(stride + 1);
+              out[0] = 1; // Sub filter
+              for (let x = 0; x < stride; x++) out[x + 1] = row[x] - (x >= ch ? row[x - ch] : 0);
+              def.write(out);
+            }
+          }
+          if (!meta || filled !== pixels.length) throw new Error(`expected ${pixels?.length} pixel bytes, got ${filled}`);
           const tg = performance.now();
-          const buf = gunzipSync(raw);
-          const tz = performance.now();
-          const jlen = buf.readUInt32BE(0);
-          const meta = JSON.parse(buf.subarray(4, 4 + jlen).toString('utf8'));
-          const [width, height] = meta.size;
-          const rgba = buf.subarray(4 + jlen);
-          const ch = meta.channels ?? 4; // the page sends RGB (alpha is always 255)
-          if (rgba.length !== width * height * ch) throw new Error(`expected ${width * height * ch} bytes, got ${rgba.length}`);
-          const t0 = performance.now();
-          const png = PNG.sync.write({ width, height, data: rgba }, { deflateLevel: 1, filterType: 1, colorType: ch === 3 ? 2 : 6, inputColorType: ch === 3 ? 2 : 6, inputHasAlpha: ch === 4 });
-          const encodeMs = +(performance.now() - t0).toFixed(1);
-          mkdirSync(SHOTS, { recursive: true });
-          const pngPath = resolve(SHOTS, `${name}.png`);
-          const pngSha = createHash('sha256').update(png).digest('hex');
-          meta.file = { png: pngPath, bytes: png.length, pngSha256: pngSha, encodeMs };
+          def.end();
+          await deflated;
+          const ihdr = Buffer.alloc(13);
+          ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = ch === 3 ? 2 : 6;
+          const png = Buffer.concat([PNG_SIG, pngChunk('IHDR', ihdr), pngChunk('IDAT', Buffer.concat(idat)), pngChunk('IEND', Buffer.alloc(0))]);
+          const te = performance.now();
+          mkdirSync(PREVIEWS, { recursive: true });
+          const pngPath = resolve(SHOTS, `${name}.png`), previewPath = resolve(PREVIEWS, `${name}.png`);
+          const pv = preview(pixels, w, h, ch);
+          meta.file = { png: pngPath, bytes: png.length, pngSha256: createHash('sha256').update(png).digest('hex'), preview: previewPath, previewSize: [pv.width, pv.height] };
           writeFileSync(pngPath, png);
+          writeFileSync(previewPath, PNG.sync.write(pv, { deflateLevel: 1, filterType: 1, colorType: 2, inputColorType: 2, inputHasAlpha: false }));
           writeFileSync(resolve(SHOTS, `${name}.json`), JSON.stringify(meta, null, 2));
-          meta.file.phases = { recvMs: +(tg - tr).toFixed(1), gunzipMs: +(tz - tg).toFixed(1), encodeMs, serverMs: +(performance.now() - tr).toFixed(1) };
+          meta.file.phases = { recvMs: +(tg - tr).toFixed(1), encodeTailMs: +(te - tg).toFixed(1), serverMs: +(performance.now() - tr).toFixed(1) };
           res.setHeader('content-type', 'application/json');
           res.end(JSON.stringify(meta.file));
         } catch (e) {
