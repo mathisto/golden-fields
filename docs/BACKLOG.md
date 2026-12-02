@@ -27,7 +27,7 @@ memory and need a source before they become numbers in code.
 
 | Item | What it needs | Notes |
 | --- | --- | --- |
-| Trees: aspen bluffs | tree generator; bluff placement in low, moist spots | The dark clumps on every horizon in Matt's photos |
+| Trees: aspen bluffs | researched 2026-12-02: `docs/research/trees/SYNTHESIS.md` (T0-T8) | The dark clumps on every horizon in Matt's photos |
 | Trees: shelterbelts | rows along field edges and farmyards | Reference 1: a dense wall along the field |
 | Sloughs (prairie potholes) | moisture field from terrain; water surface; grass ring; canola avoids them | References 1 and 4 |
 | Patchwork parcels | landcover field on the survey grid; second and third crop (green cereal, pasture) | References 3 and 4; Dominion Land Survey grid (06-real-prairie.md 5.1) |
