@@ -97,7 +97,18 @@ export function createFarmyards(u) {
         .mul(step(abs(along), max(vS.x, vS.z).mul(0.5).sub(1)));
       const lit = step(0.35, hash(uint(int(cellW).add(1000)).add(uint(int(vS.x.mul(13).add(vS.z.mul(7)))))));
       const glass = mix(vec3(0.05, 0.06, 0.07).add(sky.mul(0.08)), vec3(1.0, 0.72, 0.4).mul(1.6), u.lightsOn.mul(lit));
-      col = mix(col, glass, inWin.mul(dwelling));
+      // window trim (white frames ~8 cm), lap siding every ~20 cm (faded once sub-pixel), and a door on one long wall
+      const frame = step(abs(along.div(3.2).fract().sub(0.5)), 0.215).mul(step(0.92, up)).mul(step(up, 2.28))
+        .mul(step(abs(along), max(vS.x, vS.z).mul(0.5).sub(0.9))).mul(float(1).sub(inWin));
+      const fwS = abs(dFdx(up.mul(5))).add(abs(dFdy(up.mul(5))));
+      const lap = step(0.85, up.mul(5).fract()).mul(float(1).sub(clamp(fwS, 0, 1)));
+      const longWall = select(abs(N0.x).greaterThan(abs(N0.z)), step(vS.x, vS.z), step(vS.z, vS.x)); // its along runs the long way
+      const doorAt = floor(max(vS.x, vS.z).mul(0.18).div(3.2).add(0.5)).mul(3.2); // on a gap between two window cells
+      const door = step(abs(along.sub(doorAt)), 0.48).mul(step(up, 2.05)).mul(longWall).mul(step(0, N0.x.add(N0.z)));
+      col = mix(col, col.mul(0.9), lap.mul(dwelling).mul(0.6));
+      col = mix(col, col.add(0.12).min(1), frame.mul(dwelling));
+      col = mix(col, vec3(0.22, 0.14, 0.09).mul(0.35), door.mul(dwelling));
+      col = mix(col, glass, inWin.mul(dwelling).mul(float(1).sub(door)));
       // elevators (metal < -1.5): weathered board siding with rain streaks, and the painted name band near the top of
       // the walls that face the track (lane 3: town names were painted there; we draw the band, not the letters)
       const elev = step(vMetal, -1.5).mul(step(abs(N0.y), 0.5));
