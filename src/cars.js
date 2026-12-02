@@ -12,7 +12,7 @@ import {
   reflect, attributeArray, storage, instanceIndex, positionLocal, positionGeometry, positionWorld,
   cameraPosition, normalGeometry, varying, Fn, exp, uv, attribute, If, Loop, int, dFdx, dFdy, fwidth, fract, sqrt, min,
 } from 'three/tsl';
-import { KITS, TRACTOR, DAYCAB, LONGHOOD, HOPPER, DOLLY, TANK, POT, LIGHT, RV } from './cars/kits.js';
+import { KITS, TRACTOR, DAYCAB, LONGHOOD, HOPPER, DOLLY, TANK, POT, GRAIN, LIGHT, RV } from './cars/kits.js';
 import { MAT } from './cars/mesh.js';
 import { shade } from './light.js';
 import { hash2 } from './noise.js';
@@ -27,10 +27,11 @@ const LANE = 1.85; // m, lane center from the centerline (3.7 m lanes)
 export const ARCH = {
   sedan: 0, crossover: 1, pickup: 2, minivan: 3, van: 4, tractor: 5, trailer: 6, hopper: 7, rv: 8, pup: 9,
   reefer: 10, daycab: 11, flatbed: 12, flatbedEmpty: 13, longhood: 14, longday: 15, dolly: 16,
-  tankLead: 17, tankPup: 18, tankSemi: 19, pot: 20,
+  tankLead: 17, tankPup: 18, tankSemi: 19, pot: 20, grain: 21,
 };
 const TOWED = new Set([ARCH.trailer, ARCH.hopper, ARCH.rv, ARCH.pup, ARCH.reefer, ARCH.flatbed, ARCH.flatbedEmpty, ARCH.dolly, ARCH.tankLead, ARCH.tankPup, ARCH.tankSemi, ARCH.pot]);
-const TRACTORS = { [ARCH.tractor]: TRACTOR, [ARCH.daycab]: DAYCAB, [ARCH.longhood]: LONGHOOD, [ARCH.longday]: LONGHOOD };
+// powered heavy units: tractors, and the straight grain truck (no fifth wheel; single steer wheels, the heavy sound)
+const TRACTORS = { [ARCH.tractor]: TRACTOR, [ARCH.daycab]: DAYCAB, [ARCH.longhood]: LONGHOOD, [ARCH.longday]: LONGHOOD, [ARCH.grain]: GRAIN };
 // per archetype: [length, width, height, truck wheel radius] in m (the shapes live in the kits)
 const PRESET = [
   [4.75, 1.82, 1.43, 0], // sedan
@@ -54,6 +55,7 @@ const PRESET = [
   [9.20, 2.58, 3.17, 0.527], // B-train tanker pup
   [13.40, 2.58, 3.17, 0.527], // semi tanker (9,500 gal)
   [16.15, 2.60, 4.11, 0.527], // livestock pot
+  [9.10, 2.59, 3.24, 0.527], // tandem straight grain truck
 ];
 // vehicle kinds: chains of bodies, weights from the July Highway 1 mix (05 section 2: light vehicles 0.62 by sales and
 // Saskatchewan's pickup share; trucks 0.38 by cars/13-prairie-heavies.md section 7.2, the Maranchuk 2016 Highway 1
@@ -66,7 +68,7 @@ const KINDS = [
   { w: 0.20, chain: [ARCH.pickup] },
   { w: 0.04, chain: [ARCH.minivan] },
   { w: 0.03, chain: [ARCH.van] },
-  { w: 0.105, chain: [ARCH.tractor, ARCH.trailer] },
+  { w: 0.102, chain: [ARCH.tractor, ARCH.trailer] },
   { w: 0.016, chain: [ARCH.tractor, ARCH.hopper, ARCH.pup] },
   { w: 0.03, chain: [ARCH.pickup, ARCH.rv] },
   { w: 0.053, chain: [ARCH.daycab, ARCH.trailer] },
@@ -87,6 +89,7 @@ const KINDS = [
   // livestock pots, 1.5 per 100 trucks, 40% behind long-hoods
   { w: 0.0023, chain: [ARCH.longhood, ARCH.pot] },
   { w: 0.0034, chain: [ARCH.tractor, ARCH.pot] },
+  { w: 0.0038, chain: [ARCH.grain] }, // straight grain truck, 1 per 100 in July (13 recommends 2, harvest-heavy)
 ];
 // chains hang from hitches: the next body's front is this tractor's fifth wheel less the trailer's kingpin distance
 // (08-truck-anatomy; replaces a fixed 0.9 m overlap that put the sleeper inside the trailer)
@@ -245,7 +248,8 @@ export function rideCam(p, t) {
 const GRID_KINDS = [
   { w: 0.6, chain: [ARCH.pickup], dust: 1 },
   { w: 0.14, chain: [ARCH.crossover], dust: 0.8 },
-  { w: 0.2, chain: [ARCH.tractor, ARCH.hopper], dust: 2.2 }, // AP-42 weight term: 2.1x empty to 3.7x loaded
+  { w: 0.15, chain: [ARCH.tractor, ARCH.hopper], dust: 2.2 }, // AP-42 weight term: 2.1x empty to 3.7x loaded
+  { w: 0.05, chain: [ARCH.grain], dust: 1.8 }, // the farm's own tandem grain truck
   { w: 0.06, chain: [ARCH.sedan], dust: 0.7 },
 ];
 const GSLOT = 240, GPRES = 0.25, GLANE = 2.2;

@@ -432,6 +432,62 @@ export function pot() {
   return B;
 }
 
+// Tandem straight grain truck (13 section 2; dealer listings, SNIPPET, the cab heights from the M2 106 and 365/367,
+// OPENED): a short-hood day cab (BBC 2.69, roof 2.86) and a 20 ft grain box 2.59 wide from d 2.95 to 9.05, floor 1.35
+// on the hoist subframe, rim 3.0 (66 in sides), a roll tarp, the hoist hump at the headboard, a three-piece end gate.
+// Steer axle 1.05, drive tandem 6.02 and 7.39 (1.37 m). The cab takes the paint; the box is galvanized.
+export const GRAIN = { L: 9.1, axles: [1.05, 6.02, 7.39], r: 0.527 };
+export function grainTruck() {
+  const B = new Builder(), L = GRAIN.L, Z = (d) => L / 2 - d, hw = 1.295, yf = 1.35, rim = 3.0, d0 = 2.95, d1 = 9.05;
+  // bumper, grille, the short sloped hood and its fenders over the steer wheels
+  box(B, [0, 0.7, Z(0.07)], [1.18, 0.15, 0.07], { b: 0.03, mat: MAT.chrome });
+  sheet(B, [[Z(0.1), 0.92], [Z(0.1), 1.5], [Z(0.3), 1.62, true], [Z(1.0), 1.7], [Z(1.38), 1.74], [Z(1.38), 0.92]], 0.6, { b: 0.06 });
+  box(B, [0, 1.2, Z(0.08)], [0.48, 0.26, 0.02], { b: 0.01, mat: MAT.trim });
+  for (let y = 1.0; y < 1.45; y += 0.07) box(B, [0, y, Z(0.06)], [0.46, 0.01, 0.01], { b: 0, mat: MAT.chrome });
+  for (const sx of [-1, 1]) {
+    sheet(B, [[Z(0.18), 1.08], [Z(0.25), 1.3, true], [Z(0.7), 1.4], [Z(1.7), 1.36], [Z(1.7), 1.12], [Z(1.62), 1.1]], 0.27, { b: 0.04, x0: sx * 0.86 });
+    lamp(B, [sx * 0.85, 1.22, Z(0.2) + 0.02], [0.12, 0.07, 0.03], LAMP.head, FWD, 0.02);
+    lamp(B, [sx * 1.08, 1.25, Z(0.3) + 0.02], [0.04, 0.03, 0.02], LAMP.amber, FWD, 0.005);
+  }
+  // day cab: windshield about 25 deg from vertical, side glass, mirrors on arms
+  sheet(B, [[Z(1.36), 1.06], [Z(1.36), 1.76], [Z(1.79), 2.8], [Z(1.88), 2.86, true], [Z(2.55), 2.86, true], [Z(2.69), 2.78], [Z(2.69), 1.06]], 1.1, { b: 0.08 });
+  for (const sx of [-1, 1]) panel(B, [[sx * 0.06, 1.86, Z(1.41) + 0.012], [sx * 0.98, 1.86, Z(1.41) + 0.012], [sx * 0.98, 2.68, Z(1.75) + 0.012], [sx * 0.06, 2.68, Z(1.75) + 0.012]], [0, 0.42, 0.91]);
+  for (const sx of [-1, 1]) {
+    box(B, [sx * 1.103, 2.27, Z(2.2)], [0.004, 0.38, 0.33], { b: 0, mat: MAT.glass });
+    box(B, [sx * 1.25, 2.3, Z(1.55)], [0.03, 0.2, 0.06], { b: 0.01, mat: MAT.trim });
+    box(B, [sx * 1.17, 2.12, Z(1.55)], [0.08, 0.015, 0.015], { b: 0, mat: MAT.chrome });
+  }
+  for (const x of [-0.2, 0, 0.2]) lamp(B, [x, 2.88, Z(1.95)], [0.04, 0.02, 0.03], LAMP.amber, FWD, 0.005);
+  // frame rails, fuel tank under the cab, the stack behind it
+  for (const sx of [-1, 1]) box(B, [sx * 0.45, 0.93, Z(4.75)], [0.05, 0.13, 4.25], { b: 0.01, mat: MAT.under });
+  box(B, [1.0, 0.72, Z(2.3)], [0.2, 0.25, 0.4], { b: 0.12, mat: MAT.alu });
+  lathe(B, [-0.95, 0, Z(2.78)], [[0.065, 1.1], [0.065, 3.25]], { axis: 'y', seg: 10, mat: MAT.chrome });
+  // the grain box on its hoist subframe: walls with posts, a top rail, the headboard and its tarp roll, the end gate
+  box(B, [0, 1.2, Z((d0 + d1) / 2)], [0.6, 0.14, (d1 - d0) / 2], { b: 0.01, mat: MAT.under });
+  box(B, [0, (yf + rim) / 2, Z((d0 + d1) / 2)], [hw, (rim - yf) / 2, (d1 - d0) / 2], { b: 0.03, mat: MAT.galv });
+  box(B, [0, rim + 0.04, Z((d0 + d1) / 2)], [hw - 0.06, 0.03, (d1 - d0) / 2 - 0.05], { b: 0.02, mat: MAT.tarp });
+  for (let d = d0 + 0.6; d < d1 - 0.3; d += 0.61) for (const sx of [-1, 1]) box(B, [sx * (hw + 0.012), (yf + rim) / 2, Z(d)], [0.012, (rim - yf) / 2, 0.035], { b: 0, mat: MAT.galv });
+  for (const sx of [-1, 1]) box(B, [sx * (hw + 0.015), rim - 0.05, Z((d0 + d1) / 2)], [0.015, 0.05, (d1 - d0) / 2], { b: 0, mat: MAT.galv });
+  box(B, [0, rim + 0.08, Z(d0 + 0.1)], [hw - 0.02, 0.15, 0.1], { b: 0.03, mat: MAT.galv });
+  lathe(B, [0, rim + 0.12, Z(d1 - 0.12)], [[0.07, -hw + 0.05], [0.07, hw - 0.05]], { axis: 'x', seg: 8, mat: MAT.tarp });
+  lathe(B, [0, yf, Z(d0 - 0.15)], [[0.1, 0], [0.1, 0.55], [0.05, 0.6]], { axis: 'y', seg: 10, mat: MAT.under });
+  box(B, [0, (yf + rim) / 2, Z(d1) - 0.03], [hw - 0.03, (rim - yf) / 2 - 0.03, 0.025], { b: 0.01, mat: MAT.galv });
+  for (const y of [yf + 0.55, yf + 1.1]) box(B, [0, y, Z(d1) - 0.056], [hw - 0.05, 0.012, 0.004], { b: 0, mat: MAT.under });
+  // fenders over the tandem, mud flaps, rear guard, tails, tape, the rear red ID and corner lamps on the gate top
+  for (const sx of [-1, 1]) {
+    box(B, [sx * 1.08, 1.15, Z(6.7)], [0.2, 0.02, 1.32], { b: 0, mat: MAT.under });
+    box(B, [sx * 0.95, 0.55, Z(8.0)], [0.3, 0.3, 0.01], { b: 0, mat: MAT.rubber });
+  }
+  box(B, [0, 0.55, Z(d1 - 0.1)], [hw - 0.15, 0.06, 0.06], { b: 0.01, mat: MAT.trim });
+  rearTape(B, hw, 0.55, Z(d1 - 0.1) - 0.064, rim - 0.2, Z(d1) - 0.06, hw - 0.15);
+  for (const x of [-0.95, 0.95]) lamp(B, [x, 1.1, Z(d1) - 0.03], [0.15, 0.07, 0.03], LAMP.tail, BACK);
+  for (const x of [-0.2, 0, 0.2, -hw + 0.08, hw - 0.08]) lamp(B, [x, rim - 0.08, Z(d1) - 0.06], [0.04, 0.025, 0.02], LAMP.red, BACK, 0.005);
+  for (const x of [-hw + 0.08, hw - 0.08]) lamp(B, [x, rim - 0.08, Z(d0) + 0.02], [0.04, 0.025, 0.02], LAMP.amber, FWD, 0.005);
+  for (const sx of [-1, 1]) for (const [d, k] of [[d0 + 0.3, LAMP.amber], [(d0 + d1) / 2, LAMP.amber], [d1 - 0.3, LAMP.red]])
+    lamp(B, [sx * (hw + 0.02), yf + 0.12, Z(d)], [0.012, 0.03, 0.05], k, [sx, 0, 0], 0.005);
+  return B;
+}
+
 // Travel trailer, bumper pull (05 RV row; rvshare / Camping World dimension guides, SNIPPET): 8.0 m coupler to
 // bumper, a 6.8 m (22 ft) box 2.44 m wide, roof 3.05 m plus the A/C, a rounded front cap with its window, a tandem
 // just behind the box center, the A-frame tongue with twin propane bottles. The door and awning are on the curb side
@@ -599,4 +655,4 @@ export function lightVehicle(sp) {
 // archetype -> generator (ARCH ids from cars.js); the kit covers only these, the old tube draws the rest
 export const KITS = { 0: () => lightVehicle(LIGHT[0]), 1: () => lightVehicle(LIGHT[1]), 2: () => lightVehicle(LIGHT[2]),
   3: () => lightVehicle(LIGHT[3]), 4: () => lightVehicle(LIGHT[4]), 5: () => tractor(), 6: () => van53(), 7: () => hopper(true), 8: () => rv(), 9: () => hopper(false),
-  10: () => van53({ reefer: true }), 11: () => tractor({ day: true }), 12: () => flatbed(), 13: () => flatbed({ load: false }), 14: () => longhood(), 15: () => longhood({ sleeper: false }), 16: () => dolly(), 17: () => tanker('lead'), 18: () => tanker('pup'), 19: () => tanker('semi'), 20: () => pot() };
+  10: () => van53({ reefer: true }), 11: () => tractor({ day: true }), 12: () => flatbed(), 13: () => flatbed({ load: false }), 14: () => longhood(), 15: () => longhood({ sleeper: false }), 16: () => dolly(), 17: () => tanker('lead'), 18: () => tanker('pup'), 19: () => tanker('semi'), 20: () => pot(), 21: () => grainTruck() };
