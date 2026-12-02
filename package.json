@@ -5,13 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "mcp": "node tools/fields-mcp.mjs"
   },
   "devDependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "pngjs": "^7.0.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "pngjs": "7.0.0",
     "vite": "8.4.1",
-    "zod": "^4.6.7"
+    "zod": "4.6.7"
   },
   "dependencies": {
     "lil-gui": "0.21.0",

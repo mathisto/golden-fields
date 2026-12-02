@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "fields": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["tools/fields-mcp.mjs"],
+      "env": { "FIELDS_URL": "http://localhost:5199" }
+    }
+  }
+}

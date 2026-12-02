@@ -12,8 +12,8 @@ npm run dev
 Then open <http://localhost:5199>. In the Claude desktop app, `preview_start` with the name `fields` (from
 `.claude/launch.json`) opens it in the built-in browser pane.
 
-Stack, pinned: three.js 0.187.0 (r187, `WebGPURenderer` + TSL), Vite 8.4.1, lil-gui 0.21.0, pngjs 7.0.0 (dev
-server only). `npm audit`: 0 vulnerabilities on 2026-12-01.
+Stack, pinned: three.js 0.187.0 (r187, `WebGPURenderer` + TSL), Vite 8.4.1, lil-gui 0.21.0; dev-only pngjs 7.0.0,
+`@modelcontextprotocol/sdk` 1.32.2 and zod 4.6.7 (the MCP tool). `npm audit`: 0 vulnerabilities on 2026-12-02.
 
 ## What is where
 
@@ -29,7 +29,27 @@ server only). `npm audit`: 0 vulnerabilities on 2026-12-01.
 | `src/shot.js` | Offscreen 32:9 capture through the same output transform as the canvas; upload to the dev server. |
 | `src/bridge.js` | `window.fields`, the agent's handle. |
 | `src/panel.js` | lil-gui panel. |
-| `vite.config.js` | Dev server plus `POST /__fields/shot` (writes `.scratch/shots/<name>.png` and `.json`) and `GET /__fields/diff`. |
+| `src/rpc.js` | Listens on Vite's websocket so tools outside the browser can call `window.fields`. Keep it tiny and rarely edited. |
+| `vite.config.js` | Dev server plus `POST /__fields/shot` (writes `.scratch/shots/<name>.png` and `.json`), `GET /__fields/diff`, and `POST /__fields/rpc` (forwards a call to one open page). |
+| `tools/fields-mcp.mjs` | The `fields` MCP server (stdio), registered in `.mcp.json`. |
+
+## The MCP tool: one call per measured shot
+
+`.mcp.json` registers a project MCP server, `fields`. Its `shot` tool renders in the open page and returns the
+metrics **and** the image in one tool result, so the agent loop is edit, then shot, with no separate `Read`.
+
+| Tool | What it does |
+| --- | --- |
+| `shot` | Options `name`, `golden`, `cam`, `set`, `t`, `size`, `box`, `image`. Writes the PNG + JSON, returns the summary metrics and a 1280-wide preview (the file keeps full size). About 370 ms at 2560x720. |
+| `metrics` | Same options, numbers only. About 55 ms. |
+| `diff` | Two shot names; returns changed pixels and the heatmap image. |
+| `call` | Any bridge method: `set`, `camera`, `time` (these change the live view), `status`, `photos`, `calibrate`, `determinism`, `help`. |
+
+It needs the dev server running and the page open in some browser. Calls go to one page: the focused one, else a
+visible one, else the newest (`GET /__fields/rpc` lists them). Shots use the page's live params unless `set`
+overrides them, so a golden shot reflects whatever is dialed in; pass `set` for a fixed baseline. A new Claude Code
+session asks once to approve the project's `.mcp.json`; the tools then appear as `mcp__fields__shot` and so on.
+`npm run mcp` runs the server by hand.
 
 ## The bridge
 
