@@ -76,10 +76,15 @@ LODs are not needed yet: at the long road view (`cam -14,-60 h6 yaw180`, 5120x14
 traffic and 29.7 without, both within the run-to-run spread. Revisit with a near pass of a Super B at full width, or
 if the vehicle count rises.
 
+Phase 5, night, done: kits record their lamps (`lamp()` in `src/cars/mesh.js`: heads, tails, the red ID and corner
+rows, amber front clearance lamps, amber and red side markers on vans, flatbeds and hoppers), and every record gets
+its own glow sprite; heads emit in the body shader too; red tape and straps are no longer lamps. Tape
+retroreflection toward the 12 nearest vehicles' headlights is in the shader but UNVERIFIED on screen: the lobe is
+about a degree wide, so only an eye beside a headlight sees it, and no harness view puts the camera there yet.
+
 Left, in order:
 1. Phase 4, lane 7 shading (SAA, glass interior, albedo fixes).
-2. Phase 5, night: marker-lamp constellation from lane 8 (trailer side markers, cab roof lamps already amber), tape
-   retroreflection toward the camera's own lights.
+2. A chase or driver camera to see the tape return (and the reason to have one).
 3. Minivan, cargo van and Super B from drawings (lane 11 section 8 lists the sources we could not open).
 4. Photo checks from `reference/drive/` (cab gap, mix, skirt share): blocked until the photos are on hopper.
 5. Tanker, livestock pot, long-hood conventional, straight grain truck (lane 5 section 2, "later").

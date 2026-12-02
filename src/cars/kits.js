@@ -1,7 +1,10 @@
 // Vehicle kits (overhaul, docs/research/cars/SYNTHESIS.md lead review v2): one generator per archetype, built once
 // at load into a shared mesh (cars.js draws each archetype as an indirect bucket). Dimensions are the research
 // numbers (05-fleet-silhouettes, 08-truck-anatomy); origin at the body's center on the ground, front at +z.
-import { Builder, MAT, box, sheet, lathe, panel, loft } from './mesh.js';
+import { Builder, MAT, LAMP, box, lamp, sheet, lathe, panel, loft } from './mesh.js';
+const FWD = [0, 0, 1], BACK = [0, 0, -1];
+// side markers (lane 8, Transport Canada): amber at the front and the middle, red at the rear, on the bottom rail
+const markers = (B, hw, y, zf, zr) => { for (const sx of [-1, 1]) for (const [z, k] of [[zf - 0.35, LAMP.amber], [(zf + zr) / 2, LAMP.amber], [zr + 0.35, LAMP.red]]) lamp(B, [sx * (hw + 0.02), y, z], [0.012, 0.03, 0.05], k, [sx, 0, 0], 0.005); };
 
 // 53 ft dry van (Utility/Great Dane class): 16.15 x 2.59 x 4.11 m, floor ~1.2 m, flat front with 0.12 m corners,
 // kingpin 0.91 m behind the nose, landing gear 2.67 m behind the pin, tandem centered 3.2 m from the rear (Canada's
@@ -21,10 +24,10 @@ export function van53({ skirts = true, reefer = false } = {}) {
   box(B, [0, (sill + top) / 2, zb - 0.01], [0.012, (top - sill) / 2 - 0.2, 0.03], { b: 0, mat: MAT.trim });
   for (const x of [-0.85, -0.25, 0.25, 0.85]) box(B, [x, (sill + top) / 2, zb - 0.04], [0.02, (top - sill) / 2 - 0.25, 0.02], { b: 0.005, mat: MAT.chrome });
   // lamps: tail clusters, the red ID triplet and corner clearance lamps up high, amber front corners
-  for (const x of [-0.95, 0.95]) box(B, [x, sill - 0.05, zb - 0.03], [0.17, 0.07, 0.03], { b: 0.01, mat: MAT.tail });
-  for (const x of [-0.2, 0, 0.2]) box(B, [x, top - 0.12, zb - 0.06], [0.04, 0.025, 0.02], { b: 0.005, mat: MAT.tail });
-  for (const x of [-hw + 0.08, hw - 0.08]) box(B, [x, top - 0.12, zb - 0.06], [0.04, 0.025, 0.02], { b: 0.005, mat: MAT.tail });
-  for (const x of [-hw + 0.1, hw - 0.1]) box(B, [x, top - 0.12, zf + 0.02], [0.04, 0.025, 0.02], { b: 0.005, mat: MAT.amber });
+  for (const x of [-0.95, 0.95]) lamp(B, [x, sill - 0.05, zb - 0.03], [0.17, 0.07, 0.03], LAMP.tail, BACK);
+  for (const x of [-0.2, 0, 0.2, -hw + 0.08, hw - 0.08]) lamp(B, [x, top - 0.12, zb - 0.06], [0.04, 0.025, 0.02], LAMP.red, BACK, 0.005);
+  for (const x of [-hw + 0.1, hw - 0.1]) lamp(B, [x, top - 0.12, zf + 0.02], [0.04, 0.025, 0.02], LAMP.amber, FWD, 0.005);
+  markers(B, hw, sill - 0.07, zf, zr);
   // ICC rear underride guard: a bar ~0.5 m up on two posts
   box(B, [0, 0.5, zr + 0.25], [hw - 0.15, 0.06, 0.06], { b: 0.01, mat: MAT.trim });
   for (const x of [-0.7, 0.7]) box(B, [x, 0.85, zr + 0.4], [0.05, 0.33, 0.05], { b: 0.01, mat: MAT.under });
@@ -56,7 +59,7 @@ export function van53({ skirts = true, reefer = false } = {}) {
   // conspicuity tape along the bottom rail: 0.3 m red and white
   for (const sx of [-1, 1]) for (let z = zr + 0.3, k = 0; z < zf - 0.3; z += 0.3, k++) {
     if (k % 7 === 6) continue; // gaps, as applied in practice
-    box(B, [sx * (hw + 0.015), sill - 0.05, z + 0.15], [0.004, 0.025, 0.145], { b: 0, mat: k % 2 ? MAT.tape : MAT.tail });
+    box(B, [sx * (hw + 0.015), sill - 0.05, z + 0.15], [0.004, 0.025, 0.145], { b: 0, mat: k % 2 ? MAT.tape : MAT.tapeRed });
   }
   return B;
 }
@@ -92,7 +95,7 @@ export function tractor({ day = false } = {}) {
   box(B, [0, 0.62, Z(0.16)], [1.2, 0.22, 0.16], { b: 0.05, mat: MAT.trim });
   box(B, [0, 1.22, Z(0.07)], [0.55, 0.3, 0.04], { b: 0.03, mat: MAT.chrome });
   box(B, [0, 1.22, Z(0.05)], [0.48, 0.24, 0.04], { b: 0.01, mat: MAT.under });
-  for (const sx of [-1, 1]) box(B, [sx * 0.8, 1.2, Z(0.16)], [0.2, 0.09, 0.08], { b: 0.03, mat: MAT.head });
+  for (const sx of [-1, 1]) lamp(B, [sx * 0.8, 1.2, Z(0.16)], [0.2, 0.09, 0.08], LAMP.head, FWD, 0.03);
   // front fenders: arches over the steer wheels
   const arch = [];
   for (let k = 0; k <= 10; k++) { const a = Math.PI * (0.95 - 0.9 * k / 10); arch.push([1.36 + Math.cos(a) * 0.62, 0.52 + Math.sin(a) * 0.62]); }
@@ -115,7 +118,7 @@ export function tractor({ day = false } = {}) {
   for (const sx of [-1, 1]) box(B, [sx * 0.43, 0.925, Z((1.4 + L) / 2)], [0.05, 0.135, (L - 1.4) / 2], { b: 0.01, mat: MAT.under });
   box(B, [0, 1.2, Z(T.fifth)], [0.7, 0.07, 0.45], { b: 0.02, mat: MAT.under });
   lathe(B, [-0.95, 0, Z(back + 0.21)], [[0.075, 1.1], [0.075, 3.9], [0.06, 4.0]], { axis: 'y', seg: 12, mat: MAT.chrome });
-  for (const x of [-0.6, -0.3, 0, 0.3, 0.6]) box(B, [x, 3.02, Z(2.03)], [0.035, 0.02, 0.03], { b: 0.005, mat: MAT.amber });
+  for (const x of [-0.6, -0.3, 0, 0.3, 0.6]) lamp(B, [x, 3.02, Z(2.03)], [0.035, 0.02, 0.03], LAMP.amber, FWD, 0.005);
   return B;
 }
 
@@ -138,12 +141,14 @@ export function flatbed({ load = true } = {}) {
   if (load) {
     for (const [c, l, h] of [[zf - 2.9, 2.5, 1.25], [0.2, 2.9, 1.1], [zr + 3.0, 2.5, 1.25]]) {
       box(B, [0, deck + h / 2, c], [1.18, h / 2, l], { b: 0.08, mat: MAT.tarp });
-      for (let z = c - l + 0.4; z < c + l; z += 0.9) box(B, [0, deck + h / 2, z], [1.2, h / 2 + 0.01, 0.025], { b: 0.01, mat: MAT.amber });
+      for (let z = c - l + 0.4; z < c + l; z += 0.9) box(B, [0, deck + h / 2, z], [1.2, h / 2 + 0.01, 0.025], { b: 0.01, mat: MAT.strap });
     }
   }
   // lamps, ICC bar, landing gear, tandem, mud flaps
-  for (const x of [-0.95, 0.95]) box(B, [x, deck - 0.12, zr - 0.02], [0.17, 0.06, 0.03], { b: 0.01, mat: MAT.tail });
-  for (const x of [-0.2, 0, 0.2]) box(B, [x, deck - 0.12, zr - 0.04], [0.04, 0.025, 0.02], { b: 0.005, mat: MAT.tail });
+  for (const x of [-0.95, 0.95]) lamp(B, [x, deck - 0.12, zr - 0.02], [0.17, 0.06, 0.03], LAMP.tail, BACK);
+  for (const x of [-0.2, 0, 0.2]) lamp(B, [x, deck - 0.12, zr - 0.04], [0.04, 0.025, 0.02], LAMP.red, BACK, 0.005);
+  for (const x of [-hw + 0.08, hw - 0.08]) lamp(B, [x, deck - 0.12, zf + 0.02], [0.04, 0.025, 0.02], LAMP.amber, FWD, 0.005);
+  markers(B, hw, deck - 0.1, zf, zr);
   box(B, [0, 0.5, zr + 0.25], [hw - 0.15, 0.06, 0.06], { b: 0.01, mat: MAT.trim });
   for (const x of [-0.7, 0.7]) box(B, [x, 0.9, zr + 0.4], [0.05, 0.36, 0.05], { b: 0.01, mat: MAT.under });
   const zl = zf - 0.91 - 2.67, za = zr + 3.2;
@@ -155,7 +160,7 @@ export function flatbed({ load = true } = {}) {
   for (const x of [-0.95, 0.95]) box(B, [x, 0.62, za - 1.45], [0.3, 0.3, 0.01], { b: 0, mat: MAT.rubber });
   for (const sx of [-1, 1]) for (let z = zr + 0.3, k = 0; z < zf - 0.3; z += 0.3, k++) {
     if (k % 7 === 6) continue;
-    box(B, [sx * (hw + 0.015), deck - 0.15, z + 0.15], [0.004, 0.025, 0.145], { b: 0, mat: k % 2 ? MAT.tape : MAT.tail });
+    box(B, [sx * (hw + 0.015), deck - 0.15, z + 0.15], [0.004, 0.025, 0.145], { b: 0, mat: k % 2 ? MAT.tape : MAT.tapeRed });
   }
   return B;
 }
@@ -196,9 +201,13 @@ export function hopper(lead = true) {
     box(B, [0, 1.36, Z(HOPPER.fifth)], [0.7, 0.05, 0.4], { b: 0.02, mat: MAT.under });
   } else {
     box(B, [0, 0.5, Z(L - 0.2)], [hw - 0.15, 0.06, 0.06], { b: 0.01, mat: MAT.trim });
-    for (const x of [-0.95, 0.95]) box(B, [x, 1.4, Z(L) - 0.03], [0.17, 0.07, 0.03], { b: 0.01, mat: MAT.tail });
-    for (const x of [-0.2, 0, 0.2]) box(B, [x, 3.25, Z(L) - 0.06], [0.04, 0.025, 0.02], { b: 0.005, mat: MAT.tail });
+    for (const x of [-0.95, 0.95]) lamp(B, [x, 1.4, Z(L) - 0.03], [0.17, 0.07, 0.03], LAMP.tail, BACK);
+    for (const x of [-0.2, 0, 0.2, -hw + 0.08, hw - 0.08]) lamp(B, [x, 3.25, Z(L) - 0.06], [0.04, 0.025, 0.02], LAMP.red, BACK, 0.005);
   }
+  // corner clearance lamps up front on the lead; side markers on the bottom rail (the pup's rear ones red)
+  if (lead) for (const x of [-hw + 0.08, hw - 0.08]) lamp(B, [x, 3.25, Z(0) + 0.02], [0.04, 0.025, 0.02], LAMP.amber, FWD, 0.005);
+  for (const sx of [-1, 1]) for (const [d, k] of lead ? [[0.35, LAMP.amber], [body / 2, LAMP.amber]] : [[body / 2, LAMP.amber], [body - 0.35, LAMP.red]])
+    lamp(B, [sx * (hw + 0.03), 1.3, Z(d)], [0.012, 0.03, 0.05], k, [sx, 0, 0], 0.005);
   return B;
 }
 
@@ -235,8 +244,8 @@ export function rv() {
   for (const sx of [-1, 1]) box(B, [sx * 0.85, yb - 0.08, Z((d0 + L) / 2)], [0.04, 0.08, (L - d0) / 2 - 0.05], { b: 0.01, mat: MAT.under });
   box(B, [0, yb + 0.02, Z((d0 + L) / 2)], [hw - 0.05, 0.03, (L - d0) / 2 - 0.05], { b: 0.01, mat: MAT.under });
   box(B, [0, yb - 0.05, Z(L) + 0.06], [hw - 0.05, 0.05, 0.05], { b: 0.01, mat: MAT.alu });
-  for (const sx of [-1, 1]) box(B, [sx * (hw - 0.2), 0.8, Z(L) - 0.01], [0.13, 0.06, 0.02], { b: 0.01, mat: MAT.tail });
-  for (const sx of [-1, 1]) box(B, [sx * (hw + 0.01), 0.95, Z((a0 + a1) / 2)], [0.012, 0.03, 0.03], { b: 0, mat: MAT.amber });
+  for (const sx of [-1, 1]) lamp(B, [sx * (hw - 0.2), 0.8, Z(L) - 0.01], [0.13, 0.06, 0.02], LAMP.tail, BACK);
+  for (const sx of [-1, 1]) lamp(B, [sx * (hw + 0.01), 0.95, Z((a0 + a1) / 2)], [0.012, 0.03, 0.03], LAMP.amber, [sx, 0, 0], 0);
   // tongue: two rails converging on the coupler, the jack, two propane bottles and their cover, safety chains
   for (const sx of [-1, 1]) for (let i = 0; i < 6; i++) { const t = (i + 0.5) / 6; box(B, [sx * 0.55 * t, 0.5, Z(0.1 + (d0 - 0.1) * t)], [0.045, 0.06, (d0 - 0.1) / 12 + 0.02], { b: 0.01, mat: MAT.under }); }
   box(B, [0, 0.5, Z(0.1)], [0.06, 0.06, 0.12], { b: 0.02, mat: MAT.under });
@@ -325,8 +334,8 @@ export function lightVehicle(sp) {
   // lamps, grille, mirrors
   const w0 = lin(sp.w, 0.1), yh = lin(sp.ybl, 0.1) - 0.1, wL = lin(sp.w, L - 0.1), yt = lin(sp.ybl, L - 0.1) - 0.08;
   for (const sx of [-1, 1]) {
-    box(B, [sx * (w0 - 0.2), yh, Z(0.07)], [0.17, 0.05, 0.06], { b: 0.02, mat: MAT.head });
-    box(B, [sx * (wL - 0.14), yt, Z(L - 0.05)], [0.15, 0.06, 0.05], { b: 0.02, mat: MAT.tail });
+    lamp(B, [sx * (w0 - 0.2), yh, Z(0.07)], [0.17, 0.05, 0.06], LAMP.head, FWD, 0.02);
+    lamp(B, [sx * (wL - 0.14), yt, Z(L - 0.05)], [0.15, 0.06, 0.05], LAMP.tail, BACK, 0.02);
     const dm = sp.side[0][0] + 0.05, wm = lin(sp.w, dm);
     box(B, [sx * (wm + 0.09), lin(sp.ybl, dm) + 0.08, Z(dm)], [0.09, 0.06, 0.05], { b: 0.02, mat: MAT.paint });
   }

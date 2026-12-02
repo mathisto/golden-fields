@@ -10,10 +10,13 @@ import { ShapeUtils, Vector2 } from 'three/webgpu';
 export const MAT = {
   paint: 0, glass: 1, trim: 2, rubber: 3, chrome: 4, alu: 5, tail: 6, head: 7, panel: 8, under: 9, galv: 10,
   tape: 11, amber: 12, tarp: 13, deck: 14, // deck: rough, in the record color (a flatbed's oak)
+  tapeRed: 15, strap: 16, // red conspicuity tape and cargo straps: colored, not lamps
 };
+// lamp kinds (lane 8 night constellation): white heads, red tails, small red and amber markers
+export const LAMP = { head: 0, tail: 1, red: 2, amber: 3 };
 
 export class Builder {
-  constructor() { this.pos = []; this.nrm = []; this.mat = []; this.idx = []; }
+  constructor() { this.pos = []; this.nrm = []; this.mat = []; this.idx = []; this.lamps = []; }
   get n() { return this.pos.length / 3; }
   v(p, n, m) { this.pos.push(p[0], p[1], p[2]); this.nrm.push(n[0], n[1], n[2]); this.mat.push(m); return this.n - 1; }
   // a triangle, flipped if its winding disagrees with the summed vertex normals
@@ -37,6 +40,13 @@ export class Builder {
     }
     return this;
   }
+}
+
+// a lamp: its lens as a box (center c, half sizes h) facing f (a local axis), and a glow record at the lens face
+// (cars.js draws one camera-facing sprite per record): [x, y, z, kind, fx, fy, fz]
+export function lamp(B, c, h, kind, f, b = 0.01) {
+  box(B, c, h, { b, mat: kind === LAMP.head ? MAT.head : kind === LAMP.amber ? MAT.amber : MAT.tail });
+  B.lamps.push([c[0] + f[0] * h[0], c[1] + f[1] * h[1], c[2] + f[2] * h[2], kind, ...f]);
 }
 
 // a chamfered box: center c, half sizes h, chamfer b (clamped to the smallest half size)

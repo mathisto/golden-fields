@@ -10,7 +10,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, sin, cos, mix, max, abs, pow, smoothstep, select, step, normalize, cross, dot, length,
   reflect, attributeArray, storage, instanceIndex, positionLocal, positionGeometry, positionWorld,
-  cameraPosition, normalGeometry, varying, Fn, exp, uv, attribute,
+  cameraPosition, normalGeometry, varying, Fn, exp, uv, attribute, If, Loop, int,
 } from 'three/tsl';
 import { KITS, TRACTOR, DAYCAB, HOPPER, LIGHT, RV } from './cars/kits.js';
 import { MAT } from './cars/mesh.js';
@@ -30,22 +30,22 @@ export const ARCH = {
 };
 const TOWED = new Set([ARCH.trailer, ARCH.hopper, ARCH.rv, ARCH.pup, ARCH.reefer, ARCH.flatbed, ARCH.flatbedEmpty]);
 const TRACTORS = { [ARCH.tractor]: TRACTOR, [ARCH.daycab]: DAYCAB };
-// per archetype: [length, width, height, lamp height, truck wheel radius] in m (the shapes live in the kits)
+// per archetype: [length, width, height, truck wheel radius] in m (the shapes live in the kits)
 const PRESET = [
-  [4.75, 1.82, 1.43, 0.75, 0], // sedan
-  [4.60, 1.86, 1.68, 0.85, 0], // crossover
-  [5.89, 2.03, 1.91, 1.0, 0], // pickup
-  [5.19, 1.99, 1.77, 0.85, 0], // minivan
-  [6.70, 2.07, 2.80, 0.95, 0], // cargo van
-  [8.60, 2.44, 4.05, 1.0, 0.52], // tractor (sleeper)
-  [16.15, 2.60, 4.11, 1.1, 0.50], // 53 ft van
-  [8.60, 2.59, 3.66, 1.4, 0.50], // Super B lead hopper
-  [8.00, 2.44, 3.20, 0.8, 0], // travel trailer
-  [9.20, 2.59, 3.66, 1.4, 0.50], // Super B pup hopper
-  [16.15, 2.60, 4.11, 1.1, 0.50], // 53 ft reefer
-  [7.30, 2.44, 3.08, 1.0, 0.52], // day cab tractor
-  [16.15, 2.60, 2.9, 1.3, 0.50], // 53 ft flatbed, loaded
-  [16.15, 2.60, 2.9, 1.3, 0.50], // 53 ft flatbed, empty
+  [4.75, 1.82, 1.43, 0], // sedan
+  [4.60, 1.86, 1.68, 0], // crossover
+  [5.89, 2.03, 1.91, 0], // pickup
+  [5.19, 1.99, 1.77, 0], // minivan
+  [6.70, 2.07, 2.80, 0], // cargo van
+  [8.60, 2.44, 4.05, 0.52], // tractor (sleeper)
+  [16.15, 2.60, 4.11, 0.50], // 53 ft van
+  [8.60, 2.59, 3.66, 0.50], // Super B lead hopper
+  [8.00, 2.44, 3.20, 0], // travel trailer
+  [9.20, 2.59, 3.66, 0.50], // Super B pup hopper
+  [16.15, 2.60, 4.11, 0.50], // 53 ft reefer
+  [7.30, 2.44, 3.08, 0.52], // day cab tractor
+  [16.15, 2.60, 2.9, 0.50], // 53 ft flatbed, loaded
+  [16.15, 2.60, 2.9, 0.50], // 53 ft flatbed, empty
 ];
 // vehicle kinds: chains of bodies, weights from the July Highway 1 mix (05 section 2: light vehicles 0.62 by sales and
 // Saskatchewan's pickup share; trucks 0.38 by lane 1's class shares, the unbuilt tanker, livestock and straight
@@ -76,10 +76,10 @@ function nextFront(a, next, Lb, sz = 1) {
 // axle positions, m back from the body's front, and the wheel radius
 function axlesOf(a, Lb, sz) {
   const P = PRESET[a];
-  if (TRACTORS[a]) return [TRACTORS[a].axles.map((d) => d * sz), P[4] * sz];
-  if (a === ARCH.trailer || a === ARCH.reefer || a === ARCH.flatbed || a === ARCH.flatbedEmpty) return [[Lb - 3.82, Lb - 2.58], P[4]];
-  if (a === ARCH.hopper) return [HOPPER.leadAxles, P[4]];
-  if (a === ARCH.pup) return [HOPPER.pupAxles, P[4]];
+  if (TRACTORS[a]) return [TRACTORS[a].axles.map((d) => d * sz), P[3] * sz];
+  if (a === ARCH.trailer || a === ARCH.reefer || a === ARCH.flatbed || a === ARCH.flatbedEmpty) return [[Lb - 3.82, Lb - 2.58], P[3]];
+  if (a === ARCH.hopper) return [HOPPER.leadAxles, P[3]];
+  if (a === ARCH.pup) return [HOPPER.pupAxles, P[3]];
   if (a === ARCH.rv) return [RV.axles, RV.r];
   return [LIGHT[a].axles.map((d) => d * sz), LIGHT[a].r * sz];
 }
@@ -257,7 +257,7 @@ export function createCars(u) {
   const group = new THREE.Group();
   const b0 = attributeArray(MAXB, 'vec4'), b1 = attributeArray(MAXB, 'vec4'), b2 = attributeArray(MAXB, 'vec4');
   const w0 = attributeArray(MAXW, 'vec4'), w1 = attributeArray(MAXW, 'vec4');
-  const pre = attributeArray(PRESET.length, 'vec4'); // L, W, H, lamp height
+  const pre = attributeArray(PRESET.length, 'vec4'); // L, W, H, truck wheel radius
   { const a = pre.value.array; PRESET.forEach((q, i) => { for (let k = 0; k < 4; k++) a[i * 4 + k] = q[k]; }); }
   const rd = (attr, n) => storage(attr.value, 'vec4', n).toReadOnly();
   const B0 = rd(b0, MAXB), B1 = rd(b1, MAXB), B2 = rd(b2, MAXB), W0 = rd(w0, MAXW), W1 = rd(w1, MAXW);
@@ -270,7 +270,7 @@ export function createCars(u) {
 
   // ---------- part-kit bodies (overhaul lead review v2): every kit archetype in one mesh, one indirect draw per
   // archetype bucket; records copied per bucket from the body records each frame ----------
-  const kitArch = Object.keys(KITS).map(Number), kitRange = {};
+  const kitArch = Object.keys(KITS).map(Number), kitRange = {}, kitLamps = {};
   const kg = new THREE.BufferGeometry();
   {
     const P = [], N = [], M = [], I = [];
@@ -281,6 +281,7 @@ export function createCars(u) {
       for (const x of B.mat) M.push(x);
       for (const i of B.idx) I.push(i + base);
       kitRange[a] = [first, B.idx.length];
+      kitLamps[a] = B.lamps;
     }
     kg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
     kg.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
@@ -311,6 +312,7 @@ export function createCars(u) {
         [MAT.tail, vec3(0.25, 0.02, 0.02), 0.05, 0.05], [MAT.head, vec3(0.35), 0.05, 0.03], [MAT.under, vec3(0.025), 0.02, 0.7],
         [MAT.galv, vec3(0.12), 0.35, 0.4], [MAT.tape, vec3(0.7), 0.04, 0.1], [MAT.amber, vec3(0.55, 0.25, 0.02), 0.05, 0.05],
         [MAT.tarp, vec3(0.09, 0.09, 0.085), 0.03, 0.55], [MAT.deck, vPaint, 0.03, 0.7],
+        [MAT.tapeRed, vec3(0.45, 0.03, 0.03), 0.04, 0.1], [MAT.strap, vec3(0.55, 0.42, 0.06), 0.02, 0.6],
       ]) { const c = is(k); alb = select(c, a, alb); f0 = select(c, float(f), f0); rough = select(c, float(r), rough); }
       // prairie dust on the lower body; it also dulls the gloss
       const dust = smoothstep(1.0, 0.15, vH).mul(vDirt);
@@ -327,10 +329,24 @@ export function createCars(u) {
       const lobe = pow(max(dot(R, u.sunDir), 0), mix(float(600), float(6), rough)).mul(mix(float(40), float(0.4), rough));
       const spec = F.mul(env.add(u.sunTint.mul(u.sunGain).mul(lobe)));
       const c = shade(u, alb.mul(float(1).sub(F)), N, p, { spec, hemi: 1 });
-      // lamps: unlit lenses by day, lit at dusk (tails, the red ID row, amber markers)
-      const on = mix(float(0.15), float(2.4), u.lightsOn);
-      return c.add(vec3(1, 0.06, 0.02).mul(on).mul(select(is(MAT.tail), float(1), float(0))))
-        .add(vec3(1, 0.5, 0.05).mul(on).mul(select(is(MAT.amber), float(1), float(0))));
+      // lamps: unlit lenses by day (heads as running lights), lit at dusk (heads, tails, the red rows, amber markers)
+      const on = mix(float(0.15), float(2.4), u.lightsOn), one = (k) => select(is(k), float(1), float(0));
+      const lit = vec3(1, 0.06, 0.02).mul(one(MAT.tail)).add(vec3(1, 0.5, 0.05).mul(one(MAT.amber))).mul(on)
+        .add(vec3(1, 0.95, 0.85).mul(one(MAT.head)).mul(mix(float(0.3), float(3), u.lightsOn)));
+      // conspicuity tape is retroreflective (lane 8): it returns a headlight's beam toward the lamp, in a cone of a
+      // degree or so (Class 2 tape is specified at 0.2 and 0.5 degree observation angles), so it flares only for an
+      // eye near the light. The lamps are the 12 nearest vehicles' (nightpool.js); none by day, so the loop never runs
+      const retro = vec3(0).toVar(), tape = is(MAT.tape).or(is(MAT.tapeRed));
+      If(tape.and(u.carN.greaterThan(0.5)), () => {
+        Loop({ start: int(0), end: int(u.carN), type: 'int' }, ({ i }) => {
+          const A = u.carA.element(i), Bf = u.carB.element(i);
+          const d = A.xyz.add(vec3(0, 0.75, 0)).sub(p), r = length(d), Ld = d.div(r);
+          const beam = smoothstep(0.9, 0.98, dot(vec3(Bf.x, 0, Bf.y), Ld.negate())); // inside the low beam
+          const obs = pow(max(dot(Ld, V), 0), 4000); // ~1 degree half width
+          retro.addAssign(vec3(A.w.mul(beam).mul(obs).mul(max(dot(N, Ld), 0)).mul(6000).div(max(r.mul(r), 25))));
+        });
+      });
+      return c.add(lit).add(retro.mul(alb.mul(1.4)));
     })();
   }
   const kitBodies = new THREE.Mesh(kg, kitMat);
@@ -383,41 +399,45 @@ export function createCars(u) {
   shadows.name = 'car-shadows';
   shadows.renderOrder = 1;
 
-  // ---------- lamp glows (cars research 04, 2.8): at dusk distant traffic reads as pairs of lights ----------
-  // four camera-facing sprites per body (two heads, two tails), additive, at least ~2 px wide so a lamp never
-  // vanishes between pixels; only the side facing the camera glows; haze dims them with distance
+  // ---------- lamp glows (cars research 04, 2.8; lane 8 night constellation): one camera-facing additive sprite per
+  // kit lamp record (heads, tails, the red ID and clearance rows, amber and red side markers), LS slots per body;
+  // at least ~2 px wide so a lamp never vanishes between pixels; a lamp glows only toward the side it faces (markers
+  // over a wide angle); haze dims them with distance ----------
+  const lampRec = [], lampRange = new Float32Array(PRESET.length * 4);
+  for (const a of kitArch) { lampRange[a * 4] = lampRec.length; lampRange[a * 4 + 1] = kitLamps[a].length; lampRec.push(...kitLamps[a]); }
+  const LS = Math.max(...kitArch.map((a) => kitLamps[a].length));
+  const lt0 = attributeArray(lampRec.length, 'vec4'), lt1 = attributeArray(lampRec.length, 'vec4'), lr = attributeArray(PRESET.length, 'vec4');
+  lampRec.forEach((q, i) => { lt0.value.array.set(q.slice(0, 4), i * 4); lt1.value.array.set(q.slice(4, 7), i * 4); });
+  lr.value.array.set(lampRange);
+  const LT0 = rd(lt0, lampRec.length), LT1 = rd(lt1, lampRec.length), LR = rd(lr, PRESET.length);
   const gMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   {
-    const bi = instanceIndex.div(uint(4)), k = instanceIndex.mod(uint(4));
-    const g0 = B0.element(bi), g1 = B1.element(bi);
-    const ga = uint(g1.x);
-    const gA = PRE.element(ga);
-    const gsc = g1.y;
-    const gL = gA.x.mul(gsc), gW = gA.y.mul(gsc);
-    const flags = uint(g1.z);
-    const isTail = k.greaterThanEqual(uint(2));
-    const has = select(isTail, flags.bitAnd(uint(2)).equal(uint(2)), flags.bitAnd(uint(1)).equal(uint(1)));
-    const side = select(k.mod(uint(2)).equal(uint(0)), float(-1), float(1));
-    const gyaw = g0.w;
-    const gf = vec3(sin(gyaw), 0, cos(gyaw)), grt = vec3(gf.z.negate(), 0, gf.x);
-    const ctr = g0.xyz.add(gf.mul(select(isTail, gL.mul(-0.5).sub(0.02), gL.mul(0.5).add(0.02))))
-      .add(grt.mul(side.mul(gW).mul(0.4))).add(vec3(0, gA.w.mul(gsc), 0));
-    const toCam = cameraPosition.sub(ctr);
-    const dist = length(toCam);
-    const vdir = toCam.div(dist);
-    const facing = smoothstep(0.05, 0.5, dot(select(isTail, gf.negate(), gf), vdir));
-    const size = max(float(0.4), dist.mul(0.0045)).mul(mix(float(0.5), float(1), u.lightsOn));
+    const bi = instanceIndex.div(uint(LS)), k = instanceIndex.mod(uint(LS));
+    const g0 = B0.element(bi), g1 = B1.element(bi), rg = LR.element(uint(g1.x)), gsc = g1.y;
+    const has = float(k).lessThan(rg.y);
+    const li = uint(rg.x).add(k).min(uint(lampRec.length - 1));
+    const l0 = LT0.element(li), l1 = LT1.element(li), kind = l0.w;
+    const gf = vec3(sin(g0.w), 0, cos(g0.w)), gr = vec3(gf.z, 0, gf.x.negate()); // the kit basis
+    const fw = gr.mul(l1.x).add(vec3(0, l1.y, 0)).add(gf.mul(l1.z));
+    const lens = g0.xyz.add(gr.mul(l0.x.mul(gsc))).add(vec3(0, l0.y.mul(gsc), 0)).add(gf.mul(l0.z.mul(gsc)));
+    const toCam = cameraPosition.sub(lens), dist = length(toCam), vdir = toCam.div(dist);
+    const mark = kind.greaterThan(1.5);
+    const facing = select(mark, smoothstep(-0.25, 0.35, dot(fw, vdir)), smoothstep(0.05, 0.5, dot(fw, vdir)));
+    const size = max(select(mark, float(0.15), float(0.4)), dist.mul(select(mark, float(0.003), float(0.0045)))).mul(mix(float(0.5), float(1), u.lightsOn));
+    // pulled toward the camera by half its size so the body it sits on does not cut the sprite
+    const ctr = lens.add(vdir.mul(size.mul(0.5).add(0.03)));
     const bx = normalize(cross(vec3(0, 1, 0), vdir)), by = normalize(cross(vdir, bx));
     const q = positionGeometry; // plane template [-0.5, 0.5]^2 in x, y
     gMat.positionNode = select(has, ctr.add(bx.mul(q.x.mul(size))).add(by.mul(q.y.mul(size))), vec3(0, -10000, 0));
-    const vQ = uv().sub(0.5), vI = varying(facing), vTail = varying(select(isTail, float(1), float(0)));
-    const vT = varying(u.atmo.aerial(ctr, cameraPosition).T);
+    // by day only the running lights show, faintly; at dusk everything comes up, markers dimmer than tails
+    const red = vec3(1, 0.07, 0.03);
+    const col = select(kind.lessThan(0.5), vec3(1, 0.93, 0.8).mul(mix(float(0.12), float(1.4), u.lightsOn)),
+      select(kind.lessThan(1.5), red.mul(1.2), select(kind.lessThan(2.5), red.mul(0.7), vec3(1, 0.5, 0.08).mul(0.7))).mul(u.lightsOn));
+    const vQ = uv().sub(0.5), vC = varying(col.mul(facing)), vT = varying(u.atmo.aerial(lens, cameraPosition).T);
     gMat.colorNode = Fn(() => {
       const r2 = dot(vQ, vQ).mul(4);
       const glow = exp(r2.mul(-3)).mul(0.35).add(exp(r2.mul(-14)).mul(0.9)).add(exp(r2.mul(-60)).mul(2));
-      // by day only the running lights show, faintly; at dusk heads and tails come up
-      const I = mix(vec3(1, 0.93, 0.8).mul(mix(float(0.12), float(1.4), u.lightsOn)), vec3(1, 0.07, 0.03).mul(u.lightsOn.mul(1.2)), vTail);
-      return I.mul(glow).mul(vI).mul(vT);
+      return vC.mul(glow).mul(vT);
     })();
   }
   const sprite = new THREE.PlaneGeometry(1, 1);
@@ -477,7 +497,7 @@ export function createCars(u) {
         const yaw = Math.atan2(slope * dir, dir);
         const y = groundYcpu(p, x, zc);
         A0[nb * 4] = x; A0[nb * 4 + 1] = y; A0[nb * 4 + 2] = zc; A0[nb * 4 + 3] = yaw;
-        A1[nb * 4] = a; A1[nb * 4 + 1] = sz; A1[nb * 4 + 2] = (ci === 0 ? 1 : 0) + (ci === chain.length - 1 ? 2 : 0); A1[nb * 4 + 3] = 0;
+        A1[nb * 4] = a; A1[nb * 4 + 1] = sz; A1[nb * 4 + 2] = 0; A1[nb * 4 + 3] = 0;
         if (ci === 0) heads.push([x + Math.sin(yaw) * Lb / 2, y, zc + Math.cos(yaw) * Lb / 2, Math.sin(yaw), Math.cos(yaw)]);
         const col = a === ARCH.trailer ? TRAILER_PAINT[Math.floor(pr(20) * TRAILER_PAINT.length)]
           : a === ARCH.hopper || a === ARCH.pup ? [0.62, 0.63, 0.62] : a === ARCH.rv || a === ARCH.reefer ? [0.86, 0.85, 0.82]
@@ -507,7 +527,7 @@ export function createCars(u) {
         const x = v.x - fx * (back + Lb / 2), z = v.z - fz * (back + Lb / 2);
         const y = groundYcpu(p, x, z);
         A0[nb * 4] = x; A0[nb * 4 + 1] = y; A0[nb * 4 + 2] = z; A0[nb * 4 + 3] = yaw;
-        A1[nb * 4] = a; A1[nb * 4 + 1] = sz; A1[nb * 4 + 2] = (ci === 0 ? 1 : 0) + (ci === chain.length - 1 ? 2 : 0); A1[nb * 4 + 3] = 0;
+        A1[nb * 4] = a; A1[nb * 4 + 1] = sz; A1[nb * 4 + 2] = 0; A1[nb * 4 + 3] = 0;
         if (ci === 0) heads.push([x + fx * Lb / 2, y, z + fz * Lb / 2, fx, fz]);
         const col = a === ARCH.hopper ? [0.5, 0.42, 0.3] : pc;
         A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = dirt;
@@ -548,7 +568,7 @@ export function createCars(u) {
     stats.kit = nk;
     for (const a of [b0, b1, b2, w0, w1]) a.value.needsUpdate = true;
     shadows.count = nb;
-    glows.count = nb * 4;
+    glows.count = nb * LS;
     wheels.count = nw;
     stats.vehicles = list.length; stats.bodies = nb; stats.wheels = nw;
   }
