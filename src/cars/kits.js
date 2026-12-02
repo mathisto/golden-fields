@@ -488,6 +488,92 @@ export function grainTruck() {
   return B;
 }
 
+// Dumps (research/cars/14-prairie-dumps.md). End dump semi, tandem 8.15 m or tridem 10.36 m (sections 3.1-3.4,
+// lengths SNIPPET, heights DERIVED): an aluminum tub 2.59 wide, floor 1.47, rim 2.78, on 17 in beams (0.93-1.37), a
+// black roll tarp on 0.46 m hoops, the swing gate standing 0.2 m over the rim, the hoist housing at the nose; kingpin
+// 0.41. d is meters back from the nose.
+export const ENDDUMP = { tandem: { L: 8.15, axles: [6.25, 7.49] }, tridem: { L: 10.36, axles: [6.65, 8.17, 9.70] }, pin: 0.41 };
+export function endDump(kind = 'tandem') {
+  const T = ENDDUMP[kind], B = new Builder(), L = T.L, Z = (d) => L / 2 - d, hw = 1.295, yf = 1.47, rim = 2.78, dg = L - 0.16;
+  sheet(B, [[Z(0), yf], [Z(0), rim - 0.05], [Z(0.15), rim, true], [Z(dg), rim], [Z(dg), yf]], hw, { b: 0.08, mat: MAT.panel });
+  for (const sx of [-1, 1]) box(B, [sx * (hw + 0.01), rim - 0.04, Z(dg / 2)], [0.015, 0.05, dg / 2 - 0.1], { b: 0.005, mat: MAT.alu });
+  // the tarp on its hoops, sloped to the rim at both ends
+  sheet(B, [[Z(0.3), rim], [Z(0.8), rim + 0.46, true], [Z(dg - 0.5), rim + 0.46, true], [Z(dg - 0.1), rim]], hw - 0.08, { b: 0.06, mat: MAT.tarp });
+  // the gate, 0.2 m over the rim, leaning back 6 degrees, its hooks
+  sheet(B, [[Z(dg), yf], [Z(dg), rim + 0.2], [Z(L), rim + 0.2], [Z(L - 0.02), yf]], hw, { b: 0.03, mat: MAT.panel });
+  for (const sx of [-1, 1]) box(B, [sx * (hw + 0.02), rim - 0.3, Z(dg - 0.05)], [0.02, 0.12, 0.05], { b: 0, mat: MAT.under });
+  // beams, the gooseneck, the hoist housing, landing gear
+  for (const sx of [-1, 1]) box(B, [sx * 0.5, 1.15, Z(L / 2)], [0.05, 0.22, L / 2 - 0.1], { b: 0.01, mat: MAT.alu });
+  box(B, [0, 1.35, Z(0.6)], [0.8, 0.12, 0.6], { b: 0.02, mat: MAT.under });
+  box(B, [0, 1.2, Z(0.9)], [0.3, 0.26, 0.33], { b: 0.04, mat: MAT.under });
+  for (const sx of [-1, 1]) {
+    box(B, [sx * 0.85, 0.65, Z(1.85)], [0.07, 0.4, 0.07], { b: 0.01, mat: MAT.galv });
+    box(B, [sx * 0.85, 0.27, Z(1.85)], [0.14, 0.03, 0.14], { b: 0.01, mat: MAT.under });
+  }
+  // ladder up the front wall
+  for (const x of [-0.95, -0.65]) box(B, [x, (yf + rim) / 2, Z(0) + 0.03], [0.02, (rim - yf) / 2, 0.02], { b: 0, mat: MAT.alu });
+  for (let y = yf + 0.2; y < rim; y += 0.3) box(B, [-0.8, y, Z(0) + 0.03], [0.15, 0.012, 0.012], { b: 0, mat: MAT.alu });
+  // poly fenders over the axle group, flaps behind, the impact guard and tape, lamps
+  const ax = T.axles, af = ax[0], ar = ax[ax.length - 1];
+  for (const sx of [-1, 1]) {
+    box(B, [sx * 1.1, 1.15, Z((af + ar) / 2)], [0.2, 0.03, (ar - af) / 2 + 0.6], { b: 0.02, mat: MAT.under });
+    box(B, [sx * 0.95, 0.55, Z(ar + 0.6)], [0.3, 0.3, 0.01], { b: 0, mat: MAT.rubber });
+  }
+  box(B, [0, 0.5, Z(L - 0.05)], [hw - 0.15, 0.06, 0.06], { b: 0.01, mat: MAT.trim });
+  rearTape(B, hw, 0.5, Z(L - 0.05) - 0.064, -10, Z(L) - 0.03, hw - 0.15);
+  for (const x of [-0.95, 0.95]) lamp(B, [x, 1.0, Z(L) - 0.02], [0.15, 0.07, 0.03], LAMP.tail, BACK);
+  for (const x of [-0.2, 0, 0.2, -1.22, 1.22]) lamp(B, [x, rim + 0.14, Z(L) - 0.04], [0.04, 0.025, 0.02], LAMP.red, BACK, 0.005);
+  for (const x of [-1.22, 1.22]) lamp(B, [x, rim - 0.06, Z(0) + 0.02], [0.04, 0.025, 0.02], LAMP.amber, FWD, 0.005);
+  for (const sx of [-1, 1]) for (const [d, k] of kind === 'tridem' ? [[0.35, LAMP.amber], [5.2, LAMP.amber], [L - 0.25, LAMP.red]] : [[0.35, LAMP.amber], [L - 0.25, LAMP.red]])
+    lamp(B, [sx * (hw + 0.02), yf - 0.27, Z(d)], [0.012, 0.03, 0.05], k, [sx, 0, 0], 0.005);
+  for (const sx of [-1, 1]) for (let z = Z(L - 0.3), k = 0; z < Z(0.3); z += 0.3, k++) if (k % 7 !== 6)
+    box(B, [sx * (hw + 0.012), yf - 0.15, z + 0.15], [0.004, 0.025, 0.145], { b: 0, mat: k % 2 ? MAT.tape : MAT.tapeRed });
+  return B;
+}
+// Bottom (belly) dump, the Manac tandem traced from its drawing (14 section 4, OPENED and MEASURED): 12.72 m, a 4.88 m
+// box to 3.04 m in the middle with its hopper down to a gate 0.45 m off the road, triangular trusses rising from the
+// 1.40 m deck to the box at both ends, axles at 10.30 and 11.54 (24.5 in, r 0.55), kingpin 0.457.
+export const BELLY = { L: 12.72, pin: 0.457, axles: [10.30, 11.54], r: 0.55 };
+export function bellyDump() {
+  const B = new Builder(), L = BELLY.L, Z = (d) => L / 2 - d, hw = 1.295, yd = 1.4;
+  const bar = (d0, y0, d1, y1, x0, t = 0.09) => { // a truss member: a thin plate along a segment of the side view
+    const dz = Z(d1) - Z(d0), dy = y1 - y0, l = Math.hypot(dz, dy), nz = (-dy / l) * t / 2, ny = (dz / l) * t / 2;
+    sheet(B, [[Z(d0) + nz, y0 + ny], [Z(d1) + nz, y1 + ny], [Z(d1) - nz, y1 - ny], [Z(d0) - nz, y0 - ny]], 0.05, { b: 0.01, x0, mat: MAT.panel });
+  };
+  // deck rails along the whole length; the box and its hopper; the bang boards on the rim
+  for (const sx of [-1, 1]) box(B, [sx * (hw - 0.08), yd - 0.08, Z(6.3)], [0.07, 0.08, 5.9], { b: 0.01, mat: MAT.panel });
+  sheet(B, [[Z(3.36), yd], [Z(3.36), 2.95], [Z(8.24), 2.95], [Z(8.24), yd]], hw, { b: 0.04, mat: MAT.panel });
+  sheet(B, [[Z(3.36), yd], [Z(4.27), 0.45], [Z(7.33), 0.45], [Z(8.24), yd]], 1.0, { b: 0.04, mat: MAT.panel });
+  box(B, [0, 0.47, Z(5.8)], [0.6, 0.04, 1.4], { b: 0.01, mat: MAT.under });
+  box(B, [0, 3.0, Z(5.8)], [hw + 0.01, 0.06, 2.45], { b: 0.01, mat: MAT.under });
+  // trusses each side: chords from the deck up to the box, four diagonals under each
+  for (const sx of [-1, 1]) {
+    const x0 = sx * (hw - 0.06);
+    bar(0.6, 1.45, 3.36, 2.95, x0); bar(12.2, 1.45, 8.24, 2.95, x0);
+    for (const [a, b] of [[0.6, 3.36], [12.2, 8.24]]) for (let i = 1; i <= 4; i++) {
+      const f0 = (i - 1) / 4, f1 = i / 4, dA = a + (b - a) * f0, dB = a + (b - a) * f1;
+      const yA = 1.45 + 1.5 * f0, yB = 1.45 + 1.5 * f1;
+      if (i % 2) bar(dA, yd, dB, yB, x0, 0.07); else bar(dA, yA, dB, yd, x0, 0.07);
+    }
+  }
+  // the coupler plate, landing gear, the pushblock, fenders and flaps
+  box(B, [0, 1.3, Z(0.45)], [0.8, 0.1, 0.45], { b: 0.02, mat: MAT.under });
+  for (const sx of [-1, 1]) {
+    box(B, [sx * 0.85, 0.75, Z(2.2)], [0.07, 0.5, 0.07], { b: 0.01, mat: MAT.galv });
+    box(B, [sx * 0.85, 0.27, Z(2.2)], [0.14, 0.03, 0.14], { b: 0.01, mat: MAT.under });
+    box(B, [sx * 1.1, 1.22, Z(10.92)], [0.2, 0.02, 1.3], { b: 0, mat: MAT.alu });
+    box(B, [sx * 0.95, 0.55, Z(12.15)], [0.3, 0.3, 0.01], { b: 0, mat: MAT.rubber });
+  }
+  sheet(B, [[Z(12.2), yd], [Z(L), 1.2], [Z(L), 0.8], [Z(12.2), 0.9]], hw - 0.3, { b: 0.03, mat: MAT.under });
+  rearTape(B, hw - 0.3, 1.0, Z(L) - 0.004, -10, Z(L) - 0.004, hw - 0.4);
+  for (const x of [-0.85, 0.85]) lamp(B, [x, 1.28, Z(L) - 0.02], [0.15, 0.07, 0.03], LAMP.tail, BACK);
+  for (const x of [-0.2, 0, 0.2]) lamp(B, [x, 1.38, Z(12.2) - 0.03], [0.04, 0.025, 0.02], LAMP.red, BACK, 0.005);
+  for (const x of [-1.22, 1.22]) lamp(B, [x, 2.95, Z(3.36) + 0.02], [0.04, 0.025, 0.02], LAMP.amber, FWD, 0.005);
+  for (const sx of [-1, 1]) for (const [d, k] of [[0.5, LAMP.amber], [6.3, LAMP.amber], [12.4, LAMP.red]])
+    lamp(B, [sx * (hw + 0.01), 1.25, Z(d)], [0.012, 0.03, 0.05], k, [sx, 0, 0], 0.005);
+  return B;
+}
+
 // Travel trailer, bumper pull (05 RV row; rvshare / Camping World dimension guides, SNIPPET): 8.0 m coupler to
 // bumper, a 6.8 m (22 ft) box 2.44 m wide, roof 3.05 m plus the A/C, a rounded front cap with its window, a tandem
 // just behind the box center, the A-frame tongue with twin propane bottles. The door and awning are on the curb side
@@ -655,4 +741,4 @@ export function lightVehicle(sp) {
 // archetype -> generator (ARCH ids from cars.js); the kit covers only these, the old tube draws the rest
 export const KITS = { 0: () => lightVehicle(LIGHT[0]), 1: () => lightVehicle(LIGHT[1]), 2: () => lightVehicle(LIGHT[2]),
   3: () => lightVehicle(LIGHT[3]), 4: () => lightVehicle(LIGHT[4]), 5: () => tractor(), 6: () => van53(), 7: () => hopper(true), 8: () => rv(), 9: () => hopper(false),
-  10: () => van53({ reefer: true }), 11: () => tractor({ day: true }), 12: () => flatbed(), 13: () => flatbed({ load: false }), 14: () => longhood(), 15: () => longhood({ sleeper: false }), 16: () => dolly(), 17: () => tanker('lead'), 18: () => tanker('pup'), 19: () => tanker('semi'), 20: () => pot(), 21: () => grainTruck() };
+  10: () => van53({ reefer: true }), 11: () => tractor({ day: true }), 12: () => flatbed(), 13: () => flatbed({ load: false }), 14: () => longhood(), 15: () => longhood({ sleeper: false }), 16: () => dolly(), 17: () => tanker('lead'), 18: () => tanker('pup'), 19: () => tanker('semi'), 20: () => pot(), 21: () => grainTruck(), 22: () => endDump('tandem'), 23: () => endDump('tridem'), 24: () => bellyDump() };

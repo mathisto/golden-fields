@@ -102,10 +102,13 @@ taper; a B-train on the Super B's hitch and a 13.4 m semi; 5 per 100 trucks), th
 air-slot rows under posts every 21 in, a 3.2 m spread tandem; 1.5), and the tandem straight grain truck (an
 UNVERIFIED box-and-cab composition from dealer listings; 1 per 100 in July, a twentieth of grid traffic). Their weight
 came out of the sleeper + van kind. Tractor per body follows 13 section 7.2.
+Dumps from lane 14 (`14-prairie-dumps.md`): the aluminum end dump in its tandem (8.15 m) and tridem (10.36 m)
+lengths, a tub to 2.78 m under a black tarp hump with the gate standing over the rim, and the Manac bottom dump traced
+from its drawing (12.72 m, the 4.88 m box between two trusses, the hopper down to 0.45 m), 2.7 per 100 trucks; the 0.3
+B-train end dump is folded into the tandem.
 
 Left, in order:
-1. Dump (3 per 100): no shape in lane 13; research in `14-prairie-dumps.md`.
-2. Photo checks from `reference/drive/` (cab gap, mix, skirt share): blocked until the photos are on hopper.
+1. Photo checks from `reference/drive/` (cab gap, mix, skirt share): blocked until the photos are on hopper.
 
 ### Phases (sequencing, not durations)
 

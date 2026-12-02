@@ -12,7 +12,7 @@ import {
   reflect, attributeArray, storage, instanceIndex, positionLocal, positionGeometry, positionWorld,
   cameraPosition, normalGeometry, varying, Fn, exp, uv, attribute, If, Loop, int, dFdx, dFdy, fwidth, fract, sqrt, min,
 } from 'three/tsl';
-import { KITS, TRACTOR, DAYCAB, LONGHOOD, HOPPER, DOLLY, TANK, POT, GRAIN, LIGHT, RV } from './cars/kits.js';
+import { KITS, TRACTOR, DAYCAB, LONGHOOD, HOPPER, DOLLY, TANK, POT, GRAIN, ENDDUMP, BELLY, LIGHT, RV } from './cars/kits.js';
 import { MAT } from './cars/mesh.js';
 import { shade } from './light.js';
 import { hash2 } from './noise.js';
@@ -27,9 +27,9 @@ const LANE = 1.85; // m, lane center from the centerline (3.7 m lanes)
 export const ARCH = {
   sedan: 0, crossover: 1, pickup: 2, minivan: 3, van: 4, tractor: 5, trailer: 6, hopper: 7, rv: 8, pup: 9,
   reefer: 10, daycab: 11, flatbed: 12, flatbedEmpty: 13, longhood: 14, longday: 15, dolly: 16,
-  tankLead: 17, tankPup: 18, tankSemi: 19, pot: 20, grain: 21,
+  tankLead: 17, tankPup: 18, tankSemi: 19, pot: 20, grain: 21, endTandem: 22, endTridem: 23, belly: 24,
 };
-const TOWED = new Set([ARCH.trailer, ARCH.hopper, ARCH.rv, ARCH.pup, ARCH.reefer, ARCH.flatbed, ARCH.flatbedEmpty, ARCH.dolly, ARCH.tankLead, ARCH.tankPup, ARCH.tankSemi, ARCH.pot]);
+const TOWED = new Set([ARCH.trailer, ARCH.hopper, ARCH.rv, ARCH.pup, ARCH.reefer, ARCH.flatbed, ARCH.flatbedEmpty, ARCH.dolly, ARCH.tankLead, ARCH.tankPup, ARCH.tankSemi, ARCH.pot, ARCH.endTandem, ARCH.endTridem, ARCH.belly]);
 // powered heavy units: tractors, and the straight grain truck (no fifth wheel; single steer wheels, the heavy sound)
 const TRACTORS = { [ARCH.tractor]: TRACTOR, [ARCH.daycab]: DAYCAB, [ARCH.longhood]: LONGHOOD, [ARCH.longday]: LONGHOOD, [ARCH.grain]: GRAIN };
 // per archetype: [length, width, height, truck wheel radius] in m (the shapes live in the kits)
@@ -56,6 +56,9 @@ const PRESET = [
   [13.40, 2.58, 3.17, 0.527], // semi tanker (9,500 gal)
   [16.15, 2.60, 4.11, 0.527], // livestock pot
   [9.10, 2.59, 3.24, 0.527], // tandem straight grain truck
+  [8.15, 2.59, 3.24, 0.527], // end dump, tandem
+  [10.36, 2.59, 3.24, 0.527], // end dump, tridem
+  [12.72, 2.59, 3.06, 0.55], // bottom dump (Manac)
 ];
 // vehicle kinds: chains of bodies, weights from the July Highway 1 mix (05 section 2: light vehicles 0.62 by sales and
 // Saskatchewan's pickup share; trucks 0.38 by cars/13-prairie-heavies.md section 7.2, the Maranchuk 2016 Highway 1
@@ -68,7 +71,7 @@ const KINDS = [
   { w: 0.20, chain: [ARCH.pickup] },
   { w: 0.04, chain: [ARCH.minivan] },
   { w: 0.03, chain: [ARCH.van] },
-  { w: 0.102, chain: [ARCH.tractor, ARCH.trailer] },
+  { w: 0.0917, chain: [ARCH.tractor, ARCH.trailer] },
   { w: 0.016, chain: [ARCH.tractor, ARCH.hopper, ARCH.pup] },
   { w: 0.03, chain: [ARCH.pickup, ARCH.rv] },
   { w: 0.053, chain: [ARCH.daycab, ARCH.trailer] },
@@ -89,12 +92,19 @@ const KINDS = [
   // livestock pots, 1.5 per 100 trucks, 40% behind long-hoods
   { w: 0.0023, chain: [ARCH.longhood, ARCH.pot] },
   { w: 0.0034, chain: [ARCH.tractor, ARCH.pot] },
+  // dumps, 3 per 100 trucks (14 section 7): end dumps 2 (tandem 1.4, tridem 0.6) and bottom dumps 0.7 behind day
+  // cabs and long-hoods; the 0.3 B-train end dump is folded in
+  { w: 0.0032, chain: [ARCH.daycab, ARCH.endTandem] },
+  { w: 0.0021, chain: [ARCH.longday, ARCH.endTandem] },
+  { w: 0.0023, chain: [ARCH.longhood, ARCH.endTridem] },
+  { w: 0.0027, chain: [ARCH.daycab, ARCH.belly] },
   { w: 0.0038, chain: [ARCH.grain] }, // straight grain truck, 1 per 100 in July (13 recommends 2, harvest-heavy)
 ];
 // chains hang from hitches: the next body's front is this tractor's fifth wheel less the trailer's kingpin distance
 // (08-truck-anatomy; replaces a fixed 0.9 m overlap that put the sleeper inside the trailer)
 const PIN = { [ARCH.trailer]: 0.91, [ARCH.reefer]: 0.91, [ARCH.flatbed]: 0.91, [ARCH.flatbedEmpty]: 0.91, [ARCH.hopper]: 0.762, [ARCH.pup]: HOPPER.pin,
-  [ARCH.tankLead]: TANK.lead.pin, [ARCH.tankPup]: TANK.pup.pin, [ARCH.tankSemi]: TANK.semi.pin, [ARCH.pot]: POT.pin }; // Super B kingpin settings (Doepker, 13 section 1, OPENED)
+  [ARCH.tankLead]: TANK.lead.pin, [ARCH.tankPup]: TANK.pup.pin, [ARCH.tankSemi]: TANK.semi.pin, [ARCH.pot]: POT.pin,
+  [ARCH.endTandem]: ENDDUMP.pin, [ARCH.endTridem]: ENDDUMP.pin, [ARCH.belly]: BELLY.pin }; // Super B kingpin settings (Doepker, 13 section 1, OPENED)
 function nextFront(a, next, Lb, sz = 1) {
   if (next === undefined) return Lb;
   if (TRACTORS[a]) return TRACTORS[a].fifth * sz - (PIN[next] ?? 0.9);
@@ -115,6 +125,9 @@ function axlesOf(a, Lb, sz) {
   if (a === ARCH.tankPup) return [TANK.pup.axles, P[3]];
   if (a === ARCH.tankSemi) return [TANK.semi.axles, P[3]];
   if (a === ARCH.pot) return [POT.axles, P[3]];
+  if (a === ARCH.endTandem) return [ENDDUMP.tandem.axles, P[3]];
+  if (a === ARCH.endTridem) return [ENDDUMP.tridem.axles, P[3]];
+  if (a === ARCH.belly) return [BELLY.axles, BELLY.r];
   if (a === ARCH.rv) return [RV.axles, RV.r];
   return [LIGHT[a].axles.map((d) => d * sz), LIGHT[a].r * sz];
 }
@@ -604,7 +617,8 @@ export function createCars(u) {
         if (ci === 0) heads.push([x + Math.sin(yaw) * Lb / 2, y, zc + Math.cos(yaw) * Lb / 2, Math.sin(yaw), Math.cos(yaw)]);
         const col = a === ARCH.trailer ? TRAILER_PAINT[Math.floor(pr(20) * TRAILER_PAINT.length)]
           : a === ARCH.hopper || a === ARCH.pup ? [0.62, 0.63, 0.62] : a === ARCH.rv || a === ARCH.reefer ? [0.86, 0.85, 0.82]
-          : a === ARCH.flatbed || a === ARCH.flatbedEmpty ? [0.2, 0.15, 0.1] : a === ARCH.dolly ? [0.55, 0.56, 0.55] : a >= ARCH.tankLead && a <= ARCH.tankSemi ? [0.82, 0.82, 0.8] : pc; // flatbed: the oak deck
+          : a === ARCH.flatbed || a === ARCH.flatbedEmpty ? [0.2, 0.15, 0.1] : a === ARCH.dolly ? [0.55, 0.56, 0.55] : a >= ARCH.tankLead && a <= ARCH.tankSemi ? [0.82, 0.82, 0.8] : a === ARCH.endTandem || a === ARCH.endTridem ? (pr(21) < 0.5 ? [0.7, 0.7, 0.68] : [0.6, 0.61, 0.62])
+          : a === ARCH.belly ? [[0.7, 0.7, 0.68], [0.5, 0.06, 0.04], [0.7, 0.55, 0.08]][Math.floor(pr(21) * 3)] : pc; // flatbed: the oak deck
         A1[nb * 4 + 3] = col === pc ? pc[3] : 0; A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = TOWED.has(a) ? dirt * 0.5 : dirt;
         nb++;
         // wheels: axles at the front overhang and the wheelbase (trucks: tandems)
