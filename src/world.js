@@ -17,6 +17,7 @@ import { createSky, updateSkyUniforms } from './sky.js';
 import { shade } from './light.js';
 import { createTurbines } from './turbines.js';
 import { createTrees } from './trees.js';
+import { createBluffShells } from './bluffmesh.js';
 import { groundYcpu } from './road.js';
 
 const SIZE = 8000; // m
@@ -111,6 +112,8 @@ export function createWorld(params, renderer) {
   scene.add(turbines.group);
   const trees = createTrees(u);
   scene.add(trees.group);
+  const bluffs = createBluffShells(u, H);
+  scene.add(bluffs.mesh);
 
   // --- sky dome (atmosphere + clouds), follows the camera ---
   const skyDome = createSky(u);
@@ -134,6 +137,7 @@ export function createWorld(params, renderer) {
     road.apply(p);
     turbines.apply(p, t);
     trees.apply(p, (x, z) => groundYcpu(p, x, z));
+    bluffs.apply(p);
   }
 
   // Sun and sky tints for surfaces: the sun reddens and dims toward the horizon (Preetham extinction along the sun
@@ -163,11 +167,12 @@ export function createWorld(params, renderer) {
     const nodes = canola.computeNodes();
     if (renderer && nodes.length) renderer.compute(nodes);
     turbines.follow(camera, lastParams);
+    bluffs.follow(camera, lastParams);
   }
 
   function dispose() {
-    mat.dispose(); skyDome.dispose(); canola.dispose(); canopy.dispose(); road.dispose(); turbines.dispose(); trees.dispose();
+    mat.dispose(); skyDome.dispose(); canola.dispose(); canopy.dispose(); road.dispose(); turbines.dispose(); trees.dispose(); bluffs.dispose();
   }
 
-  return { scene, apply, follow, dispose, canola, turbines, trees };
+  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs };
 }

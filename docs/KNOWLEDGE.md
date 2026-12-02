@@ -6,9 +6,9 @@ Everything we have learned, so no research is done twice. Each topic folder hold
 | Topic | Where | Status |
 | --- | --- | --- |
 | Grass, canola and wind | `docs/research/grass-wind/` | built through M3 first cut; M4 gold tuning open |
-| Trees (aspen bluffs, shelterbelts) | `docs/research/trees/` | T0 done, T1 in progress |
-| One universal wind (boundary layer, gusts, coupling) | `docs/research/wind/` (planned) | track B |
-| Physical sky and volumetric clouds | `docs/research/sky-clouds/` (planned) | track C |
+| Trees (aspen bluffs, shelterbelts) | `docs/research/trees/` | T0-T2 done (aspen, bluff field and shell); T3-T5 open |
+| One universal wind (boundary layer, gusts, coupling) | `docs/research/wind/` (lanes 1-3 written) | track B |
+| Physical sky and volumetric clouds | `docs/research/sky-clouds/` (lanes 1-4 written) | track C |
 | Cars on Highway 1 | `docs/research/cars/` (planned) | track D |
 
 Other records:

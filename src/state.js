@@ -101,6 +101,19 @@ export const DEFAULTS = {
   leafScatter: 0.8, // m, how far clusters scatter off their twig
   crownNormals: 0.7, // 0 = card normals, 1 = crown-ellipsoid normals (spike S-T7)
   crownAO: 0.7, // darkening deep inside the crown (spike S-T7)
+  // aspen bluffs as a field (trees T2): src/bluff.js, src/bluffmesh.js
+  bluffs: 1, // 0 hides them
+  bluffCell: 500, // m, one bluff at most per cell
+  bluffDensity: 0.35, // chance a cell holds a bluff (weighted toward low ground)
+  bluffRMin: 12, // m, half-width range (photo 4: a ~35 m wide bluff)
+  bluffRMax: 45,
+  bluffElong: 2.5, // max length/width (tree lines)
+  bluffRange: 6000, // m, shells placed out to
+  bluffEdgeHeight: 0.62, // crown height at the outline, fraction of full (photo 4: walls, not domes)
+  bluffBaseDark: 0.4, // stem band at the foot, darker than the crown (photo 4 ratio ~1.7)
+  bluffValue: 0.2, // canopy albedo vs one sunlit leaf (photo 4: bluff ~0.10-0.15 of sky luminance)
+  bluffLumps: 0.16, // crown humps along the top edge, fraction of height
+  bluffSkirt: 2, // m of bare ground between canola and a bluff
   // LOD rings around the camera (layout 3): full density to R0, 1/4 to R1, 1/16 to R2, then the far canopy
   lodR0: 24, // m; the canola starts 19 m from the road, so the car-window view needs full density past that
   lodR1: 45,

@@ -19,6 +19,8 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision | Where | How to change |
 | --- | --- | --- | --- |
+| 2026-12-02 | Bluffs: one per 500 m cell at density 0.35 (weighted to low ground), radius 12-45 m, up to 2.5:1 elongated, half aligned to the survey grid; canola keeps a 2 m skirt | `state.js` bluff*, `bluff.js` | Aspen bluffs panel |
+| 2026-12-02 | Bluff shell value 0.2, base 0.4 (photo: bluff ~0.10 of sky). We reach 0.23 of sky; the floor is our fog adding haze to dark objects, left for track C's aerial perspective | `state.js`, `bluffmesh.js` | Aspen bluffs panel |
 | 2026-12-02 | Trees are July only (canola bloom); autumn later | trees SYNTHESIS lead review | ask for a season system |
 | 2026-12-02 | No download of large GDC/SIGGRAPH decks for trees | trees SYNTHESIS lead review | approve a download |
 | 2026-12-02 | Bluffs render as an opaque crown shell with walls first; impostors only if spike S-T1 wins | trees SYNTHESIS | spike result |

@@ -21,6 +21,7 @@ export const GOLDEN = {
   TP1: { label: 'TP1 one aspen, side on (tree T1)', cam: { x: 0, z: 34, h: 1.7, yaw: 0, pitch: 12 }, t: 0, set: { treeLayout: 1, plants: 0, road: 0 } },
   TP2: { label: 'TP2 aspen contact sheet, 10 seeds', cam: { x: 0, z: 92, h: 1.7, yaw: 0, pitch: 7 }, t: 0, set: { treeLayout: 2, plants: 0, road: 0 } },
   TP3: { label: 'TP3 under one aspen, looking up into the crown', cam: { x: 4, z: 6, h: 1.7, yaw: 30, pitch: 35 }, t: 0, set: { treeLayout: 1, plants: 0, road: 0 } },
+  TG1: { label: 'TG1 a bluff ~250 m off across canola, eye 1.5 m (trees T2)', cam: { x: -2490, z: -2140, h: 1.5, yaw: 90, pitch: 1 }, t: 0, set: { plantLayout: 3, bluffs: 1 } },
   F2: { label: 'F2 patch at a grazing angle, car window', cam: { x: 0, z: 14, h: 1.35, yaw: 0, pitch: -2 }, t: 0, set: { plantLayout: 2, road: 0 } },
 };
 

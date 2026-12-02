@@ -39,6 +39,26 @@ export function goldStats(rgba, width, height, box = [0, 0, 1, 1]) {
   };
 }
 
+// Mean luminance (Rec. 709, sRGB values 0-1) and median color of a box: for value comparisons against the photos
+// (e.g. bluff mass vs sky beside it, reference/README.md).
+export function boxValue(rgba, width, height, box) {
+  const x0 = Math.round(box[0] * width), y0 = Math.round(box[1] * height);
+  const x1 = Math.round(box[2] * width), y1 = Math.round(box[3] * height);
+  const rs = [], gs = [], bs = [];
+  let lum = 0, n = 0;
+  for (let y = y0; y < y1; y++) {
+    let i = (y * width + x0) * 4;
+    for (let x = x0; x < x1; x++, i += 4) {
+      const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+      lum += 0.2126 * r + 0.7152 * g + 0.0722 * b; n++;
+      if ((n & 3) === 0) { rs.push(r); gs.push(g); bs.push(b); }
+    }
+  }
+  const med = (a) => { a.sort((p, q) => p - q); return a[a.length >> 1] ?? 0; };
+  const hex = (v) => v.toString(16).padStart(2, '0');
+  return { lum: n ? +(lum / n / 255).toFixed(4) : 0, median: `#${hex(med(rs))}${hex(med(gs))}${hex(med(bs))}` };
+}
+
 // Reference crops on Matt's photos (reference/drive/, never committed). The original boxes were lost, so these
 // were rebuilt 2026-12-01 from a row-by-row profile: band interiors, full width. Expected from the README:
 // distant 97-98%, near 0-45%, mid between.

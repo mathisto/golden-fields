@@ -62,3 +62,11 @@ export function unitHeightNode(seed, wavelength, xz) {
 }
 
 export { vec2 };
+
+// direct handles for other fields (bluffs): same functions as noise.js hash2 / gnoise
+export function hash2Node(seed, ix, iz) {
+  return hash2({ seed: int(seed), ix: int(ix), iz: int(iz) });
+}
+export function gnoiseNode(seed, p) {
+  return gnoise({ seed: int(seed), p: vec2(p) });
+}

@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { color } from 'three/tsl';
 import { GOLDEN, applyCamera } from './cameras.js';
-import { goldStats, photoMetric } from './metric.js';
+import { goldStats, photoMetric, boxValue } from './metric.js';
 import { capture, renderOnly, sha256, upload } from './shot.js';
 import { palette } from './palette.js';
 import { createWorld } from './world.js';
@@ -36,7 +36,7 @@ export function createBridge(app) {
     return state.t;
   }
 
-  async function measure({ size = 'half', box } = {}) {
+  async function measure({ size = 'half', box, boxes } = {}) {
     const [w, h] = Array.isArray(size) ? size : SHOT_SIZES[size];
     const cam = new THREE.PerspectiveCamera();
     applyCamera(cam, state.cam, state.params, w / h);
@@ -65,6 +65,7 @@ export function createBridge(app) {
           lowerHalfShare: +lower.share.toFixed(5), lowerHalfLumaMean: +lower.goldLumaMean.toFixed(5),
           ...(custom && { box, boxShare: +custom.share.toFixed(5), boxLumaMean: +custom.goldLumaMean.toFixed(5) }),
         },
+        ...(boxes && { boxes: boxes.map((b) => ({ box: b, ...boxValue(px, w, h, b) })) }),
         frame: { ...app.frameStats() },
         ms: { capture: +captureMs.toFixed(1), metric: +metricMs.toFixed(1), hash: +hashMs.toFixed(1) },
         pixelSha256,

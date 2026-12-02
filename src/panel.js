@@ -89,6 +89,20 @@ export function createPanel(app) {
   add(tr, 'leafFlutter', 0, 1.5, 0.01).name('leaf quake');
   add(tr, 'leafFlutterHz', 0, 10, 0.1).name('quake Hz');
 
+  const bl = gui.addFolder('Aspen bluffs');
+  add(bl, 'bluffs', 0, 1, 1).name('show bluffs');
+  add(bl, 'bluffDensity', 0, 1, 0.01).name('density');
+  add(bl, 'bluffCell', 150, 2000, 10).name('spacing cell (m)');
+  add(bl, 'bluffRMin', 4, 100, 1).name('half-width min (m)');
+  add(bl, 'bluffRMax', 4, 200, 1).name('half-width max (m)');
+  add(bl, 'bluffElong', 1, 6, 0.05).name('elongation');
+  add(bl, 'bluffEdgeHeight', 0.1, 1, 0.01).name('wall height');
+  add(bl, 'bluffBaseDark', 0.1, 1, 0.01).name('stem band value');
+  add(bl, 'bluffValue', 0.05, 1.5, 0.01).name('canopy value');
+  add(bl, 'bluffLumps', 0, 0.5, 0.005).name('crown humps');
+  add(bl, 'bluffSkirt', 0, 10, 0.1).name('bare skirt (m)');
+  add(bl, 'bluffRange', 500, 12000, 100).name('placed out to (m)');
+
   const tb = gui.addFolder('Wind turbines');
   add(tb, 'turbines', 0, 1, 1).name('show turbines');
   add(tb, 'hubHeight', 40, 180, 1).name('hub height (m)');
