@@ -31,8 +31,9 @@ A code-only open world in three.js WebGPU + TSL. Start here:
 ## Rules
 
 - American spelling; write as "we", never first-person singular for Matt.
-- Commit at each working milestone. Commit messages carry no attribution line (no Co-Authored-By, no "Generated
-  with").
+- Commit early and often (Matt, 2026-12-02): every step that works gets a commit, not just milestones. It is a
+  "super Ctrl+S": a snapshot we can revert to and a record of progress. Commits are authored as Matt and carry no
+  attribution line (no Co-Authored-By, no "Generated with", no Claude or Anthropic identity).
 - `reference/drive/` holds Matt's personal photos: never commit, publish, or upload them.
 - Deploy to a mattkelly.io subdomain only when Matt says so.
 - Prose linting (Vale) is deferred until the project has docs worth gating; do not add it to the loop.

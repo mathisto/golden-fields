@@ -1,6 +1,7 @@
 // Dev server for the fields harness. Two extra endpoints: POST /__fields/shot writes a PNG and a metrics JSON
 // under .scratch/shots/ so the agent can Read and compare shots without screenshotting the browser pane, and
-// GET /__fields/diff compares two shots.
+// GET /__fields/diff compares two shots. POST /__fields/rpc forwards a call to window.fields in an open page
+// (over Vite's websocket), so tools/fields-mcp.mjs can drive the app without a browser tool.
 import { defineConfig } from 'vite';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -17,6 +18,58 @@ function readBody(req) {
     req.on('end', () => ok(Buffer.concat(chunks)));
     req.on('error', fail);
   });
+}
+
+// --- RPC to the page ---------------------------------------------------------------------------------------
+// Pages announce themselves (src/rpc.js). A call goes to exactly one page: the focused one, else a visible one,
+// else the most recent. GET /__fields/rpc lists the pages.
+function rpcPlugin() {
+  return {
+    name: 'fields-rpc',
+    configureServer(server) {
+      const pages = new Map(); // id -> { id, visible, focused, href, at, client }
+      const pending = new Map(); // rid -> resolve
+      let rids = 0;
+      const alive = (p) => !p.client.socket || p.client.socket.readyState === 1;
+
+      server.ws.on('fields:hello', (data, client) => pages.set(data.id, { ...data, at: performance.now(), client }));
+      server.ws.on('fields:rpc-result', (data) => { pending.get(data.rid)?.(data); });
+
+      function pick() {
+        for (const [id, p] of pages) if (!alive(p)) pages.delete(id);
+        const list = [...pages.values()].sort((a, b) =>
+          (b.focused - a.focused) || (b.visible - a.visible) || (b.at - a.at));
+        return list[0];
+      }
+
+      server.middlewares.use('/__fields/rpc', async (req, res) => {
+        res.setHeader('content-type', 'application/json');
+        if (req.method === 'GET') {
+          pick();
+          return res.end(JSON.stringify([...pages.values()].map(({ client, ...p }) => p)));
+        }
+        try {
+          const { method, args = [], timeoutMs = 60000 } = JSON.parse((await readBody(req)).toString('utf8'));
+          const page = pick();
+          if (!page) {
+            res.statusCode = 503;
+            return res.end(JSON.stringify({ ok: false, error: 'No fields page is open. Open http://localhost:5199 (preview_start "fields").' }));
+          }
+          const rid = ++rids;
+          const result = await new Promise((ok) => {
+            const timer = setTimeout(() => { pending.delete(rid); ok({ ok: false, error: `timed out after ${timeoutMs} ms (is the page hidden or stuck?)` }); }, timeoutMs);
+            pending.set(rid, (d) => { clearTimeout(timer); pending.delete(rid); ok(d); });
+            page.client.send('fields:rpc', { rid, target: page.id, method, args });
+          });
+          if (!result.ok) res.statusCode = 500;
+          res.end(JSON.stringify({ ...result, page: { id: page.id, href: page.href, visible: page.visible, focused: page.focused } }));
+        } catch (e) {
+          res.statusCode = 500;
+          res.end(JSON.stringify({ ok: false, error: String(e?.stack || e) }));
+        }
+      });
+    },
+  };
 }
 
 function shotsPlugin() {
@@ -95,7 +148,7 @@ function shotsPlugin() {
 }
 
 export default defineConfig({
-  plugins: [shotsPlugin()],
+  plugins: [shotsPlugin(), rpcPlugin()],
   server: { port: 5199, strictPort: true, host: 'localhost' },
   // Shots and scratch files must never trigger a reload.
   // reference/drive is served in dev only, for the photo pixel metric; it is gitignored and never built.

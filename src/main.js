@@ -7,6 +7,7 @@ import { createWorld } from './world.js';
 import { GOLDEN, applyCamera } from './cameras.js';
 import { createPanel } from './panel.js';
 import { createBridge } from './bridge.js';
+import './rpc.js';
 
 window.__fieldsApp?.dispose();
 
