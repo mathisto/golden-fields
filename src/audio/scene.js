@@ -23,6 +23,7 @@ import { fenceSidesCpu } from '../roadside.js';
 import { listBluffs } from '../bluff.js';
 import { vehicleSources } from '../cars.js';
 import { birdSources } from '../birds.js';
+import { listSloughs } from '../slough.js';
 import { placeTurbines, rotorCpu, MAX_TURBINES } from '../turbines.js';
 
 export const NEAR = 4, FAR = 8, VOICES = NEAR + FAR, HEAD = 7, STRIDE = 4;
@@ -53,7 +54,7 @@ function worldEmitters(p, clock, cam, out, t) {
     const w = windAtCpu(p, x, z, clock, 0.75), U = w.mean * w.gust * across(s.dx, s.dz);
     if (U < 0.5) continue;
     const a = aeolian(U, D_FENCE), strands = s.type ? 2 : 4;
-    out.push({ id: 2e6 + s.id, kind: 'aeolian', x, z, h: 0.75, db: p.wireLevel + 60 * Math.log10(U / 5) + 10 * Math.log10(strands), freq: a.freq, a: a.Q });
+    out.push({ id: 2e6 + (s.id % 1e6), kind: 'aeolian', x, z, h: 0.75, db: p.wireLevel + 60 * Math.log10(U / 5) + 10 * Math.log10(strands), freq: a.freq, a: a.Q });
   }
   if (p.powerLines > 0.5 && p.road > 0.5) {
     const z = cam.z, x = roadCenterXcpu(p, z) + roadOffCpu(p) + p.poleOffset;
@@ -99,16 +100,49 @@ function worldEmitters(p, clock, cam, out, t) {
         db: BIRD_DB[b.k] + p.birdLevel, freq: b.k, a: b.count, b: act[b.k] });
     }
   }
+  // unseen singers (M5 part 2) by habitat around the listener, perched and still: meadowlarks over grass and on the
+  // highway fences, red-winged and yellow-headed blackbirds at the sloughs, killdeer anywhere open (06 B1-B3, B7)
+  if (p.birds > 0.5) {
+    const act = birdActivity(p);
+    const sing = (sp, key, x, z, h) => { if (act[sp] > 0) out.push({ id: 11e6 + (sp - 5) * 1e6 + (key % 1e6), kind: 'bird', t, x, z, h, db: BIRD_DB[sp] + p.birdLevel, freq: sp, a: 1, b: act[sp] }); };
+    const C = 200, R = 450, i0 = Math.floor((cam.x - R) / C), i1 = Math.floor((cam.x + R) / C), j0 = Math.floor((cam.z - R) / C), j1 = Math.floor((cam.z + R) / C);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const r = (k) => h01(i, j, p.seed * 7919 + k), x = (i + r(1)) * C, z = (j + r(2)) * C;
+      if (Math.hypot(x - cam.x, z - cam.z) > R) continue;
+      const nearRoad = p.road > 0.5 && Math.abs(Math.abs(roadDcpu(p, x, z)) - roadOffCpu(p)) < p.fieldEdge + 6;
+      const f = fieldAtCpu(p, x, z), grass = f.crop === NATIVE || (f.crop === PASTURE && f.hay === 0);
+      if (r(3) < (grass ? 0.6 : nearRoad ? 0.35 : 0.08)) sing(5, (i * 92821 + j * 68917) >>> 0, x, z, 1.2);
+      if (r(4) < 0.12) sing(8, (i * 31337 + j * 7331) >>> 0, (i + r(5)) * C, (j + r(6)) * C, 0.3);
+    }
+    for (const b of listSloughs(p, cam.x, cam.z, 700, sloughs)) {
+      const n = Math.min(4, 1 + Math.floor(b.R / 20));
+      for (let m = 0; m < n; m++) {
+        const a = TAU * h01(b.id, m, 401), rr = b.R * (0.8 + 0.3 * h01(b.id, m, 402));
+        sing(6, b.id * 8 + m, b.cx + rr * Math.cos(a), b.cz + rr * Math.sin(a), 1.5);
+      }
+      if (b.state === 0 && h01(b.id, 9, 403) < 0.6) sing(7, b.id, b.cx + 0.6 * b.R, b.cz, 1.3);
+    }
+  }
   return out.sort((m, n) => m.id - n.id);
 }
-const BIRD_R = [1500, 250, 1000, 1500, 1500], BIRD_DB = [98, 78, 78, 95, 98];
+const TAU = 2 * Math.PI, sloughs = [];
+function h01(a, b, c) {
+  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+const BIRD_R = [1500, 250, 1000, 1500, 1500], BIRD_DB = [98, 78, 78, 95, 98, 86, 83, 88, 92];
 // call rate by the sun (06 Part C, design values): hawks and gulls by day; blackbirds full from dawn to midmorning,
 // a third at midday, half in the evening; ducks most at dawn and dusk; swallows chip all day
 function birdActivity(p) {
   const e = p.sunElevation, am = ((p.sunAzimuth % 360) + 360) % 360 < 180, sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const bb = 0.8 * sm(-6, -2, e) * (e < 30 ? (am ? 1 : 0.5) : 0.3);
   const duck = sm(-8, -4, e) * (e < 10 ? (am ? 1 : 0.6) : 0.25);
-  return [sm(5, 20, e), 0.85 * sm(-6, -2, e), bb, sm(3, 15, e), duck];
+  const lark = 0.5 * (am ? sm(-9, -4, e) * (e < 25 ? 1 : 0.2) : sm(-7, -3, e) * (e < 18 ? 0.5 : 0.2));
+  const rw = 0.8 * (am ? sm(-7, -2, e) * (e < 30 ? 1 : 0.3) : sm(-4, -2, e) * (e < 20 ? 0.5 : 0.3));
+  const yh = 0.8 * (am ? sm(-7, -2, e) * (e < 30 ? 1 : 0.4) : sm(-4, -2, e) * (e < 20 ? 0.5 : 0.4));
+  // 0 hawk, 1 swallow, 2 blackbird flock, 3 gull flock, 4 ducks; unseen: 5 meadowlark, 6 red-winged, 7 yellow-headed, 8 killdeer
+  return [sm(5, 20, e), 0.85 * sm(-6, -2, e), bb, sm(3, 15, e), duck, lark, rw, yh, e < -6 ? 0.15 : 0.45];
 }
 const R_TRAFFIC = 3000, R_TURBINE = 3000, turb = { key: '', n: 0, arr: new Float32Array(MAX_TURBINES * 4) };
 export const STEP = 768; // offline snapshot step, frames (16 ms at 48 kHz, six render quanta)

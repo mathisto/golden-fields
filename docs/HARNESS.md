@@ -199,8 +199,23 @@ the phase integrated in closed form (Doppler exact), noise notes through the spe
 | Cost | 17 bird voices 58-60 us per quantum; 22 voices 46 us | 800 |
 | Determinism | same hash twice (`247424b4`) | equal |
 
-Not yet: the unseen singers (meadowlark on the fences, red-winged song and yellow-headed buzz at the sloughs,
-killdeer, sparrows, sora), ducklings and coots on the water, and Matt's ear.
+Part 2 (2026-12-02), the unseen singers: perched voices placed by habitat in `worldEmitters`, ids 11e6-15e6.
+Meadowlarks (86 dB) in hashed 200 m cells within 450 m, density 0.6 over native grass and unmown pasture, 0.35 by the
+highway fence, 0.08 in crop; red-winged males (83 dB, song or July "check" 5 dB down) at 1-4 points on each slough's
+rim within 700 m; a yellow-headed colony (88 dB, pulsed 21/s grating notes or a 30/s buzz) at 60% of open sloughs;
+killdeer (92 dB, "kill-dee" series every ~55 s) in 12% of cells, day and night. Each singer has a repertoire
+(meadowlark 4-9 types, red-winged 2-8) held 4 songs per type, and sings in bouts (a quarter of 30-40-slot bouts
+silent); one meadowlark type is the measured XC254455 song, the rest are composed per singer from the card's recipe.
+Noise notes gain a pulse gate (rate gliding, RMS kept) for trills and buzzes. Activity curves from 06 Part C.
+
+| Check (headless, M1 Max) | Result | Bar |
+| --- | --- | --- |
+| 30 s over the cattle pasture at dawn (`cam -254, -560`, sun 4 deg at az 70; traffic, wires, turbines off) | whistles with gurgle clusters, red-winged trills and yellow-headed pulse blocks (vertical striations in the spectrogram), swallow twitter; LAeq 39.1, LAmax 59.8 dB(A). Shapes read by eye from the spectrogram, not measured per note | 06 B1-B3 |
+| Cost, G1 20 s, all sound | 73 voices 266-270 us per quantum vs 156 with birds off (34 bird voices, ~3.3 us each) | 800 |
+| Determinism | same hash twice (`d1d756f9`) | equal |
+
+Not yet: sparrows, sora, horned lark, ducklings and coots on the water, a per-note offline check of the meadowlark
+ridge (n3 3.85 -> 3.60 kHz +-8%) and the red-winged trill rate (11-16 Hz), and Matt's ear.
 
 ### Turbines (sound M8, 2026-12-02)
 

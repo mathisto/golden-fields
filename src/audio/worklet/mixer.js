@@ -153,9 +153,18 @@ function tone(t0, knots, h, g = 1, { att = 0.008, rel = 0.02, vib = 0, vr = 0 } 
   for (let i = 1; i < knots.length; i++) { const [u0, f0] = knots[i - 1], [u1, f1] = knots[i]; cum.push(cum[i - 1] + TAU * (u1 - u0) * (f0 + f1) / 2); }
   return { t0, d: knots[knots.length - 1][0], k: knots, cum, h, g: g / Math.sqrt(h.reduce((s, a) => s + a * a, 0) / 2), att, rel, vib, vr };
 }
-const noise = (t0, d, g, att = 0.001, rel = 0.004) => ({ t0, d, g, att, rel, nz: true });
+// pr, pr1: a pulse gate 0.5 - 0.5 cos at a rate gliding pr -> pr1 per s (trills, buzzes), RMS kept
+const noise = (t0, d, g, att = 0.001, rel = 0.004, pr = 0, pr1 = pr) => ({ t0, d, g: pr ? g * 1.633 : g, att, rel, nz: true, pr, pa: (pr1 - pr) / d });
 const res = (f, fc, Q) => 1 / Math.sqrt(1 + Q * Q * (f / fc - fc / f) ** 2);
 const QUACK_H = Array.from({ length: 20 }, (_, j) => res(230 * (j + 1), 1600, 2.5) + 0.25 * res(230 * (j + 1), 3200, 2.5));
+// a red-winged "check" (B2): a 5 ms click (2-7 kHz), then a 4.3 -> 3.2 kHz drop in 70 ms and a short tail, +-3 dB
+const check = (r, t = 0, k = 1) => {
+  const p = 1 + 0.08 * (r(1) - 0.5), g = k * 10 ** ((r(2) - 0.5) * 0.3);
+  return [noise(t, 0.006, 0.5 * g), tone(t + 0.004, [[0, 4300 * p], [0.07, 3200 * p], [0.16, 3150 * p]], [1, 0.25], g, { att: 0.004, rel: 0.07 })];
+};
+// a meadowlark gurgle cluster (B1): three simultaneous sweeps at fixed ratios, gains 1, 0.6, 0.3
+const LARK_W = [1, 0.2, 0.08], cluster = (t, d, f0, f1, g, q = [0.8, 0.68]) =>
+  [tone(t, [[0, f0], [d, f1]], [1], g), tone(t, [[0, f0 * q[0]], [d, f1 * q[0]]], [1], 0.6 * g), tone(t, [[0, f0 * q[1]], [d, f1 * q[1]]], [1], 0.3 * g)];
 const BIRDS = [
   { // 0 Swainson's hawk scream (B4, MEASURED XC364809): 1.5-1.8 s, partial 2 strongest, a 3.7 Hz waver; one per
     // ~2.5 min (UNVERIFIED), twice as often over the mowing
@@ -179,10 +188,7 @@ const BIRDS = [
     } },
   { // 2 red-winged blackbird flock (B2): each bird's "check" every ~2.2 s, a hiss of checks from the flock: a 5 ms
     // click (2-7 kHz), then a 4.3 -> 3.2 kHz drop in 70 ms and a short tail; +-3 dB per call
-    S: 2.2, fa: 3500, dur: 0.17, band: [4000, 0.8], call(r) {
-      const p = 1 + 0.08 * (r(1) - 0.5), g = 10 ** ((r(2) - 0.5) * 0.3);
-      return [noise(0, 0.006, 0.5 * g), tone(0.004, [[0, 4300 * p], [0.07, 3200 * p], [0.16, 3150 * p]], [1, 0.25], g, { att: 0.004, rel: 0.07 })];
-    } },
+    S: 2.2, fa: 3500, dur: 0.17, band: [4000, 0.8], call: (r) => check(r) },
   { // 3 Franklin's gull flock (B6): each gull every ~10 s, a long call (0.9 s, F0 1.0 -> 1.15 -> 0.9 kHz, partial 2
     // strongest) or a pair of "ha" notes
     S: 10, fa: 2100, dur: 0.9, call(r) {
@@ -195,6 +201,59 @@ const BIRDS = [
     S: 6, fa: 1600, dur: 1.2, call(r) {
       const n = 2 + Math.floor(3 * r(1)), p = 1 + 0.08 * (r(2) - 0.5), out = [];
       for (let i = 0; i < n; i++) out.push(tone(0.3 * i, [[0, 230 * p], [0.22, 212 * p]], QUACK_H, 10 ** (-1.5 * i / 20), { att: 0.01, rel: 0.04 }));
+      return out;
+    } },
+  // unseen singers (M5 part 2): perched, one per territory. rt(i) is the singer's current song type (types: its
+  // repertoire size range, a type held for 4 songs), bout: slots per bout, a quarter of bouts silent
+  { // 5 western meadowlark (B1): a song every 8-11 s, 1.0-1.6 s: 2-4 whistles, 3-5 gurgle sweeps, a low end note;
+    // one type is the measured XC254455 song, the rest composed per singer
+    S: 9.5, fa: 3500, dur: 1.7, types: [4, 9], bout: 30, call(r, rt) {
+      const p = 1 + 0.02 * (r(1) - 0.5), P = (f) => f * p * (0.92 + 0.16 * rt(9));
+      if (rt(0) < 0.2) return [
+        tone(0, [[0, P(3600)], [0.04, P(3600)]], LARK_W, 0.7), tone(0.02, [[0, P(4300)], [0.08, P(4100)]], LARK_W, 0.7),
+        tone(0.19, [[0, P(3850)], [0.18, P(3600)]], LARK_W, 1), tone(0.45, [[0, P(3900)], [0.12, P(5000)]], LARK_W, 1),
+        ...cluster(0.62, 0.1, P(4400), P(3000), 0.6), ...cluster(0.82, 0.15, P(5500), P(2200), 0.8),
+        ...cluster(1.0, 0.17, P(2500), P(2500), 0.6, [1.6, 1.28]), tone(1.19, [[0, P(2000)], [0.08, P(1800)]], LARK_W, 0.6)];
+      const out = [], nw = 2 + Math.floor(3 * rt(1)), ng = 3 + Math.floor(3 * rt(2));
+      let t = 0;
+      for (let i = 0; i < nw; i++) {
+        const d = 0.05 + 0.13 * rt(10 + i), f0 = 3000 + 1800 * rt(20 + i), f1 = f0 * (0.85 + 0.35 * rt(30 + i));
+        out.push(tone(t, [[0, P(f0)], [d, P(f1)]], LARK_W, i === nw - 1 ? 1 : 0.7 + 0.3 * rt(40 + i)));
+        t += d + 0.03 + 0.07 * rt(50 + i);
+      }
+      for (let j = 0; j < ng && t < 1.3; j++) {
+        const d = 0.07 + 0.09 * rt(60 + j), f0 = 2600 + 2900 * rt(70 + j), f1 = 2000 + 2000 * rt(80 + j);
+        out.push(...cluster(t, d, P(f0), P(f1), 0.5 + 0.3 * rt(90 + j)));
+        t += d + 0.02 + 0.05 * rt(100 + j);
+      }
+      return [...out, tone(t, [[0, P(2000)], [0.08, P(1800)]], LARK_W, 0.6)];
+    } },
+  { // 6 red-winged blackbird male at a slough (B2): "konk-la-ree" (n1 2.3 kHz, n2 2.0 kHz, then a 0.64 s trill of
+    // band noise pulsed 13 -> 16 per s) every ~6 s, or in July as often a "check" 5 dB down
+    S: 6, fa: 3000, dur: 0.95, band: [3300, 1.2], types: [2, 8], bout: 40, call(r, rt) {
+      if (r(3) < 0.45) return check(r, 0, 0.56);
+      const p = (0.93 + 0.14 * rt(1)) * (1 + 0.02 * (r(1) - 0.5)), tr = 13 + 2 * rt(2);
+      return [tone(0, [[0, 2300 * p], [0.04, 2300 * p]], [1, 0.32], 0.7), tone(0.15, [[0, 2000 * p], [0.11, 2000 * p]], [1, 0.32], 0.8),
+        noise(0.29, 0.64, 1, 0.005, 0.07, tr, tr + 3)];
+    } },
+  { // 7 yellow-headed blackbird (B3): 2-6 grating notes of 0.25-0.45 s, 0.15-0.25 s apart, band noise pulsed 21 per s;
+    // or a 0.9-1.1 s buzz striated 30 per s
+    S: 10, fa: 3000, dur: 4.2, band: [3000, 1.5], call(r) {
+      if (r(1) < 0.3) return [noise(0, 0.9 + 0.2 * r(2), 1, 0.03, 0.15, 30)];
+      const out = [], n = 2 + Math.floor(5 * r(2));
+      for (let i = 0, t = 0; i < n; i++) { const d = 0.25 + 0.2 * r(10 + i); out.push(noise(t, d, 0.8 + 0.2 * r(20 + i), 0.01, 0.05, 21)); t += d + 0.15 + 0.1 * r(30 + i); }
+      return out;
+    } },
+  { // 8 killdeer (B7): a series of 3-10 notes every 20-90 s, "kill-dee" pairs (3.6 kHz 0.12 s, then 4.7 -> 4.4 kHz
+    // 0.25 s) and lone "dee"s, 0.15-0.6 s apart; h2 at -6 dB
+    S: 55, fa: 4400, dur: 9, call(r) {
+      const out = [], n = 3 + Math.floor(8 * r(1)), p = 1 + 0.06 * (r(2) - 0.5);
+      for (let i = 0, t = 0; i < n; i++) {
+        if (r(10 + i) < 0.5) { out.push(tone(t, [[0, 3600 * p], [0.12, 3650 * p]], [1, 0.5], 0.7)); t += 0.17; }
+        const d = 0.18 + 0.12 * r(20 + i);
+        out.push(tone(t, [[0, 4700 * p], [d, 4400 * p]], [1, 0.5], 1, { att: 0.01, rel: 0.04 }));
+        t += d + 0.15 + 0.45 * r(30 + i);
+      }
       return out;
     } },
 ];
@@ -424,8 +483,11 @@ class Mixer extends AudioWorkletProcessor {
           for (let k = Math.floor(A0.we / slot) - K; k <= k1; k++) {
             let c = calls.get(k);
             if (c === undefined) {
-              const rk = (i) => rand(s ^ Math.imul(k, 0x2c1b3c6d), i);
-              c = rk(0) < act ? { start: k * slot + rk(999) * Math.max(slot - sp.dur, slot * 0.999), notes: sp.call(rk) } : null;
+              const rk = (i) => rand(s ^ Math.imul(k, 0x2c1b3c6d), i), rs = (i) => rand(s ^ 0x5bd1e995, i);
+              let rt = rk;
+              if (sp.types) { const [a, b] = sp.types, ty = Math.floor(rs(100 + Math.floor(k / 4)) * (a + Math.floor(rs(1) * (b - a + 1)))); rt = (i) => rs(1000 + ty * 97 + i); }
+              const sung = rk(0) < act && !(sp.bout && rs(500 + Math.floor(k / sp.bout)) < 0.25);
+              c = sung ? { start: k * slot + rk(999) * Math.max(slot - sp.dur, slot * 0.999), notes: sp.call(rk, rt) } : null;
               calls.set(k, c);
             }
             if (c) for (const nt of c.notes) if (A1.we >= c.start + nt.t0 && A0.we < c.start + nt.t0 + nt.d) act0.push([c.start + nt.t0, nt]);
@@ -441,7 +503,7 @@ class Mixer extends AudioWorkletProcessor {
                 if (u < 0 || u >= nt.d) continue;
                 let en = Math.min(1, u / nt.att, (nt.d - u) / nt.rel);
                 en = en * en * (3 - 2 * en);
-                if (nt.nz) { xn += en * nt.g; continue; }
+                if (nt.nz) { xn += nt.pr ? en * nt.g * (0.5 - 0.5 * Math.cos(TAU * u * (nt.pr + 0.5 * nt.pa * u))) : en * nt.g; continue; }
                 const kn = nt.k;
                 let j = 0;
                 while (j < kn.length - 2 && u >= kn[j + 1][0]) j++;
