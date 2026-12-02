@@ -4,6 +4,84 @@ Sources: `01-highway1-traffic.md` (geometry, volumes, mix, speeds, colors), `02-
 body template), `03-stateless-traffic.md` (traffic as a pure function of time), `04-car-rendering.md` (paint, glass,
 LOD, shadows). Written 2026-12-02. The lead review at the top wins.
 
+## Lead review v2: the vehicle overhaul (2026-12-02)
+
+Round 1 of the overhaul research: `05-fleet-silhouettes.md` (the real fleet as measured shapes), `06-procedural-geometry.md`
+(how to build vehicles from code and draw them), `07-vehicle-shading.md` (paint, glass, metals, distance),
+`08-truck-anatomy.md` (rig parts, Canadian rules, night lamps), and `../dust/04-plume-audit.md`. Matt (2026-12-02): "our
+cars kind of suck and they kind of render weird", big rigs see-through, one vehicle "giving off way too much smog".
+This review wins over v1 below where they differ.
+
+### Already fixed (committed)
+
+- **See-through rigs** (6b1ad53): the tractor's deck behind the sleeper was a 3.7 m slab running 0.9 m into the
+  trailer, and the trailer nose tapered around it. Deck lowered to frame height, box bodies keep square ends.
+- **Smog** (9ff6e1d): it was the grid-road dust, about 3x too dense and 70 s long. Density 22 to 7, 55 s, faster coarse
+  settling, `dust` is a 0-1 dryness slider. No visible exhaust on any vehicle (DPF-era fleet, constant speeds).
+- **Un-hazed reflections** (7336858): sky mirror and sun glint now go through `shade()` (`spec` option) before the
+  haze and the knee, so a car 3 km off no longer glints at full strength.
+
+### Decisions
+
+1. **The camera is 30 degrees vertical** (`state.js` fov), not the 60 that v1 lanes 2 and 4 assumed: 2687 / d px per
+   meter at 1440 px, so vehicles are about 2.15x bigger on screen and every LOD distance roughly doubles (lane 6).
+2. **Geometry: a part kit built once on the CPU at load, per variant and LOD, drawn instanced** (lane 6). Light
+   vehicles are named-ring station lofts (about 10 named ring points with duplicated crease vertices, 25-30 stations at
+   the profile breakpoints, real arches, an inset greenhouse with pillars). Tractors, trailers and small parts are
+   chamfered boxes, side-profile extrudes with a plan taper, lathes and tubes. Normals are vertex attributes; one-quad
+   chamfer strips carrying both panel normals give the bevel highlights. Rejected: SDF meshing, subdivision, CSG,
+   raymarching (lane 6 table), and the single superellipse tube (no creases, no parts, flat derivative normals).
+3. **Drawing: one mega vertex/index buffer, one Mesh, indirect draws per (variant, LOD) bucket**, records in storage
+   buffers as now; the canola pattern (`plant/canola.js`). Risk to check first: non-zero `firstInstance` in indirect
+   draws is untested in this repo (lane 6, 6.10).
+4. **LODs from generator flags, not decimation.** LOD0 to 30 m (everything), LOD1 to 120 m (no handles, slats, nuts),
+   LOD2 to 500 m (body, greenhouse, wheel prisms, lamp quads), LOD3 beyond (a 12-120 triangle hull). 10% hysteresis;
+   switch by the distance to the body's nearest point. Worst frame about 135k triangles; budget **0.7 ms** for all
+   traffic at the worst camera (today 0.3 ms), measured, not estimated.
+5. **A garage view comes first**: every variant in a row under neutral light, plus side, front and plan ortho shots
+   through `window.fields`, so a proportion edit is seconds from a look (lanes 5 and 6). The look is tuned there.
+6. **Proportions from lanes 5 and 8**, measured where OPENED: tractor 8.6 m (bumper to front axle 1.36 m, wheelbase 6.0
+   m, cab width 2.1-2.27 m, raised roof 4.05-4.08 m, day cab 3.03 m plus deflector); 53 ft van 16.15 m, floor 1.1 m,
+   kingpin 0.91 m from the nose, flat front with 0.12 m corner radius, tandem center 2.8-3.6 m from the rear (Canadian
+   12.5 m wheelbase cap); Super B lead 8.6 m with a tridem, pup 9.2 m with a tandem (30% tridem), top 3.66 m, hopper
+   cones to 0.56 m; pickups with the beltline, cowl and bed rail together at about 0.72 H.
+7. **Chains hang from hitch anchors**, not "length minus 0.9": trailer nose = tractor fifth wheel minus the trailer's
+   kingpin distance. **Cab-to-trailer gap 1.1 m (AUTO)**: lane 8 has 0.9-1.1 m (International's 36 in guidance) and lane
+   5 derives 1.5 m from one VNL; photo check pending.
+8. **Fleet mix reweighted** (lane 5 table, Canadian 2025 sales): crossover 0.22, pickup 0.20, sedan 0.10; trucks mostly
+   dry vans and reefers, hoppers about 12 of 100 trucks (not 32), plus flatbeds. New archetypes in order: aero day cab,
+   reefer (a flag on the van), flatbed or step deck with load, long-hood conventional; later tanker, livestock pot,
+   tandem grain truck.
+9. **Wheels: real counts.** Tractor 10 tires (2 steer, 8 drive as duals), van 8, Super B 30 (34 with a tridem pup).
+   A dual pair is one wide instance with a groove; tire, rim and hub are lathes per wheel type and LOD.
+10. **Shading** (lane 7): vertex normals; the reflection sees the ground below the horizon (the horizon line on every
+    car side); a material id per part, values from the lane 7 table (white paint 0.70 not 0.80, black 0.010 not 0.035,
+    glass F0 0.077 over a graded dark cabin, single-stage sheen on trailers, aluminum, chrome, rubber, tape); geometric
+    specular AA (Tokuyoshi and Kaplanyan 2021); grime by height.
+11. **Night** (lane 8, OPENED Transport Canada rules): five amber lamps on the tractor roof, the red ID triplet and two
+    corner lamps high on the trailer rear, side markers, and retroreflective tape lit by headlights.
+12. **Underside of trailers**: dark belly band, landing gear, skirts on about 60% of vans, mud flaps, ICC bar (lanes 5
+    and 8). The slot of light under a box at 300 m is part of the read, so the gap stays open behind the skirts.
+
+### Phases (sequencing, not durations)
+
+0. Garage view and ortho shots in the harness; `src/cars/mesh.js` primitives; `atlas.js` mega-buffer with indirect
+   draws; one sedan through it beside the old tube; confirm `firstInstance`.
+1. Light-vehicle kit: sedan, crossover, pickup (two boxes), minivan, cargo van.
+2. Heavy kit: sleeper and day cab tractors, 53 ft van and reefer, flatbed, Super B; hitch anchors; real wheels.
+3. LODs, bucketing, hysteresis; frame time at the near-pass and far-traffic cameras against 0.3 ms; delete the tube,
+   `PRESET` and `wheelTemplate` in the same commit.
+4. Shading per lane 7 phases 1-5.
+5. Night lamps and tape.
+6. Tune proportions against the reference photos (never ends).
+
+### Round 2 research (open)
+
+- Body-type and tractor shares from Matt's own Highway 1 photos (`reference/drive/`, local only).
+- Side-profile control points for the top sellers and the Cascadia/T680 from dimension drawings (body-builder books),
+  to replace the UNVERIFIED hood, cowl and beltline numbers.
+- The cab gap (1.1 vs 1.5 m) from photos.
+
 ## Lead review (the decisions)
 
 1. **Traffic is a field.** Per lane, every vehicle follows a time-shifted copy of one trajectory (lane 3): position
