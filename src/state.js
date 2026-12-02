@@ -85,10 +85,10 @@ export const DEFAULTS = {
   waveFreq: 1.2, // Hz, plant natural frequency f0
   bendGain: 0.03, // tip lean per (m/s)^2; canola is stiff
   flutter: 0.04, // per-plant oscillation
-  // sound (M1): the crop rustle bed, dB(A) at the listener with canopy wind 3 m/s, and its slope per m/s (SOURCE:
-  // ETSU rural levels, tree-noise slope; docs/research/sound/SYNTHESIS.md)
-  rustleLevel: 45,
-  rustleSlope: 1.5,
+  // sound (M1): the crop rustle bed, dB(A) at the listener with canopy wind 3 m/s, and its slope per m/s. Matt's ear
+  // (2026-12-02), over the research's 45 dB(A) and 1.5 dB per m/s (near-field tree data)
+  rustleLevel: 30.5,
+  rustleSlope: 0.5,
   // far canopy (R2 first cut)
   // road (a field: ground, plants and canopy all sample src/road.js)
   road: 1, // 0 hides the road and its ditch

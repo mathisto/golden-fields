@@ -97,6 +97,9 @@ against tissue paper in a violent wind" and the same wherever he flew; v2 is the
 | A3 | snapshot publish 7 us per frame (v1; v2 samples 13 points instead of 8) |
 | Live | G1 plays at 40.5 dB SPL flat (offline 41.1), 0 underruns, ~69 ms latency |
 
+Matt's ear (2026-12-02) set the defaults to 30.5 dB(A) at 3 m/s and 0.5 dB per m/s, so A8's slope bar now follows
+his value, not the tree-noise 1.5 (whose numbers above were measured at 45 and 1.5).
+
 The panel's Sound folder holds the listening gain (dB over physical level, per browser, default +20) and the bed's
 level and slope params.
 
