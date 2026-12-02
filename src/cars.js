@@ -9,8 +9,8 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, sin, cos, mix, max, abs, pow, smoothstep, select, step, normalize, cross, dot, length,
-  dFdx, dFdy, reflect, attributeArray, storage, instanceIndex, positionLocal, positionGeometry, positionWorld,
-  cameraPosition, varying, Fn, exp, uv, attribute,
+  reflect, attributeArray, storage, instanceIndex, positionLocal, positionGeometry, positionWorld,
+  cameraPosition, normalGeometry, varying, Fn, exp, uv, attribute,
 } from 'three/tsl';
 import { KITS, TRACTOR, HOPPER, LIGHT, RV } from './cars/kits.js';
 import { MAT } from './cars/mesh.js';
@@ -215,18 +215,28 @@ export const gridDust = (g) => GRID_KINDS[g.kind].dust * (g.v / 22);
 
 // ---------- the renderer ----------
 function wheelTemplate(N) {
-  // a closed cylinder along local x (axle), radius 1, width 1: two rims + center points
-  const pos = [], idx = [];
-  for (const side of [-0.5, 0.5]) for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2; pos.push(side, Math.cos(a), Math.sin(a)); }
-  pos.push(-0.5, 0, 0, 0.5, 0, 0);
-  const cA = 2 * N, cB = 2 * N + 1;
-  for (let i = 0; i < N; i++) {
-    const i1 = (i + 1) % N;
-    idx.push(i, i1, N + i, i1, N + i1, N + i);
-    idx.push(cA, i1, i, cB, N + i, N + i1);
+  // a tire lathed around local x (the axle): width 1 (x in -0.5..0.5), radius 1. Half profile [x, r] from the hub
+  // out over the shoulder to the tread center, mirrored for the inner face: dished rim, lip, bulged sidewall,
+  // rounded shoulder, flat tread. Normals are smooth around and per band along the profile.
+  const half = [[0.3, 0], [0.32, 0.2], [0.4, 0.55], [0.47, 0.62], [0.5, 0.68], [0.5, 0.8], [0.47, 0.92], [0.4, 0.99], [0.3, 1], [0, 1]];
+  const prof = [...half, ...half.slice(0, -1).reverse().map(([x, r]) => [-x, r])];
+  const pos = [], nrm = [], idx = [];
+  for (let k = 0; k < prof.length - 1; k++) {
+    const [x0, r0] = prof[k], [x1, r1] = prof[k + 1];
+    const dx = x1 - x0, dr = r1 - r0, l = Math.hypot(dx, dr) || 1; // band normal in (x, r): perpendicular, pointing out
+    let nx = dr / l, nr = -dx / l;
+    if (nr * (r0 + r1) + nx * (x0 + x1) < 0) { nx = -nx; nr = -nr; }
+    const base = pos.length / 3;
+    for (let i = 0; i <= N; i++) {
+      const a = (i / N) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      pos.push(x0, r0 * c, r0 * s, x1, r1 * c, r1 * s);
+      nrm.push(nx, nr * c, nr * s, nx, nr * c, nr * s);
+    }
+    for (let i = 0; i < N; i++) { const q = base + i * 2; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
   g.setIndex(idx);
   return g;
 }
@@ -325,17 +335,18 @@ export function createCars(u) {
   const wf = vec3(sin(wyaw), 0, cos(wyaw)), wrt = vec3(wf.z.negate(), 0, wf.x);
   wheelMat.positionNode = q0.xyz.add(wrt.mul(lp.x.mul(ww))).add(wf.mul(rz.mul(wr))).add(vec3(0, ry.mul(wr), 0));
   const vRad = varying(length(positionGeometry.yz)), vSide = varying(abs(positionGeometry.x)); // template coords (positionLocal is world once positionNode is set)
+  // the template normal through the same spin and yaw (unscaled by width and radius, then renormalized)
+  const gn = normalGeometry, gny = gn.y.mul(cy).sub(gn.z.mul(sy)), gnz = gn.y.mul(sy).add(gn.z.mul(cy));
+  const vWN = varying(wrt.mul(gn.x.div(ww)).add(wf.mul(gnz.div(wr))).add(vec3(0, gny.div(wr), 0)));
   wheelMat.colorNode = Fn(() => {
-    const p = positionWorld;
-    const nF = normalize(cross(dFdx(p), dFdy(p)));
-    const N = select(dot(nF, cameraPosition.sub(p)).lessThan(0), nF.negate(), nF);
-    // the outer face: a steel rim with a darker hub and a ring of lug nuts, a black sidewall around it
-    const face = step(0.45, vSide);
-    const rim = step(vRad, 0.62).mul(face);
-    const hub = step(vRad, 0.2).mul(face);
-    const lip = smoothstep(0.55, 0.6, vRad).mul(rim);
-    const c = mix(vec3(0.025), mix(vec3(0.5, 0.5, 0.52), vec3(0.22, 0.22, 0.24), hub.add(lip.mul(0.6)).min(1)), rim);
-    return shade(u, c, N, p);
+    const p = positionWorld, N = normalize(vWN), V = normalize(cameraPosition.sub(p));
+    // steel or alloy rim inside the lip, a darker hub, black rubber outside; the rim gets a sky reflection
+    const rim = step(vRad, 0.645), hub = step(vRad, 0.22);
+    const c = mix(vec3(0.03), mix(vec3(0.42, 0.42, 0.44), vec3(0.16), hub), rim);
+    const R = reflect(V.negate(), N);
+    const sky = u.atmo.skyRadiance(normalize(vec3(R.x, max(R.y, 0.02), R.z))).mul(u.skyGain);
+    const fres = float(0.04).add(float(0.96).mul(pow(float(1).sub(max(dot(N, V), 0)), 5)));
+    return shade(u, c, N, p, { spec: sky.mul(fres).mul(mix(float(0.15), float(0.8), rim)).mul(smoothstep(-0.3, 0.05, R.y)) });
   })();
   const wheels = new THREE.Mesh(wheelTemplate(22), wheelMat); // 22 sides: 14 read as faceted up close
   wheels.name = 'car-wheels';
@@ -414,6 +425,25 @@ export function createCars(u) {
     const off = roadOffCpu(p);
     const A0 = b0.value.array, A1 = b1.value.array, A2 = b2.value.array, Q0 = w0.value.array, Q1 = w1.value.array;
     let nb = 0, nw = 0;
+    // a body's wheels: singles on cars, the RV and a tractor's steer axle; truck axles carry duals (two 0.27 m tires,
+    // 3 cm apart, outer face 2 cm inside the body), so the gap between them reads from the side and behind
+    const wheelsOf = (a, x, y, z, yaw, Lb, W, rolled) => {
+      const [axles, wr] = axlesOf(a, Lb, W / PRESET[a][1]);
+      const spin = -(rolled / wr) % (Math.PI * 2);
+      const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -fz, rz = fx;
+      axles.forEach((ax, i) => {
+        const along = Lb / 2 - ax, duals = a >= ARCH.tractor && a !== ARCH.rv && !(a === ARCH.tractor && i === 0);
+        const tw = a >= ARCH.tractor && a !== ARCH.rv ? 0.27 : 0.24;
+        for (const sd of [-1, 1]) for (const k of duals ? [0, 1] : [0]) {
+          if (nw >= MAXW) return;
+          const off = W / 2 - 0.02 - tw / 2 - k * (tw + 0.03);
+          Q0[nw * 4] = x + fx * along + rx * sd * off; Q0[nw * 4 + 1] = y + wr; Q0[nw * 4 + 2] = z + fz * along + rz * sd * off;
+          Q0[nw * 4 + 3] = yaw;
+          Q1[nw * 4] = wr; Q1[nw * 4 + 1] = tw; Q1[nw * 4 + 2] = spin; Q1[nw * 4 + 3] = 0;
+          nw++;
+        }
+      });
+    };
     const heads = []; // lead bodies' headlamps: x, y, z, forward x, z (nightpool.js)
     for (const v of list) {
       const dir = v.d === 0 ? 1 : -1;
@@ -442,21 +472,7 @@ export function createCars(u) {
         A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = a >= ARCH.trailer ? dirt * 0.5 : dirt;
         nb++;
         // wheels: axles at the front overhang and the wheelbase (trucks: tandems)
-        const [axles, wr] = axlesOf(a, Lb, sz);
-        const wwid = a >= ARCH.tractor && a !== ARCH.rv ? 0.55 : 0.24;
-        const half = P[1] * sz / 2 - wwid / 2 - 0.02;
-        const spin = (v.s - back) / wr;
-        const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -fz, rz = fx;
-        for (const ax of axles) {
-          const along = Lb / 2 - ax;
-          for (const sd of [-1, 1]) {
-            if (nw >= MAXW) break;
-            Q0[nw * 4] = x + fx * along + rx * sd * half; Q0[nw * 4 + 1] = y + wr; Q0[nw * 4 + 2] = zc + fz * along + rz * sd * half;
-            Q0[nw * 4 + 3] = yaw;
-            Q1[nw * 4] = wr; Q1[nw * 4 + 1] = wwid; Q1[nw * 4 + 2] = -spin % (Math.PI * 2); Q1[nw * 4 + 3] = 0;
-            nw++;
-          }
-        }
+        wheelsOf(a, x, y, zc, yaw, Lb, P[1] * sz, v.s - back);
         back += nextFront(a, chain[ci + 1], Lb, sz);
       }
     }
@@ -483,20 +499,7 @@ export function createCars(u) {
         const col = a === ARCH.hopper ? [0.5, 0.42, 0.3] : pc;
         A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = dirt;
         nb++;
-        const [axles, wr] = axlesOf(a, Lb, sz);
-        const wwid = a >= ARCH.tractor && a !== ARCH.rv ? 0.55 : 0.24;
-        const half = P[1] * sz / 2 - wwid / 2 - 0.02;
-        const spin = (v.s - back) / wr;
-        for (const ax of axles) {
-          const along = Lb / 2 - ax;
-          for (const sd of [-1, 1]) {
-            if (nw >= MAXW) break;
-            Q0[nw * 4] = x + fx * along + rx * sd * half; Q0[nw * 4 + 1] = y + wr; Q0[nw * 4 + 2] = z + fz * along + rz * sd * half;
-            Q0[nw * 4 + 3] = yaw;
-            Q1[nw * 4] = wr; Q1[nw * 4 + 1] = wwid; Q1[nw * 4 + 2] = -spin % (Math.PI * 2); Q1[nw * 4 + 3] = 0;
-            nw++;
-          }
-        }
+        wheelsOf(a, x, y, z, yaw, Lb, P[1] * sz, v.s - back);
         back += nextFront(a, chain[ci + 1], Lb, sz);
       }
     }
