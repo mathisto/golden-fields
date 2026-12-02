@@ -205,9 +205,9 @@ function loop(ts) {
 // first boot from a URL with g=: place the golden camera but keep the URL's time
 if (!window.__fieldsBooted && state.golden && GOLDEN[state.golden]) Object.assign(state.cam, GOLDEN[state.golden].cam);
 window.__fieldsBooted = true;
+app.audio = createAudio(app); // before the panel, which holds its gain
 panel = createPanel(app);
 const stats = createStats(app);
-app.audio = createAudio(app);
 app.bridge = createBridge(app);
 window.__fieldsApp = app;
 syncURL();

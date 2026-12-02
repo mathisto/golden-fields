@@ -88,6 +88,9 @@ cover; `bed: false` leaves the probe alone. `fields.windTwin(n)` checks the twin
 | A3 | snapshot publish 7 us per frame (bar 100) |
 | Live | G1 plays at 39.9 dB SPL flat (offline 40.3), 0 underruns over 25 s, ~69 ms latency |
 
+The panel's Sound folder holds the listening gain (dB over physical level, per browser, default +20) and the bed's
+level and slope params.
+
 Not yet checked: Matt's ear, the cost on Lovelace (S-A2), the postMessage fallback path, and A2's 5-minute drive.
 
 Gotchas: `URL` does not exist in the worklet scope (parse `import.meta.url` with a regex); re-registering a processor

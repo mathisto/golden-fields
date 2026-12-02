@@ -24,6 +24,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision | Where | How to change |
 | --- | --- | --- | --- |
+| 2026-12-02 | Sound: listening gain +20 dB over physical level by default (the 45 dB(A) bed near -35 dBFS), per browser in the panel's Sound folder, until the HDR window (S-A7) | `src/audio/engine.js` | move the slider |
 | 2026-12-02 | Sound M1: rustle covers and their bands (canola 250-2200 Hz, cereal 500-5000, pulse 200-1800, grass 900-8000, stubble 1200-7000; grain AM 5-18 Hz) and offsets (cereal +2, pulse -4, grass -2, stubble -10 dB); bed 45 dB(A) at canopy wind 3 m/s, +1.5 dB per m/s; floor 22 dB(A) + 1.2 per m/s of 10 m wind | `src/audio/worklet/mixer.js`, `src/audio/scene.js`, params `rustleLevel`, `rustleSlope` | say what sounds wrong; the params move the whole bed |
 | 2026-12-02 | Sound: no measured HRIRs (recorded data); stereo pan plus a head model from code | `docs/research/sound/SYNTHESIS.md` | allow a measured HRIR set |
 | 2026-12-02 | Sound: cross-origin isolation (COOP/COEP) on the dev server for the SharedArrayBuffer snapshot, postMessage fallback | `vite.config.js` (M0) | drop the headers; the fallback carries everything |

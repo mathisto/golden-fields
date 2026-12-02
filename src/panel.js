@@ -64,6 +64,11 @@ export function createPanel(app) {
   add(plant, 'podsPerRaceme', 0, 10, 1).name('pods / raceme');
   add(plant, 'podLength', 0, 0.12, 0.002).name('pod length (m)');
 
+  const sound = gui.addFolder('Sound');
+  sound.add(app.audio, 'gainDb', 0, 50, 1).name('listening gain (dB)');
+  add(sound, 'rustleLevel', 25, 65, 0.5).name('wind bed dB(A) at 3 m/s');
+  add(sound, 'rustleSlope', 0, 4, 0.1).name('bed dB per m/s');
+
   const road = gui.addFolder('Road');
   add(road, 'road', 0, 1, 1).name('show road');
   add(road, 'roadCurve', 0, 300, 1).name('curve amplitude (m)');

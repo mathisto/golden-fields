@@ -8,17 +8,19 @@ import { sha256 } from '../shot.js';
 import { publish, writeScene, SNAP_FLOATS, STEP } from './scene.js';
 
 const SR = 48000; // both contexts, whatever the device runs at, so audio shots hash the same everywhere
-const FULL_SCALE_PA = 2; // live output 1.0 = 2 Pa (100 dB SPL). ponytail: fixed; the HDR window replaces it (S-A7)
+const FULL_SCALE_PA = 2; // live output 1.0 = 2 Pa (100 dB SPL) before the listening gain
 const WORKLET = new URL('./worklet/mixer.js', import.meta.url).href;
 // snap: the live scene snapshot, shared with the mixer (seqlock, scene.js) when the page is cross-origin isolated;
 // without isolation the same floats go by postMessage each frame
-const A = (window.__fieldsAudio ??= { n: 1, ctx: null, master: null, voice: null, muted: false, volume: 0.5, hint: true });
+const A = (window.__fieldsAudio ??= { n: 1, ctx: null, master: null, voice: null, muted: false, gainDb: 20, hint: true });
 A.snap ??= self.crossOriginIsolated ? new SharedArrayBuffer(SNAP_FLOATS * 4) : new ArrayBuffer(SNAP_FLOATS * 4);
-try { A.muted = localStorage.getItem('fields:mute') === '1'; } catch {}
+// listening gain over physical level: +20 dB puts the 45 dB(A) wind bed near -35 dBFS. ponytail: one fixed gain; the
+// HDR window (S-A7) replaces it once loud sources arrive
+try { A.muted = localStorage.getItem('fields:mute') === '1'; A.gainDb = +(localStorage.getItem('fields:gainDb') ?? 20); } catch {}
 
 import.meta.hot?.on('fields:worklet', () => window.__fieldsAudio.onWorklet?.());
 
-function level() { return A.muted ? 0 : A.volume / FULL_SCALE_PA; }
+function level() { return A.muted ? 0 : 10 ** (A.gainDb / 20) / FULL_SCALE_PA; }
 
 async function addMixer(ctx, opts) {
   await ctx.audioWorklet.addModule(`${WORKLET}?n=${A.n}`);
@@ -66,6 +68,13 @@ export function createAudio(app) {
   A.onWorklet = () => { A.n++; if (A.ctx) swap(app.state.params.seed).catch((e) => console.warn('[fields] mixer swap', e)); };
 
   return {
+    // the panel's listening gain, dB over physical level; per browser, never world state
+    get gainDb() { return A.gainDb; },
+    set gainDb(v) {
+      A.gainDb = v;
+      try { localStorage.setItem('fields:gainDb', String(v)); } catch {}
+      if (A.ctx) A.master.gain.setTargetAtTime(level(), A.ctx.currentTime, 0.05);
+    },
     hud: () => (!A.ctx ? 'click for sound' : A.muted ? 'sound muted (M)' : 'M mutes'),
     status: () => ({
       state: A.ctx?.state ?? 'not started', muted: A.muted, mixer: 'mixer@' + A.n, isolated: self.crossOriginIsolated,
