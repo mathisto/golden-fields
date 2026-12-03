@@ -11,6 +11,22 @@ When an entry turns into real research or a decision, link it from the topic's f
 
 ---
 
+## 2026-12-03 — "What I Did To Optimize My Game's Grass" (Acerola, YouTube PNvlqsXdQic, 8 min, Jan 2022)
+
+`grass` `workflow` · auto-caption transcript read in full, frames not inspected. Already a source in
+`docs/research/grass-wind/SYNTHESIS.md` (2.2, 2.3, 2.4). Unity, GTX 1660, one 300 m field of 7.3 million stored blades.
+
+- **What it does:** splits the field into 25 chunks, each with its own GPU-culled position buffer. Far chunks swap to a
+  one-triangle blade. Blades past a cutoff distance are dropped, with fog to hide the edge. Frame rate went from
+  about 64 to 82 to 100 fps.
+- **The cost:** 28 bytes per stored blade, so 204 MB, plus a second buffer for the compacted visible blades, about
+  408 MB of VRAM in all.
+- **For us:** nothing new. We already shipped all three steps: 16-cell tiles culled on the CPU by frustum and
+  distance (`src/plant/tiles.js`), LOD rings drawn as prefixes of a Bayer-ordered list, and the far canopy shader in
+  place of a fog cutoff. We also avoid his memory cost, because each plant is derived from `(seed, cell, index)` and
+  nothing is stored. The one idea still open is his GPU compaction (a compute pass that culls and appends survivors),
+  which SYNTHESIS defers behind spikes S2 and S6.
+
 ## 2026-12-02 — "Canola - Fields of Gold" (University of Kentucky CAFE, YouTube WiL_-gIEKxQ, 98 s drone film)
 
 `grass` `wind` `look` `texture` · watched in full (360p, then 1080p after the yt-dlp upgrade). Frames and clips
