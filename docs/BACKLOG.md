@@ -1,5 +1,8 @@
 # Backlog: things to generate
 
+**Superseded (2026-12-02): `docs/ROADMAP.md` is the plan and its handoff table lists what is built; most of the
+"Later" list below has been built since.**
+
 Started 2026-12-02 from Matt's references (`docs/inspiration/README.md`, `reference/README.md`). Each system follows
 README decision 6: it gets researched, built and tuned to a written bar before we move on, and it reads the shared
 fields (height, moisture, landcover, wind) instead of knowing about its neighbors. Facts marked UNVERIFIED are from

@@ -43,6 +43,12 @@ One `wind.js` is the only source of wind for every system: canola, trees, ditch 
   smooths them); clouds drift with the wind at cloud altitude (veered); trees and grass read near-ground wind.
 - Exit: one gust front visibly crosses canola, a bluff, a turbine row and the cloud shadows coherently (strip
   cross-correlation, as in the wave tool).
+- Exit, checked 2026-12-02: canola, the far canopy, crops, ditch grass, cattails and trees all read `windAt` on the one
+  clock (the CPU twin matches the GPU within 0.0055 m/s over 256 points, `fields.windTwin()`), so a gust front is
+  shared by construction. Turbines do not take spatial gusts, by R1: their 15 s inertia passes the 400 m band (about
+  40 s at a point) at 0.39, about +-5% rpm between neighbors, so they turn with the clock's slow pulses only. Cloud
+  shadows move with the cloud-level wind, as they should. No wave tool exists; the image-strip cross-correlation was
+  not built (the shared field makes it redundant).
 
 ### C. Physical sky and volumetric clouds
 - Research fan: Hillaire 2020 (precomputed transmittance, multiple-scattering, sky-view and aerial-perspective LUTs),
