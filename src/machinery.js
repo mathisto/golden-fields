@@ -13,7 +13,7 @@ import {
 } from 'three/tsl';
 import { shade } from './light.js';
 import { groundYcpu } from './road.js';
-import { fieldsOfQuarterMemo, Q, BOOM, GAUGE } from './landcover.js';
+import { fieldsOfQuarterMemo, Q, BOOM, GAUGE, sprayLinesCpu } from './landcover.js';
 import { balerPlan, balerAt, BALER, cutterPlan, cutterAt } from './hay.js';
 import { sloughCellCpu } from './slough.js';
 
@@ -101,20 +101,16 @@ export function machinesAround(p, t, cx, cz, put) {
   if (!dark) for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
     for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
       if (f.crop !== CANOLA) continue;
-      const id = f.id / U32;
       if (h01(f.id | 0, 3, p.seed) > 0.12) continue; // a sprayer works ~1 canola field in 8 at some point (AUTO)
-      // tramlines as in landcover trackDist: across coordinate s = x if ns else z, pair centers phase + (k + 1/2) w
-      const ns = fract1(Math.fround(id * 7.3)) >= 0.5;
-      const ph = fract1(Math.fround(id * 3.1)) * BOOM;
-      const c0 = ns ? f.x0 : f.z0, c1 = ns ? f.x1 : f.z1, a0 = ns ? f.z0 : f.x0, a1 = ns ? f.z1 : f.x1;
-      const cs = [];
-      for (let k = Math.ceil((c0 + 8 - ph) / BOOM - 0.5); ph + (k + 0.5) * BOOM < c1 - 8; k++) cs.push(ph + (k + 0.5) * BOOM);
+      // the field's spray lines (landcover sprayLinesCpu, as trackDist draws them): passes between the end headlands
+      // joined by U-turns of radius BOOM/2 whose apex touches the innermost headland loop
+      const { ns, H, a0, a1, cs } = sprayLinesCpu(f);
       if (cs.length < 2) continue;
       const v = 5.6; // m/s (20 km/h, UNVERIFIED)
-      const R = BOOM / 2, L = a1 - a0 - 2 * R + Math.PI * R;
+      const R = BOOM / 2, b0 = a0 + H - R, b1 = a1 - H + R, L = b1 - b0 - 2 * R + Math.PI * R;
       const work = cs.length * L / v, period = work / 0.45; // at work 45% of the time (AUTO)
       const tl = fract1((t + h01(f.id | 0, 5, p.seed) * period) / period) * period;
-      const g = coverage(tl * v, a0, a1, cs, BOOM);
+      const g = coverage(tl * v, b0, b1, cs, BOOM);
       if (!g) continue;
       const [x, z, hx, hz] = dry(p, ns ? g.c : g.a, ns ? g.a : g.c, ns ? g.hc : g.ha, ns ? g.ha : g.hc);
       if (Math.hypot(x - cx, z - cz) > RANGE) continue;

@@ -147,7 +147,7 @@ export function createCanopy(u, groundH) {
     // sprayer wheel tracks: thin dark lines, band-limited by the pixel footprint; at grazing angles the standing crop
     // hides them, so they show most when looking down the rows or from above
     const fTr = fFrag;
-    const td = trackDist(p.xz, fTr);
+    const td = trackDist(u, p.xz, fTr);
     const fwT = abs(dFdx(td)).add(abs(dFdy(td)));
     const trk = smoothstep(float(0.3).add(fwT), float(0.3).sub(fwT).max(0), td).mul(clamp(float(1).sub(fwT.div(1.5)), 0, 1))
       .mul(float(1).sub(pow(grazing, 2).mul(0.75)));

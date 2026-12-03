@@ -106,7 +106,7 @@ function plantCore(u, groundH, src, id) {
     const fld = fieldAt(u, xz);
     fade = fade.mul(step(fld.crop, 0.5)).mul(float(1).sub(yardAt(u, xz)));
     // nothing grows in the sprayer's wheel tracks (~0.6 m wide, ragged)
-    fade = fade.mul(step(r(108).mul(0.12).add(0.24), trackDist(xz, fld)));
+    fade = fade.mul(step(r(108).mul(0.12).add(0.24), trackDist(u, xz, fld)));
     // and off the grid roads and their ditches (10 m from the centerline)
     fade = fade.mul(step(r(107).mul(1.5).add(10), gridDist(xz)).max(float(1).sub(u.gridRoads)));
     // and not in sloughs (a little bare margin around the reeds)

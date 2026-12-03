@@ -3,7 +3,7 @@
 // split north-south (20%) or east-west (20%); each field draws a crop by weight. CPU and GPU twins (same integer
 // hash), so tiles, plants and the far shell agree. The quarters east of the highway at the origin stay canola: the
 // golden views and the pixel metric are canola views.
-import { Fn, float, int, uint, vec2, vec3, vec4, floor, select, min, abs, step, fract, sin, smoothstep, mix } from 'three/tsl';
+import { Fn, float, int, uint, vec2, vec3, vec4, floor, select, min, max, abs, step, fract, sin, smoothstep, mix, clamp, length } from 'three/tsl';
 import { valleyCpu, valleyAt, valleyClearCpu, valleyClear, roadCouleeClearCpu, roadCouleeClear } from './valley.js';
 import { roadCenterXcpu, roadCenterX } from './road.js';
 import { hash2 } from './noise.js';
@@ -212,15 +212,57 @@ const yardFn = Fn(({ xz, seed, dens, vz, vw, von, vd, vf, rx, ron, rp }) => {
 export function yardAt(u, xz) { return yardFn({ xz: vec2(xz), seed: int(u.seed), dens: u.farmDensity, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, vd: u.valleyDepth, vf: u.valleyFloor, rx: u.roadX, ron: u.road, rp: vec2(u.railX, u.rail) }); }
 
 // Sprayer wheel tracks (landcover research lane 1: tram lines follow the sprayer's wheels; booms 80-120 ft, UNVERIFIED;
-// a grower example with 10 ft wheel spacing, SNIPPET): pairs of tracks BOOM m apart, GAUGE m between the wheels, running
-// with the field's seeding direction (the same per-field direction as the tramlines in the shell), phase per field.
-// Returns meters from the nearest track's center line.
-export const BOOM = 36.6, GAUGE = 3.05;
-export function trackDist(xz, f) {
-  const ns = step(0.5, fract(f.id.mul(7.3)));
-  const s = select(ns.greaterThan(0.5), xz.x, xz.y).sub(fract(f.id.mul(3.1)).mul(BOOM));
-  const m = fract(s.div(BOOM)).sub(0.5).mul(BOOM); // from the pair's center
-  return abs(abs(m).sub(GAUGE / 2));
+// a grower example with 10 ft wheel spacing, SNIPPET), laid out as a controlled-traffic field is driven (machinery
+// research 04; the Kentucky drone film's aerial): nL headland loops (1, or 2 in two fields of five) run round the
+// field BOOM/2 + i BOOM inside its edge, corners rounded; the passes run with the field's seeding direction, the
+// first one boom inside the side headlands, straight between the end headlands, and join in U-turns of radius
+// BOOM/2 whose apex touches the innermost loop. Each line is a pair of wheel tracks GAUGE apart. machinery.js drives
+// the same lines (sprayLinesCpu). Returns meters from the nearest wheel track's center line.
+export const BOOM = 36.6, GAUGE = 3.05, CORNER = 9;
+export function sprayLinesCpu(f) {
+  const id = f.id / U32, fr = (x) => x - Math.floor(x);
+  const ns = fr(Math.fround(id * 7.3)) >= 0.5, nL = fr(Math.fround(id * 5.7)) >= 0.6 ? 2 : 1, H = nL * BOOM;
+  const c0 = ns ? f.x0 : f.z0, c1 = ns ? f.x1 : f.z1, a0 = ns ? f.z0 : f.x0, a1 = ns ? f.z1 : f.x1;
+  const kmax = Math.floor((c1 - c0 - 2 * H - BOOM) / BOOM), cs = [];
+  for (let k = 0; k <= kmax; k++) cs.push(c0 + H + BOOM / 2 + k * BOOM);
+  return { ns, nL, H, c0, c1, a0, a1, cs };
+}
+export function trackDist(u, xz, f) {
+  const R = BOOM / 2, G2 = GAUGE / 2;
+  // the field's rectangle (the quarter, or the half of it this point is in)
+  const qx = floor(xz.x.div(Q)), qz = floor(xz.y.div(Q));
+  const m = float(hash2Node(int(u.seed).add(SALT), int(qx), int(qz))).div(U32);
+  const lx = xz.x.sub(qx.mul(Q)), lz = xz.y.sub(qz.mul(Q));
+  const hNS = m.greaterThanEqual(0.6).and(m.lessThan(0.8)), hEW = m.greaterThanEqual(0.8);
+  const X0 = qx.mul(Q).add(select(hEW.and(lx.greaterThanEqual(Q / 2)), float(Q / 2), float(0)));
+  const X1 = qx.mul(Q).add(select(hEW.and(lx.lessThan(Q / 2)), float(Q / 2), float(Q)));
+  const Z0 = qz.mul(Q).add(select(hNS.and(lz.greaterThanEqual(Q / 2)), float(Q / 2), float(0)));
+  const Z1 = qz.mul(Q).add(select(hNS.and(lz.lessThan(Q / 2)), float(Q / 2), float(Q)));
+  const ns = fract(f.id.mul(7.3)).greaterThanEqual(0.5);
+  const c = select(ns, xz.x, xz.y), a = select(ns, xz.y, xz.x);
+  const c0 = select(ns, X0, Z0), c1 = select(ns, X1, Z1), a0 = select(ns, Z0, X0), a1 = select(ns, Z1, X1);
+  const nL = float(1).add(step(0.6, fract(f.id.mul(5.7)))), H = nL.mul(BOOM);
+  const kmax = floor(c1.sub(c0).sub(H.mul(2)).sub(BOOM).div(BOOM));
+  const cb = c0.add(H).add(R); // pass 0
+  // straight passes between the end headlands
+  const k = clamp(floor(c.sub(cb).div(BOOM).add(0.5)), 0, kmax.max(0));
+  const inMid = a.greaterThan(a0.add(H)).and(a.lessThan(a1.sub(H))).and(kmax.greaterThanEqual(0));
+  const dPass = select(inMid, abs(abs(c.sub(cb.add(k.mul(BOOM)))).sub(G2)), float(1e4));
+  // U-turns: at the far end passes 2j and 2j + 1 join, at the near end 2j + 1 and 2j + 2
+  const jf = clamp(floor(c.sub(cb).sub(R).div(2 * BOOM).add(0.5)), 0, floor(kmax.sub(1).div(2)).max(0));
+  const rf = length(vec2(c.sub(cb.add(R).add(jf.mul(2 * BOOM))), a.sub(a1.sub(H))));
+  const dFar = select(a.greaterThan(a1.sub(H)).and(kmax.greaterThanEqual(1)), abs(abs(rf.sub(R)).sub(G2)), float(1e4));
+  const jn = clamp(floor(c.sub(cb).sub(R * 3).div(2 * BOOM).add(0.5)), 0, floor(kmax.sub(2).div(2)).max(0));
+  const rn = length(vec2(c.sub(cb.add(R * 3).add(jn.mul(2 * BOOM))), a.sub(a0.add(H))));
+  const dNear = select(a.lessThan(a0.add(H)).and(kmax.greaterThanEqual(2)), abs(abs(rn.sub(R)).sub(G2)), float(1e4));
+  // headland loops: rounded rectangles inset R + i BOOM
+  const pc = vec2(c.sub(c0.add(c1).mul(0.5)).abs(), a.sub(a0.add(a1).mul(0.5)).abs());
+  const loop = (d) => {
+    const q = pc.sub(vec2(c1.sub(c0).mul(0.5), a1.sub(a0).mul(0.5))).add(d + CORNER);
+    return abs(abs(length(max(q, 0)).add(min(max(q.x, q.y), 0)).sub(CORNER)).sub(G2));
+  };
+  const dLoop = min(loop(R), select(nL.greaterThan(1.5), loop(R + BOOM), float(1e4)));
+  return min(min(dPass, dLoop), min(dFar, dNear));
 }
 
 // CPU twin of valleyCoverAt: { woods 0..1, wall 0..1 } (tree placement in the valley woods)
