@@ -38,6 +38,8 @@ UNVERIFIED. Every number below is a tuning value until someone opens the spec sh
    one or two headland loops, U-turn arcs) read as a ~0.3 m crease where the plants are culled, not a soil band.
    Hay: `landcover.hayTracks` draws the windrower pair (3.0 m tread) behind the cut line and the tractor-baler pair
    (2.0 m) behind the baler, on the same passes and W/2 turn arcs the machines drive, pressed into the stubble.
+   The sprayer drives its inner headland loop first, then a quarter turn of radius BOOM/2 onto pass 0; the canola
+   beside a track leans in over it (to 0.2 m), so the strip reads as a crease.
 
 ## Adopted and rejected
 

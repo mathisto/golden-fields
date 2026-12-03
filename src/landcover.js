@@ -271,7 +271,10 @@ export function trackDist(u, xz, f) {
     return abs(abs(length(max(q, 0)).add(min(max(q.x, q.y), 0)).sub(CORNER)).sub(G2));
   };
   const dLoop = min(loop(R), select(nL.greaterThan(1.5), loop(R + BOOM), float(1e4)));
-  return min(min(dPass, dLoop), min(dFar, dNear));
+  // the sprayer's way in: a quarter turn of radius R from the inner loop's near side onto pass 0 (machinery.js)
+  const dJoin = select(c.greaterThan(c0.add(H)).and(a.lessThan(a0.add(H))),
+    abs(abs(length(vec2(c.sub(c0.add(H)), a.sub(a0.add(H)))).sub(R)).sub(G2)), float(1e4));
+  return min(min(min(dPass, dLoop), min(dFar, dNear)), dJoin);
 }
 
 // CPU twin of valleyCoverAt: { woods 0..1, wall 0..1 } (tree placement in the valley woods)

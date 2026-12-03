@@ -13,7 +13,7 @@ import {
 } from 'three/tsl';
 import { shade } from './light.js';
 import { groundYcpu } from './road.js';
-import { fieldsOfQuarterMemo, Q, BOOM, GAUGE, sprayLinesCpu } from './landcover.js';
+import { fieldsOfQuarterMemo, Q, BOOM, GAUGE, CORNER, sprayLinesCpu } from './landcover.js';
 import { balerPlan, balerAt, BALER, cutterPlan, cutterAt } from './hay.js';
 import { sloughCellCpu } from './slough.js';
 
@@ -45,6 +45,26 @@ export function coverage(s, a0, a1, cs, w) {
   const th = (u - straight) / R; // 0..pi
   const end = fwd ? hi : lo, sg = fwd ? 1 : -1, dc = Math.sign(cs[k + 1] - cs[k]) || 1;
   return { a: end + sg * R * Math.sin(th), c: cs[k] + dc * (R - R * Math.cos(th)), ha: sg * Math.cos(th), hc: dc * Math.sin(th), k };
+}
+
+// a rounded rectangle [cA, cB] x [aA, aB], corners of radius r, driven counterclockwise in (c, a) from (cA + r, aA)
+// heading +c; s wraps at the perimeter. Returns { a, c, ha, hc } as coverage does
+export function loopAt(s, cA, aA, cB, aB, r) {
+  const L = [cB - cA - 2 * r, aB - aA - 2 * r], q = (Math.PI * r) / 2;
+  const P = 2 * (L[0] + L[1]) + 4 * q;
+  let u = s - Math.floor(s / P) * P;
+  let c = cA + r, a = aA, dc = 1, da = 0;
+  for (let j = 0; j < 4; j++) {
+    const Lj = L[j % 2];
+    if (u <= Lj) return { c: c + dc * u, a: a + da * u, hc: dc, ha: da };
+    c += dc * Lj; a += da * Lj; u -= Lj;
+    const nc = -da, na = dc; // left of the heading
+    const th = Math.min(u / r, Math.PI / 2), cc = c + nc * r, ca = a + na * r;
+    if (u <= q) return { c: cc - nc * r * Math.cos(th) + dc * r * Math.sin(th), a: ca - na * r * Math.cos(th) + da * r * Math.sin(th),
+      hc: dc * Math.cos(th) + nc * Math.sin(th), ha: da * Math.cos(th) + na * Math.sin(th) };
+    c = cc + dc * r; a = ca + da * r; u -= q; [dc, da] = [nc, na];
+  }
+  return { c, a, hc: dc, ha: da };
 }
 
 // a machine's frame: forward from the heading, climb angle and bank (positive banks the right wing down); right =
@@ -104,13 +124,20 @@ export function machinesAround(p, t, cx, cz, put) {
       if (h01(f.id | 0, 3, p.seed) > 0.12) continue; // a sprayer works ~1 canola field in 8 at some point (AUTO)
       // the field's spray lines (landcover sprayLinesCpu, as trackDist draws them): passes between the end headlands
       // joined by U-turns of radius BOOM/2 whose apex touches the innermost headland loop
-      const { ns, H, a0, a1, cs } = sprayLinesCpu(f);
+      const { ns, H, c0, c1, a0, a1, cs } = sprayLinesCpu(f);
       if (cs.length < 2) continue;
       const v = 5.6; // m/s (20 km/h, UNVERIFIED)
       const R = BOOM / 2, b0 = a0 + H - R, b1 = a1 - H + R, L = b1 - b0 - 2 * R + Math.PI * R;
-      const work = cs.length * L / v, period = work / 0.45; // at work 45% of the time (AUTO)
+      // first the inner headland loop (the outer one, in 2 fields of 5, is an earlier pass's), from its near side at
+      // c0 + H round to the same point, then a quarter turn of radius R onto pass 0 (machinery 04: headlands first)
+      const d = H - R, cA = c0 + d, aA = a0 + d, cB = c1 - d, aB = a1 - d;
+      const loopL = 2 * (cB - cA + aB - aA - 4 * CORNER) + 2 * Math.PI * CORNER, pre = loopL + (Math.PI * R) / 2;
+      const work = (pre + cs.length * L) / v, period = work / 0.45; // at work 45% of the time (AUTO)
       const tl = fract1((t + h01(f.id | 0, 5, p.seed) * period) / period) * period;
-      const g = coverage(tl * v, b0, b1, cs, BOOM);
+      const s = tl * v, th = (s - loopL) / R;
+      const g = s < loopL ? loopAt(s + R - CORNER, cA, aA, cB, aB, CORNER)
+        : s < pre ? { c: c0 + H + R * Math.sin(th), a: a0 + H - R * Math.cos(th), hc: Math.cos(th), ha: Math.sin(th) }
+          : coverage(s - pre, b0, b1, cs, BOOM);
       if (!g) continue;
       const [x, z, hx, hz] = dry(p, ns ? g.c : g.a, ns ? g.a : g.c, ns ? g.hc : g.ha, ns ? g.ha : g.hc);
       if (Math.hypot(x - cx, z - cz) > RANGE) continue;
