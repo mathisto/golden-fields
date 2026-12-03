@@ -119,7 +119,7 @@ export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
         const ph = TAU * 8 * t + TAU * r(12);
         const th1 = gate * 0.75 * Math.sin(ph) + (1 - gate) * 0.05;
         const th2 = gate * 0.95 * Math.sin(ph - 0.6) + (1 - gate) * 0.02;
-        put(x, y, z, SWALLOW, X[1], H[1] + slopeRate(p, x, z, X[1], Z[1]), Z[1], bank(X[1], Z[1], X[2], Z[2]), th1, th2, (1 - gate) * 0.35, bid(SWALLOW, i, j, b), 1);
+        put(x, y, z, SWALLOW, X[1], H[1] + (leadsOnly ? slopeRate(p, x, z, X[1], Z[1]) : 0), Z[1], bank(X[1], Z[1], X[2], Z[2]), th1, th2, (1 - gate) * 0.35, bid(SWALLOW, i, j, b), 1);
         out.swallows++;
       }
     }
@@ -167,7 +167,7 @@ export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
         const th2 = gate * 0.9 * Math.sin(ph - 0.5) - (1 - gate) * 0.15;
         // the leader is the flock's sound: its velocity is its own motion (the delay, the wobble), by central difference
         let V = [L[2], 0.3 * Math.cos(0.9 * t + TAU * q(6)), L[3]];
-        if (!m) {
+        if (!m && leadsOnly) {
           const at = (tt) => { const A = lead(tt), B = lead(tt - back / Math.max(Math.hypot(A[2], A[3]), 4)), s = Math.hypot(B[2], B[3]) || 1, o = ax + 0.6 * Math.sin(1.3 * tt + TAU * q(5));
             return [B[0] - (B[3] / s) * o, ground(p, A[0], A[1]) + ay + 0.5 * Math.sin(0.9 * tt + TAU * q(6)), B[1] + (B[2] / s) * o]; };
           const a = at(t - D), b = at(t + D); V = a.map((v, k) => (b[k] - v) / (2 * D));
@@ -190,7 +190,7 @@ export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
       if (!g) continue;
       const bx = pl.alongX ? g.along : g.c, bz = pl.alongX ? g.c : g.along;
       if (Math.hypot(bx - cx, bz - cz) > RNG) continue;
-      const gy = ground(p, bx, bz), mv = machineRate(pl, t), gyv = slopeRate(p, bx, bz, mv[0], mv[1]);
+      const gy = ground(p, bx, bz), mv = leadsOnly ? machineRate(pl, t) : [0, 0, 0, 0], gyv = leadsOnly ? slopeRate(p, bx, bz, mv[0], mv[1]) : 0;
       const count = Math.round((2 + 4 * h01(f.id | 0, 33, seed)) * dim);
       for (let m = 0; m < count; m++) {
         const r = (k) => h01((f.id | 0) + m * 613, k, seed + 13);
@@ -222,7 +222,7 @@ export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
       const bx = pl.alongX ? g.along : g.c, bz = pl.alongX ? g.c : g.along;
       if (Math.hypot(bx - cx, bz - cz) > RNG) continue;
       const hx = pl.alongX ? g.ha : g.hc, hz = pl.alongX ? g.hc : g.ha;
-      const gy = ground(p, bx, bz), mv = machineRate(pl, t), gyv = slopeRate(p, bx, bz, mv[0], mv[1]);
+      const gy = ground(p, bx, bz), mv = leadsOnly ? machineRate(pl, t) : [0, 0, 0, 0], gyv = leadsOnly ? slopeRate(p, bx, bz, mv[0], mv[1]) : 0;
       const count = Math.round((12 + 28 * h01(f.id | 0, 31, seed)) * dim);
       for (let m = 0; m < count; m++) {
         if (leadsOnly && m) break;
@@ -274,7 +274,7 @@ export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
         const hs = Math.sin(Math.PI * s), y = ground(p, x, z) + 0.5 + (9 + 6 * r(5)) * Math.pow(hs, 0.7) + q(3);
         const vy = (9 + 6 * r(5)) * 0.7 * Math.pow(Math.max(hs, 1e-3), -0.3) * Math.PI * Math.cos(Math.PI * s) / Dur;
         const ph = TAU * 6 * t + TAU * q(4);
-        put(x, y, z, DUCK, dx * de, vy + slopeRate(p, x, z, dx * de, dz * de), dz * de, 0, 0.65 * Math.sin(ph), 0.85 * Math.sin(ph - 0.5), 0, bid(DUCK, b.id, b.id >> 8, 0), m ? 0 : nGroup);
+        put(x, y, z, DUCK, dx * de, vy + (leadsOnly ? slopeRate(p, x, z, dx * de, dz * de) : 0), dz * de, 0, 0.65 * Math.sin(ph), 0.85 * Math.sin(ph - 0.5), 0, bid(DUCK, b.id, b.id >> 8, 0), m ? 0 : nGroup);
         ducks++;
       }
     }
@@ -301,7 +301,8 @@ function bank(vx, vz, ax, az) {
 // unique while a and b each span under 256 values around the listener (grid cells; a field's or slough's 16-bit id)
 // and c < 9
 const bid = (k, a, b, c) => 6e6 + k * 6e5 + ((a & 255) * 256 + (b & 255)) * 9 + c;
-// a record's velocity must match its motion, or the sound steps at every snapshot: rates by central difference
+// a record's velocity must match its motion, or the sound steps at every snapshot: rates by central difference, only
+// for the sound (leadsOnly; the drawn birds take their heading from the cheaper path velocity, ~0.1 ms a call)
 const D = 1 / 120;
 const slopeRate = (p, x, z, vx, vz) => (ground(p, x + vx * D, z + vz * D) - ground(p, x - vx * D, z - vz * D)) / (2 * D);
 // a hay machine's place and heading, and their rates (the birds over the mowing ride along with it)

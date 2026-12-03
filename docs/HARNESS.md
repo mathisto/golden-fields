@@ -209,7 +209,7 @@ families missed, so the mixer held them and stepped them at each snapshot (an em
   256 cells, or a field's or slough's 16-bit id). The ag plane carries its climb as vy, and its pull-up eases in and
   out (sin^2; it started climbing at full rate, a 0.5 m vertical miss and a pitch snap at each turn). After: no
   duplicate id at any golden; worst miss per kind 1-4 cm (kinks in the ground, a machine entering a turn), the train
-  wayside's clamp switching 0.1-0.16 m a few times in 10k. Shots: 2-4 bird pixels change; LAeq within 0.01 dB.
+  wayside's clamp switching 0.1-0.16 m a few times in 10k. The rates are computed for the sound only (`leadsOnly`): for the drawn birds too they cost 0.1 ms a call. LAeq within 0.01 dB.
 
 Gotchas: `URL` does not exist in the worklet scope (parse `import.meta.url` with a regex); re-registering a processor
 name throws inside the worklet while `addModule` resolves, so the name carries the version; Vite drops a module's
