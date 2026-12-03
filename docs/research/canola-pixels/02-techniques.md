@@ -158,6 +158,11 @@ UNVERIFIED for the look; it is experiment 4.
   - Golden diffs: at most 0.11% of pixels change, mean 1 level, all equal-depth ties; gold share identical at nine views.
 - The shell discards before it shades: `maskNode` instead of opacity + `alphaTest`. The discard now sits 32 lines into
   `main`, ahead of the color code.
+- Experiment 5 tested and dropped: its premise does not hold in our render. Rings 1-2 lost their stems and pods
+  below 12 deg over the canopy top at the ring's inner edge, against always drawing them:
+  - G1, G2, G4, M1 and W1 changed 5-20% of pixels by ~19 levels, and gold share rose 4-13% (G1 0.069 -> 0.079).
+  - The green stems do show between the flowers at grazing views.
+  - It would be a look change (a more golden mid field), Matt's call, not a free saving. Bench `hide` measures its cost.
 - Step 0 is one command: `node tools/bench-matrix.mjs` (bench `hide` and the `msaa` param).
   - Its `samples 1` row cannot run: WebGPU rejects alpha-to-coverage pipelines without MSAA.
   - Look cost for experiment 2: at `msaa` 2, G1's gold share falls from 0.069 to 0.038, because A2C at 3 coverage
