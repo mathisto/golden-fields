@@ -585,7 +585,7 @@ class Mixer extends AudioWorkletProcessor {
     this.live = this.o.snap ? { i32: new Int32Array(this.o.snap, 0, 1), f32: new Float32Array(this.o.snap) } : null;
     this.port.onmessage = ({ data }) => {
       if (data === 'retire') this.alive = false;
-      else if (data.scene) this.snap = data.scene; // fallback path without cross-origin isolation
+      else if (data.scene) { this.snap = data.scene; this.newSnap = true; } // fallback path without cross-origin isolation
       else Object.assign(this.o, data);
     };
   }
@@ -648,17 +648,25 @@ class Mixer extends AudioWorkletProcessor {
     }
     if (this.live) {
       const s1 = Atomics.load(this.live.i32, 0);
-      if (s1 & 1 || s1 === this.seq) return this.tick();
-      const tmp = this.live.f32.slice(0, EH + EHN + (this.live.f32[EH] | 0) * REC);
-      if (Atomics.load(this.live.i32, 0) !== s1) return this.tick();
-      this.snap = tmp; this.seq = s1;
+      if (!(s1 & 1) && s1 !== this.seq) {
+        const tmp = this.live.f32.slice(0, EH + EHN + (this.live.f32[EH] | 0) * REC);
+        if (Atomics.load(this.live.i32, 0) === s1) { this.snap = tmp; this.seq = s1; this.newSnap = true; }
+      }
     }
-    // live world clock: runs at the snapshot's rate on the audio clock and slews toward each new snapshot's t, so
-    // frame jitter never jumps emitter positions (a jump of 3 cm is a phase jump at 1 kHz); a seek jumps outright
-    const tw = this.snap[EH + 4] + this.snap[EH + 5];
-    if (this.w === undefined || Math.abs(tw - this.w) > 0.5) { this.w = tw; this.wErr = 0; } else this.wErr = tw - this.w;
+    // live world clock: advances every quantum at the snapshot's rate on the audio clock and slews toward each new
+    // snapshot's t, so frame jitter never jumps emitter positions (a jump of 3 cm is a phase jump at 1 kHz); a seek
+    // jumps outright. (It once stood still on every quantum that brought a snapshot, and always on the postMessage
+    // path: a moving voice clicked once a frame.)
+    if (this.w !== undefined) {
+      this.w += (this.snap[EH + 6] * 128) / sampleRate + 0.02 * this.wErr;
+      this.wErr *= 0.98;
+    }
+    if (this.newSnap || this.w === undefined) {
+      this.newSnap = false;
+      const tw = this.snap[EH + 4] + this.snap[EH + 5];
+      if (this.w === undefined || Math.abs(tw - this.w) > 0.5) { this.w = tw; this.wErr = 0; } else this.wErr = tw - this.w;
+    }
   }
-  tick() { this.w = (this.w ?? 0) + (this.snap[EH + 6] * 128) / sampleRate + 0.02 * (this.wErr ?? 0); this.wErr = (this.wErr ?? 0) * 0.98; }
 
   // Point voices (M2): each emitter is evaluated at retarded time, t_e = t - r(t_e) / c, solved by fixed-point
   // iteration at the quantum's start and end and interpolated across it. Generators are pure functions of emission

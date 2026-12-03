@@ -175,7 +175,18 @@ its own ISO 9613-1 absorption, and heavy vehicles add a three-harmonic firing to
 The panel's Sound folder holds the listening gain (dB over physical level, per browser, default +20) and the bed's
 level and slope params.
 
-Not yet checked: Matt's ear, the cost on Lovelace (S-A2), the postMessage fallback path, and A2's 5-minute drive.
+Not yet checked: Matt's ear, the cost on Lovelace (S-A2), and A2's 5-minute drive.
+
+**Live clock fix (2026-12-02).** The live world clock stood still on every quantum that brought a snapshot (the
+shared-buffer path), and on every quantum on the postMessage fallback until it drifted 0.5 s and jumped. Every moving
+voice clicked once a frame; offline `listen` uses the exact timeline, so no audio shot could show it.
+- Found by running the worklet's `Mixer` class in Node: stub `AudioWorkletProcessor`, `registerProcessor`,
+  `sampleRate` and `currentFrame`; write snapshots with `scene.js writeScene` at 30-144 fps; pass a 1 kHz tone at 50 m
+  and 30 m/s; count second-difference spikes over 0.1 of the amplitude, and take the residual against the timeline
+  render at the best lag.
+- Before: 62 spikes a second at 60 fps on the shared buffer, 329 on postMessage, residual -19.8 dB.
+- After: 0 in every mode, residual -24 to -35 dB (a smooth 1-2 ms lag).
+- Offline hashes unchanged (`4e0218dd`).
 
 Gotchas: `URL` does not exist in the worklet scope (parse `import.meta.url` with a regex); re-registering a processor
 name throws inside the worklet while `addModule` resolves, so the name carries the version; Vite drops a module's
