@@ -45,7 +45,7 @@ export function createBridge(app) {
     applyCamera(cam, state.cam, state.params, w / h);
     cam.near = 0.1; cam.far = 20000; cam.updateProjectionMatrix();
     app.world.apply(state.params, state.t);
-    app.world.follow(cam);
+    app.world.follow(cam, { exact: true }); // simulations replay what a slider drag left dirty
     // snapshot what this shot renders, before any await
     const snap = { t: state.t, golden: state.golden, cam: { ...state.cam }, params: { ...state.params } };
     const t0 = performance.now();
@@ -334,7 +334,17 @@ export function createBridge(app) {
     // emit(null) clears them
     emit: (spec) => app.audio?.emit(spec),
     photos: photoMetric,
-    status: () => ({ hmr: app.hmr, isolated: self.crossOriginIsolated, audio: app.audio?.status(), frame: app.frameStats(), golden: state.golden, t: state.t, cam: { ...state.cam }, wind: { ...app.world.wind, rpm: app.world.turbines.stats.rpm, hubWind: app.world.turbines.stats.hubWind }, cars: { ...(app.world.cars?.stats || {}) }, yards: app.world.yards?.stats.yards, hay: { ...(app.world.hay?.stats || {}) }, trains: { ...(app.world.trains?.stats || {}) }, birds: { ...(app.world.birds?.stats || {}) }, machines: { ...(app.world.machines?.stats || {}) }, dust: { ...(app.world.dust?.stats || {}) }, nightLights: { ...(app.world.nightLights?.stats || {}) }, roadside: { ...(app.world.roadside?.stats || {}) }, crossings: { ...(app.world.crossings?.stats || {}) }, belts: { ...(app.world.belts?.stats || {}) }, cattle: { ...(app.world.cattle?.stats || {}) }, fowl: { ...(app.world.fowl?.stats || {}) }, farTrees: { ...(app.world.farTrees?.stats || {}) }, storms: (app.world.storms?.() || []).map((s) => [Math.round(s.x), Math.round(s.z), Math.round(s.d / 1000), +s.stage.toFixed(2)]), grid: app.world.cars?.stats.grid, sloughs: (app.world.sloughs?.list || []).slice(0, 3).map((b) => [Math.round(b.cx), Math.round(b.cz), Math.round(b.R)]), shaderErrors: window.__fieldsShaderErrors || [] }),
+    // per-flock bars from a GPU readback (boids.js); boids('replay') times a full replay of the live flocks
+    boids: (what, set = {}) => {
+      if (what === 'bars') return app.world.boids?.probe(renderer).then((o) => o.median);
+      if (what === 'list') return app.world.boids?.probe(renderer).then((o) => o.filter((r) => r.at).map((r) => ({ slot: r.slot, at: r.at, up: r.up, tEp: r.tEp, axes: r.axes, polar: r.polar }))); // per flock
+      // boids('replay'): time a full replay of the live flocks and return the bars; boids('replay', {param: value})
+      // replays with those overrides (the live params are untouched; the next live frame marks the flocks dirty)
+      const p = { ...state.params, ...set }, cam = new THREE.PerspectiveCamera();
+      applyCamera(cam, state.cam, p, 32 / 9);
+      return app.world.boids?.replay(renderer, cam, p, state.t, () => app.world.apply(p, state.t));
+    },
+    status: () => ({ hmr: app.hmr, isolated: self.crossOriginIsolated, audio: app.audio?.status(), frame: app.frameStats(), golden: state.golden, t: state.t, cam: { ...state.cam }, wind: { ...app.world.wind, rpm: app.world.turbines.stats.rpm, hubWind: app.world.turbines.stats.hubWind }, cars: { ...(app.world.cars?.stats || {}) }, yards: app.world.yards?.stats.yards, hay: { ...(app.world.hay?.stats || {}) }, trains: { ...(app.world.trains?.stats || {}) }, birds: { ...(app.world.birds?.stats || {}) }, boids: { ...(app.world.boids?.stats || {}) }, machines: { ...(app.world.machines?.stats || {}) }, dust: { ...(app.world.dust?.stats || {}) }, nightLights: { ...(app.world.nightLights?.stats || {}) }, roadside: { ...(app.world.roadside?.stats || {}) }, crossings: { ...(app.world.crossings?.stats || {}) }, belts: { ...(app.world.belts?.stats || {}) }, cattle: { ...(app.world.cattle?.stats || {}) }, fowl: { ...(app.world.fowl?.stats || {}) }, farTrees: { ...(app.world.farTrees?.stats || {}) }, storms: (app.world.storms?.() || []).map((s) => [Math.round(s.x), Math.round(s.z), Math.round(s.d / 1000), +s.stage.toFixed(2)]), grid: app.world.cars?.stats.grid, sloughs: (app.world.sloughs?.list || []).slice(0, 3).map((b) => [Math.round(b.cx), Math.round(b.cz), Math.round(b.R)]), shaderErrors: window.__fieldsShaderErrors || [] }),
     step: (dt = 1 / 60) => app.step(dt),
     help: () => `fields bridge:
   set({param: value})        params: ${Object.keys(state.params).join(', ')}

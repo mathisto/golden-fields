@@ -32,6 +32,7 @@ import { createLakes } from './lakes.js';
 import { createRail } from './rail.js';
 import { createTrains } from './trains.js';
 import { createBirds } from './birds.js';
+import { createBoids } from './boids.js';
 import { createInsects } from './insects.js';
 import { createMachinery } from './machinery.js';
 import { createDust } from './dust.js';
@@ -221,6 +222,7 @@ export function createWorld(params, renderer) {
   const rail = hot(createRail, D, () => createRail(u, H));
   const trains = hot(createTrains, D, () => createTrains(u));
   const birds = hot(createBirds, D, () => createBirds(u));
+  const boids = hot(createBoids, D, () => createBoids(u, H));
   const insects = hot(createInsects, D, () => createInsects(u));
   const machines = hot(createMachinery, D, () => createMachinery(u));
   const dust = hot(createDust, D, () => createDust(u));
@@ -248,6 +250,7 @@ export function createWorld(params, renderer) {
   scene.add(rail.group);
   scene.add(trains.group);
   scene.add(birds.group);
+  scene.add(boids.mesh);
   scene.add(insects.group);
   scene.add(machines.group);
   scene.add(dust.group);
@@ -425,7 +428,7 @@ export function createWorld(params, renderer) {
 
   // Called right before every render with the camera about to render (live view, shot, bench).
   let stormList = [];
-  function follow(camera) {
+  function follow(camera, { exact = false } = {}) {
     sky.position.copy(camera.position);
     if (renderer) u.atmo.update(renderer, lastParams, camera.position.y);
     if (renderer) u.clouds.update(renderer, lastParams, camera);
@@ -454,6 +457,7 @@ export function createWorld(params, renderer) {
     rail.follow(camera);
     trains.follow(camera, lastParams, lastT);
     birds.follow(camera, lastParams, lastT);
+    boids.follow(camera, lastParams, lastT, renderer, exact);
     insects.follow(camera, lastParams, lastT);
     machines.follow(camera, lastParams, lastT);
     dust.follow(camera, lastParams, lastT, u.windVec.value);
@@ -475,12 +479,12 @@ export function createWorld(params, renderer) {
 
   function dispose() {
     mat.dispose();
-    for (const sys of [skyDome, ditch, flowers, cars, power, sloughs, yards, cereal, legumes, hay, lakes, rail, trains, birds, insects, forage, cattails, machines, dust, nightLights, roadside, crossings, belts, cattle, fowl, farTrees, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
+    for (const sys of [skyDome, ditch, flowers, cars, power, sloughs, yards, cereal, legumes, hay, lakes, rail, trains, birds, boids, insects, forage, cattails, machines, dust, nightLights, roadside, crossings, belts, cattle, fowl, farTrees, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
   }
 
   // passes that must run before the scene renders at a given size (the half-resolution clouds); every render path
   // calls it: the live loop (main.js) and shots and benches (shot.js)
   scene.userData.prerender = (r, cam, w, h) => u.clouds.prerender(r, cam, w, h);
 
-  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind, clouds: u.clouds, cars, sloughs, yards, hay, trains, birds, insects, machines, dust, nightLights, roadside, crossings, belts, cattle, fowl, farTrees, storms: () => stormList };
+  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind, clouds: u.clouds, cars, sloughs, yards, hay, trains, birds, boids, insects, machines, dust, nightLights, roadside, crossings, belts, cattle, fowl, farTrees, storms: () => stormList };
 }

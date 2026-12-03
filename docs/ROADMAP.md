@@ -9,10 +9,20 @@ Research and findings live in the knowledge base (`docs/KNOWLEDGE.md` indexes it
 Sound is paused. No new generators: polish what we have, first buildings and ordinary grass, above all from a
 distance. The one new system is boids (track H): research birds heavily, then tweakable boids.
 
-### H. Boids (plan: `docs/research/boids/SYNTHESIS.md`, once written)
+### H. Boids (plan: `docs/research/boids/SYNTHESIS.md`)
 Research fan (flocking biology and data, algorithms, GPU and three.js, games and art) -> synthesis and lead review
 -> GPU boids with live sliders -> replaces the closed-form blackbird flocks where it looks better. Shots stay
 deterministic: a flock is simulated at a fixed step from a seeded start, so the same time gives the same birds.
+- **M1 done 2026-12-03** (`src/boids.js`, `boids` 1 by default, panel folder "Boids"). Bars at B1 t = 60, 16 flocks,
+  693 birds: polarization 0.94, nearest neighbor 0.95 m, long/thick 5.8, median bank 24 deg. Determinism: same hash
+  twice, after a dirty live drag, and from a clean time path. Cost on hopper: about 0.035 ms a step for 16 flocks
+  (live play is one step a frame); a full replay (up to 7,200 steps) takes about 250 ms. Bridge:
+  `boids('bars' | 'list' | 'replay', {overrides})`.
+- **Left, M2:** a neighbor-swapping bar (the 7 nearest kept after 3 s) and a turn-wave check. A shot after a scrub or a
+  hot reload hitches ~250 ms per replay (fine for shots, felt live: chunk a replay across frames if it bothers).
+  Then Matt looks; on his yes, delete the closed-form blackbird members in `birds.js` (directive 6).
+- **Found in passing (not boids):** G1 is not deterministic: two shots in a row differ with `boids` 0, while B1 and
+  the flock views match. Cause unknown; look before trusting G1 hashes.
 
 ### I. Polish: buildings and grass at distance
 After H. Shots of farmyards, bins and ditch/forage grass from 50 m to 2 km, find what breaks the look, fix in order.

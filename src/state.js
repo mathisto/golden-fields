@@ -153,6 +153,24 @@ export const DEFAULTS = {
   dust: 1, // dust plumes behind vehicles on the gravel grid roads (dust.js)
   machinery: 1, // sprayers, haying and crop dusters at work (machinery.js)
   birds: 1, // hawks, swallows and blackbird flocks (birds.js)
+  boids: 1, // the blackbird flocks are simulated (boids.js, docs/research/boids/SYNTHESIS.md); 0 = the closed-form flocks
+  boidSpeed: 11, // m/s, cruise speed v0 (StarDisplay)
+  boidK: 7, // topological neighbors for cohesion and alignment (real flocks 6.5 +- 0.9)
+  boidSep: 3, // m, separation reach (the Gaussian's sigma is 0.34 of it, hard core 0.2 m); 3 puts the nearest neighbor at ~1 m
+  boidSepW: 12, // m/s^2, separation weight
+  boidAli: 6, // m/s^2, alignment weight
+  boidCoh: 12, // m/s^2, cohesion weight (times centrality: edge birds cohere harder)
+  boidBlind: 90, // deg, rear blind cone for cohesion and alignment
+  boidBank: 50, // deg, max bank
+  boidRollIn: 3, // roll-in gain, per s per g of lateral force (StarDisplay 10 banked our flocks a median 35 deg; 3 gives ~24)
+  boidRollOut: 1, // 1/s, roll-out gain (back to level)
+  boidNoise: 0.15, // m/s^2, wander (OU noise, 0.7 s correlation)
+  boidHeight: 12, // m, mean preferred height over the ground (each flock 0.5-1.8x)
+  boidInformed: 0.1, // share of birds that know the flock's path
+  boidGoal: 3, // m/s^2, how hard the informed birds steer to the path
+  boidHome: 250, // m, home radius round the flock's cell (a soft pull when heading out)
+  boidEpisode: 120, // s, a flock flushes up out of the crop, flies, and drops back in, every episode
+  boidSeed: 0, // reseed the flocks
   insects: 1, // butterflies and bees over the crops, darners over open sloughs (insects.js; a density multiplier)
   trainHeadway: 20, // minutes between trains each way (real traffic ~23 a day; this is for the view)
   cereal: 1, // upper stems and heads of wheat, durum and flax near the camera

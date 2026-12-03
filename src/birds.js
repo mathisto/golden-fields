@@ -65,6 +65,28 @@ function sines(terms, t) {
   return [p, v, a];
 }
 
+// The blackbird flock cells around (cx, cz) within rng: a looping leader path (sums of sines, `sines` terms) about
+// the cell center, a cruise height above the ground and a head count; shared by the closed-form flocks below and the
+// simulated ones (boids.js), which take the path as their goal
+export function blackbirdCells(p, cx, cz, rng) {
+  const out = [];
+  const dim = sm(-6, -2, p.sunElevation);
+  const seed = (p.seed | 0) * 101 + 7;
+  const C = 500;
+  const i0 = Math.floor((cx - rng) / C), i1 = Math.floor((cx + rng) / C);
+  const j0 = Math.floor((cz - rng) / C), j1 = Math.floor((cz + rng) / C);
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+    if (h01(i, j, seed + 5) > 0.25 * dim) continue;
+    const r = (k) => h01(i * 19 + k, j * 23 + k, seed + 6);
+    const w = 0.075 + 0.03 * r(1), A = 130;
+    out.push({ i, j, r, ox: (i + 0.5) * C, oz: (j + 0.5) * C,
+      tx: [[A, w, TAU * r(2)], [A * 0.35, w * 2.37, TAU * r(3)]],
+      tz: [[A, w * 1.31, TAU * r(4)], [A * 0.35, w * 2.9, TAU * r(5)]],
+      alt: 6 + 16 * r(6), count: 15 + Math.floor(65 * r(7) * r(7)) });
+  }
+  return out;
+}
+
 // Every bird around (cx, cz) at time t, a closed-form function of (params, seed, t): put(x, y, z, kind, vx, vy, vz,
 // roll, wing angles, fold, id, count). id is stable per bird (per flock or group for blackbirds, gulls and ducks), and
 // count is the head count on the first member of a flock or group (0 on the rest), so sound can voice a flock once.
@@ -126,29 +148,25 @@ export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
   }
 
   // ---------- blackbird flocks: a looping leader; members follow it delayed by how far behind it they sit ----------
+  // (with `boids` on, the drawn members are the simulation's (boids.js), anchored to these same paths; the leaders
+  // still voice the flocks)
   {
-    const C = 500, RNG = 1800;
-    const i0 = Math.floor((cx - RNG) / C), i1 = Math.floor((cx + RNG) / C);
-    const j0 = Math.floor((cz - RNG) / C), j1 = Math.floor((cz + RNG) / C);
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-      if (h01(i, j, seed + 5) > 0.25 * dim) continue;
-      const r = (k) => h01(i * 19 + k, j * 23 + k, seed + 6);
-      const ox = (i + 0.5) * C, oz = (j + 0.5) * C;
-      const w = 0.075 + 0.03 * r(1), A = 130;
-      const tx = [[A, w, TAU * r(2)], [A * 0.35, w * 2.37, TAU * r(3)]];
-      const tz = [[A, w * 1.31, TAU * r(4)], [A * 0.35, w * 2.9, TAU * r(5)]];
+    const RNG = 1800;
+    for (const c of blackbirdCells(p, cx, cz, RNG)) {
+      const { i, j, ox, oz, tx, tz, r } = c;
       const lead = (tt) => {
         const X = sines(tx, tt), Z = sines(tz, tt);
         return [ox + X[0], oz + Z[0], X[1], Z[1], X[2], Z[2]];
       };
       const L0 = lead(t);
       if (Math.hypot(L0[0] - cx, L0[1] - cz) > RNG + 60) continue;
-      const gy = ground(p, L0[0], L0[1]) + 6 + 16 * r(6);
-      const count = 15 + Math.floor(65 * r(7) * r(7));
+      const gy = ground(p, L0[0], L0[1]) + c.alt;
+      const count = c.count;
       const rf = 3 + 0.9 * Math.sqrt(count);
       const v = Math.hypot(L0[2], L0[3]);
       for (let m = 0; m < count; m++) {
         if (leadsOnly && m) break;
+        if (!leadsOnly && (p.boids ?? 0) > 0.5) break; // the simulation draws them (boids.js)
         const q = (k) => h01(i * 7 + m * 131 + k, j * 11 + k, seed + 7);
         // an offset in a flattened ball: across, up, behind
         const ux = q(1) * 2 - 1, uy = q(2) * 2 - 1, uz = q(3);

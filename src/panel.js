@@ -139,6 +139,27 @@ export function createPanel(app) {
   add(road, 'ditchDepth', 0, 2.5, 0.05).name('ditch depth (m)');
   add(road, 'fieldEdge', 12, 40, 0.5).name('canola starts at (m)');
 
+  const bo = gui.addFolder('Boids (blackbird flocks)');
+  bo.add(p, 'boids', { 'closed form': 0, simulated: 1 }).name('flocks').onChange(on);
+  add(bo, 'boidSpeed', 5, 20, 0.5).name('cruise speed (m/s)');
+  add(bo, 'boidK', 1, 12, 1).name('neighbors (k)');
+  add(bo, 'boidSep', 0.5, 6, 0.1).name('separation reach (m)');
+  add(bo, 'boidSepW', 0, 40, 0.5).name('separation (m/s²)');
+  add(bo, 'boidAli', 0, 30, 0.5).name('alignment (m/s²)');
+  add(bo, 'boidCoh', 0, 40, 0.5).name('cohesion (m/s²)');
+  add(bo, 'boidBlind', 0, 180, 5).name('blind cone (deg)');
+  add(bo, 'boidBank', 10, 80, 1).name('max bank (deg)');
+  add(bo, 'boidRollIn', 0, 30, 0.5).name('roll in (1/s)');
+  add(bo, 'boidRollOut', 0, 10, 0.1).name('roll out (1/s)');
+  add(bo, 'boidNoise', 0, 3, 0.05).name('wander (m/s²)');
+  add(bo, 'boidHeight', 3, 40, 0.5).name('height (m)');
+  add(bo, 'boidInformed', 0, 1, 0.01).name('informed share');
+  add(bo, 'boidGoal', 0, 15, 0.25).name('goal pull (m/s²)');
+  add(bo, 'boidHome', 100, 800, 10).name('home radius (m)');
+  add(bo, 'boidEpisode', 30, 300, 5).name('episode (s)');
+  bo.add({ reseed: () => { p.boidSeed = (p.boidSeed + 1) % 1000; on(); } }, 'reseed').name('reseed flocks');
+  bo.close();
+
   const tr = gui.addFolder('Trees (aspen)');
   tr.add(p, 'treeLayout', { 'bluff edges': 0, 'one tree': 1, 'row of 10': 2 }).name('layout').onChange(on);
   add(tr, 'treeRange', 0, 1500, 10).name('real trees out to (m)');
