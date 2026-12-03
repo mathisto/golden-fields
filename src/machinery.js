@@ -286,10 +286,11 @@ export function machinesAround(p, t, cx, cz, put) {
           const r = seg[k], th = (sArc - st) / r, dc = Math.sign(cs[k + 1] - cs[k]) || 1;
           A = (fwd ? a1 : a0) + sg * r * Math.sin(th); C = cs[k] + dc * (r - r * Math.cos(th));
           ha = sg * Math.cos(th); hc = dc * Math.sin(th);
-          // the pull-up: climb out of the pass and dive back into the next
+          // the pull-up: climb out of the pass and dive back into the next, easing in and out (sin^2: level at both
+          // ends, so neither the pitch nor the climb rate snaps where the turn begins)
           const up = Math.min(55, r * 0.7);
-          alt = H + up * Math.sin(th);
-          climb = Math.atan2(up * Math.cos(th), r);
+          alt = H + up * Math.sin(th) ** 2;
+          climb = Math.atan2(up * Math.sin(2 * th), r);
           // bank toward the turn's center: right of the heading or left
           const rightA = ns ? -hc : hc, rightC = ns ? ha : -ha; // (right in a, c) = heading rotated
           const toCa = (fwd ? a1 : a0) - A, toCc = cs[k] + dc * r - C;
@@ -301,8 +302,11 @@ export function machinesAround(p, t, cx, cz, put) {
         const hx = ns ? hc : ha, hz = ns ? ha : hc;
         // over its field's ground, never down into a valley the turn swings over
         const fg = groundYcpu(p, (f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2);
-        const mm = { x, z, y: Math.max(groundYcpu(p, x, z), fg - 2) + 1.2 + alt, basis: basis(hx, hz, climb, bank) };
-        put('plane', mm, f, { yellow: h01(f.id | 0, 17, p.seed) < 0.6, vx: hx * V, vz: hz * V, rpm: h01(f.id | 0, 31, p.seed) });
+        const gAt = (xx, zz) => Math.max(groundYcpu(p, xx, zz), fg - 2), D = 1 / 120;
+        const mm = { x, z, y: gAt(x, z) + 1.2 + alt, basis: basis(hx, hz, climb, bank) };
+        // vertical speed: the climb plus the ground it follows (the sound moves the plane by it between snapshots)
+        const vy = V * Math.tan(climb) + (gAt(x + hx * V * D, z + hz * V * D) - gAt(x - hx * V * D, z - hz * V * D)) / (2 * D);
+        put('plane', mm, f, { yellow: h01(f.id | 0, 17, p.seed) < 0.6, vx: hx * V, vy, vz: hz * V, rpm: h01(f.id | 0, 31, p.seed) });
       }
     }
   }

@@ -179,21 +179,22 @@ function worldEmitters(p, clock, cam, out, t) {
       out.push({ id: 16.76e6 + k, kind: 'buzz', t, x, z, h: 1.2, db: p.beeLevel - 1.4 + 10 * Math.log10(gBee), freq: 230 * (0.95 + 0.1 * h01(k, 3, 911)), a: 0 });
     }
     // crickets at dusk and night in grass and the ditches (B16): one male per hashed 20 m cell, chirping at Dolbear's
-    // (T - 5) / 8 per s, silent below 9 C
+    // (T - 5) / 8 per s, silent below 9 C. Insect ids pack the cell (a hash put two crickets on one id, so the voice
+    // jumped between them every snapshot)
     const nightAct = sm(3, -3, e) * (T > 9 ? 1 : 0);
     if (nightAct > 0) for (let i = Math.floor((cam.x - 45) / 20); i <= Math.floor((cam.x + 45) / 20); i++) for (let j = Math.floor((cam.z - 45) / 20); j <= Math.floor((cam.z + 45) / 20); j++) {
       const r = (k) => h01(i, j, p.seed * 7919 + 500 + k), x = (i + r(1)) * 20, z = (j + r(2)) * 20;
       if (Math.hypot(x - cam.x, z - cam.z) > 45 || r(3) >= (grassy(x, z) ? 0.7 : 0.1)) continue;
-      out.push({ id: 16.6e6 + ((Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 0) % 1e5, kind: 'bird', t, x, z, h: 0.1, db: 60, freq: 9, a: (T - 5) / 8, b: nightAct });
+      out.push({ id: 16.6e6 + (i & 255) * 256 + (j & 255), kind: 'bird', t, x, z, h: 0.1, db: 60, freq: 9, a: (T - 5) / 8, b: nightAct });
     }
     // grasshoppers stridulating by day in grass (B17): sun above 20 deg, over 20 C; one per hashed 8 m cell within 12 m
     const dayAct = sm(15, 25, e) * (T > 20 ? 1 : 0);
     if (dayAct > 0) for (let i = Math.floor((cam.x - 12) / 8); i <= Math.floor((cam.x + 12) / 8); i++) for (let j = Math.floor((cam.z - 12) / 8); j <= Math.floor((cam.z + 12) / 8); j++) {
       const r = (k) => h01(i, j, p.seed * 7919 + 600 + k), x = (i + r(1)) * 8, z = (j + r(2)) * 8;
       if (Math.hypot(x - cam.x, z - cam.z) > 12 || r(3) >= (grassy(x, z) ? 0.7 : 0.15)) continue;
-      out.push({ id: 16.7e6 + ((Math.imul(i, 83492791) ^ Math.imul(j, 2971215073)) >>> 0) % 5e4, kind: 'bird', t, x, z, h: 0.3, db: 50, freq: 10, a: 1, b: dayAct });
+      out.push({ id: 16.7e6 + (i & 127) * 128 + (j & 127), kind: 'bird', t, x, z, h: 0.3, db: 50, freq: 10, a: 1, b: dayAct });
       // two in five are band-wings that take off now and then, crackling in flight (B17 crepitation; UNVERIFIED share)
-      if (r(4) < 0.4) out.push({ id: 16.75e6 + ((Math.imul(i, 2654435761) ^ Math.imul(j, 40503)) >>> 0) % 1e4, kind: 'bird', t, x, z, h: 0.5, db: 60, freq: 21, a: 1, b: dayAct });
+      if (r(4) < 0.4) out.push({ id: 16.75e6 + (i & 63) * 64 + (j & 63), kind: 'bird', t, x, z, h: 0.5, db: 60, freq: 21, a: 1, b: dayAct });
     }
     // a mosquito at dusk and dawn near a slough (B18): one whining flier orbiting the listener at 0.5-2.5 m
     if (e > -6 && e < 8 && U < 3 && T > 12 && listSloughs(p, cam.x, cam.z, 150, sloughs).length) {
@@ -225,7 +226,7 @@ function worldEmitters(p, clock, cam, out, t) {
     if (type === 'baleField') return;
     const d = Math.hypot(m.x - cam.x, m.z - cam.z), fid = f.id % 1e5, h = (m.y ?? groundYcpu(p, m.x, m.z)) - groundYcpu(p, m.x, m.z);
     if (type === 'plane') {
-      out.push({ id: 1.8e6 + fid, kind: 'loco', t, x: m.x, z: m.z, vx: x.vx, vz: x.vz, h: Math.max(1, h), db: p.planeLevel + 13.1, freq: 110 * (1 + 0.03 * (x.rpm - 0.5)), a: 2 });
+      out.push({ id: 1.8e6 + fid, kind: 'loco', t, x: m.x, z: m.z, vx: x.vx, vy: x.vy, vz: x.vz, h: Math.max(1, h), db: p.planeLevel + 13.1, freq: 110 * (1 + 0.03 * (x.rpm - 0.5)), a: 2 });
       return;
     }
     if (d > 2000) return;

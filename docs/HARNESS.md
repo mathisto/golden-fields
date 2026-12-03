@@ -200,6 +200,16 @@ families missed, so the mixer held them and stepped them at each snapshot (an em
 - Check: `vrec.mjs` steps each record by its velocity to the next snapshot: worst miss 0.4 m -> 0.3 mm. Roughness
   ratio: vehicles 22 -> 0.98; whole world 20 -> 0.97 offline, 1.10 live at 60 fps, 0.96 at 144 fps; every kind
   ~1.0 (turbines 1.01 over 16 s). Offline hashes change at every golden (all have traffic), LAeq within 0.11 dB.
+- The same check over every kind (`vall.mjs`, `vbird.mjs`, `vdup.mjs` in the session scratchpad) found the birds:
+  hawks left their circle's drift out of their velocity (1.5 cm every snapshot) and gave the wrong height swing;
+  swallows and ducks left out the ground they follow (0.2 m steps over the ditches); the flock's leader carried its
+  lead path's velocity, not its own delayed, wobbling motion (0.1 m); hawks and gulls over the mowing left out the
+  machine they ride with. Hashed ids put two swallows on one id at most goldens and two crickets on one at night,
+  so one voice jumped 56-410 m between them every snapshot: bird and insect ids now pack their cell (unique within
+  256 cells, or a field's or slough's 16-bit id). The ag plane carries its climb as vy, and its pull-up eases in and
+  out (sin^2; it started climbing at full rate, a 0.5 m vertical miss and a pitch snap at each turn). After: no
+  duplicate id at any golden; worst miss per kind 1-4 cm (kinks in the ground, a machine entering a turn), the train
+  wayside's clamp switching 0.1-0.16 m a few times in 10k. Shots: 2-4 bird pixels change; LAeq within 0.01 dB.
 
 Gotchas: `URL` does not exist in the worklet scope (parse `import.meta.url` with a regex); re-registering a processor
 name throws inside the worklet while `addModule` resolves, so the name carries the version; Vite drops a module's

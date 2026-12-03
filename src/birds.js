@@ -89,10 +89,10 @@ export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
       const x = ox + Rr * Math.cos(a), z = oz + Rr * Math.sin(a);
       if (Math.hypot(x - cx, z - cz) > RNG) continue;
       const y = ground(p, ox, oz) + 60 + 160 * r(9) + 25 * Math.sin(0.011 * t + TAU * r(10));
-      const vx = -Rr * w * Math.sin(a), vz = Rr * w * Math.cos(a);
+      const vx = -Rr * w * Math.sin(a) + 160 * 0.0041 * Math.cos(0.0041 * t + TAU * r(5)), vz = Rr * w * Math.cos(a) + 160 * 0.0033 * Math.cos(0.0033 * t + TAU * r(7));
       const roll = bank(vx, vz, -w * w * Rr * Math.cos(a), -w * w * Rr * Math.sin(a)) + 0.07 * Math.sin(0.8 * t + TAU * r(11));
       const dih = 0.12 + 0.04 * Math.sin(0.6 * t + TAU * r(12)); // a slight dihedral, the tips a little flatter
-      put(x, y, z, HAWK, vx, 0.04 * v * Math.cos(0.011 * t), vz, roll, dih, dih * 0.5, 0, bid(HAWK, i, j, 1), 1);
+      put(x, y, z, HAWK, vx, 25 * 0.011 * Math.cos(0.011 * t + TAU * r(10)), vz, roll, dih, dih * 0.5, 0, bid(HAWK, i, j, 1), 1);
       out.hawks++;
     }
   }
@@ -119,7 +119,7 @@ export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
         const ph = TAU * 8 * t + TAU * r(12);
         const th1 = gate * 0.75 * Math.sin(ph) + (1 - gate) * 0.05;
         const th2 = gate * 0.95 * Math.sin(ph - 0.6) + (1 - gate) * 0.02;
-        put(x, y, z, SWALLOW, X[1], H[1], Z[1], bank(X[1], Z[1], X[2], Z[2]), th1, th2, (1 - gate) * 0.35, bid(SWALLOW, i, j, b), 1);
+        put(x, y, z, SWALLOW, X[1], H[1] + slopeRate(p, x, z, X[1], Z[1]), Z[1], bank(X[1], Z[1], X[2], Z[2]), th1, th2, (1 - gate) * 0.35, bid(SWALLOW, i, j, b), 1);
         out.swallows++;
       }
     }
@@ -165,7 +165,14 @@ export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
         const ph = TAU * 12 * t + TAU * q(9);
         const th1 = gate * 0.7 * Math.sin(ph) - (1 - gate) * 0.1;
         const th2 = gate * 0.9 * Math.sin(ph - 0.5) - (1 - gate) * 0.15;
-        put(x, y, z, BLACKBIRD, L[2], 0.3 * Math.cos(0.9 * t + TAU * q(6)), L[3], bank(L[2], L[3], L[4], L[5]), th1, th2, 1 - gate, bid(BLACKBIRD, i, j, 0), m ? 0 : count);
+        // the leader is the flock's sound: its velocity is its own motion (the delay, the wobble), by central difference
+        let V = [L[2], 0.3 * Math.cos(0.9 * t + TAU * q(6)), L[3]];
+        if (!m) {
+          const at = (tt) => { const A = lead(tt), B = lead(tt - back / Math.max(Math.hypot(A[2], A[3]), 4)), s = Math.hypot(B[2], B[3]) || 1, o = ax + 0.6 * Math.sin(1.3 * tt + TAU * q(5));
+            return [B[0] - (B[3] / s) * o, ground(p, A[0], A[1]) + ay + 0.5 * Math.sin(0.9 * tt + TAU * q(6)), B[1] + (B[2] / s) * o]; };
+          const a = at(t - D), b = at(t + D); V = a.map((v, k) => (b[k] - v) / (2 * D));
+        }
+        put(x, y, z, BLACKBIRD, V[0], V[1], V[2], bank(L[2], L[3], L[4], L[5]), th1, th2, 1 - gate, bid(BLACKBIRD, i, j, 0), m ? 0 : count);
       }
       out.flocks++;
     }
@@ -183,7 +190,7 @@ export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
       if (!g) continue;
       const bx = pl.alongX ? g.along : g.c, bz = pl.alongX ? g.c : g.along;
       if (Math.hypot(bx - cx, bz - cz) > RNG) continue;
-      const gy = ground(p, bx, bz);
+      const gy = ground(p, bx, bz), mv = machineRate(pl, t), gyv = slopeRate(p, bx, bz, mv[0], mv[1]);
       const count = Math.round((2 + 4 * h01(f.id | 0, 33, seed)) * dim);
       for (let m = 0; m < count; m++) {
         const r = (k) => h01((f.id | 0) + m * 613, k, seed + 13);
@@ -195,7 +202,7 @@ export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
         const vx = -R * w * Math.sin(a), vz = R * w * Math.cos(a);
         const roll = bank(vx, vz, -w * w * R * Math.cos(a), -w * w * R * Math.sin(a));
         const dih = 0.12 + 0.04 * Math.sin(0.6 * t + TAU * r(9));
-        put(x, y, z, HAWK, vx, 0, vz, roll, dih, dih * 0.5, 0, bid(HAWK, f.id | 0, m, 2), 2);
+        put(x, y, z, HAWK, vx + mv[0], gyv + 6 * 0.05 * Math.cos(0.05 * t + TAU * r(8)), vz + mv[1], roll, dih, dih * 0.5, 0, bid(HAWK, f.id, f.id >> 8, 3 + m), 2);
         out.hawks++;
       }
     }
@@ -215,7 +222,7 @@ export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
       const bx = pl.alongX ? g.along : g.c, bz = pl.alongX ? g.c : g.along;
       if (Math.hypot(bx - cx, bz - cz) > RNG) continue;
       const hx = pl.alongX ? g.ha : g.hc, hz = pl.alongX ? g.hc : g.ha;
-      const gy = ground(p, bx, bz);
+      const gy = ground(p, bx, bz), mv = machineRate(pl, t), gyv = slopeRate(p, bx, bz, mv[0], mv[1]);
       const count = Math.round((12 + 28 * h01(f.id | 0, 31, seed)) * dim);
       for (let m = 0; m < count; m++) {
         if (leadsOnly && m) break;
@@ -232,7 +239,7 @@ export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
         // slow deep beats in bursts, long glides
         const gate = sm(-0.1, 0.3, Math.sin(TAU * 0.35 * t + TAU * r(9)));
         const ph = TAU * 3.4 * t + TAU * r(10);
-        put(x, y, z, GULL, vx, 0.6 * Math.cos(0.7 * t + TAU * r(8)), vz, roll, gate * 0.6 * Math.sin(ph) + (1 - gate) * 0.08, gate * 0.75 * Math.sin(ph - 0.5) - (1 - gate) * 0.1, 0, bid(GULL, f.id | 0, 0, 0), m ? 0 : count);
+        put(x, y, z, GULL, vx + mv[0] - mv[2] * back - mv[3] * side, gyv + 1.4 * 0.7 * Math.cos(0.7 * t + TAU * r(8)), vz + mv[1] - mv[3] * back + mv[2] * side, roll, gate * 0.6 * Math.sin(ph) + (1 - gate) * 0.08, gate * 0.75 * Math.sin(ph - 0.5) - (1 - gate) * 0.1, 0, bid(GULL, f.id, f.id >> 8, 0), m ? 0 : count);
         gulls++;
       }
     }
@@ -267,7 +274,7 @@ export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
         const hs = Math.sin(Math.PI * s), y = ground(p, x, z) + 0.5 + (9 + 6 * r(5)) * Math.pow(hs, 0.7) + q(3);
         const vy = (9 + 6 * r(5)) * 0.7 * Math.pow(Math.max(hs, 1e-3), -0.3) * Math.PI * Math.cos(Math.PI * s) / Dur;
         const ph = TAU * 6 * t + TAU * q(4);
-        put(x, y, z, DUCK, dx * de, vy, dz * de, 0, 0.65 * Math.sin(ph), 0.85 * Math.sin(ph - 0.5), 0, bid(DUCK, b.id | 0, 0, 0), m ? 0 : nGroup);
+        put(x, y, z, DUCK, dx * de, vy + slopeRate(p, x, z, dx * de, dz * de), dz * de, 0, 0.65 * Math.sin(ph), 0.85 * Math.sin(ph - 0.5), 0, bid(DUCK, b.id, b.id >> 8, 0), m ? 0 : nGroup);
         ducks++;
       }
     }
@@ -290,7 +297,16 @@ function bank(vx, vz, ax, az) {
   const rx = -vz / l, rz = vx / l; // right of the heading (forward x up)
   return Math.atan2(ax * rx + az * rz, G);
 }
-const bid = (k, a, b, c) => 6e6 + k * 6e5 + Math.floor(h01(a, b + 977 * c, 4271) * 6e5); // sound ids, 6e6-9e6
+// sound ids, 6e6-9e6, packed (a hash collided: two swallows on one id, its voice jumping between them each snapshot):
+// unique while a and b each span under 256 values around the listener (grid cells; a field's or slough's 16-bit id)
+// and c < 9
+const bid = (k, a, b, c) => 6e6 + k * 6e5 + ((a & 255) * 256 + (b & 255)) * 9 + c;
+// a record's velocity must match its motion, or the sound steps at every snapshot: rates by central difference
+const D = 1 / 120;
+const slopeRate = (p, x, z, vx, vz) => (ground(p, x + vx * D, z + vz * D) - ground(p, x - vx * D, z - vz * D)) / (2 * D);
+// a hay machine's place and heading, and their rates (the birds over the mowing ride along with it)
+const machineAt = (pl, t) => { const g = balerAt(pl, t); return g && (pl.alongX ? [g.along, g.c, g.ha, g.hc] : [g.c, g.along, g.hc, g.ha]); };
+const machineRate = (pl, t) => { const a = machineAt(pl, t - D), b = machineAt(pl, t + D); return a && b ? a.map((v, i) => (b[i] - v) / (2 * D)) : [0, 0, 0, 0]; };
 
 export function createBirds(u) {
   const group = new THREE.Group();
