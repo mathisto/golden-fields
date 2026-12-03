@@ -26,8 +26,9 @@ Saskatchewan field: denser and yellower than Matt's drive photos.
 - **Motion.** Ground level (0:01-0:09, a slow glide) the raceme tips above the canopy sway on their own, coherent
   over a few plants and falling off within about a meter; no travelling gust band was resolvable (the drone's
   parallax swamps it). At 1080p the near-still top-down clip (1:04-1:06) puts the raceme sway near 1 Hz: 49% of the
-  motion energy in 0.8-1.5 Hz (2 s windows, 0.5 Hz bins), consistent with our 1.2 Hz. Our aerial view shows regular,
-  high-contrast wind stripes across the whole field; the video's aerials show none.
+  motion energy in 0.8-1.5 Hz (2 s windows, 0.5 Hz bins), consistent with our 1.2 Hz. Our aerial view showed regular,
+  high-contrast wind stripes across the whole field; the video's aerials show none (fixed 12-02: the far canopy now
+  leans with the gusts only).
 - **Color at bloom.** Median frame color (162, 137, 6) at ground level and top-down alike. Ours: (96, 104, 25) at
   G4 and (66, 77, 15) looking straight down. Our reference README (Matt's July photos) says looking down shows the
   green, so the stage differs; but our top-down is darker than either source suggests. Worth a look.

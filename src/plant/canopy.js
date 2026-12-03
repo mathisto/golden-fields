@@ -133,7 +133,10 @@ export function createCanopy(u, groundH) {
     const V = toCam.div(dist);
     const grazing = float(1).sub(abs(dot(V, N)));
     const w = windAt(u, p.xz, { bands: 2 }); // per pixel: the two large gust bands are what reads at range
-    const theta = w.speed.mul(w.speed).mul(u.bendGain).min(1.2);
+    // gusts only: the 4 m canopy wave (ungated here, with two bands) drew regular stripes over every field from the
+    // air, which the drone film's aerials never show (inspiration: Kentucky film); the plants keep it up close
+    const sp = w.mean.mul(w.gust);
+    const theta = sp.mul(sp).mul(u.bendGain).min(1.2);
     const toViewer = normalize(cameraPosition.xz.sub(p.xz));
     const lean = dot(w.dir, toViewer).mul(theta); // + when the canopy leans toward the viewer
     const cov = clamp(mix(u.canopyCovDown, float(1), pow(grazing, 3)).add(lean.mul(u.tiltEffect)), 0, 1);
