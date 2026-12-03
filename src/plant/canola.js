@@ -69,7 +69,7 @@ function bayerCell(k) {
 // Runs once per plant per frame in the compute pass (tiled rings), or inline per vertex for the 1-10 lab plants.
 // Returns { root, Hp, theta, fade, widen, pseed }.
 function plantCore(u, groundH, src, id) {
-  let cell, xz, fade = float(1), widen = float(1);
+  let cell, xz, fade = float(1), widen = float(1), trk = null;
   if (src.tiles) {
     const per = uint(src.perTile);
     const slot = id.div(per);
@@ -106,9 +106,11 @@ function plantCore(u, groundH, src, id) {
     const fld = fieldAt(u, xz);
     fade = fade.mul(step(fld.crop, 0.5)).mul(float(1).sub(yardAt(u, xz)));
     // the sprayer's wheel tracks: a 0.6 m crushed strip that the neighbors' branches close over, leaving a shadowed
-    // crease 0.25-0.4 m wide (machinery 04, inferred). ponytail: plants rooted in the strip's outer edge stand in for
-    // the neighbors leaning over it; a per-plant lean toward the track if the edge reads too upright
-    fade = fade.mul(step(r(108).mul(0.08).add(0.12), trackDist(u, xz, fld)));
+    // crease 0.25-0.4 m wide (machinery 04, inferred): no plants in its middle, and the ones beside it lean in
+    // (the record pass, which packs the lean into the record)
+    const td = trackDist(u, xz, fld);
+    trk = { td, f: fld };
+    fade = fade.mul(step(r(108).mul(0.08).add(0.12), td));
     // and off the grid roads and their ditches (10 m from the centerline)
     fade = fade.mul(step(r(107).mul(1.5).add(10), gridDist(xz)).max(float(1).sub(u.gridRoads)));
     // and not in sloughs (a little bare margin around the reeds)
@@ -132,7 +134,7 @@ function plantCore(u, groundH, src, id) {
   const f0 = u.waveFreq.mul(mix(0.85, 1.15, r(10)));
   const flutter = sin(u.time.mul(f0).mul(Math.PI * 2).add(phase)).mul(u.flutter).mul(w.speed.div(max(u.windSpeed, 0.5)));
   const theta = min(w.speed.mul(w.speed).mul(u.bendGain).add(flutter), 1.2); // tip lean, radians-ish
-  return { root: vec3(xz.x, rootY, xz.y), Hp, theta, fade, widen, pseed };
+  return { root: vec3(xz.x, rootY, xz.y), Hp, theta, fade, widen, pseed, trk };
 }
 
 // Culling for one ring, deterministic (golden shots must stay byte-identical, so no atomic append order):
@@ -180,6 +182,18 @@ function createRecordPass(u, groundH, tiles, perTile, capacity, cull, ring) {
       });
     });
     const litLevel = floor(lit.mul(15).add(0.5));
+    // a plant within 0.75 m of a track leans its top in over the crease (to 0.2 m, ~10 deg; machinery 04, AUTO), as
+    // the crop closes over a tramline from both sides (Kentucky drone film); its direction from the track distance's
+    // gradient, packed on top of Hp as 1 + 16 directions x 4 strengths, times 4 (Hp < 4)
+    const lq = float(0).toVar();
+    If(c.fade.greaterThan(0).and(c.trk.td.lessThan(0.75)), () => {
+      const e = 0.05;
+      const g = vec2(trackDist(u, c.root.xz.add(vec2(e, 0)), c.trk.f), trackDist(u, c.root.xz.add(vec2(0, e)), c.trk.f)).sub(c.trk.td);
+      const ang = atan(g.y.negate(), g.x.negate()); // toward the track
+      const di = floor(ang.div(Math.PI / 8).add(16.5)).mod(16);
+      const st = floor(smoothstep(0.75, 0.2, c.trk.td).mul(3.99));
+      lq.assign(di.add(st.mul(16)).add(1));
+    });
     const center = c.root.add(vec3(0, c.Hp.mul(0.5), 0));
     const radius = c.Hp.mul(0.6).add(u.branchSpread).add(0.3);
     let inside = c.fade.greaterThan(0);
@@ -200,7 +214,7 @@ function createRecordPass(u, groundH, tiles, perTile, capacity, cull, ring) {
       workgroupBarrier();
     }
     const incl = sh.element(lid).toVar();
-    stage0.element(id).assign(vec4(c.root, c.Hp));
+    stage0.element(id).assign(vec4(c.root, c.Hp.add(lq.mul(4))));
     stage1.element(id).assign(vec4(c.theta, c.fade, c.widen.add(litLevel.mul(8)), uintBitsToFloat(c.pseed)));
     rank.element(id).assign(select(inside, incl.sub(uint(1)), uint(DEAD)));
     If(lid.equal(uint(P - 1)), () => { tileCount.element(workgroupId.x).assign(incl); });
@@ -266,7 +280,10 @@ function plantOf(u, groundH, src) {
   if (src.records) {
     const a0 = src.records.rec0.element(id), a1 = src.records.rec1.element(id);
     const lvl = floor(a1.z.div(8)); // the sunlit level packed on top of widen (bluff shadows)
-    c = { root: a0.xyz, Hp: a0.w, theta: a1.x, fade: a1.y, widen: a1.z.sub(lvl.mul(8)), pseed: floatBitsToUint(a1.w), lit: lvl.div(15) };
+    const lq = floor(a0.w.div(4)), q = max(lq.sub(1), 0); // the track lean packed on top of Hp (record pass)
+    const la = q.mod(16).mul(Math.PI / 8), lm = select(lq.greaterThan(0), floor(q.div(16)).add(1).mul(0.05), float(0));
+    c = { root: a0.xyz, Hp: a0.w.sub(lq.mul(4)), theta: a1.x, fade: a1.y, widen: a1.z.sub(lvl.mul(8)), pseed: floatBitsToUint(a1.w), lit: lvl.div(15),
+      tlean: vec2(cos(la), sin(la)).mul(lm) };
   } else {
     c = plantCore(u, groundH, src, id);
     c.lit = float(1);
@@ -277,7 +294,7 @@ function plantOf(u, groundH, src) {
 
   const nb = floor(mix(u.branchesMin, u.branchesMax.add(0.999), r(2)));
   const yaw = r(3).mul(Math.PI * 2);
-  const lean = vec2(r(4).sub(0.5), r(5).sub(0.5)).mul(0.08);
+  const lean = vec2(r(4).sub(0.5), r(5).sub(0.5)).mul(0.08).add(c.tlean ?? vec2(0, 0));
   const mainP0 = vec3(0, 0, 0);
   const mainP2 = vec3(lean.x, Hp, lean.y);
   const mainP1 = vec3(lean.x.mul(0.3), Hp.mul(0.5), lean.y.mul(0.3));
