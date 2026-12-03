@@ -174,9 +174,13 @@ bound (alpha to coverage on MSAA), which is where Track E should look next.
 
 **Next, in order (refreshed at night 2026-12-02):** done since the last refresh: sound M10 with the grassland singers,
 crepitation, rail level crossings with lights, gates and bells, the night voices (nighthawk, coyotes), and the whole
-car fleet (Turnpike doubles, long-hood, tankers, pot, grain truck, end and bottom dumps). Left: sound A2 (a live
+car fleet (Turnpike doubles, long-hood, tankers, pot, grain truck, end and bottom dumps); then, from the Kentucky
+drone film, wheel tracks (canola sprayer lines with headland loops and turn arcs as thin creases; windrower and baler
+pairs in the hay behind the machines), grid roads down the coulee walls to the rim, and no wave stripes on the far
+canopy. Left: sound A2 (a live
 5-minute drive) and A14 (Matt's ear on M4-M10, every level has a slider); the cars' photo checks (need
-`reference/drive/`); Track E needs the 5070 Ti. Then the list below.
+`reference/drive/` on hopper; not there 12-02); per-plant lean at the canola tracks' edges and the sprayer driving
+its headland loops (machinery 04, not started); Track E needs the 5070 Ti. Then the list below.
 
 **Earlier list (2026-12-02 morning):**
 1. Matt's verdict on the trees (near leaves, bluff walk-up, far crowns, glow, and the morning's fixes: cards leaning
