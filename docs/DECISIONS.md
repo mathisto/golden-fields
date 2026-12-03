@@ -11,6 +11,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Sound reference: either headphones or speakers ("whatever you think best"): we tune on headphones and confirm on speakers |
 | 2026-12-02 | No usable road-trip audio or video: wind in canola is tuned by ear against the vegetation-noise literature (its level stays UNVERIFIED) |
 | 2026-12-02 | Sound is synthesized at runtime from code, like every other asset; real recordings may be analyzed offline to tune the synthesizers, but no recording ever ships |
+| 2026-12-02 | The public site serves a production build, rebuilt on every change, instead of the unbundled dev server (about 0.4 MB against 5 MB; it was loading black for 10 s or more); visitors reload to see changes |
 | 2026-12-02 | Build live in public: fields.mattkelly.io serves the live dev server (own Cloudflare tunnel from hopper); the agent's view stays on the tailnet URL |
 | 2026-12-02 | World stats overlay toggled with `;` |
 | 2026-12-02 | Loading screen (Matt asked): a spinner with the stage (modules, WebGPU, shaders) and the files and MB fetched, painted by index.html before any module arrives; any startup error replaces it instead of leaving a black page |

@@ -2,10 +2,10 @@
 // under .scratch/shots/ so the agent can Read and compare shots without screenshotting the browser pane, and
 // GET /__fields/diff compares two shots. POST /__fields/rpc forwards a call to window.fields in an open page
 // (over Vite's websocket), so tools/fields-mcp.mjs can drive the app without a browser tool.
-import { defineConfig } from 'vite';
+import { build, defineConfig } from 'vite';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { posix, resolve } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { extname, posix, resolve } from 'node:path';
 import { PNG } from 'pngjs';
 import { createDeflate, createGunzip, crc32, gunzipSync } from 'node:zlib';
 import { pipeline } from 'node:stream';
@@ -46,27 +46,59 @@ function readBody(req) {
   });
 }
 
-// --- Public gate ---------------------------------------------------------------------------------------------
-// fields.mattkelly.io reaches this same dev server through a Cloudflare tunnel, so everyone watches the live,
-// hot-reloading world. Cloudflare stamps every request with cf-connecting-ip (clients cannot remove it); those
-// requests may load only the app itself. Agent endpoints (/__fields/*: they write files and drive the page),
-// reference/ (Matt's private photos), docs, shots and /@fs/ stay tailnet- and localhost-only.
+// --- Public site -------------------------------------------------------------------------------------------
+// fields.mattkelly.io reaches this dev server through a Cloudflare tunnel. Cloudflare stamps every request with
+// cf-connecting-ip (clients cannot remove it); those requests get a production build (one minified bundle, about
+// 0.4 MB compressed against about 5 MB of unbundled dev modules), rebuilt within seconds of any change under src/
+// or to index.html, so a reload shows the latest world. They get nothing else: agent endpoints (/__fields/*),
+// reference/ (Matt's private photos), docs and shots stay tailnet- and localhost-only.
 const isPublic = (req) => Boolean(req.headers['cf-connecting-ip']);
-const PUBLIC_OK = /^\/(index\.html)?$|^\/(src|@vite|node_modules)\/|^\/@id\/__x00__/;
-const publicSockets = new WeakSet(); // net sockets of HMR websockets that came through Cloudflare
+const PUBLIC_DIR = resolve(import.meta.dirname, '.scratch/public');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css',
+  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
+const publicSockets = new WeakSet(); // net sockets of websockets that came through Cloudflare
 
-function publicGatePlugin() {
+function publicSitePlugin() {
   return {
-    name: 'fields-public-gate',
+    name: 'fields-public-site',
+    apply: 'serve',
     configureServer(server) {
+      // build beside the live copy, then swap, so a visitor never meets a half-written directory
+      let building = null, again = false, timer = 0;
+      const rebuild = () => {
+        if (building) { again = true; return building; }
+        const next = `${PUBLIC_DIR}-next`;
+        building = build({ logLevel: 'warn', build: { outDir: next, emptyOutDir: true, chunkSizeWarningLimit: 4096 } })
+          .then(() => { rmSync(PUBLIC_DIR, { recursive: true, force: true }); renameSync(next, PUBLIC_DIR); })
+          .catch((e) => server.config.logger.error(`[fields] public build failed: ${e.message}`))
+          .finally(() => { building = null; if (again) { again = false; rebuild(); } });
+        return building;
+      };
+      rebuild();
+      const touched = (f) => {
+        if (!f.includes('/src/') && !f.endsWith('/index.html')) return;
+        clearTimeout(timer); timer = setTimeout(rebuild, 1500);
+      };
+      server.watcher.on('change', touched).on('add', touched).on('unlink', touched);
+
       server.httpServer?.on('upgrade', (req, socket) => { if (isPublic(req)) publicSockets.add(socket); });
-      server.middlewares.use((req, res, next) => {
+      server.middlewares.use(async (req, res, next) => {
         if (!isPublic(req)) return next();
+        if (!existsSync(PUBLIC_DIR)) await building;
         let path;
         try { path = posix.normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)); } catch { path = ''; }
-        if (PUBLIC_OK.test(path) && !path.includes('/.') || path.startsWith('/node_modules/.vite/')) return next();
-        res.statusCode = 404;
-        res.end();
+        if (path === '/') path = '/index.html';
+        const file = resolve(PUBLIC_DIR, `.${path}`);
+        if (!file.startsWith(`${PUBLIC_DIR}/`) || !existsSync(file) || !statSync(file).isFile()) {
+          res.statusCode = 404;
+          return res.end();
+        }
+        res.setHeader('content-type', TYPES[extname(file)] ?? 'application/octet-stream');
+        // hashed bundles never change; the page itself is checked every load, so it always names the newest bundle
+        res.setHeader('cache-control', path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
+        res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+        res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+        res.end(readFileSync(file));
       });
     },
   };
@@ -286,7 +318,7 @@ function workletPlugin() {
 }
 
 export default defineConfig({
-  plugins: [publicGatePlugin(), shotsPlugin(), rpcPlugin(), workletPlugin()],
+  plugins: [publicSitePlugin(), shotsPlugin(), rpcPlugin(), workletPlugin()],
   // allowedHosts: the page is also served tailnet-only over HTTPS from hopper (tailscale serve -> localhost:5199;
   // WebGPU needs a secure context), whose Host header is the tailnet name
   // headers: cross-origin isolation, so the audio engine can share a SharedArrayBuffer with its worklet
