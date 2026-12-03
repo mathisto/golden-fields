@@ -149,14 +149,16 @@ function worldEmitters(p, clock, cam, out, t) {
     // wayside: a line source at railLevel + 9 dB(A) per meter at 1 m (L_W' = railLevel + 3 + 10 lg 25, Lp = L_W - 8),
     // +4 dB because a measured wayside level already holds the ground the mixer's ISO term takes again (2.4 dB at
     // 25 m, 4.8 far along the line; calibrated: 82 dB(A) at 25 m); segments at s0 + d0 sinh(0.9 k), each weighted
-    // by the length it stands for
-    const d0 = Math.max(10, Math.abs(cam.x - tr.x)), s0 = Math.min(Lc, Math.max(0, tr.d * (tr.hz - cam.z)));
-    if (d0 < 3000 && Math.abs(tr.d * (tr.hz - cam.z) - s0) < 3000) {
+    // by the length it stands for. A segment's ends move along the train at v while they follow the listener and stand
+    // still on the train where clamped to its ends, so its record carries vz minus their mean rate (0 between the ends)
+    const d0 = Math.max(10, Math.abs(cam.x - tr.x)), sr = tr.d * (tr.hz - cam.z), s0 = Math.min(Lc, Math.max(0, sr)), ds = s0 === sr ? v : 0;
+    if (d0 < 3000 && Math.abs(sr - s0) < 3000) {
       const S = [-4, -3, -2, -1, 0, 1, 2, 3, 4].map((k) => s0 + d0 * Math.sinh(0.9 * k));
       for (let k = 0; k < 9; k++) {
         const a = Math.max(0, k ? (S[k - 1] + S[k]) / 2 : -1e9), b = Math.min(Lc, k < 8 ? (S[k] + S[k + 1]) / 2 : 1e9);
         if (b - a < 0.5) continue;
-        out.push({ id: id + 8 + k, kind: 'vehicle', t, x: tr.x, z: tr.hz - tr.d * (a + b) / 2, vz: 0, h: 0.6, db: p.railLevel + 13 - 98 + 10 * Math.log10(b - a), freq: v * 3.6, a: 20 });
+        const da = k && a > 0 ? ds : 0, db = k < 8 && b < Lc ? ds : 0;
+        out.push({ id: id + 8 + k, kind: 'vehicle', t, x: tr.x, z: tr.hz - tr.d * (a + b) / 2, vz: vz - tr.d * (da + db) / 2, h: 0.6, db: p.railLevel + 13 - 98 + 10 * Math.log10(b - a), freq: v * 3.6, a: 20 });
       }
     }
   }
@@ -408,8 +410,10 @@ export function writeScene(f32, p, t, cam, force = null, placed = [], world = tr
   f32.set([n, cam.x, groundYcpu(p, cam.x, cam.z) + h, cam.z, th, t - th, 1, 331.3 * Math.sqrt(1 + p.airTemp / 273.15),
     p.airTemp, p.humidity, wd, clock.U * windProfileCpu(p, 10), p.sunElevation], EH);
   for (let i = 0; i < n; i++) {
-    const e = emitters[i], dt = t - (e.t ?? 0), x = e.x + (e.vx ?? 0) * dt, z = e.z + (e.vz ?? 0) * dt, hs = e.h ?? 1;
-    f32.set([e.id, EMIT_KIND[e.kind] ?? 1, x, groundYcpu(p, x, z) + hs, z, e.vx ?? 0, e.vy ?? 0, e.vz ?? 0, e.db, e.freq ?? 1000,
+    const e = emitters[i], vx = e.vx ?? 0, vz = e.vz ?? 0, dt = t - (e.t ?? 0), x = e.x + vx * dt, z = e.z + vz * dt, hs = e.h ?? 1;
+    // a record that rides the ground climbs with it: without vy the mixer holds its height and steps it each snapshot
+    const D = 1 / 120, vy = e.vy ?? (vx || vz ? (groundYcpu(p, x + vx * D, z + vz * D) - groundYcpu(p, x - vx * D, z - vz * D)) / (2 * D) : 0);
+    f32.set([e.id, EMIT_KIND[e.kind] ?? 1, x, groundYcpu(p, x, z) + hs, z, vx, vy, vz, e.db, e.freq ?? 1000,
       (e.on ?? -1e9) - t, (e.off ?? 1e9) - t, hs, e.a ?? 0, e.b ?? 0], EH + EHN + i * REC);
   }
   return snapFloats(n);

@@ -188,6 +188,19 @@ voice clicked once a frame; offline `listen` uses the exact timeline, so no audi
 - After: 0 in every mode, residual -24 to -35 dB (a smooth 1-2 ms lag).
 - Offline hashes unchanged (`4e0218dd`).
 
+**Records that disagree with their own motion (2026-12-02).** With the clock fixed, a whole-world render at G1 still
+had 20x the waveform roughness (mean squared second difference) on quanta that bring a snapshot as elsewhere, offline
+and live alike. A record's position plus its velocity times the snapshot step must land on the next record; three
+families missed, so the mixer held them and stepped them at each snapshot (an emission-time jump, a click on noise):
+- Train wayside segments carried vz = 0; the ones clamped to the train's ends ride with it (0.4 m per snapshot). They
+  now carry vz less the mean rate of their two ends.
+- Every ground-following record carried vy = 0 while its height followed the ground (4 cm per snapshot on a car).
+  `writeScene` now takes vy from the ground slope along the record's velocity, unless the record gives one.
+- Highway cars divided their speed by the curve's stretch, but `trafficAt` runs z at the full speed (0.7% short).
+- Check: `vrec.mjs` steps each record by its velocity to the next snapshot: worst miss 0.4 m -> 0.3 mm. Roughness
+  ratio: vehicles 22 -> 0.98; whole world 20 -> 0.97 offline, 1.10 live at 60 fps, 0.96 at 144 fps; every kind
+  ~1.0 (turbines 1.01 over 16 s). Offline hashes change at every golden (all have traffic), LAeq within 0.11 dB.
+
 Gotchas: `URL` does not exist in the worklet scope (parse `import.meta.url` with a regex); re-registering a processor
 name throws inside the worklet while `addModule` resolves, so the name carries the version; Vite drops a module's
 `import.meta.hot.on` listeners when the module re-executes, so register them at module level, never behind a
