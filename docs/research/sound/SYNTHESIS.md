@@ -421,11 +421,11 @@ Build order. Each lands and commits on its own; each ends with its exit check an
 | Voice pool, beds | 256 voices; classes x 8 sectors of 45°; 3 dB hysteresis; 20-50 ms fades | UNVERIFIED | L3 §5 |
 | Snapshot | ≤ 512 records x 16 floats = 32 KB per frame | UNVERIFIED | L3 §6 |
 | Crossfade on hot swap | 30 ms | UNVERIFIED | L3 §9 |
-| Speed of sound | 343 m/s at 20 C; thunder lag 2.9 s per km | UNVERIFIED (physics) | L4 §1, §14 |
+| Speed of sound | 343 m/s at 20 C; thunder lag 2.9 s per km | VERIFIED (physics: 331.3 sqrt(1 + T/273.15) = 343.2 at 20 C, the mixer's header) | L4 §1, §14 |
 | Spreading | point 6, line 3, line over soft ground 4.5 dB per doubling | VERIFIED | L4 §1 |
-| Air absorption, 20 C / 70% | 0.09 / 0.33 / 1.1 / 2.8 / 5.0 / 9.0 / 23 / 78 dB/km at 63 Hz-8 kHz octaves | UNVERIFIED formula, matches ISO 9613-2 row | L4 §1 |
-| Air absorption, July afternoon 25 C / 40% | 0.13 / 0.47 / 1.5 / 3.2 / 5.4 / 10.7 / 30 / 106 dB/km | UNVERIFIED | L4 §1 |
-| Air absorption, July night 15 C / 80% | 0.09 / 0.34 / 1.1 / 2.4 / 4.2 / 8.3 / 24 / 84 dB/km | UNVERIFIED | L4 §1 |
+| Air absorption, 20 C / 70% | 0.09 / 0.33 / 1.1 / 2.8 / 5.0 / 9.0 / 23 / 78 dB/km at 63 Hz-8 kHz octaves | VERIFIED: the mixer's ISO 9613-1 formula (checked against ISO 9613-2 Table 2) gives these to rounding | L4 §1 |
+| Air absorption, July afternoon 25 C / 40% | 0.13 / 0.47 / 1.5 / 3.2 / 5.4 / 10.7 / 30 / 106 dB/km | VERIFIED (same formula, to rounding) | L4 §1 |
+| Air absorption, July night 15 C / 80% | 0.09 / 0.34 / 1.1 / 2.4 / 4.2 / 8.3 / 24 / 84 dB/km | VERIFIED (same formula, to rounding) | L4 §1 |
 | Air lowpass rule of thumb | cutoff ~16 kHz at 50 m, ~3 kHz at 1 km, ~1 kHz at 5 km | UNVERIFIED fit | L4 §1 |
 | Ground term (porous) | Agr = 4.8 - (2 h_m / d)(17 + 300 / d) ≥ 0; ~4 dB at 50 m, 4.8 beyond | VERIFIED formula | L4 §1 |
 | Weather swing | up to ~20 dB beyond a few hundred m; downwind +3-4, upwind -5 to -10 dB(A) at 250 m; night +5.5 dB at 500 m, +10-15 dB at 400-630 Hz | VERIFIED / SOURCE | L4 §1 |
