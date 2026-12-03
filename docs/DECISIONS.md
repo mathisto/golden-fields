@@ -7,6 +7,9 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision |
 | --- | --- |
+| 2026-12-03 | Sound generation paused: no new sound work until Matt says so (what shipped stays) |
+| 2026-12-03 | No new generators until what we have is polished hard; first targets: buildings and ordinary grass, especially seen from a distance. One exception: boids |
+| 2026-12-03 | Boids: research birds heavily, then build tweakable boids. This reverses the birds plan's "a field, not agents; no boids, no state" for flocks; flocks become a simulation (pillar 3 bends here by Matt's call) |
 | 2026-12-02 | Wind bed set by ear ("the bed was way too big"; "I set better levels, it's nice"): 30.5 dB(A) at canopy wind 3 m/s and 0.5 dB per m/s, over the research's 45 and 1.5; his listening gain 13 dB |
 | 2026-12-02 | Sound reference: either headphones or speakers ("whatever you think best"): we tune on headphones and confirm on speakers |
 | 2026-12-02 | No usable road-trip audio or video: wind in canola is tuned by ear against the vegetation-noise literature (its level stays UNVERIFIED) |

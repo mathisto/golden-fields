@@ -4,7 +4,20 @@ Matt's brief (2026-12-02): keep polishing fields into the most beautiful, featur
 waiting on him. Decisions made on his behalf are logged in `docs/DECISIONS.md` (tag **AUTO**) so he can reverse them.
 Research and findings live in the knowledge base (`docs/KNOWLEDGE.md` indexes it).
 
-## Pillars (unchanged, they win over any feature)
+## Direction from 2026-12-03 (Matt)
+
+Sound is paused. No new generators: polish what we have, first buildings and ordinary grass, above all from a
+distance. The one new system is boids (track H): research birds heavily, then tweakable boids.
+
+### H. Boids (plan: `docs/research/boids/SYNTHESIS.md`, once written)
+Research fan (flocking biology and data, algorithms, GPU and three.js, games and art) -> synthesis and lead review
+-> GPU boids with live sliders -> replaces the closed-form blackbird flocks where it looks better. Shots stay
+deterministic: a flock is simulated at a fixed step from a seeded start, so the same time gives the same birds.
+
+### I. Polish: buildings and grass at distance
+After H. Shots of farmyards, bins and ditch/forage grass from 50 m to 2 km, find what breaks the look, fix in order.
+
+## Pillars (they win over any feature; boids bend pillar 3 by Matt's call)
 
 1. **The loop is the product.** Edit, hot reload (~0.5 s), shot, numbers. Any step slower than a couple of seconds
    is the next task. New systems must not slow hot reloads (watch `fields.compileStats()`).
@@ -87,6 +100,7 @@ Ditch grass blades on the plant plumbing; then sloughs, parcels/patchwork, power
 (`docs/BACKLOG.md`).
 
 ### G. Sound (plan: `docs/research/sound/SYNTHESIS.md`)
+Paused 2026-12-03 (Matt).
 Status 12-02: M0-M10 shipped with the machinery tones; left A2 (a live drive, plays audio aloud) and A14 (Matt's ear).
 Every sound synthesized from code (Matt, 2026-12-02: recordings only for offline tuning). M0 the harness
 (`fields.listen` audio shots, MCP `listen`, gesture and mute, hot swap) -> M1 wind bed from the one wind -> M2 voice
