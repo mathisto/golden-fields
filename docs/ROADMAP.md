@@ -84,7 +84,7 @@ Ditch grass blades on the plant plumbing; then sloughs, parcels/patchwork, power
 (`docs/BACKLOG.md`).
 
 ### G. Sound (plan: `docs/research/sound/SYNTHESIS.md`)
-Status 12-02: M0-M10 shipped with the machinery tones; left A2 (a live drive, plays audio aloud), A14 (Matt's ear), the windrower's header (no research yet).
+Status 12-02: M0-M10 shipped with the machinery tones; left A2 (a live drive, plays audio aloud) and A14 (Matt's ear).
 Every sound synthesized from code (Matt, 2026-12-02: recordings only for offline tuning). M0 the harness
 (`fields.listen` audio shots, MCP `listen`, gesture and mute, hot swap) -> M1 wind bed from the one wind -> M2 voice
 pool and distance chain -> M3 wires and aspen -> M4 traffic -> M5 birds -> M6 insects and beds -> M7 trains -> M8
@@ -190,7 +190,7 @@ crepitation, rail level crossings with lights, gates and bells, the night voices
 car fleet (Turnpike doubles, long-hood, tankers, pot, grain truck, end and bottom dumps); then, from the Kentucky
 drone film, wheel tracks (canola sprayer lines with headland loops and turn arcs as thin creases; windrower and baler
 pairs in the hay behind the machines), grid roads down the coulee walls to the rim, and no wave stripes on the far
-canopy. Left: the windrower's header sound (knife and reel; research first); sound A2 (a live
+canopy. Left: sound A2 (a live
 5-minute drive) and A14 (Matt's ear on M4-M10, every level has a slider); the cars' photo checks (need
 `reference/drive/` on hopper; not there 12-02); Track E needs the 5070 Ti. Known: a basin reaching into a headland turn is driven straight through on the turn
 (`machinery.js dry`, only straight passes detour); the frame cost of the per-pixel slough lookup the tracks now do is
