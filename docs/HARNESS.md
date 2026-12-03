@@ -768,3 +768,16 @@ M1 frames the sprayer on its new lines (headland loops and U-turn arcs at the fi
 working baler at t 1650 (13372, 5745), the windrower pairs (3.0 m) and baler pairs (2.0 m) visible in the stubble
 beside the windrows; M4 is the windrower cutting. A raised check of the baled field: `cam {x:13340, z:5700, h:45,
 yaw:160, pitch:-40}` at t 1650. Not yet measured: track contrast against the drone film (only looked at).
+
+## Canola pixel-cost matrix (Track E step 0, 2026-12-02)
+
+`node tools/bench-matrix.mjs [frames] [views]` runs `fields.bench` at F2, G1 and M1, full size, and prints a table:
+- the baseline;
+- `plants` 0 and `farCanopy` 0;
+- florets, stems or pods hidden (`bench({hide: [[ring, part], ...]})`, part 0 stems, 1 florets, 2 pods);
+- the mid and far rings hidden;
+- `msaa` 2 (the scene target's samples, 4 or 2).
+
+It times whichever page is focused, so run it with the page open on the 5070 Ti. On hopper's M1 Max the numbers are
+noise: hiding the stems read +35 ms.
+

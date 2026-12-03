@@ -208,11 +208,17 @@ export function createBridge(app) {
       await renderer.resolveTimestampsAsync(THREE.TimestampQuery.COMPUTE);
       const ms = [];
       const frames = opts.frames || 12;
-      for (let i = 0; i < frames + 2; i++) {
-        renderOnly(renderer, app.world.scene, cam, w, h);
-        const d = await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER);
-        if (i >= 2 && d !== undefined) ms.push(d); // skip warm-up frames (pipeline compile)
-      }
+      // hide: [[ring, part], ...] canola meshes left out of the timed frames (part 0 stems, 1 florets, 2 pods), for the
+      // ablation matrix (research canola-pixels 02 step 0, tools/bench-matrix.mjs)
+      const hidden = (opts.hide || []).map(([r, k]) => app.world.canola.rings[r]?.meshes[k]).filter((m) => m?.visible);
+      for (const m of hidden) m.visible = false;
+      try {
+        for (let i = 0; i < frames + 2; i++) {
+          renderOnly(renderer, app.world.scene, cam, w, h);
+          const d = await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER);
+          if (i >= 2 && d !== undefined) ms.push(d); // skip warm-up frames (pipeline compile)
+        }
+      } finally { for (const m of hidden) m.visible = true; }
       ms.sort((a, b) => a - b);
       const cn = app.world.canola;
       const ringsOut = cn.rings.map((r, i) => ({ ring: r.cfg.name, tiles: cn.stats.tiles[i], plants: cn.stats.plants[i], vertsPerPlant: r.drawnVerts ?? r.verts }));

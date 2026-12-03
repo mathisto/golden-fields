@@ -262,13 +262,15 @@ export function createCanopy(u, groundH) {
   // (the swale's grass keeps its shell near the camera, where the canola plants stand around it)
   const canolaHole = step(fFrag.crop, 0.5).mul(step(hDist, inner)).mul(float(1).sub(vVC.y))
     .mul(float(1).sub(step(gridRoad(u, positionWorld.xz), 10)));
-  mat.opacityNode = Fn(() => {
+  // a mask (0 or 1), so it discards before the color is shaded (as opacity + alphaTest it ran after the whole color:
+  // research canola-pixels 01 TL;DR 5)
+  mat.maskNode = Fn(() => {
     // (the swale from the per-vertex varying: calling it here again put its noise in the fragment shader)
     const hole = canolaHole.mul(float(1).sub(step(abs(vSwale.x), vSwale.y.add(0.6)).mul(step(0.5, vSwale.y))));
     return float(1).sub(u.road.mul(float(1).sub(step(u.fieldEdge, roadClear(u, positionWorld.xz)))))
-      .mul(step(0, bluffSD(u, positionWorld.xz))).mul(step(0, sloughSD(u, positionWorld.xz))).mul(float(1).sub(hole)).mul(float(1).sub(yardAt(u, positionWorld.xz))); // and none inside bluffs or sloughs
+      .mul(step(0, bluffSD(u, positionWorld.xz))).mul(step(0, sloughSD(u, positionWorld.xz))).mul(float(1).sub(hole)).mul(float(1).sub(yardAt(u, positionWorld.xz))) // and none inside bluffs or sloughs
+      .greaterThan(0.5);
   })();
-  mat.alphaTest = 0.5;
   const mesh = new THREE.Mesh(annulus(), mat);
   mesh.frustumCulled = false;
 

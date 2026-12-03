@@ -152,6 +152,18 @@ UNVERIFIED for the look; it is experiment 4.
 
 ## 11. Experiments, ranked
 
+**Built 2026-12-02 (look checked on hopper; savings wait for the 5070 Ti):**
+- Experiment 1, tiles front to back:
+  - A packed `Uint32` key sort, so the CPU cost sits inside the noise (G1 1.28-1.34 -> 1.29-1.48 ms).
+  - Golden diffs: at most 0.11% of pixels change, mean 1 level, all equal-depth ties; gold share identical at nine views.
+- The shell discards before it shades: `maskNode` instead of opacity + `alphaTest`. The discard now sits 32 lines into
+  `main`, ahead of the color code.
+- Step 0 is one command: `node tools/bench-matrix.mjs` (bench `hide` and the `msaa` param).
+  - Its `samples 1` row cannot run: WebGPU rejects alpha-to-coverage pipelines without MSAA.
+  - Look cost for experiment 2: at `msaa` 2, G1's gold share falls from 0.069 to 0.038, because A2C at 3 coverage
+    levels thins the flowers.
+
+
 Step 0 first, because the evidence does not say where the 5.9 ms goes. It costs about an hour and sets the real expected savings.
 
 **Step 0 (probe, not a fix): an ablation matrix.** On a quiet GPU (this session's bench was 5-10x slow), `fields.bench` at F2, G1

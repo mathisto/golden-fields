@@ -9,6 +9,7 @@ export const TILE = 16; // plant cells per tile side (a power of 2, for the Baye
 export const MAX_TILES = 4096; // per ring
 
 const lists = [0, 1, 2].map(() => ({ data: new Float32Array(MAX_TILES * 4), count: 0 }));
+const order = new Uint32Array(MAX_TILES), tmp = new Float32Array(MAX_TILES * 4);
 const frustum = new THREE.Frustum();
 const m4 = new THREE.Matrix4();
 const box = new THREE.Box3();
@@ -79,6 +80,15 @@ export function pickTiles(camera, p) {
       l.data[o] = tx; l.data[o + 1] = tz; l.data[o + 2] = dn; l.data[o + 3] = 0;
       l.count++;
     }
+  }
+  // front to back (research canola-pixels 02, experiment 1): the compute pass keeps list order, so nearer plants draw
+  // first and the depth test rejects the hidden ones before they shade; scan order drew far-first when looking -z
+  for (const l of lists) {
+    const n = l.count, key = order.subarray(0, n); // distance in 1/256 m and the index in one key: a native sort
+    for (let i = 0; i < n; i++) key[i] = Math.min(Math.round(l.data[i * 4 + 2] * 256), 1048575) * MAX_TILES + i;
+    key.sort();
+    tmp.set(l.data.subarray(0, n * 4));
+    for (let i = 0; i < n; i++) { const j = (key[i] % MAX_TILES) * 4, o = i * 4; l.data[o] = tmp[j]; l.data[o + 1] = tmp[j + 1]; l.data[o + 2] = tmp[j + 2]; l.data[o + 3] = tmp[j + 3]; }
   }
   return lists;
 }

@@ -235,6 +235,7 @@ export const DEFAULTS = {
   canopyInner: 0.55, // where the shell starts, fraction of the outer ring radius (lodR2)
   canopyLift: 0.86, // shell height, fraction of mean plant height
   canopyCovDown: 0.35, // flower coverage looking straight down (the photos' near crops read 0-45%)
+  msaa: 4, // scene samples, 4 or 2 (a cost probe, research canola-pixels 02 experiment 2)
   tiltEffect: 0.8, // signed: + = leaning toward the viewer shows more flower (S8 decides the real sign)
   tiltSheen: 0.35, // brightness change with lean
 };

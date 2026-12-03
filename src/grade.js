@@ -34,11 +34,11 @@ window.__fieldsGradeDispose = () => {
   targets.clear();
 };
 
-function get(w, h) {
-  const key = `${w}x${h}`;
+function get(w, h, samples = 4) {
+  const key = `${w}x${h}x${samples}`;
   let t = targets.get(key);
   if (!t) {
-    const lin = new THREE.RenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 });
+    const lin = new THREE.RenderTarget(w, h, { type: THREE.HalfFloatType, samples });
     const mat = new THREE.NodeMaterial();
     mat.fragmentNode = renderOutput(graded(texture(lin.texture)), THREE.NoToneMapping, THREE.SRGBColorSpace);
     t = { lin, quad: new THREE.QuadMesh(mat) };
@@ -49,7 +49,7 @@ function get(w, h) {
 
 // out: null for the canvas, or an 8-bit RenderTarget; noOutput: scene only (benches that time the scene alone)
 export function render(renderer, scene, camera, w, h, out = null, noOutput = false) {
-  const t = get(w, h), p = state.params;
+  const p = state.params, t = get(w, h, p.msaa === 2 ? 2 : 4); // (2 or 4: alpha to coverage needs MSAA)
   gradeU.value = p.grade ?? 0; kneeU.value = Math.min(p.shoulderKnee ?? 0.75, 0.999); desatU.value = p.shoulderDesat ?? 0.15; hueU.value = p.shoulderHue ?? 0;
   scene.userData.prerender?.(renderer, camera, w, h);
   const prev = renderer.getRenderTarget();

@@ -75,8 +75,9 @@ Status 12-02: shipped; the photo checks need `reference/drive/` on hopper.
 
 ### E. Canola pixel cost and the gold effect
 Status 12-02: spike S8 rendered (geometry says lean toward the viewer -> more gold at grazing views: the sign of
-the default +0.8; strength is a look call, grass-wind SYNTHESIS). The pixel-cost work needs the 5070 Ti (frame time on
-hopper is noise); gold tuning B1-B4 needs `reference/drive/`.
+the default +0.8; strength is a look call, grass-wind SYNTHESIS). Experiment 1 (tiles front to back) and the shell's discard-first
+are built, with the look checked; the ablation matrix is one command (`tools/bench-matrix.mjs`) waiting for the 5070 Ti
+page, which decides experiments 2-6. Gold tuning B1-B4 needs `reference/drive/`.
 The frame is pixel-bound (2.0 ms at 1/16 pixels vs 7.9 ms full mid-field). Larger far-ring shapes, earlier handoff to
 the shell, plant MSAA options; then M4 gold tuning against the photos (B1-B4) and the lean-sign spike S8.
 
