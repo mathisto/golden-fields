@@ -15,7 +15,7 @@ import { poolUniforms, poolLight, headLight, addLamps } from '../nightpool.js';
 import { windAt } from '../wind.js';
 import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
-import { fieldAt, yardAt, gridDist, WINDROW, trackDist, hayTracks, valleyWallAt, valleyWoods } from '../landcover.js';
+import { fieldAt, yardAt, gridRoad, WINDROW, trackDist, hayTracks, valleyWallAt, valleyWoods } from '../landcover.js';
 // pressed stubble in wheel tracks (machinery 04): half the crushed strip's width (m) and how much darker it reads,
 // 0.3 sqrt(ground pressure / 300 kPa): windrower ~150 kPa on 0.6 m tires, tractor ~130 on 0.48 m (AUTO rule)
 const HAY_TRACK = { windrower: { hw: 0.3, dark: 0.21 }, baler: { hw: 0.25, dark: 0.2 } };
@@ -86,7 +86,8 @@ export function createCanopy(u, groundH) {
   // (the floor around a lake rises and falls about its level, as marsh: native cover there, not canola, whose stripes
   // showed through the water from the air)
   const lakeNative = (w) => max(w.x, smoothstep(0.03, 0.12, w.z));
-  const vc = vec2(valleyWoods(xz, vw), lakeNative(vw));
+  // (no woods on a grid road crossing a coulee wall)
+  const vc = vec2(valleyWoods(xz, vw).mul(smoothstep(10, 20, gridRoad(u, xz))), lakeNative(vw));
   // the wall mask is smooth over hundreds of meters: the fragment interpolates it instead of re-evaluating the valley,
   // and redraws the woods patches from it per pixel (interpolated, they were sawteeth between the coarse vertices)
   const vVW = varying(vw);
@@ -213,10 +214,10 @@ export function createCanopy(u, groundH) {
     const sheenC = mix(cropC, headC, pow(grazing, 2).mul(0.6));
     const otherC = mix(sheenC.mul(tint).mul(mot).mul(float(1).add(lean.mul(u.tiltSheen).mul(1.5))).mul(float(1).sub(tram)), cWeed, weed.mul(0.6));
     // grid roads: 9 m of gravel, then grassy ditches out to 10 m (band-limited edges)
-    const gd = gridDist(p.xz);
+    const gd = gridRoad(u, p.xz);
     const fwG = abs(dFdx(gd)).add(abs(dFdy(gd)));
-    const gravelM = smoothstep(float(4.5).add(fwG), float(4.5).sub(fwG), gd).mul(u.gridRoads);
-    const ditchM = smoothstep(float(10).add(fwG), float(9.5).sub(fwG), gd).mul(u.gridRoads);
+    const gravelM = smoothstep(float(4.5).add(fwG), float(4.5).sub(fwG), gd);
+    const ditchM = smoothstep(float(10).add(fwG), float(9.5).sub(fwG), gd);
     let c0 = select(f.crop.lessThan(0.5), canolaC, otherC);
     // a cropped-through wet low: the crop there was seeded late (or drowned out and reseeded), so it is shorter, thinner
     // and still green with few flowers; greener toward the middle (wet-lows lane 1; Matt's aerial reference)
@@ -233,8 +234,6 @@ export function createCanopy(u, groundH) {
       .mul(float(1).sub(smoothstep(1000, 1600, dist)));
     const swC = mix(color(0x55733a), color(0x435d2e), mott.mul(0.5).add(0.5)).mul(mot);
     c0 = mix(c0, swC, swM.mul(0.92));
-    c0 = mix(c0, cWeed.mul(mot), ditchM);
-    c0 = mix(c0, cGravel.mul(mot), gravelM);
     // valley cover over whatever crop (canola included) the field would otherwise grow
     // native grass on the walls: patchy at every distance (grass mottling at ~30 and ~9 m), with dark clumps of
     // buckbrush and wolf willow (UNVERIFIED shares); a flat tan sheet otherwise beyond ~300 m
@@ -242,11 +241,15 @@ export function createCanopy(u, groundH) {
     // (soft and low-contrast: hard dark blobs foreshortened on a wall read as camouflage)
     const shrub = smoothstep(0.2, 0.6, gnoiseNode(int(u.seed).add(737), p.xz.div(16)));
     const nativeC = mix(cNative.mul(mot).mul(nP.mul(0.2).add(1)), cNative.mul(vec3(0.66, 0.76, 0.56)), shrub.mul(0.55));
-    c0 = mix(mix(c0, nativeC, vcf.y), woodsC, vcf.x);
+    // the grid road over all of it (down a coulee wall too: the cover blended over it, and the road melted away)
+    const wd = vcf.x.mul(float(1).sub(ditchM));
+    c0 = mix(mix(c0, nativeC, vcf.y), woodsC, wd);
+    c0 = mix(c0, cWeed.mul(mot), ditchM);
+    c0 = mix(c0, cGravel.mul(mot), gravelM);
     const nF = normalize(cross(dFdx(p), dFdy(p)));
     const nWoods = normalize(mix(select(nF.y.lessThan(0), nF.negate(), nF), vec3(0, 1, 0), 0.35));
-    const Nc = normalize(mix(N, nWoods, vcf.x.mul(0.8)));
-    return addLamps(shade(u, c0, Nc, p, { translucent: vcf.x.mul(0.25) }), poolLight(u, p, Nc), c0); // yard-light pools at night
+    const Nc = normalize(mix(N, nWoods, wd.mul(0.8)));
+    return addLamps(shade(u, c0, Nc, p, { translucent: wd.mul(0.25) }), poolLight(u, p, Nc), c0); // yard-light pools at night
   })();
   // no canopy over the road and its ditch
   // canola fields: no shell inside `inner`, where the plants stand (other crops cover the near ground)
@@ -254,7 +257,7 @@ export function createCanopy(u, groundH) {
   // (except on grid roads, where no plants stand: the shell draws the gravel there)
   // (the swale's grass keeps its shell near the camera, where the canola plants stand around it)
   const canolaHole = step(fFrag.crop, 0.5).mul(step(hDist, inner)).mul(float(1).sub(vVC.y))
-    .mul(float(1).sub(step(gridDist(positionWorld.xz), 10).mul(u.gridRoads)));
+    .mul(float(1).sub(step(gridRoad(u, positionWorld.xz), 10)));
   mat.opacityNode = Fn(() => {
     // (the swale from the per-vertex varying: calling it here again put its noise in the fragment shader)
     const hole = canolaHole.mul(float(1).sub(step(abs(vSwale.x), vSwale.y.add(0.6)).mul(step(0.5, vSwale.y))));

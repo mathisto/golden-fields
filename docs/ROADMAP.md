@@ -176,8 +176,7 @@ bound (alpha to coverage on MSAA), which is where Track E should look next.
 crepitation, rail level crossings with lights, gates and bells, the night voices (nighthawk, coyotes), and the whole
 car fleet (Turnpike doubles, long-hood, tankers, pot, grain truck, end and bottom dumps). Left: sound A2 (a live
 5-minute drive) and A14 (Matt's ear on M4-M10, every level has a slider); the cars' photo checks (need
-`reference/drive/`); grid-road gravel vanishing on coulee walls (`plant/canopy.js` mixes the valley cover after the
-gravel); Track E needs the 5070 Ti. Then the list below.
+`reference/drive/`); Track E needs the 5070 Ti. Then the list below.
 
 **Earlier list (2026-12-02 morning):**
 1. Matt's verdict on the trees (near leaves, bluff walk-up, far crowns, glow, and the morning's fixes: cards leaning

@@ -19,7 +19,7 @@ import { listBluffs, edgeCpu } from './bluff.js';
 import { beltsAt, BELT_SPECIES, beltPoint } from './shelterbelts.js';
 import { yardOfCpu, Q, YARD } from './landcover.js';
 import { hash2 } from './noise.js';
-import { valleyCoverSmoothCpu } from './landcover.js';
+import { valleyCoverSmoothCpu, gridRoadCpu } from './landcover.js';
 import { valleyBandCpu, woodsReach } from './valley.js';
 import { palette } from './palette.js';
 
@@ -200,13 +200,14 @@ export function createFarTrees(u) {
         // not on the highway (the road coulee's walls carry woods right down to the pavement) nor on the rail line
         if (p.road > 0.5 && roadClearCpu(p, x, z) < 22) continue;
         if (p.rail > 0.5 && Math.abs(x - p.railX) < 25) continue;
+        if (gridRoadCpu(p, x, z) < 16) continue; // nor on a grid road down a coulee wall
         out.push([x, z, r, groundYcpu(p, x, z)]); // its ground height once, here
       }
     }
     return out;
   }
   function sampleWoods(p, cx, cz) {
-    const kk = [Math.round(cx / 400), Math.round(cz / 400), p.seed, p.valley, p.valleyZ, p.valleyWidth, p.valleyDepth, p.valleyFloor, p.road, p.roadX, p.roadCurve, p.roadCurveLen, p.roadDivided, p.rail, p.railX, p.hillWavelength].join('|');
+    const kk = [Math.round(cx / 400), Math.round(cz / 400), p.seed, p.valley, p.valleyZ, p.valleyWidth, p.valleyDepth, p.valleyFloor, p.road, p.roadX, p.roadCurve, p.roadCurveLen, p.roadDivided, p.rail, p.railX, p.hillWavelength, p.gridRoads].join('|');
     if (kk === wKey) return;
     wKey = kk;
     const ck = kk.slice(kk.indexOf('|', kk.indexOf('|') + 1) + 1);

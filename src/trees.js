@@ -20,7 +20,7 @@ import { shade } from './light.js';
 import { windAt } from './wind.js';
 import { edgeCpu } from './bluff.js';
 import { valleyBandCpu, woodsReach } from './valley.js';
-import { valleyCoverSmoothCpu } from './landcover.js';
+import { valleyCoverSmoothCpu, gridRoadCpu } from './landcover.js';
 import { roadClearCpu } from './road.js';
 import { beltsAt, BELT_SPECIES } from './shelterbelts.js';
 
@@ -627,6 +627,7 @@ export function createTrees(u) {
         // empty dark layer seen from the valley wall)
         if (cv.woods < 0.5 || (dist > 60 && cv.woods > 0.85 && hash(k + 13) > 0.5)) continue;
         if (p.road > 0.5 && roadClearCpu(p, x, z) < p.fieldEdge) continue;
+        if (gridRoadCpu(p, x, z) < 14) continue;
         const H = 9 + 4 * hash(k + 9);
         const seed = ((k * 2654435761) >>> 0) % 65536;
         a[n * 4] = x; a[n * 4 + 1] = groundYfn ? groundYfn(x, z) : 0; a[n * 4 + 2] = z;

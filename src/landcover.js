@@ -184,6 +184,12 @@ export function gridDist(xz) {
   return min(dx, dz);
 }
 
+// a grid road ends at the valley rim, where its traffic turns back (cars.js); before that it crosses the side
+// coulees' walls, through their woods. Meters to the nearest drawn road's centerline, 1e9 where none.
+export const GRID_RIM = 40;
+export function gridRoadCpu(p, x, z) { return p.gridRoads > 0.5 && valleyClearCpu(p, x, z, GRID_RIM) ? gridDistCpu(x, z) : 1e9; }
+export function gridRoad(u, xz) { return select(valleyClear(u, xz, GRID_RIM).and(u.gridRoads.greaterThan(0.5)), gridDist(xz), float(1e9)); }
+
 // 1 inside a farmyard lot (crops keep out), GPU twin of yardOfCpu
 const yardFn = Fn(({ xz, seed, dens, vz, vw, von, vd, vf, rx, ron, rp }) => {
   const qi = int(floor(xz.x.div(Q))), qj = int(floor(xz.y.div(Q)));

@@ -17,7 +17,7 @@ import { MAT } from './cars/mesh.js';
 import { shade } from './light.js';
 import { hash2 } from './noise.js';
 import { roadCenterXcpu, groundYcpu, roadOffCpu } from './road.js';
-import { GRID_NS, GRID_EW } from './landcover.js';
+import { GRID_NS, GRID_EW, GRID_RIM } from './landcover.js';
 import { valleyClearCpu } from './valley.js';
 
 const MAXB = 256, MAXW = 1536;
@@ -288,7 +288,7 @@ export function gridTrafficAt(p, t, camX, camZ, R) {
           const hx = ns ? 0 : d, hz = ns ? d : 0;
           // drive on the right: the right of heading (hx, hz) is (-hz, hx)
           const x = (ns ? c : along) - hz * GLANE, z = (ns ? along : c) + hx * GLANE;
-          if (!valleyClearCpu(p, x, z, 40)) continue;
+          if (!valleyClearCpu(p, x, z, GRID_RIM)) continue; // (the grid roads end there too)
           const u = r(5, j);
           let kind = GRID_KINDS.length - 1;
           for (let q = 0, acc = 0; q < GRID_KINDS.length; q++) { acc += GRID_KINDS[q].w; if (u < acc) { kind = q; break; } }
