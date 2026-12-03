@@ -414,6 +414,26 @@ Small experiments that must run before the build commits to the related choice.
 | S13 | Flower representation | Raceme as 3, 6 and 12 quads, and as one procedural pattern; compare to a photo crop at several distances and measure vertex cost | flower cluster design, M1 | [L6] 2.1 (flower density unsourced) |
 | S14 | Agent capture path | Does the owner's agent browser run WebGPU headless or windowed with the RTX card, and which capture method (canvas readback vs page screenshot) is deterministic and color-accurate? | the whole harness | [L3] sec. 3 item 1 (Athenaion capture tools; field-grass `test:webgpu`) |
 
+**S8 result (2026-12-02, AUTO; the slider stays Matt's).**
+- **Setup:** canola at G4, eye 1.7 m and 6 m up. A steady wind (gusts and wave off) blows toward (windDir 290) or away
+  from (110) the camera. The far canopy's lean is zeroed (`tiltEffect` 0, `tiltSheen` 0), so only plant geometry
+  changes. Sun at 12 and 35 deg, front- and back-lit.
+- **Sign at grazing views (what the far canopy draws): + (lean toward the viewer shows more flower).**
+  - Mid-range geometry (13-90 m, eye height), 8 m/s: gold share 0.220 toward vs 0.177 away at 12 deg sun; +3% at 35 deg.
+  - Geometry extended to 250 m (`lodR2` 250), band 90-250 m seen from 6 m:
+    - 8 m/s: 0.558 vs 0.345.
+    - 3 and 5 m/s: +0.002 to +0.004.
+  - So the sign is the same at every wind and sun tested, and matches the default `tiltEffect` +0.8. The live -0.81
+    is the opposite sign.
+- **Looking down at near plants (lower half at G4, pitch -15):** the sign reverses, with lean away showing 5-6% more
+  (0.192 vs 0.183 and 0.217 vs 0.205). The far canopy never draws this view.
+- **Size: not fit.**
+  - At 3-5 m/s, the canopy's swing at +0.8 is 19-45 points of gold share, against under 1 point in the geometry.
+  - That geometry is 1/16 density, though, and reads 0.46-0.55 gold where the canopy reads 0.93-0.99, so it is not
+    the full-density truth the canopy stands for.
+  - Our plants also have no petal sheen.
+  - The strength stays a look decision, against the photo bands (B1-B4) and the Kentucky film's moving bands.
+
 ---
 
 ## 7. Conflicts and weak evidence
