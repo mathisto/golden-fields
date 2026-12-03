@@ -360,10 +360,19 @@ const BIRDS = [
     S: 8, fa: 8700, dur: 6, band: [8700, 2], call: (r) => [noise(0, 2 + 4 * r(1), 1, 0.05, 0.1, 45)] },
   // M9 on the ground and the water (06 B13, B14, B19)
   { // 11 a cattle herd: a cow's loud call (HFC, 1.2 s, F0 94 -> 199 at 74% -> 145 Hz, Padilla de la Torre 2015)
-    // once per ~4 min, and 60% of the time her calf answering 1-3 s later (1.4 s, 130 -> 153 at 65% -> 130 Hz, -10 dB)
-    S: 240, fa: 400, dur: 6, call(r) {
-      const p = 1 + 0.1 * (r(1) - 0.5), out = [tone(0, [[0, 94 * p], [0.3, 125 * p], [0.6, 165 * p], [0.89, 199 * p], [1.05, 170 * p], [1.2, 145 * p]], COW_H, 1, { att: 0.08, rel: 0.15, vib: 0.03, vr: 2.1 })];
-      if (r(2) < 0.6) { const q = 1 + 0.1 * (r(3) - 0.5); out.push(tone(2.2 + 2 * r(4), [[0, 130 * q], [0.91, 153 * q], [1.4, 130 * q]], CALF_H, 0.32, { att: 0.08, rel: 0.15, vib: 0.03, vr: 1.2 })); }
+    // in a sequence of 3-7 (mean 5) with 2.7 s of silence between, as measured on free-ranging beef herds (same
+    // paper), once per ~4 min (the rate UNVERIFIED: no pasture rate is published); 60% of the time her calf answers
+    // between her calls, 2-4 calls of its own (1.4 s, 130 -> 153 at 65% -> 130 Hz, -10 dB) 2.8 s apart
+    S: 240, fa: 400, dur: 30, call(r) {
+      const p = 1 + 0.1 * (r(1) - 0.5), n = 3 + Math.floor(5 * r(5)), out = [];
+      for (let i = 0; i < n; i++) {
+        const t = i * (1.2 + 2.7 * (0.85 + 0.3 * r(20 + i))), g = 1 - 0.15 * r(40 + i);
+        out.push(tone(t, [[0, 94 * p], [0.3, 125 * p], [0.6, 165 * p], [0.89, 199 * p], [1.05, 170 * p], [1.2, 145 * p]], COW_H, g, { att: 0.08, rel: 0.15, vib: 0.03, vr: 2.1 }));
+      }
+      if (r(2) < 0.6) {
+        const q = 1 + 0.1 * (r(3) - 0.5), m = 2 + Math.floor(3 * r(6)), t0 = 1.2 + 0.6 * r(4);
+        for (let i = 0; i < m; i++) out.push(tone(t0 + i * (1.4 + 2.8 * (0.85 + 0.3 * r(60 + i))), [[0, 130 * q], [0.91, 153 * q], [1.4, 130 * q]], CALF_H, 0.32, { att: 0.08, rel: 0.15, vib: 0.03, vr: 1.2 }));
+      }
       return out;
     } },
   { // 12 American coot (B13): a train of 4-10 grunts (0.15 s, 0.33 s apart) rising 430 -> 730 Hz across it and
@@ -471,10 +480,12 @@ const BIRDS = [
       return out;
     } },
   { // 22 a level-crossing bell (sound/04 section 8: Farnell's modal bell, partials 521/732/934 Hz ringing 0.8 s, struck
-    // by a 10 ms noise burst; 2.6 strikes per s, UNVERIFIED), scripted across the record's whole warning window T
+    // by a 10 ms noise burst; partials UNVERIFIED: no measured crossing-bell spectrum is published), 160 strikes a
+    // minute (the Siemens electronic bell's slow setting; its fast one is 200), scripted across the record's whole
+    // warning window T: Transport Canada Art. 15.1.4 keeps the bell ringing as long as the lights
     script: true, fa: 700, dur: 1, band: [2500, 1], call(r, rt, T = 200) {
       const out = [];
-      for (let t = 0; t < T; t += 1 / 2.6) {
+      for (let t = 0; t < T; t += 60 / 160) {
         for (const [f, d, g] of [[521, 0.8, 1], [732, 0.6, 0.7], [934, 0.45, 0.5]]) out.push(tone(t, [[0, f], [d, f]], [1], g, { att: 0.002, rel: d - 0.002 }));
         out.push(noise(t, 0.01, 0.3, 0.0005, 0.009));
       }
