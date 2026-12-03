@@ -75,6 +75,7 @@ export function createFarmyards(u) {
     const wp = r0.xyz.add(rot(lp));
     mat.positionNode = wp;
     const vN = varying(normalize(rot(normalLocal.div(r1.xyz))));
+    const vNL = varying(normalLocal); // the box's own axes: walls are found and measured in these (a yawed shed swapped them)
     const vCol = varying(r2.xyz), vMetal = varying(r1.w), vHedge = varying(r2.w);
     // dwellings (metal < 0): windows on the walls, dark glass by day, lamplight at dusk (u.lightsOn)
     const vG = varying(positionGeometry), vS = varying(r1.xyz);
@@ -118,7 +119,8 @@ export function createFarmyards(u) {
       const sun = mix(pow(max(dot(R, u.sunDir), 0), 40).mul(2), sunStreak, wall).mul(u.sunTint);
       col = col.add(sky.mul(fres).mul(0.22).add(sun.mul(0.6)).mul(max(vMetal, 0)));
       const dwelling = step(vMetal, -0.25).mul(step(-1.5, vMetal)).mul(step(abs(N0.y), 0.5));
-      const along = select(abs(N0.x).greaterThan(abs(N0.z)), vG.z.mul(vS.z), vG.x.mul(vS.x)); // meters along the wall
+      const NL = normalize(vNL);
+      const along = select(abs(NL.x).greaterThan(abs(NL.z)), vG.z.mul(vS.z), vG.x.mul(vS.x)); // meters along the wall
       const up = vG.y.mul(vS.y);
       const cellW = floor(along.div(3.2));
       const inWin = step(abs(along.div(3.2).fract().sub(0.5)), 0.19).mul(step(1.0, up)).mul(step(up, 2.2))
@@ -130,9 +132,9 @@ export function createFarmyards(u) {
         .mul(step(abs(along), max(vS.x, vS.z).mul(0.5).sub(0.9))).mul(float(1).sub(inWin));
       const fwS = abs(dFdx(up.mul(5))).add(abs(dFdy(up.mul(5))));
       const lap = step(0.85, up.mul(5).fract()).mul(float(1).sub(clamp(fwS, 0, 1)));
-      const longWall = select(abs(N0.x).greaterThan(abs(N0.z)), step(vS.x, vS.z), step(vS.z, vS.x)); // its along runs the long way
+      const longWall = select(abs(NL.x).greaterThan(abs(NL.z)), step(vS.x, vS.z), step(vS.z, vS.x)); // its along runs the long way
       const doorAt = floor(max(vS.x, vS.z).mul(0.18).div(3.2).add(0.5)).mul(3.2); // on a gap between two window cells
-      const door = step(abs(along.sub(doorAt)), 0.48).mul(step(up, 2.05)).mul(longWall).mul(step(0, N0.x.add(N0.z)));
+      const door = step(abs(along.sub(doorAt)), 0.48).mul(step(up, 2.05)).mul(longWall).mul(step(0, NL.x.add(NL.z)));
       col = mix(col, col.mul(0.9), lap.mul(dwelling).mul(0.6));
       col = mix(col, col.add(0.12).min(1), frame.mul(dwelling));
       col = mix(col, vec3(0.22, 0.14, 0.09).mul(0.35), door.mul(dwelling));
@@ -152,6 +154,22 @@ export function createFarmyards(u) {
       const nameBand = step(vS.y.sub(5.5), up).mul(step(up, vS.y.sub(3.2))).mul(step(0.5, abs(N0.x))).mul(step(15, vS.y));
       col = mix(col, col.mul(weather), elev);
       col = mix(col, shade(u, vec3(0.86, 0.85, 0.8), N, p), nameBand.mul(elev).mul(0.85));
+      // the cues that make a building read from the road at 300 m: the eave's shadow along the top of every wall (houses
+      // and sheds), and on a machine shed (metal 0.3) a big sliding door on each long wall, its edges in shadow, with a
+      // grimy splash band along the foot. The shed was a featureless box, both walls the same flat value
+      const anyWall = step(abs(N0.y), 0.5).mul(step(vMetal, 0.5)).mul(float(1).sub(elev)).mul(float(1).sub(vHedge));
+      const fwU = abs(dFdx(up)).add(abs(dFdy(up))).max(1e-3);
+      const eave = clamp(up.sub(vS.y.sub(0.45)).div(fwU).add(0.5), 0, 1);
+      col = col.mul(float(1).sub(eave.mul(anyWall).mul(0.35)));
+      const shed = step(0.2, vMetal).mul(step(vMetal, 0.4)).mul(step(abs(N0.y), 0.5));
+      const halfL = max(vS.x, vS.z).mul(0.5);
+      const fwA = abs(dFdx(along)).add(abs(dFdy(along))).max(1e-3);
+      const dDoor = max(abs(along).sub(halfL.mul(0.36)).div(fwA), up.sub(vS.y.mul(0.82)).div(fwU)); // < 0 inside the door
+      const inDoor = clamp(float(0.5).sub(dDoor), 0, 1).mul(longWall);
+      const doorEdge = clamp(float(1).sub(abs(dDoor).div(2.5)), 0, 1).mul(longWall); // a few pixels of shadow round it
+      col = mix(col, col.mul(0.78), inDoor.mul(shed));
+      col = col.mul(float(1).sub(doorEdge.mul(shed).mul(0.5)));
+      col = col.mul(mix(float(1), mix(0.72, 1, smoothstep(0, 0.7, up)), shed));
       return col;
     })();
     const mesh = new THREE.Mesh(geo, mat);
