@@ -13,6 +13,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 | 2026-12-02 | Sound is synthesized at runtime from code, like every other asset; real recordings may be analyzed offline to tune the synthesizers, but no recording ever ships |
 | 2026-12-02 | Build live in public: fields.mattkelly.io serves the live dev server (own Cloudflare tunnel from hopper); the agent's view stays on the tailnet URL |
 | 2026-12-02 | World stats overlay toggled with `;` |
+| 2026-12-02 | Loading screen (Matt asked): a spinner with the stage (modules, WebGPU, shaders) and the files and MB fetched, painted by index.html before any module arrives; any startup error replaces it instead of leaving a black page |
 | 2026-12-02 | Autonomous iteration until Fri 2026-12-04 14:00; log AUTO decisions here; Sonnet research fans per feature |
 | 2026-12-02 | Wind is one universal field for canola, trees, turbines and clouds |
 | 2026-12-02 | Trees: camera walks up to a bluff's edge (~5 m) but never inside; aspen bluffs before shelterbelts |

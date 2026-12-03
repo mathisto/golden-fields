@@ -16,6 +16,7 @@ import './rpc.js';
 // The previous app (if this is a hot reload) keeps rendering until the new scene's pipelines are compiled.
 const prevApp = window.__fieldsApp;
 
+window.__fieldsLoading?.stage('Starting WebGPU');
 const { renderer, adapterInfo } = await getGPU();
 const stage = document.getElementById('stage');
 const hud = document.getElementById('hud');
@@ -33,6 +34,7 @@ const camera = new THREE.PerspectiveCamera(state.params.fov, 32 / 9, 0.1, 20000)
   world.apply(state.params, state.t);
   world.follow(camera);
   const t0 = performance.now();
+  window.__fieldsLoading?.stage('Compiling shaders');
   try { await renderer.compileAsync(world.scene, camera); } catch (e) { console.warn('[fields] compileAsync', e); }
   try { if (world.clouds) await renderer.compileAsync(world.clouds.quad, world.clouds.quad.camera); } catch (e) { console.warn('[fields] compileAsync clouds', e); }
   window.__fieldsCompileMs = +(performance.now() - t0).toFixed(0);
@@ -211,6 +213,7 @@ app.bridge = createBridge(app);
 window.__fieldsApp = app;
 syncURL();
 raf = requestAnimationFrame(loop);
+requestAnimationFrame(() => requestAnimationFrame(() => window.__fieldsLoading?.done())); // after the first frame shows
 
 // window.fields is one stable proxy that always forwards to the newest app, after any pending hot update has
 // landed. So the agent can edit a file and call fields.shot() straight away without racing HMR.

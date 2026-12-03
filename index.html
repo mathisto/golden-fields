@@ -24,9 +24,50 @@
       #fatal { position: absolute; inset: 0; display: none; place-items: center; z-index: 10; background: #1a0d0b; }
       #fatal div { max-width: 640px; padding: 24px; font-size: 15px; line-height: 1.5; white-space: pre-wrap; }
       #fatal h1 { font-size: 20px; margin: 0 0 12px; color: #ffb4a0; }
+      #loading { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center;
+        gap: 10px; background: #0c0d0c; font-variant-numeric: tabular-nums; transition: opacity 0.6s ease-out; }
+      #loading.done { opacity: 0; pointer-events: none; }
+      #loading i { width: 22px; height: 22px; margin-bottom: 6px; border-radius: 50%;
+        border: 2px solid rgb(226 189 60 / 0.18); border-top-color: #e2bd3c; animation: spin 0.9s linear infinite; }
+      #loading b { font-weight: 400; font-size: 14px; color: #e8e4d0; }
+      #loading small { font-size: 12px; color: #aaa58f; min-height: 1.4em; }
+      #loading.failed i { animation: none; border-color: #ffb4a0; }
+      #loading.failed small { max-width: 640px; padding: 0 16px; color: #ffb4a0; white-space: pre-wrap; text-align: center; }
+      @keyframes spin { to { transform: rotate(1turn); } }
+      @media (prefers-reduced-motion: reduce) { #loading i { animation-duration: 3s; } }
     </style>
   </head>
   <body>
+    <div id="loading" role="status" aria-live="polite"><i></i><b>Loading modules</b><small></small></div>
+    <script>
+      // Shows before any module arrives. The public site serves the live dev server (unbundled, ~70 files), so the
+      // first visit downloads for a few seconds and then compiles shaders. main.js names the stages and calls done();
+      // an error before that replaces the spinner instead of leaving a black page.
+      (() => {
+        const el = document.getElementById('loading'), title = el.querySelector('b'), sub = el.querySelector('small');
+        let files = 0, bytes = 0, done = false;
+        const mb = () => (bytes > 0 ? ` · ${(bytes / 1e6).toFixed(1)} MB` : '');
+        try {
+          new PerformanceObserver((l) => {
+            for (const e of l.getEntries()) { files++; bytes += e.transferSize || 0; }
+            if (!done && !el.classList.contains('failed')) sub.textContent = `${files} files${mb()}`;
+          }).observe({ type: 'resource', buffered: true });
+        } catch {}
+        const fail = (msg) => {
+          if (done) return;
+          el.classList.add('failed'); title.textContent = 'fields failed to start'; sub.textContent = String(msg);
+        };
+        addEventListener('error', (e) => {
+          const src = e.target?.src; // a failed file: ours only (Cloudflare injects its own analytics beacon)
+          if (src === undefined) fail(e.message || e.error); else if (src.startsWith(location.origin)) fail(`could not load ${src}`);
+        }, true);
+        addEventListener('unhandledrejection', (e) => fail(e.reason?.message ?? e.reason));
+        window.__fieldsLoading = {
+          stage(s) { if (!done) title.textContent = s; },
+          done() { if (done) return; done = true; el.classList.add('done'); setTimeout(() => el.remove(), 700); },
+        };
+      })();
+    </script>
     <div id="stage"></div>
     <div id="hud"></div>
     <div id="fatal"><div><h1>fields needs WebGPU</h1><span id="fatal-msg"></span></div></div>
