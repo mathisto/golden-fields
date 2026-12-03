@@ -309,10 +309,10 @@ const slopeRate = (p, x, z, vx, vz) => (ground(p, x + vx * D, z + vz * D) - grou
 const machineAt = (pl, t) => { const g = balerAt(pl, t); return g && (pl.alongX ? [g.along, g.c, g.ha, g.hc] : [g.c, g.along, g.hc, g.ha]); };
 const machineRate = (pl, t) => { const a = machineAt(pl, t - D), b = machineAt(pl, t + D); return a && b ? a.map((v, i) => (b[i] - v) / (2 * D)) : [0, 0, 0, 0]; };
 
-export function createBirds(u) {
-  const group = new THREE.Group();
-  const arrs = [0, 1, 2].map(() => attributeArray(MAXB, 'vec4'));
-  const R = arrs.map((a) => storage(a.value, 'vec4', MAXB).toReadOnly().element(instanceIndex));
+// The drawn bird, from three vec4 records per instance in storage (written by the CPU here, by compute in boids.js):
+// (x, y, z, span), (forward xyz, roll), (inner wing angle, outer wing angle, kind, fold)
+export function birdMesh(u, bufs, cap) {
+  const R = bufs.map((b) => storage(b, 'vec4', cap).toReadOnly().element(instanceIndex));
   const [r0, r1, r2] = R; // (x, y, z, span), (forward xyz, roll), (inner wing angle, outer wing angle, kind, fold)
 
   const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
@@ -375,10 +375,17 @@ export function createBirds(u) {
   })();
   mat.opacityNode = vA;
   const mesh = new THREE.Mesh(birdGeometry(), mat);
-  mesh.name = 'birds';
   mesh.frustumCulled = false;
   mesh.count = 0;
   mesh.renderOrder = 1;
+  return mesh;
+}
+
+export function createBirds(u) {
+  const group = new THREE.Group();
+  const arrs = [0, 1, 2].map(() => attributeArray(MAXB, 'vec4'));
+  const mesh = birdMesh(u, arrs.map((a) => a.value), MAXB);
+  mesh.name = 'birds';
   group.add(mesh);
 
   const stats = { birds: 0, hawks: 0, swallows: 0, flocks: 0, gulls: 0, ducks: 0, near: [null, null, null, null, null] }; // near: per kind, for cameras
@@ -408,6 +415,6 @@ export function createBirds(u) {
     mesh.count = n;
     stats.birds = n; stats.hawks = got.hawks; stats.swallows = got.swallows; stats.flocks = got.flocks; stats.gulls = got.gulls; stats.ducks = got.ducks;
   }
-  function dispose() { mesh.geometry.dispose(); mat.dispose(); }
+  function dispose() { mesh.geometry.dispose(); mesh.material.dispose(); }
   return { group, follow, dispose, stats };
 }
