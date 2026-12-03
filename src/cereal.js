@@ -33,7 +33,8 @@ export function createCereal(u, groundH) {
   const keep = select(dist.lessThan(10), float(1), select(dist.lessThan(20), float(0.5), float(0.25)));
   // the cheap tests first; the field lookup, the ground, the wind and the stem only for cells that pass them (every
   // one of the 160k cells ran the whole shader, field lookup included, even in a view with no cereal at all)
-  const pre = hk(3).lessThan(keep).and(dist.lessThan(30)).and(u.cereal.greaterThan(0.5));
+  // each stem ends at its own distance (20-30 m), so the stems thin out instead of stopping in a line
+  const pre = hk(3).lessThan(keep).and(dist.lessThan(mix(20, 30, hk(9)))).and(u.cereal.greaterThan(0.5));
   const widen = sqrt(float(1).div(keep));
   const vid = vertexIndex.toUint();
   const s = vid.div(uint(VPS)), v = vid.mod(uint(VPS));
@@ -119,7 +120,12 @@ export function createCereal(u, groundH) {
     const inFlower = vFlower.mul(step(0.64, vT));
     If(inFlower.greaterThan(0.5).and(rr.greaterThan(petals)).and(vT.greaterThan(0.9)), () => { Discard(); });
     const c = mix(mix(stemC.mul(mix(0.6, 0.9, vT)), hC, vHead), mix(cBloom, vec3(0.92, 0.9, 0.7), step(rr, 0.18)), inFlower.mul(step(0.9, vT)));
-    return shade(u, c, Nn, positionWorld, { translucent: 0.3 });
+    // toward where the stems end (20-30 m) they take on the shell's look: the heads' pale sheen at a grazing view and an
+    // upward normal, so they melt into it instead of ending as a green band against a paler field
+    const far = smoothstep(12, 28, length(cameraPosition.sub(positionWorld)));
+    const shellC = mix(stemC, vec3(0.6, 0.64, 0.4), 0.21);
+    const Nf = normalize(mix(Nn, vec3(0, 1, 0), far));
+    return shade(u, mix(c, shellC, far.mul(0.8)), Nf, positionWorld, { translucent: 0.3 });
   })();
 
   const geo = new THREE.BufferGeometry();

@@ -216,7 +216,10 @@ export function createCanopy(u, groundH) {
     const cereal = step(0.5, f.crop).mul(step(f.crop, 2.5)).add(pick(5));
     const headC = mix(cropC, vec3(0.6, 0.64, 0.4), cereal.mul(0.35));
     const sheenC = mix(cropC, headC, pow(grazing, 2).mul(0.6));
-    const otherC = mix(sheenC.mul(tint).mul(mot).mul(float(1).add(lean.mul(u.tiltSheen).mul(1.5))).mul(float(1).sub(tram)), cWeed, weed.mul(0.6));
+    // under the near stems (cereal.js, out to 20-30 m) the shell is the shaded lower canopy, not the sunlit heads' sheen:
+    // it showed between the stems as pale sand, and the stems ended against a paler band
+    const under = cereal.mul(smoothstep(32, 12, dist)).mul(0.4);
+    const otherC = mix(sheenC.mul(float(1).sub(under)).mul(tint).mul(mot).mul(float(1).add(lean.mul(u.tiltSheen).mul(1.5))).mul(float(1).sub(tram)), cWeed, weed.mul(0.6));
     // grid roads: 9 m of gravel, then grassy ditches out to 10 m (band-limited edges)
     const gd = gridRoad(u, p.xz);
     const fwG = abs(dFdx(gd)).add(abs(dFdy(gd)));
