@@ -228,7 +228,7 @@ function worldEmitters(p, clock, cam, out, t) {
     }
     if (d > 2000) return;
     const at = type === 'baler' ? x.tractor : m, lvl = type === 'sprayer' ? 74 : 75;
-    out.push({ id: (type === 'sprayer' ? 1.5e6 : 1.6e6) + fid, kind: 'loco', t, x: at.x, z: at.z, vx: x.vx, vz: x.vz, h: 2.5, db: p.machineLevel + lvl - 75 + 17.5, freq: type === 'sprayer' ? 95 : 100, a: 1 });
+    out.push({ id: (type === 'sprayer' ? 1.5e6 : 1.6e6) + fid, kind: 'loco', t, x: at.x, z: at.z, vx: x.vx, vz: x.vz, h: 2.5, db: p.machineLevel + lvl - 75 + 17.5, freq: type === 'sprayer' ? 95 : 100, a: type === 'sprayer' ? 3 : type === 'baler' ? 4 : 1 }); // (3: + pump whine, 4: + PTO chain and rumble)
     if (type === 'baler' && !x.g.turn) { // the next drop on this line, or the one just past (its cycle still running)
       const u = x.g.s - x.g.k * x.pl.L, drops = baleDrops(p, f, x.pl, x.g.k), into = drops.find((q) => q > u - 6 * BALER.v);
       const td = into === undefined ? null : t + (into - u) / BALER.v;

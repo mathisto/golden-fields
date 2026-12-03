@@ -27,13 +27,15 @@ Research and findings live in the knowledge base (`docs/KNOWLEDGE.md` indexes it
 
 ## Tracks, in order
 
-### A. Trees (in progress; plan: `docs/research/trees/SYNTHESIS.md`)
+### A. Trees (plan: `docs/research/trees/SYNTHESIS.md`)
+Status 12-02: T1-T6 shipped (see Handoff); T7 budget pass needs the 5070 Ti's numbers; T8 waits on Matt's review.
 T1 finish the aspen (crown fill, contact sheet, counts) → T2 bluff field with CPU/GPU twins and the opaque crown
 shell with walls; canola and the far canopy keep out → T3 mid tier with compute records and indirect draws → T4 near
 edge band (walk-up to ~5 m) → T5 light (crown normals, AO, translucency, gust silvering, bluff ground shadow) → T6
 shelterbelts and farmyards → T7 budget pass → T8 golden review.
 
 ### B. One wind (Matt: "one universal constant")
+Status 12-02: shipped, exit checked (below).
 One `wind.js` is the only source of wind for every system: canola, trees, ditch grass, turbines, clouds.
 - Direction and mean speed are one pair of params; already shared by canola, far canopy, turbines (yaw) and cloud
   drift. Make it explicit and remove the separate cloud speed.
@@ -51,6 +53,7 @@ One `wind.js` is the only source of wind for every system: canola, trees, ditch 
   not built (the shared field makes it redundant).
 
 ### C. Physical sky and volumetric clouds
+Status 12-02: shipped (Hillaire LUTs, cumulus, shadows, rays, twilight); the sky/light rebuild is Matt's call.
 - Research fan: Hillaire 2020 (precomputed transmittance, multiple-scattering, sky-view and aerial-perspective LUTs),
   Bruneton 2008/2017, Nubis (Horizon Zero Dawn / Forbidden West cloud talks), Frostbite physically based clouds
   (Hillaire 2016), three.js/WebGPU implementations, Rayleigh/Mie/ozone data.
@@ -62,6 +65,7 @@ One `wind.js` is the only source of wind for every system: canola, trees, ditch 
 - Budget: sky + clouds under about 1.5 ms at 5120x1440 (PROPOSED).
 
 ### D. Cars on Highway 1
+Status 12-02: shipped; the photo checks need `reference/drive/` on hopper.
 - Research fan: vehicle proportions and classes on Saskatchewan highways (traffic counts, share of trucks and
   semis), procedural vehicle generation from code, headlights and dusk, motion without simulation.
 - Build: traffic as a field. Each lane has deterministic vehicles: position(t) = phase(seed, i) + speed * t along
@@ -70,14 +74,17 @@ One `wind.js` is the only source of wind for every system: canola, trees, ditch 
   gravel later. LOD by distance; compute-culled like the plants.
 
 ### E. Canola pixel cost and the gold effect
+Status 12-02: open; needs the 5070 Ti (frame time on hopper is noise).
 The frame is pixel-bound (2.0 ms at 1/16 pixels vs 7.9 ms full mid-field). Larger far-ring shapes, earlier handoff to
 the shell, plant MSAA options; then M4 gold tuning against the photos (B1-B4) and the lean-sign spike S8.
 
 ### F. Ditch grass (M5), then the backlog
+Status 12-02: shipped, backlog included (`docs/BACKLOG.md` superseded by the Handoff).
 Ditch grass blades on the plant plumbing; then sloughs, parcels/patchwork, power poles, grain bins, divided highway
 (`docs/BACKLOG.md`).
 
 ### G. Sound (plan: `docs/research/sound/SYNTHESIS.md`)
+Status 12-02: M0-M10 shipped with the machinery tones; left A2 (a live drive, plays audio aloud), A14 (Matt's ear), the windrower's header (no research yet).
 Every sound synthesized from code (Matt, 2026-12-02: recordings only for offline tuning). M0 the harness
 (`fields.listen` audio shots, MCP `listen`, gesture and mute, hot swap) -> M1 wind bed from the one wind -> M2 voice
 pool and distance chain -> M3 wires and aspen -> M4 traffic -> M5 birds -> M6 insects and beds -> M7 trains -> M8
@@ -135,7 +142,7 @@ Stop starting big work near the deadline; leave everything committed with a hand
 | CPU | the canola tile picker ran four crop and four road lookups for each of ~7000 tiles every frame (~6 ms of CPU, invisible to the GPU bench): now frustum first and cached per tile until a param changes; `bench` reports `cpuMsMedian` | live page 64 -> 115 fps at Matt's view; CPU 1.6-1.9 ms |
 | Vehicle overhaul (12-02) | every vehicle a part kit built once on the CPU from measured drawings (research lanes 5, 8, 11, 12): aero sleeper, day cab, reefer, combo flatbed, Super B hoppers from Doepker's numbers, sedan, crossover, crew-cab pickup, minivan, cargo van, travel trailer; lathed tires; measured paint albedos and lamp positions; night lamps per kit; rear conspicuity tape; ride camera (`fields.ride`); garage views | traffic 0.3 ms |
 | Grade layer (12-02) | `grade.js` owns the output pass (HalfFloat 4x MSAA target, one quad) for the live view, shots and benches; `grade` 1 moves the display knee out of every material into it (peak-preserving shoulder); default still 0, Matt's call | pixels unchanged at grade 0 |
-| Sound (track G, M0-M9) | everything synthesized in one worklet mixer from the same pure functions the picture draws with: wind bed (Matt-tuned), point voices at retarded time with ISO 9613-1 air and ground, wires and aspen, traffic (CNOSSOS-EU, octave noise tables), drawn birds and unseen singers by habitat, turbines (swish AM), trains (K5LA/K3H horn at crossings, locomotives, wayside line), insects (bees, Dolbear crickets, grasshoppers, a dusk mosquito), cattle and waterfowl calls, machinery (diesels, the baler's bale cycle, the ag plane's propeller); offline `listen` shots are deterministic | G1 all sound 406-425 us per 128-sample quantum (budget 800); 99 voices |
+| Sound (track G, M0-M9) | everything synthesized in one worklet mixer from the same pure functions the picture draws with: wind bed (Matt-tuned), point voices at retarded time with ISO 9613-1 air and ground, wires and aspen, traffic (CNOSSOS-EU, octave noise tables), drawn birds and unseen singers by habitat, turbines (swish AM), trains (K5LA/K3H horn at crossings, locomotives, wayside line), insects (bees, Dolbear crickets, grasshoppers, a dusk mosquito), cattle and waterfowl calls, machinery (diesels, the baler's bale cycle, the ag plane's propeller); offline `listen` shots are deterministic | G1 all sound 457 us per 128-sample quantum (budget 800); 113 voices |
 | Fixes | template coordinates from `positionGeometry` (a `positionLocal` varying carries world coordinates once `positionNode` is set): car and bale shadows, bale shading, pole normals, turbine haze; the terrain grid follows the camera | golden hash unchanged by the terrain move |
 
 Whole frame (5120x1440, latest; CPU 1.6-1.9 ms per frame on top, `cpuMsMedian`): G1 5.96 ms (late 12-02), pea field 4.3 ms, bale field 4.2 ms, near a bluff 5.6 ms, C1 (rays)
@@ -183,7 +190,7 @@ crepitation, rail level crossings with lights, gates and bells, the night voices
 car fleet (Turnpike doubles, long-hood, tankers, pot, grain truck, end and bottom dumps); then, from the Kentucky
 drone film, wheel tracks (canola sprayer lines with headland loops and turn arcs as thin creases; windrower and baler
 pairs in the hay behind the machines), grid roads down the coulee walls to the rim, and no wave stripes on the far
-canopy. Left: sound A2 (a live
+canopy. Left: the windrower's header sound (knife and reel; research first); sound A2 (a live
 5-minute drive) and A14 (Matt's ear on M4-M10, every level has a slider); the cars' photo checks (need
 `reference/drive/` on hopper; not there 12-02); Track E needs the 5070 Ti. Known: a basin reaching into a headland turn is driven straight through on the turn
 (`machinery.js dry`, only straight passes detour); the frame cost of the per-pixel slough lookup the tracks now do is

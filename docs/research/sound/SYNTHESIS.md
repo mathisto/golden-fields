@@ -91,7 +91,11 @@ CC recording; analysis only, nothing stored). L3's measurements are VERIFIED (me
   baler cycle, aerial applicator) from research sound/05 M1-M3.
 - **M9 part 2 built (2026-12-02):** machinery from research sound/05 M1-M3: sprayer, windrower and baler tractor as
   farm diesels, the baler's bale cycle scripted against each drop (beeps, net-wrap hiss, gate whine, thump, clunk),
-  the ag plane's propeller with exact Doppler. M9 done; left: hydraulics and PTO tones, the sprayer pump.
+  the ag plane's propeller with exact Doppler. M9 done.
+- **M9 tones built (2026-12-02):** the sprayer's hydraulic and pump whine (a line at 18x firing, ~1.7 kHz,
+  22 dB(A) under the engine) and the baler tractor's PTO (the chain and gear line at 2.7x firing, ~270 Hz, 18 dB(A)
+  under, and a 60 Hz rumble band 12 dB(A) under), all inside the diesel voice's A-power. Left: the windrower's
+  header (knife and reel), not yet researched; Matt's ear.
 - **M10 built (2026-12-02):** the HDR window (live; -12 dBFS fast-RMS top, 6 dB/s release, soft knee), night
   stability through dusk and growing with distance, field work stopping at dark, and the spherical head model on the
   headphone toggle. A13 passes (calm-night floor 24.5 dB(A), the highway audible at 1-2 km). Open: A2 on a live

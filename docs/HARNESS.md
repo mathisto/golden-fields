@@ -349,9 +349,13 @@ research sound/05 M1-M3 (levels design values, UNVERIFIED):
 | Baler cycle, 30 s from `t 10040`, `cam -1270, -2201.5` | beeps at +0, hiss 4.5-12, whine 14.3, thump 15.8, clunk 17.8 s | the script, within 0.3 s |
 | Cost, G1 20 s, all sound | 99 voices 406-425 us per quantum | 800 |
 | Determinism | same hash twice (`31cbdcc6`; machines now in range of G1) | equal |
+| Sprayer whine, `cam 1259, 120.6` t 0 | line at 1688 Hz (18 x 93.8 Hz firing, Doppler), -24 dB(A) re all; LAmax 75.9 | ~-22 |
+| Baler PTO, `cam 13380.5, 5787` t 1650 | chain line 268.8 Hz, -20 dB(A) re all; 40-90 Hz rumble band -20 | -18, -12 (band is wider than the window) |
+| Cost, G1 20 s, all sound, with the tones | 113 voices 457 us per quantum; baler view twice, same hash (`4e0218dd`) | 800; equal |
 
 Fixed in passing: on a return pass the drops came out farthest first, so the cycle waited for a drop up to 800 m away
-(`baleDrops` now sorts). Not yet: hydraulics and PTO whine on the windrower, the sprayer's pump, Matt's ear.
+(`baleDrops` now sorts). Then the tones: the sprayer's pump and hydraulic whine (mixer shape 3) and the baler tractor's PTO chain line and
+rumble (shape 4). Not yet: the windrower's header (knife and reel; no research yet), Matt's ear.
 
 Also fixed then: windrows, bales and machines ignored the sloughs, so a baler drove across open water through
 floating windrows. Windrows now end at the reeds (`sloughSD` per segment), bales and drops keep 2 m clear
