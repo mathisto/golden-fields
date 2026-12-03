@@ -201,9 +201,12 @@ export function createCanopy(u, groundH) {
     // tramlines every 24 m along a per-field direction (north-south or east-west)
     const ns = step(0.5, fract(f.id.mul(7.3)));
     const s = select(ns.greaterThan(0.5), p.x, p.z).div(24);
-    const dm = abs(fract(s).sub(0.5)).mul(24); // meters from the line's center
+    // a tramline is the sprayer's two wheel tracks, ~1.9 m apart and ~0.25 m wide, not one dark band; the standing
+    // crop hides them toward grazing views (as the canola tracks), and far off they average to their area share
+    const dm = abs(abs(fract(s).sub(0.5)).mul(24).sub(0.95)); // meters from the nearer wheel track's center
     const fw = abs(dFdx(s)).add(abs(dFdy(s))).mul(24); // meters per pixel along the row coordinate
-    const tram = smoothstep(float(0.4).add(fw), float(0.4), dm).mul(clamp(float(1).sub(fw.div(4)), 0, 1)).mul(0.35)
+    const tram = mix(smoothstep(float(0.13).add(fw), float(0.13).sub(fw).max(0), dm), float(0.5 / 24), clamp(fw.div(0.5), 0, 1))
+      .mul(0.4).mul(float(1).sub(pow(grazing, 2).mul(0.75)))
       .mul(float(1).sub(pick(6)).sub(pick(7)).sub(pick(8))).mul(float(1).sub(vVC.y)); // none in forage, nor on the valley walls
     // weedy, darker edge band along field boundaries (hides the hand-off, lane 3)
     const fwE = abs(dFdx(f.edge)).add(abs(dFdy(f.edge)));
