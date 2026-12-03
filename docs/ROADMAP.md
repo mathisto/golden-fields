@@ -175,8 +175,15 @@ wind edits would still rebuild every vertex shader.
 pixels, scattered olive ground in the mid band (y 426-714 of 720), mostly on the first shot after a param change but
 sometimes on repeats; it persists with plants 0, insects and birds 0, cloud cover 0 or cloud shadows 0, and predates
 the grade pass (the old output path flickers between the same hashes, G1 `84033ad7`/`9dcdf08c`, G2
-`ed5679ae`/`908e64c2`); T1, N1 and C1 hold. Next: check on Lovelace's 5070 Ti, then bisect by system (traffic, dust,
-far trees, hay, ditch grass) with `determinism('d', {golden: 'G1', set: {...}})` after a plants 1 shot.) (2026-12-02: the valley lakes' floor relief is warped now, so from ~1 km up the marsh around them reads as curving dapples, not diagonal stripes; no crop grows on that floor.) (fixed 2026-12-02: the dark ribbons in the sky from inside the road coulee were the far canopy's
+`ed5679ae`/`908e64c2`); T1, N1 and C1 hold. Bisected late 2026-12-02 with a throwaway bridge method that renders one view N times inside one
+shot (no live frames between) and hides meshes by `layers` (systems reset `visible` in `follow`): it is not history,
+not the live loop, not queue sync (`onSubmittedWorkDone` before each render changes nothing) and no one system. It
+happens inside a single render, at random, ±1-3 in one channel: every render at `msaa` 4 at 2560x720 differs on
+20-1100 pixels; `msaa` 2 flips on 2 of 38; the terrain alone (one opaque mesh) flips 2-4 pixels in 3 of 11; the sky
+alone never; 640x180 flips as often as 2560x720, so it is not passes split under load. Our inputs are identical
+every time, which points at the M1 Max's MSAA path (Dawn on Metal), not our code (UNVERIFIED: no GPU capture).
+Next: the same N-render check on Lovelace's 5070 Ti; if it is deterministic there, close this as an Apple-only artifact
+and compare hopper shots by `diff` with a ±3-level tolerance.) (2026-12-02: the valley lakes' floor relief is warped now, so from ~1 km up the marsh around them reads as curving dapples, not diagonal stripes; no crop grows on that floor.) (fixed 2026-12-02: the dark ribbons in the sky from inside the road coulee were the far canopy's
 woods crown layer seen from below; the crowns now settle onto the slope where the camera looks up at them; and no
 fence post stands within 9 m of a section line, so grid roads no longer run through fence corners at T-junctions.)
 
