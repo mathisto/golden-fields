@@ -3,7 +3,7 @@
 // split north-south (20%) or east-west (20%); each field draws a crop by weight. CPU and GPU twins (same integer
 // hash), so tiles, plants and the far shell agree. The quarters east of the highway at the origin stay canola: the
 // golden views and the pixel metric are canola views.
-import { Fn, float, int, uint, vec2, vec3, vec4, floor, select, min, max, abs, step, fract, sin, smoothstep, mix, clamp, length } from 'three/tsl';
+import { Fn, float, int, uint, vec2, vec3, vec4, floor, select, min, max, abs, step, fract, sin, smoothstep, mix, clamp, length, ceil } from 'three/tsl';
 import { valleyCpu, valleyAt, valleyClearCpu, valleyClear, roadCouleeClearCpu, roadCouleeClear } from './valley.js';
 import { roadCenterXcpu, roadCenterX } from './road.js';
 import { hash2 } from './noise.js';
@@ -227,17 +227,20 @@ export function sprayLinesCpu(f) {
   for (let k = 0; k <= kmax; k++) cs.push(c0 + H + BOOM / 2 + k * BOOM);
   return { ns, nL, H, c0, c1, a0, a1, cs };
 }
-export function trackDist(u, xz, f) {
-  const R = BOOM / 2, G2 = GAUGE / 2;
-  // the field's rectangle (the quarter, or the half of it this point is in)
+// the field's rectangle at xz (its quarter, or the half of it xz is in): vec4(x0, z0, x1, z1)
+export function fieldRect(u, xz) {
   const qx = floor(xz.x.div(Q)), qz = floor(xz.y.div(Q));
   const m = float(hash2Node(int(u.seed).add(SALT), int(qx), int(qz))).div(U32);
   const lx = xz.x.sub(qx.mul(Q)), lz = xz.y.sub(qz.mul(Q));
   const hNS = m.greaterThanEqual(0.6).and(m.lessThan(0.8)), hEW = m.greaterThanEqual(0.8);
-  const X0 = qx.mul(Q).add(select(hEW.and(lx.greaterThanEqual(Q / 2)), float(Q / 2), float(0)));
-  const X1 = qx.mul(Q).add(select(hEW.and(lx.lessThan(Q / 2)), float(Q / 2), float(Q)));
-  const Z0 = qz.mul(Q).add(select(hNS.and(lz.greaterThanEqual(Q / 2)), float(Q / 2), float(0)));
-  const Z1 = qz.mul(Q).add(select(hNS.and(lz.lessThan(Q / 2)), float(Q / 2), float(Q)));
+  return vec4(qx.mul(Q).add(select(hEW.and(lx.greaterThanEqual(Q / 2)), float(Q / 2), float(0))),
+    qz.mul(Q).add(select(hNS.and(lz.greaterThanEqual(Q / 2)), float(Q / 2), float(0))),
+    qx.mul(Q).add(select(hEW.and(lx.lessThan(Q / 2)), float(Q / 2), float(Q))),
+    qz.mul(Q).add(select(hNS.and(lz.lessThan(Q / 2)), float(Q / 2), float(Q))));
+}
+export function trackDist(u, xz, f) {
+  const R = BOOM / 2, G2 = GAUGE / 2;
+  const rc = fieldRect(u, xz), X0 = rc.x, Z0 = rc.y, X1 = rc.z, Z1 = rc.w;
   const ns = fract(f.id.mul(7.3)).greaterThanEqual(0.5);
   const c = select(ns, xz.x, xz.y), a = select(ns, xz.y, xz.x);
   const c0 = select(ns, X0, Z0), c1 = select(ns, X1, Z1), a0 = select(ns, Z0, X0), a1 = select(ns, Z1, X1);
@@ -308,6 +311,44 @@ export function fieldAt(u, xz, { cover = true } = {}) {
   });
   const ns = step(4, f.w);
   return { crop: f.x, edge: f.y, id: f.z, hay: f.w.sub(ns.mul(4)), ns };
+}
+
+// Wheel tracks in cut hay (machinery research 04): the windrower straddles the windrow it lays, and the tractor and
+// round baler straddle it again when baling (the baler in the tractor's lines), so each windrow line carries a pair
+// of tracks per machine, joined at the
+// line ends by U-turn arcs of radius WINDROW/2 (hay.js balerAt: lines in order across the field, alternating
+// direction, b = 12 m inside the ends). Tracks exist where the machine has been: every line of a field already cut
+// (or baled), and in the field being cut (baled) the lines behind the machine (u.cutProg, u.baleProg).
+// Returns vec2(m to the nearest windrower track's center line, m to the nearest tractor or baler track's).
+export const HAY_TREAD = { windrower: 3.0, baling: 2.0 }; // wheel centers (MacDon M1170 2.93-3.29 m, OPENED; tractor and baler ~2.0 m, UNVERIFIED)
+export function hayTracks(u, xz, f, hay) {
+  const W = WINDROW, R = W / 2, ns = f.ns.greaterThan(0.5);
+  const across = select(ns, xz.x, xz.y), along = select(ns, xz.y, xz.x);
+  const rc = fieldRect(u, xz);
+  const c0 = select(ns, rc.x, rc.y), c1 = select(ns, rc.z, rc.w), b0 = select(ns, rc.y, rc.x).add(12), b1 = select(ns, rc.w, rc.z).sub(12);
+  const li0 = ceil(c0.add(12).div(W).sub(0.5)), li1 = ceil(c1.sub(12).div(W).sub(0.5)).sub(1);
+  const cl0 = li0.add(0.5).mul(W), nk = li1.sub(li0); // line slots 0..nk
+  // passes: the line this point is on
+  const li = clamp(floor(across.div(W)), li0, li1), cl = li.add(0.5).mul(W), dc = abs(across.sub(cl));
+  const inPass = along.greaterThan(b0).and(along.lessThan(b1)).and(nk.greaterThanEqual(0));
+  // U-turns: slots 2j, 2j + 1 join at the far end (b1), 2j + 1, 2j + 2 at the near end (b0)
+  const kf = floor(across.sub(cl0).sub(R).div(2 * W).add(0.5)).mul(2), kn = floor(across.sub(cl0).sub(R + W).div(2 * W).add(0.5)).mul(2).add(1);
+  const kA = select(along.greaterThanEqual(b1), clamp(kf, 0, nk.sub(1)), clamp(kn, 1, nk.sub(1)));
+  const okA = select(along.greaterThanEqual(b1), nk.greaterThanEqual(1), nk.greaterThanEqual(2)).and(inPass.not());
+  const cA = cl0.add(kA.mul(W)); // the arc's first line
+  const rho = length(vec2(across.sub(cA.add(R)), along.sub(select(along.greaterThanEqual(b1), b1, b0))));
+  const arcSide = select(along.greaterThanEqual(b1), along.greaterThanEqual(b1), along.lessThanEqual(b0));
+  // where each machine has been: a pass point behind it on its line, an arc once its first line is done
+  const behind = (prog, c) => c.lessThan(prog.x.sub(1)).or(abs(c.sub(prog.x)).lessThan(1).and(along.sub(prog.y).mul(prog.z).lessThan(0)));
+  const inR = (r) => xz.x.greaterThan(r.x).and(xz.x.lessThan(r.z)).and(xz.y.greaterThan(r.y)).and(xz.y.lessThan(r.w));
+  const cutDone = inR(u.cutRect).and(abs(hay.sub(HAY.standing)).lessThan(0.5)).and(select(inPass, behind(u.cutProg, cl), cA.lessThan(u.cutProg.x.sub(1))));
+  const windrowed = hay.greaterThan(1.5).or(cutDone).and(f.crop.equal(float(PASTURE)));
+  const baleDone = inR(u.baleRect).and(abs(hay.sub(HAY.windrows)).lessThan(0.5)).and(select(inPass, behind(u.baleProg, cl), cA.lessThan(u.baleProg.x.sub(1))));
+  const baled = hay.greaterThan(2.5).or(baleDone).and(f.crop.equal(float(PASTURE)));
+  const pair = (T) => select(inPass, abs(dc.sub(T / 2)), select(okA.and(arcSide), abs(abs(rho.sub(R)).sub(T / 2)), float(1e4)));
+  const dW = select(windrowed, pair(HAY_TREAD.windrower), float(1e4));
+  const dB = select(baled, pair(HAY_TREAD.baling), float(1e4)); // the baler runs in the tractor's lines
+  return vec2(dW, dB);
 }
 
 // in the field being cut (hay.js, the nearest one), standing hay behind the windrower reads as windrows (hay state 2)

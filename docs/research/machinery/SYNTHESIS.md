@@ -33,6 +33,12 @@ UNVERIFIED. Every number below is a tuning value until someone opens the spec sh
    dust plumes, visible spray, gulls following the machines (lane 1 of the birds), and a day clock that gates work
    to mornings and evenings (we have no clock; the sun angle is a parameter).
 
+8. **Wheel tracks** (lane 4, `04-wheel-tracks.md`): darkness d = crop_k x sqrt(GP / 300 kPa), crop_k 0.85 canola,
+   0.30 hay, 0.20 pasture (AUTO on lane 4's sqrt rule). Canola: the static sprayer lines (`landcover.sprayLinesCpu`,
+   one or two headland loops, U-turn arcs) read as a ~0.3 m crease where the plants are culled, not a soil band.
+   Hay: `landcover.hayTracks` draws the windrower pair (3.0 m tread) behind the cut line and the tractor-baler pair
+   (2.0 m) behind the baler, on the same passes and W/2 turn arcs the machines drive, pressed into the stubble.
+
 ## Adopted and rejected
 
 - Adopted: boustrophedon passes with semicircle turns, an idle share in each cycle (lane 3); tramline-locked

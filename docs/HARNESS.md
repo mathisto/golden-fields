@@ -755,3 +755,10 @@ the window, so what is on screen is what shots capture.
 code, `status().shaderErrors` stays empty and shots look unchanged. After an edit that seems to do nothing, read the
 console (`read_console_messages` with onlyErrors) for `[vite] Failed to reload`, or check that `status().hmr.count`
 went up. Seen with a duplicate `const` name inside one `Fn`.
+
+## Wheel tracks (machinery lane 4, 2026-12-02)
+
+M1 frames the sprayer on its new lines (headland loops and U-turn arcs at the field end); M3 now sits beside a
+working baler at t 1650 (13372, 5745), the windrower pairs (3.0 m) and baler pairs (2.0 m) visible in the stubble
+beside the windrows; M4 is the windrower cutting. A raised check of the baled field: `cam {x:13340, z:5700, h:45,
+yaw:160, pitch:-40}` at t 1650. Not yet measured: track contrast against the drone film (only looked at).

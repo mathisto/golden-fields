@@ -13,7 +13,7 @@ When an entry turns into real research or a decision, link it from the topic's f
 
 ## 2026-12-02 — "Canola - Fields of Gold" (University of Kentucky CAFE, YouTube WiL_-gIEKxQ, 98 s drone film)
 
-`grass` `wind` `look` `texture` · watched in full (360p: the installed yt-dlp gets 403s on 1080p). Frames and clips
+`grass` `wind` `look` `texture` · watched in full (360p, then 1080p after the yt-dlp upgrade). Frames and clips
 in `.scratch/inspiration/WiL/`, never committed. Kentucky winter canola at peak bloom (spring), not a July
 Saskatchewan field: denser and yellower than Matt's drive photos.
 
@@ -24,8 +24,9 @@ Saskatchewan field: denser and yellower than Matt's drive photos.
   and the straight passes ending in curved turns that join them (also 0:18-0:27 by the barn: several overlapping
   curved sets). We draw only the straight tramlines. Matt's reference photo 1 shows the same curved sprayer tracks.
 - **Motion.** Ground level (0:01-0:09, a slow glide) the raceme tips above the canopy sway on their own, coherent
-  over a few plants and falling off within about a meter; no travelling gust band was resolvable at 360p (the
-  drone's parallax swamps a ~1 Hz sway at this resolution: measure again at 1080p). Our aerial view shows regular,
+  over a few plants and falling off within about a meter; no travelling gust band was resolvable (the drone's
+  parallax swamps it). At 1080p the near-still top-down clip (1:04-1:06) puts the raceme sway near 1 Hz: 49% of the
+  motion energy in 0.8-1.5 Hz (2 s windows, 0.5 Hz bins), consistent with our 1.2 Hz. Our aerial view shows regular,
   high-contrast wind stripes across the whole field; the video's aerials show none.
 - **Color at bloom.** Median frame color (162, 137, 6) at ground level and top-down alike. Ours: (96, 104, 25) at
   G4 and (66, 77, 15) looking straight down. Our reference README (Matt's July photos) says looking down shows the

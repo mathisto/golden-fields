@@ -15,7 +15,10 @@ import { poolUniforms, poolLight, headLight, addLamps } from '../nightpool.js';
 import { windAt } from '../wind.js';
 import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
-import { fieldAt, yardAt, gridDist, WINDROW, trackDist, valleyWallAt, valleyWoods } from '../landcover.js';
+import { fieldAt, yardAt, gridDist, WINDROW, trackDist, hayTracks, valleyWallAt, valleyWoods } from '../landcover.js';
+// pressed stubble in wheel tracks (machinery 04): half the crushed strip's width (m) and how much darker it reads,
+// 0.3 sqrt(ground pressure / 300 kPa): windrower ~150 kPa on 0.6 m tires, tractor ~130 on 0.48 m (AUTO rule)
+const HAY_TRACK = { windrower: { hw: 0.3, dark: 0.21 }, baler: { hw: 0.25, dark: 0.2 } };
 
 import { cutHay } from '../landcover.js'; // (moved there: forage.js uses it too, and importing it from here made every
 // canopy edit rebuild the forage grass as well)
@@ -144,12 +147,13 @@ export function createCanopy(u, groundH) {
     const sel = mix(smoothstep(hv.sub(wdt), hv.add(wdt), cov), clamp(cov.add(soft), 0, 1), nearM);
     const sheen = float(1).add(lean.mul(u.tiltSheen));
     let canolaC = mix(gap, gold, sel).mul(sheen);
-    // sprayer wheel tracks: thin dark lines, band-limited by the pixel footprint; at grazing angles the standing crop
+    // sprayer wheel tracks: thin dark creases (0.35 m: the crushed strip under the neighbors' branches, machinery 04),
+    // band-limited by the pixel footprint; at grazing angles the standing crop
     // hides them, so they show most when looking down the rows or from above
     const fTr = fFrag;
     const td = trackDist(u, p.xz, fTr);
     const fwT = abs(dFdx(td)).add(abs(dFdy(td)));
-    const trk = smoothstep(float(0.3).add(fwT), float(0.3).sub(fwT).max(0), td).mul(clamp(float(1).sub(fwT.div(1.5)), 0, 1))
+    const trk = smoothstep(float(0.17).add(fwT), float(0.17).sub(fwT).max(0), td).mul(clamp(float(1).sub(fwT.div(1.5)), 0, 1))
       .mul(float(1).sub(pow(grazing, 2).mul(0.75)));
     canolaC = mix(canolaC, gap.mul(0.8), trk.mul(0.85).mul(float(1).sub(vVC.y)));
     // other crops: a per-field color with a tint, tramlines and a weedy edge band, band-limited by the pixel footprint
@@ -157,7 +161,16 @@ export function createCanopy(u, groundH) {
     const pick = (i) => step(float(i).sub(0.5), f.crop).mul(step(f.crop, float(i).add(0.5)));
     // forage by hay state (landcover.js): pasture, standing hay, or stubble once cut
     const fHay = cutHay(u, p.xz, f.hay, f.ns);
-    const hayC = select(fHay.lessThan(0.5), cPasture, select(fHay.lessThan(1.5), cHayStanding, cStubble));
+    let hayC = select(fHay.lessThan(0.5), cPasture, select(fHay.lessThan(1.5), cHayStanding, cStubble));
+    // wheel tracks in the cut hay (landcover hayTracks): pressed stubble, band-limited like the windrows (far away a
+    // track pair averages to its area share); the heavier the machine per tire, the harder it presses (machinery 04)
+    const ht = hayTracks(u, p.xz, f, fHay);
+    const press = (d, hw, amt) => {
+      const dd = d.min(10), fwd = abs(dFdx(dd)).add(abs(dFdy(dd)));
+      return mix(smoothstep(float(hw).add(fwd), float(hw).sub(fwd).max(0), dd), float((4 * hw) / WINDROW), clamp(fwd.div(hw * 4), 0, 1)).mul(amt);
+    };
+    const pressed = clamp(press(ht.x, HAY_TRACK.windrower.hw, HAY_TRACK.windrower.dark).mul(select(fHay.greaterThan(2.5), float(0.7), float(1))) /* a few days older under the baled field's regrowth */.add(press(ht.y, HAY_TRACK.baler.hw, HAY_TRACK.baler.dark)), 0, 1);
+    hayC = hayC.mul(float(1).sub(pressed.mul(float(1).sub(vVC.y))));
     // flax in bloom: a pale blue sheet in the morning that thickens toward grazing angles (the flowers sit on top)
     // (the bloom as an area color only beyond the flowers cereal.js draws, ~25 m: nearer, the sheet under them read as
     // pale blue water, speckled by the 9 cm cells)

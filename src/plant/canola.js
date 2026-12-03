@@ -105,8 +105,10 @@ function plantCore(u, groundH, src, id) {
     // canola only grows in canola fields (landcover.js)
     const fld = fieldAt(u, xz);
     fade = fade.mul(step(fld.crop, 0.5)).mul(float(1).sub(yardAt(u, xz)));
-    // nothing grows in the sprayer's wheel tracks (~0.6 m wide, ragged)
-    fade = fade.mul(step(r(108).mul(0.12).add(0.24), trackDist(u, xz, fld)));
+    // the sprayer's wheel tracks: a 0.6 m crushed strip that the neighbors' branches close over, leaving a shadowed
+    // crease 0.25-0.4 m wide (machinery 04, inferred). ponytail: plants rooted in the strip's outer edge stand in for
+    // the neighbors leaning over it; a per-plant lean toward the track if the edge reads too upright
+    fade = fade.mul(step(r(108).mul(0.08).add(0.12), trackDist(u, xz, fld)));
     // and off the grid roads and their ditches (10 m from the centerline)
     fade = fade.mul(step(r(107).mul(1.5).add(10), gridDist(xz)).max(float(1).sub(u.gridRoads)));
     // and not in sloughs (a little bare margin around the reeds)
