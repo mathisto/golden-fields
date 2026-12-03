@@ -152,8 +152,8 @@ export const DEFAULTS = {
   nightLights: 1, // beacons, yard lights and town lights after sunset (nightlights.js)
   dust: 1, // dust plumes behind vehicles on the gravel grid roads (dust.js)
   machinery: 1, // sprayers, haying and crop dusters at work (machinery.js)
-  birds: 1, // hawks, swallows and blackbird flocks (birds.js)
-  boids: 1, // the blackbird flocks are simulated (boids.js, docs/research/boids/SYNTHESIS.md); 0 = the closed-form flocks
+  birds: 1, // hawks, swallows, gulls and ducks (birds.js) and the blackbird flocks (boids.js)
+  boids: 1, // July blackbird flocks, simulated (boids.js, docs/research/boids/SYNTHESIS.md)
   boidSpeed: 11, // m/s, cruise speed v0 (StarDisplay)
   boidK: 7, // topological neighbors for cohesion and alignment (real flocks 6.5 +- 0.9)
   boidSep: 3, // m, separation reach (the Gaussian's sigma is 0.34 of it, hard core 0.2 m); 3 puts the nearest neighbor at ~1 m

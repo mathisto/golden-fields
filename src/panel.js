@@ -140,7 +140,7 @@ export function createPanel(app) {
   add(road, 'fieldEdge', 12, 40, 0.5).name('canola starts at (m)');
 
   const bo = gui.addFolder('Boids (blackbird flocks)');
-  bo.add(p, 'boids', { 'closed form': 0, simulated: 1 }).name('flocks').onChange(on);
+  bo.add(p, 'boids', { off: 0, on: 1 }).name('flocks').onChange(on);
   add(bo, 'boidSpeed', 5, 20, 0.5).name('cruise speed (m/s)');
   add(bo, 'boidK', 1, 12, 1).name('neighbors (k)');
   add(bo, 'boidSep', 0.5, 6, 0.1).name('separation reach (m)');

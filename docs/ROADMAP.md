@@ -20,7 +20,10 @@ deterministic: a flock is simulated at a fixed step from a seeded start, so the 
   `boids('bars' | 'list' | 'replay', {overrides})`.
 - **Left, M2:** a neighbor-swapping bar (the 7 nearest kept after 3 s) and a turn-wave check. A shot after a scrub or a
   hot reload hitches ~250 ms per replay (fine for shots, felt live: chunk a replay across frames if it bothers).
-  Then Matt looks; on his yes, delete the closed-form blackbird members in `birds.js` (directive 6).
+- **Closed-form blackbird members deleted 2026-12-03** (Matt: "looks right, delete"); `birds.js` keeps the cells and
+  paths (`blackbirdCells`) and voices each flock on its path. **Open:** that voice sits on the path, but the flock
+  trails it by up to ~85 m (the path runs up to 27 m/s against the flock's 16.5 m/s cap). Fix: slow the path to
+  blackbird speeds (8-14 m/s), or voice the flock at its simulated centroid (a GPU readback, a frame late).
 - **Found in passing (not boids):** G1 is not deterministic: two shots in a row differ with `boids` 0, while B1 and
   the flock views match. Cause unknown; look before trusting G1 hashes.
 

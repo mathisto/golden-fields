@@ -1,8 +1,9 @@
 // Birds over the fields (docs/research/birds/SYNTHESIS.md): a field, not agents. World-anchored cells around the
-// camera hash to a soaring Swainson's hawk, a few barn swallows darting low, or a July blackbird flock; every bird's
-// position, heading, bank and wingbeat is a closed-form function of time, written per frame by the CPU (a few
-// hundred birds) and shaped in the vertex shader from one small template: body, tail (forked for swallows) and two
-// wings hinged in two segments. Below ~1.5 px a bird is drawn at 1.5 px with its opacity cut by its true coverage.
+// camera hash to a soaring Swainson's hawk or a few barn swallows darting low; every bird's position, heading, bank and
+// wingbeat is a closed-form function of time, written per frame by the CPU (a few hundred birds) and shaped in the
+// vertex shader from one small template: body, tail (forked for swallows) and two wings hinged in two segments. Below
+// ~1.5 px a bird is drawn at 1.5 px with its opacity cut by its true coverage. The July blackbird flocks are the
+// exception: simulated (boids.js) on the cells and paths here, drawn with the same template (birdMesh).
 import * as THREE from 'three/webgpu';
 import {
   float, vec3, sin, cos, max, min, abs, mix, select, step, smoothstep, normalize, cross, dot, dFdx, dFdy, Fn,
@@ -66,8 +67,8 @@ function sines(terms, t) {
 }
 
 // The blackbird flock cells around (cx, cz) within rng: a looping leader path (sums of sines, `sines` terms) about
-// the cell center, a cruise height above the ground and a head count; shared by the closed-form flocks below and the
-// simulated ones (boids.js), which take the path as their goal
+// the cell center, a cruise height above the ground and a head count; the simulated flocks (boids.js) take the path as
+// their goal, and the sound voices each flock at it
 export function blackbirdCells(p, cx, cz, rng) {
   const out = [];
   const dim = sm(-6, -2, p.sunElevation);
@@ -147,51 +148,14 @@ export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
     }
   }
 
-  // ---------- blackbird flocks: a looping leader; members follow it delayed by how far behind it they sit ----------
-  // (with `boids` on, the drawn members are the simulation's (boids.js), anchored to these same paths; the leaders
-  // still voice the flocks)
-  {
+  // ---------- blackbird flocks: drawn by the simulation (boids.js); here only each flock's voice, on its path ----------
+  if (leadsOnly && (p.boids ?? 1) > 0.5) {
     const RNG = 1800;
     for (const c of blackbirdCells(p, cx, cz, RNG)) {
-      const { i, j, ox, oz, tx, tz, r } = c;
-      const lead = (tt) => {
-        const X = sines(tx, tt), Z = sines(tz, tt);
-        return [ox + X[0], oz + Z[0], X[1], Z[1], X[2], Z[2]];
-      };
-      const L0 = lead(t);
-      if (Math.hypot(L0[0] - cx, L0[1] - cz) > RNG + 60) continue;
-      const gy = ground(p, L0[0], L0[1]) + c.alt;
-      const count = c.count;
-      const rf = 3 + 0.9 * Math.sqrt(count);
-      const v = Math.hypot(L0[2], L0[3]);
-      for (let m = 0; m < count; m++) {
-        if (leadsOnly && m) break;
-        if (!leadsOnly && (p.boids ?? 0) > 0.5) break; // the simulation draws them (boids.js)
-        const q = (k) => h01(i * 7 + m * 131 + k, j * 11 + k, seed + 7);
-        // an offset in a flattened ball: across, up, behind
-        const ux = q(1) * 2 - 1, uy = q(2) * 2 - 1, uz = q(3);
-        const rr = rf * Math.cbrt(q(4));
-        const ax = ux * rr, ay = uy * rr * 0.35, back = uz * rr * 2;
-        const L = lead(t - back / Math.max(v, 4));
-        const sp = Math.hypot(L[2], L[3]) || 1;
-        const rx = -L[3] / sp, rz = L[2] / sp; // right of the delayed heading
-        const wob = 0.6 * Math.sin(1.3 * t + TAU * q(5));
-        const x = L[0] + rx * (ax + wob), z = L[1] + rz * (ax + wob);
-        const y = gy + ay + 0.5 * Math.sin(0.9 * t + TAU * q(6));
-        // undulating: a burst of beats at ~12 Hz, then a bound with the wings folded
-        const gate = sm(-0.35, 0.05, Math.sin(TAU * (1.1 + 0.3 * q(7)) * t + TAU * q(8)));
-        const ph = TAU * 12 * t + TAU * q(9);
-        const th1 = gate * 0.7 * Math.sin(ph) - (1 - gate) * 0.1;
-        const th2 = gate * 0.9 * Math.sin(ph - 0.5) - (1 - gate) * 0.15;
-        // the leader is the flock's sound: its velocity is its own motion (the delay, the wobble), by central difference
-        let V = [L[2], 0.3 * Math.cos(0.9 * t + TAU * q(6)), L[3]];
-        if (!m && leadsOnly) {
-          const at = (tt) => { const A = lead(tt), B = lead(tt - back / Math.max(Math.hypot(A[2], A[3]), 4)), s = Math.hypot(B[2], B[3]) || 1, o = ax + 0.6 * Math.sin(1.3 * tt + TAU * q(5));
-            return [B[0] - (B[3] / s) * o, ground(p, A[0], A[1]) + ay + 0.5 * Math.sin(0.9 * tt + TAU * q(6)), B[1] + (B[2] / s) * o]; };
-          const a = at(t - D), b = at(t + D); V = a.map((v, k) => (b[k] - v) / (2 * D));
-        }
-        put(x, y, z, BLACKBIRD, V[0], V[1], V[2], bank(L[2], L[3], L[4], L[5]), th1, th2, 1 - gate, bid(BLACKBIRD, i, j, 0), m ? 0 : count);
-      }
+      const X = sines(c.tx, t), Z = sines(c.tz, t);
+      const x = c.ox + X[0], z = c.oz + Z[0];
+      if (Math.hypot(x - cx, z - cz) > RNG + 60) continue;
+      put(x, ground(p, x, z) + c.alt, z, BLACKBIRD, X[1], slopeRate(p, x, z, X[1], Z[1]), Z[1], 0, 0, 0, 0, bid(BLACKBIRD, c.i, c.j, 0), c.count);
       out.flocks++;
     }
   }
@@ -406,7 +370,7 @@ export function createBirds(u) {
   mesh.name = 'birds';
   group.add(mesh);
 
-  const stats = { birds: 0, hawks: 0, swallows: 0, flocks: 0, gulls: 0, ducks: 0, near: [null, null, null, null, null] }; // near: per kind, for cameras
+  const stats = { birds: 0, hawks: 0, swallows: 0, gulls: 0, ducks: 0, near: [null, null, null, null, null] }; // near: per kind, for cameras
   let n = 0, camX = 0, camZ = 0;
   const nearD = [0, 0, 0, 0, 0];
   let A0, A1, A2;
@@ -431,7 +395,7 @@ export function createBirds(u) {
     const got = birdsAround(p, t, cx, cz, put);
     for (const a of arrs) a.value.needsUpdate = true;
     mesh.count = n;
-    stats.birds = n; stats.hawks = got.hawks; stats.swallows = got.swallows; stats.flocks = got.flocks; stats.gulls = got.gulls; stats.ducks = got.ducks;
+    stats.birds = n; stats.hawks = got.hawks; stats.swallows = got.swallows; stats.gulls = got.gulls; stats.ducks = got.ducks;
   }
   function dispose() { mesh.geometry.dispose(); mesh.material.dispose(); }
   return { group, follow, dispose, stats };
