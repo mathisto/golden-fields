@@ -192,8 +192,7 @@ drone film, wheel tracks (canola sprayer lines with headland loops and turn arcs
 pairs in the hay behind the machines), grid roads down the coulee walls to the rim, and no wave stripes on the far
 canopy. Left: sound A2 (a live
 5-minute drive) and A14 (Matt's ear on M4-M10, every level has a slider); the cars' photo checks (need
-`reference/drive/` on hopper; not there 12-02); Track E needs the 5070 Ti. Known: a basin reaching into a headland turn is driven straight through on the turn
-(`machinery.js dry`, only straight passes detour); the frame cost of the per-pixel slough lookup the tracks now do is
+`reference/drive/` on hopper; not there 12-02); Track E needs the 5070 Ti. Known: the frame cost of the per-pixel slough lookup the tracks now do is
 unmeasured off the 5070 Ti. Then the list below.
 
 **Earlier list (2026-12-02 morning):**

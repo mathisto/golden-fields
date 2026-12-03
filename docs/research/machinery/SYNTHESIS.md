@@ -40,6 +40,13 @@ UNVERIFIED. Every number below is a tuning value until someone opens the spec sh
    (2.0 m) behind the baler, on the same passes and W/2 turn arcs the machines drive, pressed into the stubble.
    The sprayer drives its inner headland loop first, then a quarter turn of radius BOOM/2 onto pass 0; the canola
    beside a track leans in over it (to 0.2 m), so the strip reads as a crease.
+9. **Sloughs** (AUTO): a machine never enters the contour DRY = 6 m outside a basin. Each field's whole path is
+   walked once (cached; 2 m steps near a basin, skipping ahead by the distance to its circle elsewhere) for the
+   stretches inside a contour; each is driven on the contour the shorter way, progress warped evenly over 1.5x the
+   stretch + 10 m each side. A pass ending at a slough turns there along the ring, as farmers do; a path starting or
+   ending inside waits at the contour. Measured over 7 sites x 8000 s: 0 of 113,844 machine samples in water,
+   0 jumps, peak speed 1.21x (sprayer), 1.18x (windrower), 1.03x (baler); 0.04 ms a call warm, at most 10 ms once
+   per field on first sight.
 
 ## Adopted and rejected
 

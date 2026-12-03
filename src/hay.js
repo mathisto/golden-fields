@@ -68,9 +68,12 @@ export function cutterPlan(p, f) {
 // where the baler is at time t: { k (line slot), along, c, ha, hc (heading along/across), s } or null when idle
 export function balerAt(pl, t) {
   const tl = ((((t + pl.off) % pl.period) + pl.period) % pl.period);
-  const s = tl * (pl.v ?? BALER.v);
+  return lineAt(pl, tl * (pl.v ?? BALER.v));
+}
+// the place at path length s on plan pl's lines (passes and U-turns), or null past the last line
+export function lineAt(pl, s) {
   const k = Math.floor(s / pl.L);
-  if (k >= pl.lis.length) return null;
+  if (k < 0 || k >= pl.lis.length) return null;
   const u = s - k * pl.L, st = pl.b1 - pl.b0, fwd = k % 2 === 0, R = pl.R ?? BALER.R;
   const c = (pl.lis[k] + 0.5) * WINDROW;
   if (u <= st) return { k, s, along: fwd ? pl.b0 + u : pl.b1 - u, c, ha: fwd ? 1 : -1, hc: 0 };

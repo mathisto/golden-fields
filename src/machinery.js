@@ -14,7 +14,7 @@ import {
 import { shade } from './light.js';
 import { groundYcpu } from './road.js';
 import { fieldsOfQuarterMemo, Q, BOOM, GAUGE, CORNER, sprayLinesCpu } from './landcover.js';
-import { balerPlan, balerAt, BALER, cutterPlan, cutterAt } from './hay.js';
+import { balerPlan, balerAt, lineAt, BALER, cutterPlan, cutterAt } from './hay.js';
 import { sloughCellCpu, basinSD, edgeCpu, DRY } from './slough.js';
 
 const U32 = 4294967296;
@@ -40,7 +40,7 @@ export function coverage(s, a0, a1, cs, w) {
   const lo = a0 + R, hi = a1 - R;
   if (u <= straight || k === cs.length - 1) {
     if (u > straight) return null;
-    return { a: fwd ? lo + u : hi - u, c: cs[k], ha: fwd ? 1 : -1, hc: 0, k, lo, hi };
+    return { a: fwd ? lo + u : hi - u, c: cs[k], ha: fwd ? 1 : -1, hc: 0, k };
   }
   const th = (u - straight) / R; // 0..pi
   const end = fwd ? hi : lo, sg = fwd ? 1 : -1, dc = Math.sign(cs[k + 1] - cs[k]) || 1;
@@ -56,8 +56,7 @@ export function loopAt(s, cA, aA, cB, aB, r) {
   let c = cA + r, a = aA, dc = 1, da = 0;
   for (let j = 0; j < 4; j++) {
     const Lj = L[j % 2];
-    const v0 = dc ? c : a, v1 = v0 + (dc || da) * Lj;
-    if (u <= Lj) return { c: c + dc * u, a: a + da * u, hc: dc, ha: da, lo: Math.min(v0, v1), hi: Math.max(v0, v1) };
+    if (u <= Lj) return { c: c + dc * u, a: a + da * u, hc: dc, ha: da };
     c += dc * Lj; a += da * Lj; u -= Lj;
     const nc = -da, na = dc; // left of the heading
     const th = Math.min(u / r, Math.PI / 2), cc = c + nc * r, ca = a + na * r;
@@ -80,95 +79,103 @@ export function basis(hx, hz, climb = 0, bank = 0) {
   return { R: R2, U: U2, F };
 }
 
+// a machine goes around a slough, not through it: where its path (passes, U-turns, headland loop) enters the contour
+// DRY m outside a basin's outline (slough.js basinSD), it drives that contour on the shorter side to where the path
+// leaves it, as its wheel tracks show (landcover.trackDist rings it). The longer way costs no jump: progress is warped
+// evenly over a window around the detour (m = 1.5 x the stretch inside + 10 m before and after, each side shrunk so
+// neighbors' windows never overlap), so it runs at most ~1.3x faster there. The body's heading comes from the path
+// 3 m ahead and behind. The stretches are found once per field by walking its whole path (cached).
+// ponytail: one basin per stretch (the entry's); two basins overlapping on a path would ring only the first.
+const detours = new Map();
+// path(s) -> [x, z, hx, hz] | null for s in [0, S]; f bounds the search for basins
+function pathDetours(p, key, path, S, f) {
+  if (detours.has(key)) return detours.get(key);
+  if (detours.size > 400) detours.clear();
+  const ds = [], C = p.sloughCell, bs = [];
+  if (p.sloughs >= 0.5) for (let i = Math.floor(f.x0 / C - 0.5); i <= Math.floor(f.x1 / C - 0.5) + 1; i++)
+    for (let j = Math.floor(f.z0 / C - 0.5); j <= Math.floor(f.z1 / C - 0.5) + 1; j++) {
+      const b = sloughCellCpu(p, i, j);
+      if (b && b.state !== 3) bs.push([b, b.R * Math.max(1, b.aspect) * 1.5 + DRY + 2]); // a circle the contour stays inside
+    }
+  if (bs.length) {
+    const STEP = 2, sdOf = (s, b) => { const q = path(s); return q ? basinSD(b, q[0], q[1]) - DRY : 1; };
+    const root = (lo, hi, b) => { const in0 = sdOf(lo, b) < 0; for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if ((sdOf(mid, b) < 0) === in0) lo = mid; else hi = mid; } return (lo + hi) / 2; };
+    let open = null;
+    for (let s = 0; s <= S;) {
+      const q = path(s);
+      // the path moves at most 1 m per m of s: skip ahead to the nearest basin's circle
+      let gap = 1e9, sd = 1e9, b = null;
+      if (q) for (const [c, r] of bs) {
+        const d = Math.hypot(q[0] - c.cx, q[1] - c.cz) - r;
+        if (d > 0) gap = Math.min(gap, d);
+        else { gap = 0; const e = basinSD(c, q[0], q[1]); if (e < sd) { sd = e; b = c; } }
+      }
+      if (sd < DRY && !open) open = { s, b };
+      else if (sd >= DRY && open) {
+        if (open.s > 0) ds.push(arcOf(open.b, path, root(open.s - STEP, open.s, open.b), root(s - STEP, s, open.b)));
+        else ds.head = root(s - STEP, s, open.b); // starts inside: it waits where the path comes out
+        open = null;
+      }
+      s += open || gap < STEP ? STEP : gap;
+    }
+    if (open) ds.tail = open.s > 0 ? root(open.s - STEP, open.s, open.b) : 0; // ends inside: it stops going in
+  }
+  ds.forEach((d, k) => {
+    d.mL = Math.max(Math.min(d.m, d.s0, k > 0 ? (d.s0 - ds[k - 1].s1) / 2 : Infinity), 0);
+    d.mR = Math.max(Math.min(d.m, S - d.s1, k < ds.length - 1 ? (ds[k + 1].s0 - d.s1) / 2 : Infinity), 0);
+  });
+  detours.set(key, ds);
+  return ds;
+}
+// the contour arc around basin b from where the path enters (s0) to where it leaves (s1), the shorter way
+function arcOf(b, path, s0, s1) {
+  const c = Math.cos(-b.rot), sn = Math.sin(-b.rot), Ra = b.R * b.aspect;
+  const ang = (s) => { const [x, z] = path(s), dx = x - b.cx, dz = z - b.cz; return Math.atan2((dx * sn + dz * c) / b.R, (dx * c - dz * sn) / Ra); };
+  const th0 = ang(s0);
+  let dt = ang(s1) - th0;
+  dt -= Math.round(dt / (2 * Math.PI)) * 2 * Math.PI;
+  const N = 48, pts = [], cum = [0];
+  for (let i = 0; i <= N; i++) {
+    const th = th0 + (dt * i) / N, r = edgeCpu(b.id, th) + DRY / b.R, lx = r * Math.cos(th) * Ra, lz = r * Math.sin(th) * b.R;
+    pts.push([b.cx + lx * c + lz * sn, b.cz - lx * sn + lz * c]);
+    if (i) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  }
+  return { s0, s1, A: cum[N], pts, cum, m: 1.5 * (s1 - s0) + 10 };
+}
+// the point at path length s, detours applied (null off the path)
+function pathPoint(ds, path, s) {
+  let ss = s;
+  for (const d of ds) {
+    const w0 = d.s0 - d.mL, W = d.s1 - d.s0 + d.mL + d.mR;
+    if (s < w0 || s > w0 + W || W <= 0) continue;
+    const q = ((s - w0) / W) * (d.A + d.mL + d.mR);
+    if (q < d.mL) ss = w0 + q;
+    else if (q > d.mL + d.A) ss = d.s1 + q - d.mL - d.A;
+    else {
+      let i = 1;
+      while (i < d.cum.length - 1 && d.cum[i] < q - d.mL) i++;
+      const u = (q - d.mL - d.cum[i - 1]) / Math.max(d.cum[i] - d.cum[i - 1], 1e-6), P0 = d.pts[i - 1], P1 = d.pts[i];
+      return [P0[0] + (P1[0] - P0[0]) * u, P0[1] + (P1[1] - P0[1]) * u];
+    }
+    break;
+  }
+  return path(ss);
+}
+// the machine at path length s: [x, z, hx, hz], or null
+function onPath(ds, path, s) {
+  s = Math.min(Math.max(s, ds.head ?? 0), ds.tail ?? Infinity);
+  if (!ds.some((d) => s + 3 >= d.s0 - d.mL && s - 3 <= d.s1 + d.mR)) return path(s);
+  const P = pathPoint(ds, path, s), a = pathPoint(ds, path, s - 3), b = pathPoint(ds, path, s + 3);
+  if (!P) return null;
+  if (!a || !b) { const q = path(s); return q && [P[0], P[1], q[2], q[3]]; }
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  return [P[0], P[1], (b[0] - a[0]) / l, (b[1] - a[1]) / l];
+}
+
 // The machines at work near (cx, cz) at time t, as calls put(type, m, f, x): type 'sprayer', 'cutter' (windrower),
 // 'baler' (m the baler, x.tractor the tractor, x.pl and x.g its plan and place), 'plane', or 'baleField' (a field
 // with a baler plan, for cameras). m holds the place and frame for drawing; x.vx, x.vz the velocity. Pure: the
 // picture and the sound (audio/scene.js) share it
-// a machine goes around a slough, not through it: where its pass crosses the contour DRY m outside a basin's outline
-// (slough.js basinSD), it drives that contour on the shorter side, as its wheel tracks show (landcover.trackDist rings
-// it). The longer way costs no jump: progress is warped evenly over a window around the detour (m = 1.5 chords + 10 m
-// before and after, each side shrunk so neighbors' windows never overlap), so it runs at most ~1.2x faster there. The body's
-// heading comes from the path 3 m ahead and behind, so it swings round the junction instead of snapping.
-// ponytail: only on straight passes (axis-aligned); on a headland turn it drives straight through a basin there.
-const detours = new Map();
-function detourOf(b, ax, lat) {
-  const key = `${b.cx},${b.cz},${b.id},${ax},${Math.round(lat * 100)}`;
-  if (detours.has(key)) return detours.get(key);
-  if (detours.size > 4000) detours.clear();
-  const pt = (u) => (ax === 0 ? [u, lat] : [lat, u]);
-  const sdAt = (u) => basinSD(b, ...pt(u)) - DRY;
-  const uc = ax === 0 ? b.cx : b.cz, ext = b.R * b.aspect * 1.25 + DRY + 4;
-  let u0 = null, u1 = null;
-  for (let u = uc - ext; u <= uc + ext; u += 1) if (sdAt(u) < 0) { if (u0 === null) u0 = u; u1 = u; }
-  let d = null;
-  if (u0 !== null) {
-    const root = (lo, hi) => { for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if ((sdAt(mid) < 0) === (sdAt(lo) < 0)) lo = mid; else hi = mid; } return (lo + hi) / 2; };
-    u0 = root(u0 - 1, u0); u1 = root(u1, u1 + 1);
-    const c = Math.cos(-b.rot), sn = Math.sin(-b.rot), Ra = b.R * b.aspect;
-    const ang = (u) => { const [x, z] = pt(u), dx = x - b.cx, dz = z - b.cz; return Math.atan2((dx * sn + dz * c) / b.R, (dx * c - dz * sn) / Ra); };
-    const th0 = ang(u0);
-    let dt = ang(u1) - th0;
-    dt -= Math.round(dt / (2 * Math.PI)) * 2 * Math.PI;
-    const N = 48, pts = [], cum = [0];
-    for (let i = 0; i <= N; i++) {
-      const th = th0 + (dt * i) / N, r = edgeCpu(b.id, th) + DRY / b.R, lx = r * Math.cos(th) * Ra, lz = r * Math.sin(th) * b.R;
-      pts.push([b.cx + lx * c + lz * sn, b.cz - lx * sn + lz * c]);
-      if (i) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-    }
-    d = { u0, u1, A: cum[N], pts, cum, m: 1.5 * (u1 - u0) + 10 };
-  }
-  detours.set(key, d);
-  return d;
-}
-// the detours on a straight line (ax 0: along x at z = lat; 1: along z at x = lat) near u, windows made disjoint
-function lineDetours(p, ax, lat, u, lo, hi) {
-  const S = p.sloughCell, out = [];
-  const l0 = Math.floor(lat / S - 0.5), a0 = Math.floor(u / S) - 4;
-  for (let i = a0; i <= a0 + 8; i++) for (let j = l0; j <= l0 + 1; j++) {
-    const b = ax === 0 ? sloughCellCpu(p, i, j) : sloughCellCpu(p, j, i);
-    if (!b || b.state === 3) continue;
-    const d = detourOf(b, ax, lat);
-    if (d && d.u0 > lo && d.u1 < hi) out.push(d); // (one reaching into a turn is driven through: ponytail, rare)
-  }
-  out.sort((a, b) => a.u0 - b.u0);
-  // each side's run-in shrinks on its own (a neighbor's window, the end of the straight), so the other keeps its length
-  return out.map((d, k) => ({ ...d,
-    mL: Math.max(Math.min(d.m, d.u0 - lo, k > 0 ? (d.u0 - out[k - 1].u1) / 2 : Infinity), 0),
-    mR: Math.max(Math.min(d.m, hi - d.u1, k < out.length - 1 ? (out[k + 1].u0 - d.u1) / 2 : Infinity), 0) }));
-}
-// the point on a line at along-coordinate u, detours applied
-function linePoint(ds, ax, lat, u) {
-  let uu = u, arc = null;
-  for (const d of ds) {
-    const w0 = d.u0 - d.mL, Wl = d.u1 - d.u0 + d.mL + d.mR;
-    if (u < w0 || u > w0 + Wl || Wl <= 0) continue;
-    const s = ((u - w0) / Wl) * (d.A + d.mL + d.mR);
-    if (s < d.mL) uu = w0 + s;
-    else if (s > d.mL + d.A) uu = d.u1 + s - d.mL - d.A;
-    else {
-      const q = s - d.mL;
-      let i = 1;
-      while (i < d.cum.length - 1 && d.cum[i] < q) i++;
-      const f = (q - d.cum[i - 1]) / Math.max(d.cum[i] - d.cum[i - 1], 1e-6), P0 = d.pts[i - 1], P1 = d.pts[i];
-      arc = [P0[0] + (P1[0] - P0[0]) * f, P0[1] + (P1[1] - P0[1]) * f];
-    }
-    break;
-  }
-  return arc ?? (ax === 0 ? [uu, lat] : [lat, uu]);
-}
-// lo, hi: the straight stretch the machine is on, along its axis (a detour's window stays inside it)
-function dry(p, x, z, hx, hz, lo = -Infinity, hi = Infinity) {
-  if (p.sloughs < 0.5) return [x, z, hx, hz];
-  const ax = Math.abs(hz) < 1e-6 ? 0 : Math.abs(hx) < 1e-6 ? 1 : -1;
-  if (ax < 0) return [x, z, hx, hz];
-  const u = ax === 0 ? x : z, lat = ax === 0 ? z : x, sg = Math.sign(ax === 0 ? hx : hz);
-  const ds = lineDetours(p, ax, lat, u, lo, hi);
-  if (!ds.length) return [x, z, hx, hz];
-  const [px, pz] = linePoint(ds, ax, lat, u);
-  const [ax0, az0] = linePoint(ds, ax, lat, u - 3 * sg), [ax1, az1] = linePoint(ds, ax, lat, u + 3 * sg);
-  const l = Math.hypot(ax1 - ax0, az1 - az0) || 1;
-  return [px, pz, (ax1 - ax0) / l, (az1 - az0) / l];
-}
 export function machinesAround(p, t, cx, cz, put) {
   if ((p.machinery ?? 1) <= 0.5) return;
   // field work stops at dark (past civil twilight, sun -4 deg: the hay is damp, spraying wants daylight); the planes
@@ -192,13 +199,15 @@ export function machinesAround(p, t, cx, cz, put) {
       const loopL = 2 * (cB - cA + aB - aA - 4 * CORNER) + 2 * Math.PI * CORNER, pre = loopL + (Math.PI * R) / 2;
       const work = (pre + cs.length * L) / v, period = work / 0.45; // at work 45% of the time (AUTO)
       const tl = fract1((t + h01(f.id | 0, 5, p.seed) * period) / period) * period;
-      const s = tl * v, th = (s - loopL) / R;
-      const g = s < loopL ? loopAt(s + R - CORNER, cA, aA, cB, aB, CORNER)
-        : s < pre ? { c: c0 + H + R * Math.sin(th), a: a0 + H - R * Math.cos(th), hc: Math.cos(th), ha: Math.sin(th) }
-          : coverage(s - pre, b0, b1, cs, BOOM);
-      if (!g) continue;
-      const [x, z, hx, hz] = g.lo === undefined ? [ns ? g.c : g.a, ns ? g.a : g.c, ns ? g.hc : g.ha, ns ? g.ha : g.hc]
-        : dry(p, ns ? g.c : g.a, ns ? g.a : g.c, ns ? g.hc : g.ha, ns ? g.ha : g.hc, g.lo, g.hi);
+      const path = (s) => {
+        const th = (s - loopL) / R, g = s < loopL ? loopAt(s + R - CORNER, cA, aA, cB, aB, CORNER)
+          : s < pre ? { c: c0 + H + R * Math.sin(th), a: a0 + H - R * Math.cos(th), hc: Math.cos(th), ha: Math.sin(th) }
+            : coverage(s - pre, b0, b1, cs, BOOM);
+        return g && [ns ? g.c : g.a, ns ? g.a : g.c, ns ? g.hc : g.ha, ns ? g.ha : g.hc];
+      };
+      const r = onPath(pathDetours(p, 's' + f.id, path, pre + cs.length * L, f), path, tl * v);
+      if (!r) continue;
+      const [x, z, hx, hz] = r;
       if (Math.hypot(x - cx, z - cz) > RANGE) continue;
       const m = { x, z, y: groundYcpu(p, x, z), yaw: Math.atan2(hx, hz), basis: basis(hx, hz), dist: tl * v };
       put('sprayer', m, f, { paint: h01(f.id | 0, 7, p.seed), vx: hx * v, vz: hz * v });
@@ -212,8 +221,10 @@ export function machinesAround(p, t, cx, cz, put) {
         if (!pl || dark) continue;
         const g = cutterAt(pl, t);
         if (!g) continue;
-        const [x, z, hx, hz] = g.turn ? [pl.alongX ? g.along : g.c, pl.alongX ? g.c : g.along, pl.alongX ? g.ha : g.hc, pl.alongX ? g.hc : g.ha]
-          : dry(p, pl.alongX ? g.along : g.c, pl.alongX ? g.c : g.along, pl.alongX ? g.ha : g.hc, pl.alongX ? g.hc : g.ha, pl.b0, pl.b1);
+        const path = (s) => { const h = lineAt(pl, s); return h && (pl.alongX ? [h.along, h.c, h.ha, h.hc] : [h.c, h.along, h.hc, h.ha]); };
+        const r = onPath(pathDetours(p, 'c' + f.id, path, pl.lis.length * pl.L, f), path, g.s);
+        if (!r) continue;
+        const [x, z, hx, hz] = r;
         if (Math.hypot(x - cx, z - cz) > RANGE) continue;
         put('cutter', { x, z, y: groundYcpu(p, x, z), basis: basis(hx, hz), yaw: Math.atan2(hx, hz), dist: g.s }, f, { paint: h01(f.id | 0, 29, p.seed), vx: hx * pl.v, vz: hz * pl.v, turn: !!g.turn });
       }
@@ -232,8 +243,8 @@ export function machinesAround(p, t, cx, cz, put) {
         const pos = (h) => (pl.alongX ? [h.along, h.c] : [h.c, h.along]);
         const hd = (h) => (pl.alongX ? [h.ha, h.hc] : [h.hc, h.ha]);
         if (Math.hypot(pos(g)[0] - cx, pos(g)[1] - cz) > RANGE) continue;
-        const dryG = (h) => (h.turn ? [...pos(h), ...hd(h)] : dry(p, ...pos(h), ...hd(h), pl.b0, pl.b1));
-        const [bx, bz] = dryG(g), [tx, tz, thx, thz] = dryG(gt);
+        const path = (s) => { const h = lineAt(pl, s); return h && [...pos(h), ...hd(h)]; }, ds = pathDetours(p, 'b' + f.id, path, pl.lis.length * pl.L, f);
+        const [bx, bz] = onPath(ds, path, g.s) ?? pos(g), [tx, tz, thx, thz] = onPath(ds, path, gt.s) ?? [...pos(gt), ...hd(gt)];
         // the baler points at the tractor's hitch
         const dx = tx - bx, dz = tz - bz;
         put('baler', { x: bx, z: bz, y: groundYcpu(p, bx, bz), basis: basis(dx, dz), yaw: Math.atan2(dx, dz), dist: g.s }, f, {

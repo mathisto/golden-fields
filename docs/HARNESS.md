@@ -360,9 +360,10 @@ rumble (shape 4). Then the windrower's disc header (shape 5, lifted at a headlan
 
 Also fixed then: windrows, bales and machines ignored the sloughs, so a baler drove across open water through
 floating windrows. Windrows now end at the reeds (`sloughSD` per segment), bales and drops keep 2 m clear
-(`basinSD` against the field's basins, `sloughSDCpu`), and a machine whose pass meets a slough follows a circle
-clear of it (1.18 R + 4 m in the basin's frame) from the pass's entry to its exit (`machinery.js dry`); on the arc it
-runs up to ~1.6x its speed (arc over chord), left as is.
+(`basinSD` against the field's basins, `sloughSDCpu`), and a machine whose path meets a slough drives the contour
+6 m outside it from the path's entry to its exit, passes, U-turns and headland loops alike (`machinery.js
+pathDetours`, research machinery SYNTHESIS item 9; check: `allm.mjs`-style walk of `machinesAround` over 8000 s,
+counting samples inside `sloughSDCpu < 0`, steps over 3 m and peak speed).
 
 ### Grassland singers and the sora (sound M5 part 3, 2026-12-02)
 
