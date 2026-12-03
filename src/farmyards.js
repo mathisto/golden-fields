@@ -68,6 +68,10 @@ export function createFarmyards(u) {
     // crowns: lumps up to ~35% of the height on top; ragged sides (tree crowns stick out of the row by ~1.5 m)
     const side = gnoiseNode(int(7109), wpre.xz.div(3.2).add(positionLocal.y.mul(2.3))).mul(1.6).mul(r2.w);
     lp = lp.add(vec3(0, lump.mul(r1.y).mul(0.35).mul(top).mul(r2.w), positionLocal.z.sign().mul(side).mul(smoothstep(0.15, 0.5, positionLocal.y.add(0.5)))));
+    // hedges: the row ends round off over its last ~10 m instead of standing as a sheer cut face
+    const endM = float(0.5).sub(abs(positionLocal.x)).mul(r1.x);
+    const taper = mix(float(1), smoothstep(0, 10, endM).mul(0.75).add(0.25), r2.w);
+    lp = vec3(lp.x, lp.y.mul(taper), lp.z.mul(mix(float(1), taper, r2.w)));
     const wp = r0.xyz.add(rot(lp));
     mat.positionNode = wp;
     const vN = varying(normalize(rot(normalLocal.div(r1.xyz))));
@@ -158,7 +162,7 @@ export function createFarmyards(u) {
     kinds[name] = { mesh, a0, a1, a2, cap, n: 0 };
   }
   const box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, 0.5, 0);
-  const hedge = new THREE.BoxGeometry(1, 1, 1, 24, 3, 2); hedge.translate(0, 0.5, 0);
+  const hedge = new THREE.BoxGeometry(1, 1, 1, 48, 3, 2); hedge.translate(0, 0.5, 0); // (48 along: the end taper needs ~3.5 m steps)
   const quon = new THREE.CylinderGeometry(1, 1, 1, 18, 1, false, -Math.PI / 2, Math.PI);
   quon.rotateZ(Math.PI / 2); // axis along x, arch upward
   kit('box', box, 512);

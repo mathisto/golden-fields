@@ -324,11 +324,16 @@ export function createFarTrees(u) {
         const rows = [[3, 16 + 4 * rnd(1), 3], [9, 12 + 3 * rnd(2), 1], [15, 4.5, 4]];
         for (const [d, h, kind] of rows) for (let a = 3; a < YARD - 3; a += kind === 4 ? 3 : 5.5) {
           for (const side of [0, 1]) {
-            const r = h01(y.id + side * 17 + Math.round(d), Math.round(a), 5);
-            const la = a + (r - 0.5) * 2;
+            const r = h01(y.id + side * 17 + Math.round(d), Math.round(a), 5), r2 = h01(y.id + side * 29 + Math.round(d), Math.round(a), 11);
+            // a planted row a few decades on: some trees lost (gaps), uneven heights, the rows thinning toward their ends;
+            // the even, identical cones read as a picket fence from the road
+            const end = Math.min(a, YARD - a) / 12;
+            if (r2 < 0.08 || r2 < 0.3 * (1 - end)) continue;
+            const la = a + (r - 0.5) * 2.6;
             const x = side ? y.ox + y.sx * d : y.ox + y.sx * la, z = side ? y.oz + y.sz * la : y.oz + y.sz * d;
-            const H = h * (0.85 + 0.3 * r);
-            put(x, z, H, kind === 3 ? H * 0.2 : H * 0.24, kind, r, 0); // no real trees in the yard rows: at every distance
+            const H = h * (0.7 + 0.45 * r) * (0.75 + 0.25 * Math.min(end, 1));
+            // white spruce crowns ~0.3 of their height across; the deciduous row's elm and ash crowns are broad and touch
+            put(x, z, H, kind === 3 ? H * (0.26 + 0.1 * r2) : kind === 1 ? H * (0.36 + 0.12 * r2) : H * 0.24, kind, r, 0); // no real trees in the yard rows: at every distance
           }
         }
       }
