@@ -21,6 +21,9 @@ import { displayKnee } from './atmosphere.js';
 const SALT = 70117;
 const U32 = 4294967296;
 export const MAX_SLOUGHS = 256;
+// machines keep this far outside a basin's outline (its signed distance): they drive round on that contour, and the
+// sprayer's wheel tracks there ring the basin (machinery.js dry, landcover.trackDist)
+export const DRY = 6;
 
 // ---------- CPU ----------
 export function sloughCellCpu(p, ci, cj) {

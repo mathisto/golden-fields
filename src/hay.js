@@ -20,7 +20,7 @@ import { fieldAt, fieldsOfQuarterMemo, Q, HAY, WINDROW, PASTURE } from './landco
 import { gnoiseNode } from './noise-gpu.js';
 import { hash2 } from './noise.js';
 import { groundYcpu } from './road.js';
-import { sloughSD, sloughSDCpu, listSloughs, basinSD } from './slough.js';
+import { sloughSD, sloughSDCpu, listSloughs, basinSD, DRY } from './slough.js';
 
 const U32 = 4294967296;
 const SEG = 1; // m per windrow segment (lumps along the row need it)
@@ -28,7 +28,7 @@ const NL = 34, NS = 300; // lines and segments per direction (~150 m around the 
 const XS = 5; // cross-section points
 const BALE_R = 4000; // m, bale range
 const BALE_CAP = 8192;
-const BALE_DRY = 2; // m from a slough's reed edge: no bale in the water or the reeds
+const BALE_DRY = DRY; // m from a slough's reed edge: the windrows (and so the bales) stop where the machines turn round it
 
 // A baler at work (docs/research/machinery/SYNTHESIS.md, item 5): about half of the windrowed fields are being
 // baled. The baler takes the windrow lines in order across the field, alternating direction, with a U-turn between
@@ -127,7 +127,7 @@ export function createHay(u, groundH) {
     const isRows = f.hay.equal(float(HAY.windrows)).or(f.hay.equal(float(HAY.standing)).and(laid));
     const alive = f.crop.equal(float(PASTURE)).and(isRows).and(f.ns.equal(want))
       .and(f.edge.greaterThan(10)).and(u.hay.greaterThan(0.5)).and(baled.not())
-      .and(sloughSD(u, mid).greaterThan(1)); // not out over a slough's water and reeds
+      .and(sloughSD(u, mid).greaterThan(DRY)); // they stop where the windrower drove round the slough (machinery.js dry)
     // a windrow wanders a little and its crest is lumpy (rake and swather), all from noise along the row
     const n1 = gnoiseNode(int(811).add(k.mul(7)), vec2(a.div(6), c.mul(0.13)));
     const n2 = gnoiseNode(int(823), vec2(a.div(1.7), c.mul(0.29)));

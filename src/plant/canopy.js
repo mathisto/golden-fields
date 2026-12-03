@@ -23,7 +23,7 @@ const HAY_TRACK = { windrower: { hw: 0.3, dark: 0.21 }, baler: { hw: 0.25, dark:
 import { cutHay } from '../landcover.js'; // (moved there: forage.js uses it too, and importing it from here made every
 // canopy edit rebuild the forage grass as well)
 import { gnoiseNode } from '../noise-gpu.js';
-import { sloughSD, sloughCellSD } from '../slough.js';
+import { sloughSD, sloughCellSD, DRY } from '../slough.js';
 import { swaleSW } from '../swale.js';
 
 const NR = 280; // rings, log-spaced from 0.3 m (96 drew the valley woods' 11 m rise as 170 m sawteeth at 2 km)
@@ -155,7 +155,8 @@ export function createCanopy(u, groundH) {
     // band-limited by the pixel footprint; at grazing angles the standing crop
     // hides them, so they show most when looking down the rows or from above
     const fTr = fFrag;
-    const td = trackDist(u, p.xz, fTr);
+    const sdK = sloughSD(u, p.xz); // (shared by the canola and hay tracks, which ring the sloughs)
+    const td = trackDist(u, p.xz, fTr, sdK);
     const fwT = abs(dFdx(td)).add(abs(dFdy(td)));
     const trk = smoothstep(float(0.17).add(fwT), float(0.17).sub(fwT).max(0), td).mul(clamp(float(1).sub(fwT.div(1.5)), 0, 1))
       .mul(float(1).sub(pow(grazing, 2).mul(0.75)));
@@ -168,7 +169,7 @@ export function createCanopy(u, groundH) {
     let hayC = select(fHay.lessThan(0.5), cPasture, select(fHay.lessThan(1.5), cHayStanding, cStubble));
     // wheel tracks in the cut hay (landcover hayTracks): pressed stubble, band-limited like the windrows (far away a
     // track pair averages to its area share); the heavier the machine per tire, the harder it presses (machinery 04)
-    const ht = hayTracks(u, p.xz, f, fHay);
+    const ht = hayTracks(u, p.xz, f, fHay, sdK);
     const press = (d, hw, amt) => {
       const dd = d.min(10), fwd = abs(dFdx(dd)).add(abs(dFdy(dd)));
       return mix(smoothstep(float(hw).add(fwd), float(hw).sub(fwd).max(0), dd), float((4 * hw) / WINDROW), clamp(fwd.div(hw * 4), 0, 1)).mul(amt);
@@ -194,7 +195,7 @@ export function createCanopy(u, groundH) {
     const dW = abs(fract(sW).sub(0.5)).mul(WINDROW);
     const fwW = abs(dFdx(sW)).add(abs(dFdy(sW))).mul(WINDROW);
     const wr = mix(smoothstep(float(0.75).add(fwW), float(0.75).sub(fwW).max(0), dW), float(1.5 / WINDROW), clamp(fwW.div(3), 0, 1));
-    const wrAmt = pick(6).mul(step(1.5, fHay)).mul(select(fHay.greaterThan(2.5), float(0.25), float(1))).mul(step(10, f.edge));
+    const wrAmt = pick(6).mul(step(1.5, fHay)).mul(select(fHay.greaterThan(2.5), float(0.25), float(1))).mul(step(10, f.edge)).mul(step(DRY, sdK));
     cropC = mix(cropC, cWindrow, wr.mul(wrAmt).mul(float(1).sub(vVC.y)));
     const tint = mix(0.88, 1.12, f.id).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3))));
     // tramlines every 24 m along a per-field direction (north-south or east-west)

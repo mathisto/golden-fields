@@ -32,7 +32,7 @@ export const GOLDEN = {
   R2: { label: 'R2 rail: the trestle over the valley, from the wooded wall', cam: { x: -1300, z: 3300, h: 30, yaw: -70, pitch: 0 }, t: 0, set: { plantLayout: 3, road: 1 } },
   R3: { label: 'R3 rail: the town and its elevators from the east', cam: { x: -380, z: -2380, h: 1.7, yaw: 55, pitch: 4 }, t: 0, set: { plantLayout: 3, road: 1 } },
   B1: { label: 'B1 birds: a blackbird flock over the canola, swallows low, a hawk high', cam: { x: -150, z: 140, h: 1.5, yaw: 46, pitch: 18 }, t: 60, set: { plantLayout: 3, road: 1 } },
-  M1: { label: 'M1 machinery: a sprayer on the canola tramlines, boom out', cam: { x: 1074, z: 265, h: 2.2, yaw: -40, pitch: -3 }, t: 0, set: { plantLayout: 3, road: 1 } },
+  M1: { label: 'M1 machinery: a sprayer on the canola tramlines, boom out', cam: { x: 1199, z: 103, h: 2.2, yaw: -113, pitch: -3 }, t: 0, set: { plantLayout: 3, road: 1 } },
   M2: { label: 'M2 machinery: an aerial applicator low over the canola on a spray pass', cam: { x: 1995, z: 40, h: 1.7, yaw: 140, pitch: 6 }, t: 669.7, set: { plantLayout: 3, road: 1 } },
   M3: { label: 'M3 machinery: a tractor and round baler down the windrows, bales dropped behind', cam: { x: 13372, z: 5745, h: 3, yaw: 175, pitch: -6 }, t: 1650, set: { plantLayout: 3, road: 1 } },
   M4: { label: 'M4 machinery: a windrower cutting standing hay, stubble and windrows behind it', cam: { x: 11673, z: 7000, h: 25, yaw: 180, pitch: -12 }, t: 1650, set: { sunElevation: 30 } },

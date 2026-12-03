@@ -8,6 +8,7 @@ import { valleyCpu, valleyAt, valleyClearCpu, valleyClear, roadCouleeClearCpu, r
 import { roadCenterXcpu, roadCenterX } from './road.js';
 import { hash2 } from './noise.js';
 import { hash2Node } from './noise-gpu.js';
+import { sloughSD, DRY } from './slough.js';
 
 export const Q = 805; // m, a quarter section
 export const CROPS = ['canola', 'wheat', 'durum', 'lentils', 'peas', 'flax', 'pasture'];
@@ -244,7 +245,8 @@ export function fieldRect(u, xz) {
     qx.mul(Q).add(select(hEW.and(lx.lessThan(Q / 2)), float(Q / 2), float(Q))),
     qz.mul(Q).add(select(hNS.and(lz.lessThan(Q / 2)), float(Q / 2), float(Q))));
 }
-export function trackDist(u, xz, f) {
+// sd: the keep-out slough distance at xz when the caller has it (sloughSD)
+export function trackDist(u, xz, f, sd = sloughSD(u, xz)) {
   const R = BOOM / 2, G2 = GAUGE / 2;
   const rc = fieldRect(u, xz), X0 = rc.x, Z0 = rc.y, X1 = rc.z, Z1 = rc.w;
   const ns = fract(f.id.mul(7.3)).greaterThanEqual(0.5);
@@ -274,7 +276,10 @@ export function trackDist(u, xz, f) {
   // the sprayer's way in: a quarter turn of radius R from the inner loop's near side onto pass 0 (machinery.js)
   const dJoin = select(c.greaterThan(c0.add(H)).and(a.lessThan(a0.add(H))),
     abs(abs(length(vec2(c.sub(c0.add(H)), a.sub(a0.add(H)))).sub(R)).sub(G2)), float(1e4));
-  return min(min(min(dPass, dLoop), min(dFar, dNear)), dJoin);
+  // round a slough the machine drives the contour DRY m outside its outline (machinery.js dry): the tracks ring it,
+  // and the straight ones stop there
+  const dRing = abs(abs(sd.sub(DRY)).sub(G2));
+  return min(select(sd.greaterThan(DRY), min(min(min(dPass, dLoop), min(dFar, dNear)), dJoin), float(1e4)), dRing);
 }
 
 // CPU twin of valleyCoverAt: { woods 0..1, wall 0..1 } (tree placement in the valley woods)
@@ -330,7 +335,7 @@ export function fieldAt(u, xz, { cover = true } = {}) {
 // (or baled), and in the field being cut (baled) the lines behind the machine (u.cutProg, u.baleProg).
 // Returns vec2(m to the nearest windrower track's center line, m to the nearest tractor or baler track's).
 export const HAY_TREAD = { windrower: 3.0, baling: 2.0 }; // wheel centers (MacDon M1170 2.93-3.29 m, OPENED; tractor and baler ~2.0 m, UNVERIFIED)
-export function hayTracks(u, xz, f, hay) {
+export function hayTracks(u, xz, f, hay, sd = sloughSD(u, xz)) {
   const W = WINDROW, R = W / 2, ns = f.ns.greaterThan(0.5);
   const across = select(ns, xz.x, xz.y), along = select(ns, xz.y, xz.x);
   const rc = fieldRect(u, xz);
@@ -354,7 +359,9 @@ export function hayTracks(u, xz, f, hay) {
   const windrowed = hay.greaterThan(1.5).or(cutDone).and(f.crop.equal(float(PASTURE)));
   const baleDone = inR(u.baleRect).and(abs(hay.sub(HAY.windrows)).lessThan(0.5)).and(select(inPass, behind(u.baleProg, cl), cA.lessThan(u.baleProg.x.sub(1))));
   const baled = hay.greaterThan(2.5).or(baleDone).and(f.crop.equal(float(PASTURE)));
-  const pair = (T) => select(inPass, abs(dc.sub(T / 2)), select(okA.and(arcSide), abs(abs(rho.sub(R)).sub(T / 2)), float(1e4)));
+  // (round a slough on its DRY contour, as trackDist)
+  const pair = (T) => min(select(sd.greaterThan(DRY), select(inPass, abs(dc.sub(T / 2)), select(okA.and(arcSide), abs(abs(rho.sub(R)).sub(T / 2)), float(1e4))), float(1e4)),
+    abs(abs(sd.sub(DRY)).sub(T / 2)));
   const dW = select(windrowed, pair(HAY_TREAD.windrower), float(1e4));
   const dB = select(baled, pair(HAY_TREAD.baling), float(1e4)); // the baler runs in the tractor's lines
   return vec2(dW, dB);

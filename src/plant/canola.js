@@ -108,13 +108,14 @@ function plantCore(u, groundH, src, id) {
     // the sprayer's wheel tracks: a 0.6 m crushed strip that the neighbors' branches close over, leaving a shadowed
     // crease 0.25-0.4 m wide (machinery 04, inferred): no plants in its middle, and the ones beside it lean in
     // (the record pass, which packs the lean into the record)
-    const td = trackDist(u, xz, fld);
+    const sdS = sloughSD(u, xz);
+    const td = trackDist(u, xz, fld, sdS);
     trk = { td, f: fld };
     fade = fade.mul(step(r(108).mul(0.08).add(0.12), td));
     // and off the grid roads and their ditches (10 m from the centerline)
     fade = fade.mul(step(r(107).mul(1.5).add(10), gridDist(xz)).max(float(1).sub(u.gridRoads)));
     // and not in sloughs (a little bare margin around the reeds)
-    fade = fade.mul(step(r(106).mul(1.2).add(0.5), sloughSD(u, xz)));
+    fade = fade.mul(step(r(106).mul(1.2).add(0.5), sdS));
     // and not in a grassed swale (a ragged edge; swale.js)
     const sw = swaleSW(u, xz);
     fade = fade.mul(step(sw.y.add(r(110).mul(1.2)).add(0.2), abs(sw.x)).max(step(sw.y, 0.5)));
