@@ -16,6 +16,7 @@ import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
 import { roadCenterX, XS } from './road.js';
+import { gnoiseNode } from './noise-gpu.js';
 
 const CELL = 0.3;
 const NA = 467; // tufts along the road (140 m)
@@ -67,7 +68,11 @@ export function createDitchGrass(u, groundH) {
   const ang = hb(1).mul(Math.PI * 2);
   const off = vec2(cos(ang), sin(ang)).mul(hb(2).mul(0.12));
   const base = root.add(vec3(off.x, 0, off.y));
-  const tall = mix(0.3, 0.75, hb(3)).mul(mix(1, 1.35, wet)).mul(u.grassHeight.div(0.6));
+  // clumps: tall groups with tall (low-frequency noise, 3-11 m; adopted in the grass plan, never built), and a few seed
+  // stalks standing over the rest; per-blade randomness alone averaged into one flat top along the whole verge
+  const clump = gnoiseNode(int(u.seed).add(331), xz.div(3.5)).mul(0.6).add(gnoiseNode(int(u.seed).add(333), xz.div(11)).mul(0.4));
+  const stalk = select(hb(9).lessThan(0.06), mix(float(1.3), float(1.7), hb(10)), float(1));
+  const tall = mix(0.3, 0.75, hb(3)).mul(mix(1, 1.35, wet)).mul(u.grassHeight.div(0.6)).mul(clump.mul(0.4).add(1)).mul(stalk);
   const face = hb(4).mul(Math.PI * 2);
   const leanDir = vec3(cos(face), 0, sin(face));
   // wind: quasi-static bend from the shared field plus a little flutter

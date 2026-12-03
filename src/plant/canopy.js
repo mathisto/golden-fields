@@ -216,13 +216,19 @@ export function createCanopy(u, groundH) {
     // smooth two-scale mottling (gradient noise; hashed cells read as tiles up close)
     const mott = gnoiseNode(int(u.seed).add(611), p.xz.div(1.6)).mul(0.6).add(gnoiseNode(int(u.seed).add(613), p.xz.div(7)).mul(0.4));
     const mot = float(1).add(mott.mul(0.35).mul(float(1).sub(smoothstep(40, 300, dist))));
+    // and the field-scale patchwork that stays at any distance (patches 20-100 m: soil, moisture, grazing): pastures
+    // and native grass strongly, greener where grazed short and wet, straw where dry and rank; crops faintly. Past the
+    // fine mottle's fade a pasture was one flat olive plane to the horizon
+    const patchN = gnoiseNode(int(u.seed).add(621), p.xz.div(28)).mul(0.6).add(gnoiseNode(int(u.seed).add(623), p.xz.div(85)).mul(0.4));
+    const grassy = pick(6).add(pick(7)).add(pick(8));
     const cereal = step(0.5, f.crop).mul(step(f.crop, 2.5)).add(pick(5));
     const headC = mix(cropC, vec3(0.6, 0.64, 0.4), cereal.mul(0.35));
     const sheenC = mix(cropC, headC, pow(grazing, 2).mul(0.6));
     // under the near stems (cereal.js, out to 20-30 m) the shell is the shaded lower canopy, not the sunlit heads' sheen:
     // it showed between the stems as pale sand, and the stems ended against a paler band
     const under = cereal.mul(smoothstep(32, 12, dist)).mul(0.4);
-    const otherC = mix(sheenC.mul(float(1).sub(under)).mul(tint).mul(mot).mul(float(1).add(lean.mul(u.tiltSheen).mul(1.5))).mul(float(1).sub(tram)), cWeed, weed.mul(0.6));
+    const patchC = mix(sheenC.mul(float(1).add(patchN.mul(0.08))), mix(sheenC.mul(vec3(0.82, 0.95, 0.78)), sheenC.mul(vec3(1.18, 1.1, 0.88)), patchN.mul(0.5).add(0.5)), grassy);
+    const otherC = mix(patchC.mul(float(1).sub(under)).mul(tint).mul(mot).mul(float(1).add(lean.mul(u.tiltSheen).mul(1.5))).mul(float(1).sub(tram)), cWeed, weed.mul(0.6));
     // grid roads: 9 m of gravel, then grassy ditches out to 10 m (band-limited edges)
     const gd = gridRoad(u, p.xz);
     const fwG = abs(dFdx(gd)).add(abs(dFdy(gd)));
