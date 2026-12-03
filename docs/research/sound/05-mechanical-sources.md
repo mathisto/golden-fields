@@ -602,6 +602,34 @@ at-1 m record from clipping.
 **Check.** Offline at 4.5 m underneath: LAmax 111 +-4 over a 0.16 s +-0.05 s window; BPF 110 Hz +-1% stationary and
 131 / 95 Hz at the pass; the 2nd to 5th harmonics within 6 dB of the BPF; at 200 m lateral LAmax 80 +-4.
 
+### M4. Windrower disc header (added 2026-12-02, Sonnet lane)
+
+- **Header type.** MacDon sells R1/R2 rotary disc headers (13 and 16 ft) and A40-D sickle auger headers for hay.
+  Disc is assumed as the prairie default (GUESS: no Saskatchewan share data; extension guides say hay has moved
+  from sickle to disc).
+- **Disc header.** R2 16 ft: 10 discs at 1,800-2,650 rpm, tip speed 301 km/h (READ, macdon.com R2 page). R85 13 ft:
+  8 discs, 2 blades each, 1,800-2,600 rpm, conditioner rolls 730-1,040 rpm (READ, R85 manual on manualslib). So the
+  disc turns at 30-44 Hz and the knife passes at 60-88 Hz. Neighbouring discs counter-rotate out of phase, so the
+  hum is rough and beating (GUESS from geometry).
+- **Sickle (A40-D).** 1,450-1,900 strokes/min, 76 mm stroke (READ, macdon.com A-series), so 24-32 Hz with a clattery
+  train of harmonics (GUESS).
+- **Levels.**
+  - M205 cab, ISO 5131: 70.1-73.1 dB(A) (SNIPPET).
+  - R85 on a windrower: 79 dB(A) at the operator station, depending on disc speed and crop (READ, R85 manual p. 6).
+  - A Claas Disco mower on a tractor: 94 dB(A) window open against 89 for the tractor alone (SNIPPET).
+  - No octave-band data was found for any mower-conditioner.
+- **Synthesis (mixer shape 5).**
+  - The knife pass sits at 0.8x firing (80 Hz), plus a 0.812x partner that beats at about 1 Hz, and lines at 1.6x
+    and 2.4x, all 10-14 dB(A) under the engine.
+  - The whir and crop rush is a 700 Hz band 1 dB(A) under the engine and carries most of the header's energy.
+  - So the header about equals the engine, and the windrower is 78 dB(A) at 7.5 m.
+  - Shape 6 is the header lifted at a headland, with the rush 8 dB lower and the drive still engaged (GUESS).
+  - All the levels are design values, UNVERIFIED.
+- Sources: https://macdon.com/products/rotary-disc-headers/r2-series ;
+  https://www.manualslib.com/manual/2899383/Macdon-R85.html ; https://www.macdon.com/products/auger-header/a-series ;
+  https://www.manualslib.com/manual/2483232/Macdon-R85.html ; https://issuu.com/heydownloads/docs/claasd_1/s/14273869 ;
+  https://fyi.extension.wisc.edu/forage/getting-the-most-from-the-mower-conditioner
+
 ## Bars: suggested changes to SYNTHESIS (the lead decides)
 
 | Bar | Current | Suggested | Why |

@@ -215,7 +215,7 @@ function worldEmitters(p, clock, cam, out, t) {
       if (fo.kids && Math.hypot(b.cx - cam.x, b.cz - cam.z) < b.R + 100) out.push({ id: id + 2, kind: 'bird', t, x: b.cx + 0.8 * b.R, z: b.cz, h: 0.2, db: 55, freq: 14, a: fo.kids, b: day });
     }
   }
-  // machinery (M9, research sound/05 M1-M3; levels are design values, UNVERIFIED): the sprayer, windrower and
+  // machinery (M9, research sound/05 M1-M3; levels are design values, UNVERIFIED): the sprayer, windrower (with its disc header, 05 M4; 78 dB(A) at 7.5 m) and
   // baler tractor as farm diesels (six cylinders at ~1,900-2,000 rpm: 95-100 Hz firing; 74-75 dB(A) at 7.5 m) within
   // 2 km, the baler's bale cycle scripted against its next drop, the ag plane's propeller (110 Hz blade pass, 111 dB(A)
   // at 4.5 m) within 7 km
@@ -227,8 +227,8 @@ function worldEmitters(p, clock, cam, out, t) {
       return;
     }
     if (d > 2000) return;
-    const at = type === 'baler' ? x.tractor : m, lvl = type === 'sprayer' ? 74 : 75;
-    out.push({ id: (type === 'sprayer' ? 1.5e6 : 1.6e6) + fid, kind: 'loco', t, x: at.x, z: at.z, vx: x.vx, vz: x.vz, h: 2.5, db: p.machineLevel + lvl - 75 + 17.5, freq: type === 'sprayer' ? 95 : 100, a: type === 'sprayer' ? 3 : type === 'baler' ? 4 : 1 }); // (3: + pump whine, 4: + PTO chain and rumble)
+    const at = type === 'baler' ? x.tractor : m, lvl = type === 'sprayer' ? 74 : type === 'cutter' ? 78 : 75;
+    out.push({ id: (type === 'sprayer' ? 1.5e6 : 1.6e6) + fid, kind: 'loco', t, x: at.x, z: at.z, vx: x.vx, vz: x.vz, h: 2.5, db: p.machineLevel + lvl - 75 + 17.5, freq: type === 'sprayer' ? 95 : 100, a: type === 'sprayer' ? 3 : type === 'baler' ? 4 : x.turn ? 6 : 5 }); // (3: + pump whine, 4: + PTO chain and rumble, 5/6: + disc header, cutting/lifted)
     if (type === 'baler' && !x.g.turn) { // the next drop on this line, or the one just past (its cycle still running)
       const u = x.g.s - x.g.k * x.pl.L, drops = baleDrops(p, f, x.pl, x.g.k), into = drops.find((q) => q > u - 6 * BALER.v);
       const td = into === undefined ? null : t + (into - u) / BALER.v;

@@ -215,7 +215,7 @@ export function machinesAround(p, t, cx, cz, put) {
         const [x, z, hx, hz] = g.turn ? [pl.alongX ? g.along : g.c, pl.alongX ? g.c : g.along, pl.alongX ? g.ha : g.hc, pl.alongX ? g.hc : g.ha]
           : dry(p, pl.alongX ? g.along : g.c, pl.alongX ? g.c : g.along, pl.alongX ? g.ha : g.hc, pl.alongX ? g.hc : g.ha, pl.b0, pl.b1);
         if (Math.hypot(x - cx, z - cz) > RANGE) continue;
-        put('cutter', { x, z, y: groundYcpu(p, x, z), basis: basis(hx, hz), yaw: Math.atan2(hx, hz), dist: g.s }, f, { paint: h01(f.id | 0, 29, p.seed), vx: hx * pl.v, vz: hz * pl.v });
+        put('cutter', { x, z, y: groundYcpu(p, x, z), basis: basis(hx, hz), yaw: Math.atan2(hx, hz), dist: g.s }, f, { paint: h01(f.id | 0, 29, p.seed), vx: hx * pl.v, vz: hz * pl.v, turn: !!g.turn });
       }
     }
   }

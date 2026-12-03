@@ -193,17 +193,24 @@ const PROP_H = [1, 0.9, 0.7, 0.5, 0.4, 0.3, 0.22, 0.16, 0.12, 0.09, 0.07, 0.05, 
 // a = 3: a sprayer, plus its hydraulic pump whine (05 M1: a narrow line near 1.8 kHz, 22 dB(A) under the stack; locked
 // to the engine at 18x firing, ~1.7 kHz); a = 4: a tractor running a round baler, plus the PTO's chain mesh (540 rpm,
 // 30 teeth: 270 Hz = 2.7x firing) 18 dB(A) under and the chamber's belts and rollers as a 40-90 Hz rumble 12 dB(A)
-// under (05 M2; both levels UNVERIFIED design values). The voice stays normalized: the record's dB is the whole machine.
-const RUMBLE_Q = bandpass(60, 1), RUMBLE_U = unitGain(RUMBLE_Q);
+// under (05 M2; both levels UNVERIFIED design values); a = 5: a windrower with a rotary disc header (MacDon R-series:
+// discs at ~2,400 rpm, two knives each, so the knife pass at 80 Hz = 0.8x firing, 10 dB(A) under the stack (a hum: A
+// weighting is -22 dB there, so it already stands ~10 dB over the firing line unweighted), a 0.812x partner beating at
+// ~1 Hz for discs not in phase, harmonics 1.6x and 2.4x) and the whir and crop rush through the conditioner rolls (a
+// 700 Hz band, 1 dB(A) under, most of the header's energy): the header about equals the engine, as a disc mower adds
+// ~5 dB to its tractor (Claas Disco 94 vs 89 dB(A)); a = 6: the header lifted at a headland, the rush 8 dB lower. Header
+// spectrum split UNVERIFIED (no measured spectrum found). The voice stays normalized: the record's dB is the whole machine.
+const RUMBLE_Q = bandpass(60, 1), RUMBLE_U = unitGain(RUMBLE_Q), RUSH_Q = bandpass(700, 0.5), RUSH_U = unitGain(RUSH_Q);
+const DISC = [[0.8, -1], [0.812, -1.3], [1.6, -1.2], [2.4, -1.4]], XL = { 3: [[18, -2.2]], 4: [[2.7, -1.8]], 5: DISC, 6: DISC };
 function locoGains(f, shape = 0) {
   const H = shape === 2 ? PROP_H : LOCO_H, d2 = shape === 2 ? 3 : 2, l6 = shape === 2 ? 0 : 0.2;
   const pu = H.reduce((t, h) => t + h * h / 2, 0) + (0.04 + l6 * l6) / 2, fan = Math.sqrt(pu / 4);
   const PA = H.reduce((t, h, k) => t + (h * aw((k + 1) * f)) ** 2 / 2, 0) + ((0.2 * aw(f / d2)) ** 2 + (l6 * aw(f / 6)) ** 2) / 2 + (fan * aw(250)) ** 2;
   // extra lines [multiple of f, amplitude] and the rumble band, each set to its A-weighted share of the stack
-  const xl = shape === 3 ? [[18, Math.sqrt(2 * PA * 10 ** -2.2) / aw(18 * f)]] : shape === 4 ? [[2.7, Math.sqrt(2 * PA * 10 ** -1.8) / aw(2.7 * f)]] : [];
-  const rum = shape === 4 ? Math.sqrt(PA * 10 ** -1.2) / aw(60) : 0;
-  const P = 1 / Math.sqrt(PA + xl.reduce((t, [m, a]) => t + (a * aw(m * f)) ** 2 / 2, 0) + (rum * aw(60)) ** 2);
-  return { h: H.map((h) => h * P), l2: 0.2 * P, d2, l6: l6 * P, fan: fan * P, xl: xl.map(([m, a]) => [m, a * P]), rum: rum * P };
+  const xl = (XL[shape] ?? []).map(([m, e]) => [m, Math.sqrt(2 * PA * 10 ** e) / aw(m * f)]);
+  const rum = shape === 4 ? Math.sqrt(PA * 10 ** -1.2) / aw(60) : 0, rush = shape >= 5 ? Math.sqrt(PA * 10 ** (shape === 5 ? -0.1 : -0.9)) / aw(700) : 0;
+  const P = 1 / Math.sqrt(PA + xl.reduce((t, [m, a]) => t + (a * aw(m * f)) ** 2 / 2, 0) + (rum * aw(60)) ** 2 + (rush * aw(700)) ** 2);
+  return { h: H.map((h) => h * P), l2: 0.2 * P, d2, l6: l6 * P, fan: fan * P, xl: xl.map(([m, a]) => [m, a * P]), rum: rum * P, rush: rush * P };
 }
 
 // Turbine voice (kind 6, sound M8): broadband trailing-edge noise, 250 Hz-2 kHz peaking near 600 Hz (L4 §6), exact
@@ -890,9 +897,9 @@ class Mixer extends AudioWorkletProcessor {
             v.lr = r; v.ltc = tc; v.lrh = rh;
             const ab = (fr) => 10 ** (-alphaDbPerM(fr, tc, rh) * r / 20), g0 = v.lg0;
             v.lg = { h: g0.h.map((h, k) => h * ab((k + 1) * f)), l2: g0.l2 * ab(f / g0.d2), d2: g0.d2, l6: g0.l6 * ab(f / 6), fan: g0.fan * LOCO_FU * ab(250),
-              xl: g0.xl.map(([m, a]) => [m, a * ab(m * f)]), rum: g0.rum * RUMBLE_U * ab(60) };
+              xl: g0.xl.map(([m, a]) => [m, a * ab(m * f)]), rum: g0.rum * RUMBLE_U * ab(60), rush: g0.rush * RUSH_U * ab(700) };
           }
-          const s = (seed * 2654435761) ^ (e.id * 40503), z = (v.z ??= new Float64Array(8)), lg = v.lg, h = lg.h, xl = lg.xl, s2 = s ^ 0x5bd1e995;
+          const s = (seed * 2654435761) ^ (e.id * 40503), z = (v.z ??= new Float64Array(12)), lg = v.lg, h = lg.h, xl = lg.xl, s2 = s ^ 0x5bd1e995, s3 = s ^ 0x27d4eb2f;
           let ae = A0.ae;
           for (let i = 0; i < len; i++, we += dwe, ae += dae) {
             const cyc = f * ae, fr = cyc - Math.floor(cyc), ph = TAU * fr;
@@ -904,6 +911,7 @@ class Mixer extends AudioWorkletProcessor {
             y += lg.fan * bq(LOCO_FQ, z, 0, rand(s, Math.floor(ae * SR) | 0) * 2 - 1);
             for (let j = 0; j < xl.length; j++) { const cx = cyc * xl[j][0]; y += xl[j][1] * Math.sin(TAU * (cx - Math.floor(cx))); }
             if (lg.rum) y += lg.rum * bq(RUMBLE_Q, z, 4, rand(s2, Math.floor(ae * SR) | 0) * 2 - 1);
+            if (lg.rush) y += lg.rush * bq(RUSH_Q, z, 8, rand(s3, Math.floor(ae * SR) | 0) * 2 - 1);
             if (!edge || (we >= on && we < off)) { const gy = g * y; OL[i] += gl * gy; OR[i] += gr * gy; }
             g += dg; gl += dgl; gr += dgr;
           }
