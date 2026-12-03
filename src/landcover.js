@@ -7,7 +7,7 @@ import { Fn, float, int, uint, vec2, vec3, vec4, floor, select, min, max, abs, s
 import { valleyCpu, valleyAt, valleyClearCpu, valleyClear, roadCouleeClearCpu, roadCouleeClear } from './valley.js';
 import { roadCenterXcpu, roadCenterX } from './road.js';
 import { hash2 } from './noise.js';
-import { hash2Node } from './noise-gpu.js';
+import { hash2Node, gnoiseNode } from './noise-gpu.js';
 import { sloughSD, DRY } from './slough.js';
 
 export const Q = 805; // m, a quarter section
@@ -214,9 +214,23 @@ const yardFn = Fn(({ xz, seed, dens, vz, vw, von, vd, vf, rx, ron, rp }) => {
   const tzc = float(TOWN_Z0).add(tk.mul(TOWN_SPACING)).add(select(tk.equal(0), float(0), tj.sub(0.5).mul(3000)));
   const town = rp.y.greaterThan(0.5).and(xz.x.greaterThan(rp.x.add(TOWN_X0))).and(xz.x.lessThan(rp.x.add(TOWN_X1)))
     .and(abs(xz.y.sub(tzc)).lessThan(TOWN_HALF));
-  return select(hero.not().and(h.lessThan(dens)).and(inside).and(clear).or(town), float(1), float(0));
-}, { xz: 'vec2', seed: 'int', dens: 'float', vz: 'float', vw: 'float', von: 'float', vd: 'float', vf: 'float', rx: 'float', ron: 'float', rp: 'vec2', return: 'float' });
-export function yardAt(u, xz) { return yardFn({ xz: vec2(xz), seed: int(u.seed), dens: u.farmDensity, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, vd: u.valleyDepth, vf: u.valleyFloor, rx: u.roadX, ron: u.road, rp: vec2(u.railX, u.rail) }); }
+  const farm = hero.not().and(h.lessThan(dens)).and(inside).and(clear);
+  // vec3(1 inside a lot, then the farm lot's own coordinates: meters in from its outer corner; -999 in a town)
+  return vec3(select(farm.or(town), float(1), float(0)), select(farm, ix, float(-999)), select(farm, iz, float(-999)));
+}, { xz: 'vec2', seed: 'int', dens: 'float', vz: 'float', vw: 'float', von: 'float', vd: 'float', vf: 'float', rx: 'float', ron: 'float', rp: 'vec2', return: 'vec3' });
+export function yardLocal(u, xz) { return yardFn({ xz: vec2(xz), seed: int(u.seed), dens: u.farmDensity, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, vd: u.valleyDepth, vf: u.valleyFloor, rx: u.roadX, ron: u.road, rp: vec2(u.railX, u.rail) }); }
+export function yardAt(u, xz) { return yardLocal(u, xz).x; }
+// What covers a farm lot where nothing is built, from its coordinates (yardLocal .yz; the layout is farmyards.js):
+// vec2(gravel, mown lawn), each 0..1 with ragged edges; the rest is rank, unmown grass. Gravel is the working yard
+// in front of the machine shed, the bins and the quonset, with the lane in from the lot's open side; the lawn is
+// round the house. From above the lot was one mown green plane with a crisp rim (a game board).
+export const yardSurface = Fn(([ab]) => {
+  const box = (c, h, r) => { const d = abs(ab.sub(vec2(c[0], c[1]))).sub(vec2(h[0], h[1])); return length(max(d, 0)).add(min(max(d.x, d.y), 0)).sub(r); };
+  const n = gnoiseNode(int(7301), ab.div(6)).mul(2.5).add(gnoiseNode(int(7303), ab.div(1.8)).mul(0.8));
+  const g = min(min(box([102, 128], [54, 26], 8), box([110, 80], [26, 14], 6)), box([120, 90], [50, 3.5], 1)).add(n);
+  const l = box([62, 62], [22, 22], 10).add(n.mul(1.5));
+  return vec2(smoothstep(0.8, -0.8, g), smoothstep(1.5, -1.5, l).mul(smoothstep(-0.8, 0.8, g)));
+});
 
 // Sprayer wheel tracks (landcover research lane 1: tram lines follow the sprayer's wheels; booms 80-120 ft, UNVERIFIED;
 // a grower example with 10 ft wheel spacing, SNIPPET), laid out as a controlled-traffic field is driven (machinery

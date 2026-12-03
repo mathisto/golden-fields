@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import {
   uniform, positionLocal, positionWorld, cameraPosition, vec2, vec3, float, int, mix, clamp, dot, varying,
-  normalize, sin, exp, max, abs, pow, smoothstep, floor, length, hash, color, Fn,
+  normalize, sin, exp, max, abs, pow, smoothstep, floor, length, hash, color, Fn, select,
 } from 'three/tsl';
 import { unitHeightNode } from './noise-gpu.js';
 import { palette } from './palette.js';
@@ -44,7 +44,7 @@ import { createWaterfowl } from './waterfowl.js';
 import { createFarTrees } from './fartrees.js';
 import { celestialFrame } from './stars.js';
 import { stormsFollow } from './storms.js';
-import { valleyCoverAt, yardAt, fieldMemoFrame } from './landcover.js';
+import { valleyCoverAt, yardLocal, yardSurface, fieldMemoFrame } from './landcover.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { shade } from './light.js';
 import { poolUniforms, poolLight, headLight, addLamps } from './nightpool.js';
@@ -161,8 +161,10 @@ export function createWorld(params, renderer) {
   const vWall = varying(vCover.y);
   const nativeG = color(palette.nativeGrass);
   // farmyards and rail towns: mown grass, not bare field (landcover yardAt, per vertex: lot edges are 10 m coarse)
-  const vYard = varying(yardAt(u, pxz));
+  const yl = yardLocal(u, pxz);
+  const vYard = varying(yl.x), vYardAB = varying(yl.yz); // (lot coordinates are linear in x and z: per vertex is exact)
   const lawn = color(0x56682f);
+  const gravelC = mix(color(palette.gravel), vec3(0.5), 0.35).mul(0.85); // (the road shoulder color read pink as a whole yard)
   const forestFloor = color(0x2c3519);
   mat.colorNode = Fn(() => {
     const N = normalize(vN);
@@ -184,7 +186,11 @@ export function createWorld(params, renderer) {
     // the floor under the aspens: dark litter with brighter grass and sun flecks, faded out with distance
     const fl = gnoiseNode(int(u.seed).add(721), xz.div(3.7)).mul(0.6).add(gnoiseNode(int(u.seed).add(723), xz.div(0.9)).mul(0.4));
     const floorC = forestFloor.mul(mix(float(1), mix(0.7, 1.5, fl.mul(0.5).add(0.5)), float(1).sub(smoothstep(30, 200, dist))));
-    const alb = mix(mix(mix(base, nativeG, vWall), lawn.mul(mix(0.85, 1.1, fl.mul(0.5).add(0.5))), vYard), floorC, vWoods);
+    // a farm lot: gravel yard, mown lawn round the house, rank grass elsewhere (landcover yardSurface); towns stay lawn
+    const ys = select(vYardAB.x.greaterThan(-500), yardSurface(vYardAB), vec2(0, 1));
+    const fl1 = fl.mul(0.5).add(0.5);
+    const lotC = mix(mix(mix(lawn, nativeG, 0.55).mul(mix(0.8, 1.15, fl1)), lawn.mul(mix(0.85, 1.1, fl1)), ys.y), gravelC.mul(mix(0.8, 1.05, fl1)), ys.x);
+    const alb = mix(mix(mix(base, nativeG, vWall), lotC, vYard), floorC, vWoods);
     // the night's lamps: pools under yard and street lights, headlights on the ground near the road (nightpool.js)
     return addLamps(shade(u, alb, N, positionWorld), poolLight(u, positionWorld, N).add(headLight(u, positionWorld)), alb);
   })();

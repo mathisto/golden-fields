@@ -18,7 +18,7 @@ import {
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
-import { fieldAt, fieldAtCpu, yardAt, gridDist, yardOfCpu, Q, YARD, cutHay } from './landcover.js';
+import { fieldAt, fieldAtCpu, yardLocal, yardSurface, gridDist, yardOfCpu, Q, YARD, cutHay } from './landcover.js';
 import { swaleSW, swaleCpu } from './swale.js';
 import { roadClear } from './road.js';
 import { sloughSD } from './slough.js';
@@ -55,11 +55,13 @@ export function createForage(u, groundH) {
     const out = vec3(0, -10000, 0).toVar();
     If(pre, () => {
       const f = fieldAt(u, xz);
-      const inYard = yardAt(u, xz).greaterThan(0.5);
+      const yl = yardLocal(u, xz);
+      const inYard = yl.x.greaterThan(0.5);
+      const onGravel = yl.y.greaterThan(-500).and(yardSurface(yl.yz).x.greaterThan(0.5)); // no blades on the yard's gravel
       const clear = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(inYard.not())
         .and(gridDist(xz).greaterThan(10.5)).and(sloughSD(u, xz).greaterThan(0)) /* not out over a slough's water and reeds */;
       // farmyards: a mown lawn (kind 5), short blades from the ground (the lawn was flat green paint)
-      const lawn = inYard.and(roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)));
+      const lawn = inYard.and(onGravel.not()).and(roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)));
       // a grassed swale through a crop field (swale.js): tall rank grass with seed heads (kind 1), rising out of the
       // shell's strip like a pasture's ungrazed tufts
       const swv = swaleSW(u, xz);
