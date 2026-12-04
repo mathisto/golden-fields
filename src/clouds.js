@@ -356,7 +356,9 @@ export function createClouds(u) {
       const bot = smoothstep(e.yBot.add(900), e.yBot.add(150), h);
       dF = mix(na.sub(0.45).mul(500).add(n2.sub(0.45).mul(150)), n3.sub(0.45).mul(110), bot);
       // within ~3 km of the anvil's sides the fibers reach 3x as far (its side seen from below was a smooth ruled arc)
-      dF = dF.mul(float(1).add(smoothstep(-3000, 0, abs(e.c).sub(e.hw)).mul(smoothstep(0.1, 0.4, e.s)).mul(2)));
+      const wE = smoothstep(-3000, 0, abs(e.c).sub(e.hw)).mul(smoothstep(0.1, 0.4, e.s));
+      // and the edge runs out in streaks ~12x longer along the wind than across (cirrus fibers, not scallops)
+      dF = dF.mul(float(1).add(wE.mul(2))).add(nt(vec3(e.w.mul(0.08), h.mul(0.6), e.c), 2500).sub(0.45).mul(1400).mul(wE));
       // mammatus: pouches hanging 0.9 of their radius below a mature anvil's underside, from the tower to mid-anvil,
       // in 70% of 3 km cells (hashed place and size, never reaching into the next cell; on the detailed surface only)
       const P = 3000, cell = vec2(floor(e.w.div(P)), floor(e.c.div(P)));
