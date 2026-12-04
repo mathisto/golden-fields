@@ -10,7 +10,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec3, sin, cos, normalize, positionLocal, normalLocal, instanceIndex, varying, attributeArray, storage,
   Fn, positionWorld, cameraPosition, dot, max, pow, reflect, mix, smoothstep, select, int, vec2, positionGeometry, step,
-  abs, floor, hash, uint, dFdx, dFdy, clamp, min,
+  abs, floor, hash, uint, dFdx, dFdy, clamp, min, sign, array,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { poolUniforms, poolLight, headLight, addLamps } from './nightpool.js';
@@ -18,6 +18,14 @@ import { yardOfCpu, Q, YARD, townCpu, TOWN_SPACING, TOWN_HALF, TOWN_X1 } from '.
 import { valleyClearCpu } from './valley.js';
 import { groundYcpu } from './road.js';
 import { gnoiseNode } from './noise-gpu.js';
+
+// a 3 x 5 block font for the elevators' name bands (rows top to bottom, 3 bits each, left bit first); 0 is a space
+const GLYPHS = [
+  0b010101111101101, 0b110101110101110, 0b011100100100011, 0b110101101101110, 0b111100110100111, 0b011100101101011,
+  0b101101111101101, 0b111010010010111, 0b101110100110101, 0b100100100100111, 0b101111111101101, 0b111101101101111,
+  0b110101110100100, 0b110101110101101, 0b011100010001110, 0b111010010010010, 0b101101101101111, 0b101101111111101,
+  0b101101010010010, 0, 0, 0b111100110100100,
+];
 import { hash2 } from './noise.js';
 
 const U32 = 4294967296;
@@ -58,6 +66,7 @@ export function createFarmyards(u) {
     const R2 = storage(a2.value, 'vec4', cap).toReadOnly();
     const r0 = R0.element(instanceIndex), r1 = R1.element(instanceIndex), r2 = R2.element(instanceIndex);
     const mat = new THREE.MeshBasicNodeMaterial();
+    const GLYPH_ARR = array(GLYPHS.map((g) => uint(g)));
     const yaw = r0.w, c = cos(yaw), s = sin(yaw);
     const rot = (v) => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
     let lp = positionLocal.mul(r1.xyz);
@@ -154,7 +163,46 @@ export function createFarmyards(u) {
       const nameBand = step(vS.y.sub(5.5), up).mul(step(up, vS.y.sub(3.2))).mul(step(0.5, abs(N0.x))).mul(step(15, vS.y));
       // and a grimy foot (grain dust, splash off the gravel), darkest at the ground, ~3 m up
       col = mix(col, col.mul(weather).mul(mix(0.7, 1, smoothstep(0, 3, up))), elev);
-      col = mix(col, shade(u, vec3(0.86, 0.85, 0.8), N, p), nameBand.mul(elev).mul(0.85));
+      // old paint, in world space so no two walls match: chalky fade in big patches, dark run-off streaks hanging from
+      // the eave, and peeled patches down to gray boards (more toward the foot); the fine ones fade before they alias.
+      // The walls were one even color up close
+      const wa = p.x.add(p.z);
+      const fade = gnoiseNode(int(7151), vec2(wa.div(4), p.y.div(6))).mul(0.5).add(0.5);
+      const lum = dot(col, vec3(0.3, 0.55, 0.15));
+      col = mix(col, mix(vec3(lum), col, 0.6).mul(1.12).add(0.02), fade.mul(0.45).mul(elev));
+      const fwW = abs(dFdx(wa)).add(abs(dFdy(wa)));
+      const run = gnoiseNode(int(7153), vec2(wa.mul(1.4), up.mul(0.06))).mul(0.5).add(0.5);
+      const runoff = smoothstep(0.45, 0.85, run).mul(smoothstep(vS.y.sub(9), vS.y.sub(0.5), up)).mul(float(1).sub(smoothstep(0.3, 1, fwW)));
+      col = col.mul(float(1).sub(runoff.mul(0.3).mul(elev)));
+      const pn = gnoiseNode(int(7155), vec2(wa.div(2.6), p.y.div(2))).mul(0.7).add(gnoiseNode(int(7157), vec2(wa.div(0.5), p.y.div(0.35))).mul(0.3));
+      const peel = smoothstep(0.5, 0.56, pn.add(smoothstep(vS.y.mul(0.6), 0, up).mul(0.25))).mul(float(1).sub(smoothstep(0.15, 0.5, fwW)));
+      col = mix(col, shade(u, vec3(0.42, 0.4, 0.36), N, p).mul(weather), peel.mul(elev).mul(float(1).sub(nameBand)));
+      // trim: corner boards (~35 cm) at the vertical edges, white on the dark paints, darker on the pale ones
+      const NLe = normalize(vNL);
+      const halfA = select(abs(NLe.x).greaterThan(abs(NLe.z)), vS.z, vS.x).mul(0.5);
+      const fwA2 = abs(dFdx(along)).add(abs(dFdy(along))).max(1e-3);
+      const corner = clamp(abs(along).sub(halfA.sub(0.35)).div(fwA2).add(0.5), 0, 1).mul(float(1).sub(smoothstep(0.1, 0.35, fwA2)));
+      const trimC = select(dot(vCol, vec3(0.33)).lessThan(0.5), vec3(0.8, 0.79, 0.75), vCol.mul(0.62));
+      col = mix(col, shade(u, trimC, N, p).mul(weather), corner.mul(elev));
+      // the name band carries the company's and the town's name: block capitals from a 3 x 5 font (GLYPHS, with a few
+      // spaces), a hash per letter; drawn as letters while one spans a few pixels, then as their average
+      const lx = along.mul(sign(NLe.x).negate()).add(halfA).div(1.5) /* left to right as seen from outside */, cell = floor(lx), gxL = lx.fract().sub(0.15).div(0.7);
+      const gyL = up.sub(vS.y.sub(5.1)).div(1.5);
+      const inGlyph = step(0, gxL).mul(step(gxL, 0.999)).mul(step(0, gyL)).mul(step(gyL, 0.999)).mul(step(1, cell)).mul(step(cell, floor(halfA.div(0.75)).sub(2))); // whole letters, a cell's margin each end
+      const glyphSeed = int(vCol.x.mul(997).add(vCol.y.mul(631))).add(int(sign(N0.x)).mul(53));
+      const gi = int(hash(uint(int(cell).add(glyphSeed).add(20000))).mul(GLYPHS.length).min(GLYPHS.length - 1));
+      const bi = int(4).sub(int(floor(gyL.mul(5)))).mul(3).add(int(floor(gxL.mul(3)))).clamp(0, 14);
+      const bitOn = float(GLYPH_ARR.element(gi).shiftRight(uint(int(14).sub(bi))).bitAnd(uint(1)));
+      const fwL = abs(dFdx(lx)).add(abs(dFdy(lx)));
+      const ink = mix(bitOn, float(0.35), smoothstep(0.08, 0.25, fwL)).mul(inGlyph);
+      const bandC = mix(shade(u, vec3(0.86, 0.85, 0.8), N, p), shade(u, vec3(0.12, 0.11, 0.1), N, p), ink);
+      col = mix(col, bandC, nameBand.mul(elev).mul(0.85));
+      // the cupola's window (one per face) and the driveway's doors at both ends (trucks drive through along z)
+      const cupola = step(vS.y, 6).mul(step(max(vS.x, vS.z), 6));
+      const cWin = step(abs(along), 0.6).mul(step(abs(up.sub(2.6)), 0.7)).mul(cupola);
+      const drive = step(vS.y, 6).mul(step(6, max(vS.x, vS.z))).mul(step(0.5, abs(N0.z)));
+      const dDoor2 = step(abs(along), 1.8).mul(step(up, 4.2)).mul(drive);
+      col = mix(col, vec3(0.04, 0.04, 0.045), max(cWin, dDoor2).mul(elev));
       // the cues that make a building read from the road at 300 m: the eave's shadow along the top of every wall (houses
       // and sheds), and on a machine shed (metal 0.3) a big sliding door on each long wall, its edges in shadow, with a
       // grimy splash band along the foot. The shed was a featureless box, both walls the same flat value
@@ -288,9 +336,9 @@ export function createFarmyards(u) {
           const eave = 20.5 + 2.5 * rnd(30 + e);
           put('box', ex, ez, 0, 9, eave, 9, col, -2, 0, 0, p);
           put('roof', ex, ez, Math.PI / 2, 9.4, 3.4, 9.4, roofC, 0, 0, eave, p);
-          put('box', ex, ez, 0, 4, 5, 5, col, 0, 0, eave + 1.6, p); // cupola
+          put('box', ex, ez, 0, 4, 5, 5, col, -2, 0, eave + 1.6, p); // cupola
           put('roof', ex, ez, Math.PI / 2, 5.4, 1.6, 4.4, roofC, 0, 0, eave + 6.6, p);
-          put('box', ex + 4.5 + 2.5, ez, 0, 5, 5, 8, col, 0, 0, 0, p); // driveway
+          put('box', ex + 4.5 + 2.5, ez, 0, 5, 5, 8, col, -2, 0, 0, p); // driveway
           put('roof', ex + 4.5 + 2.5, ez, 0, 5.4, 1.8, 8.4, roofC, 0, 0, 5, p);
           if (rnd(40 + e) < 0.6) { // a crib annex along the track
             put('box', ex, ez + 4.5 + 6, 0, 8, 9, 12, col.map((c) => c * 0.95), -2, 0, 0, p);
