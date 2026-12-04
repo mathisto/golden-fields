@@ -15,7 +15,7 @@ import { poolUniforms, poolLight, headLight, addLamps } from '../nightpool.js';
 import { windAt } from '../wind.js';
 import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
-import { grassStraw, STRAW_AXIS, fieldAt, yardAt, yardLocal, YARD, LANE, gridRoad, WINDROW, trackDist, hayTracks, valleyWallAt, valleyWoods } from '../landcover.js';
+import { grassStraw, STRAW_AXIS, fieldRect, fieldAt, yardAt, yardLocal, YARD, LANE, gridRoad, WINDROW, trackDist, hayTracks, valleyWallAt, valleyWoods } from '../landcover.js';
 // pressed stubble in wheel tracks (machinery 04): half the crushed strip's width (m) and how much darker it reads,
 // 0.3 sqrt(ground pressure / 300 kPa): windrower ~150 kPa on 0.6 m tires, tractor ~130 on 0.48 m (AUTO rule)
 const HAY_TRACK = { windrower: { hw: 0.3, dark: 0.21 }, baler: { hw: 0.25, dark: 0.2 } };
@@ -23,6 +23,7 @@ const HAY_TRACK = { windrower: { hw: 0.3, dark: 0.21 }, baler: { hw: 0.25, dark:
 import { cutHay, cutHayDist } from '../landcover.js'; // (moved there: forage.js uses it too, and importing it from here made every
 // canopy edit rebuild the forage grass as well)
 import { gnoiseNode } from '../noise-gpu.js';
+import { cutDelta, isRipe, COMBINE } from '../harvest.js';
 import { sloughSD, sloughCellSD, DRY } from '../slough.js';
 import { swaleSW } from '../swale.js';
 
@@ -55,8 +56,10 @@ export function shellHeight(u, xz, fv, rad) {
   const edgeW = rad.mul(0.07).add(1.5);
   // standing hay ramps down to the stubble inside its own edge, where its blades stand over the slope
   const standH = mix(float(0.08), float(0.55), smoothstep(float(0), edgeW, cutHayDist(u, xz, fv.ns)));
+  // ripe winter wheat (harvest.js): heads bowed a little lower, and the stubble where the combine has been
+  const ripeH = select(cutDelta(u, xz, fieldRect(u, xz), fv).greaterThan(0), float(COMBINE.stubble), float(0.8));
   const cropH = select(fv.crop.lessThan(0.5), canopyH,
-    select(fv.crop.lessThan(2.5), float(0.85), select(fv.crop.lessThan(3.5), float(0.35),
+    select(fv.crop.lessThan(2.5), select(isRipe(fv), ripeH, float(0.85)), select(fv.crop.lessThan(3.5), float(0.35),
       select(fv.crop.lessThan(4.5), float(0.55), select(fv.crop.lessThan(5.5), float(0.6),
         // forage: grazed pasture 0.3 m, standing hay 0.55 m, cut fields a stubble of 0.08 m
         select(fvHay.lessThan(0.5), float(0.3), select(fvHay.lessThan(1.5), standH, float(0.08))))))));
@@ -147,6 +150,7 @@ export function createCanopy(u, groundH) {
 
   const gold = color(palette.canolaGold);
   const cWheat = color(palette.cropWheat), cDurum = color(palette.cropDurum), cLentils = color(palette.cropLentils);
+  const cRipeC = color(palette.cropWheatRipe), cStubbleC = color(palette.cropStubble);
   const cPeas = color(palette.cropPeas), cFlax = color(palette.cropFlax), cPasture = color(palette.cropPasture);
   const cWeed = color(palette.ditchGreen);
   const cNative = color(palette.nativeGrass), cWoods = color(palette.aspenLeaf);
@@ -294,7 +298,16 @@ export function createCanopy(u, groundH) {
       // olive plane to the horizon
       const ripe = smoothstep(-1, 1, vKnoll.mul(0.45).add(patchN.mul(0.8)));
       cropC = mix(cropC, mix(cropC.mul(vec3(0.88, 1.02, 0.84)), mix(cropC, vec3(0.66, 0.64, 0.38), 0.35), ripe), cereal);
-      const headC = mix(cropC, vec3(0.6, 0.64, 0.4), cereal.mul(0.35));
+      // ripe winter wheat, and its stubble behind the combine (harvest.js): straw-pale, the residue each pass spread
+      // across its 12 m a little paler at the middle, the pairs of tire tracks pressed darker (band-limited, as the
+      // tramlines)
+      const ripeF = isRipe(f), cutF = ripeF.and(cutDelta(u, p.xz, fieldRect(u, p.xz), f).greaterThan(0));
+      const acrossW = select(f.ns.greaterThan(0.5), p.x, p.z).div(COMBINE.W), fwH = select(f.ns.greaterThan(0.5), fwX, fwZ);
+      const dH = abs(fract(acrossW).sub(0.5)).mul(COMBINE.W); // m from the pass's middle
+      const chaff = mix(smoothstep(float(4).add(fwH), float(1).sub(fwH).max(0), dH).mul(0.08), float(0.03), clamp(fwH.div(3), 0, 1));
+      const tire = mix(smoothstep(float(0.45).add(fwH), float(0.45).sub(fwH).max(0), abs(dH.sub(1.5))), float(0.9 / COMBINE.W), clamp(fwH.div(1.5), 0, 1)).mul(0.18);
+      cropC = select(ripeF, select(cutF, cStubbleC.mul(float(1).add(chaff).sub(tire)).mul(mix(0.94, 1.06, ripe)), cRipeC.mul(mix(0.92, 1.05, ripe))), cropC);
+      const headC = mix(cropC, select(ripeF, vec3(0.72, 0.6, 0.34), vec3(0.6, 0.64, 0.4)), cereal.mul(select(cutF, float(0), float(0.35)))); // (no heads on stubble)
       const sheenC = mix(cropC, headC, pow(grazing, 2).mul(0.6));
       // under the near stems (cereal.js, out to 20-30 m) the shell is the shaded lower canopy, not the sunlit heads' sheen:
       // it showed between the stems as pale sand, and the stems ended against a paler band
@@ -311,7 +324,7 @@ export function createCanopy(u, groundH) {
       const ld = length(vec2(lj.x.mul(lca).add(lj.y.mul(lsa)), lj.y.mul(lca).sub(lj.x.mul(lsa))).div(vec2(0.42, 0.17))).sub(1);
       const lpx = fpx.div(0.03 * 0.18);
       const leaflet = smoothstep(lpx, lpx.negate(), ld).mul(smoothstep(0.3, 0.18, fpx.div(0.03))).mul(pick(3)); // (peas are semi-leafless)
-      const under = cereal.mul(smoothstep(32, 12, dist)).mul(0.4)
+      const under = cereal.mul(select(cutF, float(0), float(1))).mul(smoothstep(32, 12, dist)).mul(0.4)
         // (past the tufts, a share of that shade fades out to 150 m: the field's mean stepped ~18 levels paler at 26 m)
         .add(pulse.mul(mix(smoothstep(150, 26, dist).mul(0.16), leafy.mul(0.25).add(0.42).mul(float(1).sub(leaflet.mul(0.6))), smoothstep(30, 12, dist))));
       const patchC = mix(sheenC.mul(float(1).add(patchN.mul(0.08))).mul(mot), grassTone(sheenC, hot, straw), grassy);

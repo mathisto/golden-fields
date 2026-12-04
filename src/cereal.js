@@ -13,7 +13,8 @@ import { createCompactor } from './compact.js';
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
-import { fieldAt, yardAt, gridDist } from './landcover.js';
+import { fieldAt, fieldRect, yardAt, gridDist } from './landcover.js';
+import { cutDelta, isRipe } from './harvest.js';
 import { roadClear } from './road.js';
 import { sloughSD } from './slough.js';
 import { groundYcpu } from './road.js';
@@ -64,7 +65,9 @@ export function createCereal(u, groundH) {
     const out = vec3(0, -10000, 0).toVar();
     If(pre, () => {
       const f = fieldAt(u, xz);
-      const kindOk = step(0.5, f.crop).mul(step(f.crop, 2.5)).add(step(4.5, f.crop).mul(step(f.crop, 5.5))); // cereals, flax
+      const ripe = isRipe(f); // (none on stubble the combine has left: harvest.js)
+      const kindOk = step(0.5, f.crop).mul(step(f.crop, 2.5)).add(step(4.5, f.crop).mul(step(f.crop, 5.5))) // cereals, flax
+        .mul(select(ripe.and(cutDelta(u, xz, fieldRect(u, xz), f).greaterThan(0)), float(0), float(1)));
       const isFlax = step(4.5, f.crop);
       const clear = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(yardAt(u, xz).lessThan(0.5))
         .and(gridDist(xz).greaterThan(10.5)).and(sloughSD(u, xz).greaterThan(0)) /* not out over a slough's water and reeds */; // (stems inside a bluff stand under its shell: no test needed)
@@ -105,7 +108,7 @@ export function createCereal(u, groundH) {
         const flaxHead = select(flower.greaterThan(0.5), select(row.greaterThan(2.5), float(0.012), float(0.0032)), float(0.004));
         const wid = max(mix(float(0.0032), mix(cerealHead, flaxHead, isFlax), head).mul(widen), pxW);
         out.assign(p.add(perp.mul(sideW.mul(wid))));
-        vFlaxP.assign(isFlax); vCropP.assign(f.crop); vFlowerP.assign(flower); vTP.assign(t);
+        vFlaxP.assign(isFlax); vCropP.assign(select(ripe, float(-1), f.crop)); vFlowerP.assign(flower); vTP.assign(t);
         // the field's own tint, as the shell (plant/canopy.js) draws it
         vTintP.assign(mix(0.88, 1.12, f.id).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3)))));
         vNP.assign(normalize(cross(perp, tangent).add(perp.mul(sideW).mul(0.5))));
@@ -118,10 +121,11 @@ export function createCereal(u, groundH) {
   const vHead = varying(head), vFlax = vFlaxP, vCrop = vCropP, vT = vTP, vFlower = vFlowerP, vSide = varying(sideW);
   const vN = vNP;
   const cWheat = color(palette.cropWheat), cDurum = color(palette.cropDurum), cFlax = color(palette.cropFlax), cBloom = color(palette.flaxBloom);
+  const cRipe = color(palette.cropWheatRipe);
   mat.colorNode = Fn(() => {
     // each crop's own green and its field's tint, the shell's (all three took wheat's: a durum field's stems stood as a
     // brighter yellow-green band ending in a line at ~25 m against its paler blue-green shell)
-    const stemC = select(vFlax.greaterThan(0.5), cFlax, select(vCrop.greaterThan(1.5), cDurum, cWheat)).mul(vTintP);
+    const stemC = select(vFlax.greaterThan(0.5), cFlax, select(vCrop.greaterThan(1.5), cDurum, select(vCrop.lessThan(0), cRipe, cWheat))).mul(vTintP); // (crop -1: ripe winter wheat)
     const N0 = normalize(vN);
     const Nn = select(dot(N0, cameraPosition.sub(positionWorld)).lessThan(0), N0.negate(), N0);
     // heads: pale green-gold in wheat, bluer in durum, gray-green bolls in flax

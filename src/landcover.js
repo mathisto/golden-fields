@@ -41,7 +41,7 @@ export function fieldAtCpu(p, x, z) {
   const cv = valleyCoverCpu(p, x, z);
   if (cv >= 0) crop = cv;
   if (p.rail > 0.5 && Math.abs(x - p.railX) < RAIL_ROW) crop = NATIVE; // the rail right-of-way: grass
-  return { crop, edge, id: hash2(seed + 13, qi * 5 + sub, qj), hay: crop === PASTURE ? hs.state : 0, ns: hs.ns, sub };
+  return { crop, edge, id: hash2(seed + 13, qi * 5 + sub, qj), hay: crop === PASTURE ? hs.state : crop === WHEAT && hs.v < RIPE_SHARE ? 1 : 0, ns: hs.ns, sub };
 }
 
 // Valley walls are not cropped (lane 2: fields stop at ~8.5 deg, UNVERIFIED; slopes kept "from the plough by slope or
@@ -70,10 +70,14 @@ export function valleyCoverCpu(p, x, z) {
 // CPU (bales) and the GPU (shell, windrows) agree exactly. Shares are UNVERIFIED (lane 2 gives only the timing).
 export const PASTURE = 6;
 export const HAY = { pasture: 0, standing: 1, windrows: 2, baled: 3 };
+// wheat's hay slot (free: every hay reader is gated to pasture) says ripe: winter wheat, sown the fall before, ripens
+// in late July in southern Saskatchewan while the spring wheat is still green, and the combines start on it (Matt,
+// 2026-12-04). The share is AUTO, generous so harvest is in view; winter wheat is ~5% of the province's wheat
+export const WHEAT = 1, RIPE_SHARE = 0.3;
 export const WINDROW = 9; // m between windrows: one swather pass (lane 3 sizes, UNVERIFIED)
 function hay(h) {
   const v = (h >>> 1) / 2147483648;
-  return { state: v < 0.35 ? 0 : v < 0.5 ? 1 : v < 0.75 ? 2 : 3, ns: h & 1 };
+  return { state: v < 0.35 ? 0 : v < 0.5 ? 1 : v < 0.75 ? 2 : 3, ns: h & 1, v };
 }
 
 // Rail towns (docs/research/rail/SYNTHESIS.md, item 7): a town every TOWN_SPACING m along the line (12-16 km, the
@@ -184,7 +188,8 @@ function makeFieldFn(withCover) {
     cropV = select(onWall, select(woods, float(WOODS), float(NATIVE)), select(v.lake.greaterThan(0.03).and(v.P.lessThanEqual(0.04)), float(NATIVE), crop)); // (and no crop on the lake floor, not the plain past the rim: plants poked through the water)
   }
   cropV = select(rp.y.greaterThan(0.5).and(abs(xz.x.sub(rp.x)).lessThan(RAIL_ROW)), float(NATIVE), cropV); // rail right-of-way
-  const w = select(cropV.equal(float(PASTURE)), st, float(0)).add(float(hh.bitAnd(uint(1))).mul(4));
+  const ripe = select(cropV.equal(float(WHEAT)).and(hv.lessThan(RIPE_SHARE)), float(1), float(0)); // ripe winter wheat (HAY note)
+  const w = select(cropV.equal(float(PASTURE)), st, ripe).add(float(hh.bitAnd(uint(1))).mul(4));
   return vec4(cropV, edge, id, w);
   }, { xz: 'vec2', seed: 'int', mixAmt: 'float', vp: 'vec4', vOn: 'float', roadCx: 'float', roadOn: 'float', rp: 'vec2', return: 'vec4' });
 }

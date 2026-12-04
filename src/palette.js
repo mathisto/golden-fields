@@ -11,6 +11,8 @@ export const palette = {
   // prior-art 02); the hues are still the guesses
   cropWheat: 0x56692b, // spring wheat, barley, oats: green, heading
   cropDurum: 0x5c6a3b, // durum: a bluer, paler green
+  cropWheatRipe: 0x9a8046, // winter wheat at harvest ripeness: golden straw, heads bowed (Y ~0.24, ESTIMATE)
+  cropStubble: 0xa69c76, // combined cereal: pale straw stubble ~20 cm, chaff spread over it (ESTIMATE)
   cropLentils: 0x797d3b, // low, pale yellow-green
   cropPeas: 0x487426, // bright green, flowering
   cropFlax: 0x586b42, // gray-green (blue flowers close by midday)

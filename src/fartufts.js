@@ -14,7 +14,8 @@ import {
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
-import { fieldAt, fieldAtCpu, gridDist, yardAt, cutHay, grassStraw, STRAW_AXIS } from './landcover.js';
+import { fieldAt, fieldAtCpu, fieldRect, gridDist, yardAt, cutHay, grassStraw, STRAW_AXIS } from './landcover.js';
+import { cutDelta, isRipe } from './harvest.js';
 import { roadClear } from './road.js';
 import { sloughSD } from './slough.js';
 import { bluffSD } from './bluff.js';
@@ -44,7 +45,7 @@ export function createFarTufts(u, groundH) {
     const cz = int(floor(u.camPos.z.add(ahead.y).div(cell))).sub(N / 2).add(int(local.div(uint(N))));
     return { ring, pickR, cell, cx, cz, zr };
   };
-  const cWheat = color(palette.cropWheat), cDurum = color(palette.cropDurum), cFlax = color(palette.cropFlax);
+  const cWheat = color(palette.cropWheat), cDurum = color(palette.cropDurum), cFlax = color(palette.cropFlax), cRipe = color(palette.cropWheatRipe);
   const cFlaxBloom = color(palette.flaxBloom).mul(vec3(0.82, 0.92, 1.25)); // (as canopy.js: massed, more saturated)
   const cLentils = color(palette.cropLentils), cPeas = color(palette.cropPeas);
   const cPasture = color(palette.cropPasture), cHay = color(palette.hayStanding), cNative = color(palette.nativeGrass);
@@ -66,7 +67,8 @@ export function createFarTufts(u, groundH) {
       // wheat and durum too: their heads over the leaves past the stems' band (cereal.js, to 20-30 m), which ended
       // against a smooth shell
       const flax = f.crop.greaterThan(4.5).and(f.crop.lessThan(5.5));
-      const cereal = f.crop.greaterThan(0.5).and(f.crop.lessThan(2.5)).or(flax);
+      const ripe = isRipe(f), stubble = ripe.and(cutDelta(u, xz, fieldRect(u, xz), f).greaterThan(0)); // (harvest.js)
+      const cereal = f.crop.greaterThan(0.5).and(f.crop.lessThan(2.5)).and(stubble.not()).or(flax);
       // lentils and peas: their leaf tufts (legumes.js) end at 26 m, and past them the field was a smooth sheet
       const legume = f.crop.greaterThan(2.5).and(f.crop.lessThan(4.5)), pea = f.crop.greaterThan(3.5);
       const grass = f.crop.greaterThan(5.5).and(f.crop.lessThan(7.5)).and(native.or(hay.lessThan(1.5)))
@@ -78,7 +80,7 @@ export function createFarTufts(u, groundH) {
         const over = select(legume, mix(0.03, select(pea, float(0.12), float(0.08)), hk(8)), select(flax, mix(0.06, 0.15, hk(8)), select(cereal, mix(0.08, 0.22, hk(8)), select(isHay, mix(0.1, 0.3, hk(8)), select(native, mix(0.15, 0.4, hk(8)), mix(0.1, 0.32, hk(8)))))))
           .mul(float(1).sub(smoothstep(240, 300, dist.div(zr))));
         // the shell's color here: the field's kind and tint, and its dead-leaf share (footprint from the distance)
-        const kindC = select(legume, select(pea, cPeas, cLentils).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3)))), select(cereal, select(flax, cFlax, select(f.crop.lessThan(1.5), cWheat, cDurum)).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3)))),
+        const kindC = select(legume, select(pea, cPeas, cLentils).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3)))), select(cereal, select(flax, cFlax, select(f.crop.lessThan(1.5), select(ripe, cRipe, cWheat), cDurum)).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3)))),
           select(native, cNative, select(isHay, cHay, cPasture)))); // (a cereal takes the shell's own two-part field tint)
         const knoll = g.sub(groundH(xz.add(vec2(70, 0))).add(groundH(xz.sub(vec2(70, 0)))).add(groundH(xz.add(vec2(0, 70)))).add(groundH(xz.sub(vec2(0, 70)))).mul(0.25));
         const straw = grassStraw(u, xz, dist.mul(dist).mul(3.06e-4).div(max(u.camPos.y.sub(g), 1)), {}, knoll).mul(select(cereal.or(legume), float(0), float(1)));
