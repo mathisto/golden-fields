@@ -109,8 +109,9 @@ function binGeometry() {
 }
 
 function augerGeometry() {
-  // a grain auger's tube: unit length along +x from 0 to 1, unit radius (kit() tilts it up by its angle)
-  const g = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true);
+  // a tube: unit length along +x from 0 to 1, unit radius, capped (kit() tilts it up by its angle): an auger, a
+  // spout, a tire
+  const g = new THREE.CylinderGeometry(1, 1, 1, 12, 1);
   g.rotateZ(-Math.PI / 2); g.translate(0.5, 0, 0);
   return g;
 }
@@ -167,7 +168,7 @@ export function createFarmyards(u, groundH) {
     lp = vec3(lp.x, lp.y.mul(taper), lp.z.mul(mix(float(1), taper, lumpsW)));
     const wp = r0.xyz.add(rot(lp));
     mat.positionNode = wp;
-    const vN = varying(normalize(rot(isAuger ? vec3(normalLocal.y.mul(sa).negate(), normalLocal.y.mul(ca), normalLocal.z) : normalLocal.div(isBin ? select(binRoof.greaterThan(0), vec3(r1.x, r1.x, r1.z), r1.xyz) : r1.xyz))));
+    const vN = varying(normalize(rot(isAuger ? vec3(normalLocal.x.mul(ca).sub(normalLocal.y.mul(sa)), normalLocal.x.mul(sa).add(normalLocal.y.mul(ca)), normalLocal.z) : normalLocal.div(isBin ? select(binRoof.greaterThan(0), vec3(r1.x, r1.x, r1.z), r1.xyz) : r1.xyz))));
     const vNL = varying(normalLocal); // the box's own axes: walls are found and measured in these (a yawed shed swapped them)
     const vCol = varying(r2.xyz), vMetal = varying(r1.w), vHedge = varying(lumpsW), vEave = varying(eaveH);
     // dwellings (metal < 0): windows on the walls, dark glass by day, lamplight at dusk (u.lightsOn)
@@ -803,7 +804,7 @@ export function createFarmyards(u, groundH) {
         const g0 = groundYcpu(p, ax, az), hub = 0.36;
         for (const sd of [-1, 1]) {
           put('leg', ax + sd * 0.8, az, yaw, 0.08, ah - g0 - hub, 0.08, [0.3, 0.31, 0.32], 0.6, 0, hub, p); // the frame up to the tube
-          put('leg', ax + sd * 1.0, az, yaw, 0.68, 0.68, 0.2, [0.05, 0.05, 0.05], 0, 0, 0, p); // a tire (local x runs along the tube)
+          put('auger', ax + sd * 1.0 - 0.1, az, 0, 0.2, 0, 0.34, [0.05, 0.05, 0.05], 0, 0, 0.34, p); // a tire (a short tube along the axle; it was a box)
         }
         put('leg', ax, az, yaw, 0.07, 0.07, 2.0, [0.3, 0.31, 0.32], 0.6, 0, hub - 0.035, p); // the axle
       }
