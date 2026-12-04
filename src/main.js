@@ -94,7 +94,8 @@ addEventListener('resize', resize);
 resize();
 
 // --- free camera (fly cam) ---
-//   left-drag  look            right- or middle-drag  pan (slide in the view plane)
+//   right-drag look            left- or middle-drag   pan (slide in the view plane); params.swapMouse swaps the two,
+//   params.invertLookX / invertLookY flip the look drag
 //   scroll     dolly along the view direction
 //   W/S        fly forward/back where you look (pitch included)   A/D strafe   Q/E down/up
 //   Shift      faster. All speeds scale with height above ground, so zooming out to see the field stays quick.
@@ -117,19 +118,20 @@ function pd(e) {
   renderer.domElement.focus();
   e.preventDefault();
   const sx = e.clientX, sy = e.clientY, y0 = state.cam.yaw, p0 = state.cam.pitch;
-  const look = e.button === 0, ry0 = state.ride?.yaw ?? 0, rp0 = state.ride?.pitch ?? 0;
+  const look = e.button === (state.params.swapMouse > 0.5 ? 0 : 2), ry0 = state.ride?.yaw ?? 0, rp0 = state.ride?.pitch ?? 0;
   const k = state.params.fov / renderer.domElement.clientHeight;
+  const kx = state.params.invertLookX > 0.5 ? -k : k, ky = state.params.invertLookY > 0.5 ? -k : k;
   let lx = sx, ly = sy;
   const mv = (ev) => {
     if (look && state.ride) { // look around inside the cab
-      state.ride.yaw = ry0 + (ev.clientX - sx) * k;
-      state.ride.pitch = Math.max(-60, Math.min(60, rp0 + (ev.clientY - sy) * k));
+      state.ride.yaw = ry0 + (ev.clientX - sx) * kx;
+      state.ride.pitch = Math.max(-60, Math.min(60, rp0 + (ev.clientY - sy) * ky));
       dirty = true;
       return;
     }
     if (look) {
-      state.cam.yaw = y0 + (ev.clientX - sx) * k;
-      state.cam.pitch = Math.max(-89, Math.min(89, p0 + (ev.clientY - sy) * k));
+      state.cam.yaw = y0 + (ev.clientX - sx) * kx;
+      state.cam.pitch = Math.max(-89, Math.min(89, p0 + (ev.clientY - sy) * ky));
     } else {
       // pan: about one pixel of motion at the distance of the ground below
       const s = (speedScale() * 2 * Math.tan((state.params.fov * Math.PI) / 360)) / renderer.domElement.clientHeight;

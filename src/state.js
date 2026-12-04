@@ -56,6 +56,9 @@ export const DEFAULTS = {
   cloudShadowStrength: 0.7, // how dark cloud shadows are on the ground
   rays: 1, // crepuscular rays: the share of the air's single-scattered light that a cloud's shadow removes (1 = physical, 0 = off)
   fov: 30, // vertical degrees; at 32:9 that is about 87 degrees horizontal (narrower than 16:9 it widens to keep 16:9's 51)
+  swapMouse: 0, // fly camera: 0 = right-drag looks and left-drag pans (Matt, 2026-12-04), 1 = the reverse
+  invertLookX: 0, // 1 flips the look drag left/right
+  invertLookY: 0, // 1 flips the look drag up/down
   aspect: 0, // the canvas's shape: 0 = fill the window, 1 = 32:9 (the target display, letterboxed), 2 = 21:9, 3 = 16:9, 4 = 4:3
   groundPattern: 0, // 1 = the M0 gold/green test pattern, 0 = plain ground under the crop
   // canola (M1). Botany: 06-real-prairie.md 2.1. Branch numbers are UNVERIFIED starting points.

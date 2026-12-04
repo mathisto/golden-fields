@@ -807,7 +807,8 @@ the canola pixel cost (E) is no longer the frame's limit. The lean-sign spike S8
 
 ## Controls
 
-A fly camera. **Left-drag** to look. **Right- or middle-drag** to pan. **Scroll** to dolly along the view direction.
+A fly camera. **Right-drag** to look. **Left- or middle-drag** to pan (Matt, 2026-12-04; the panel's `swapMouse` swaps
+them back, `invertLookX` / `invertLookY` flip the look). **Scroll** to dolly along the view direction.
 **W/S** fly forward/back where you are looking (pitch included), **A/D** strafe, **Q/E** down/up, **Shift** for
 speed. Speeds scale with height above ground, so zooming out to see the whole field stays quick. Moving or looking
 leaves the golden camera; the URL then carries the free camera. The canvas fills the window by default (Matt,
