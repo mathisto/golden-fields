@@ -6,7 +6,7 @@ TL;DR. Matt asked for one list of upgrades from the prior-art sweeps, then to st
 in 9e2a3be). Ordered by Matt's standing direction: polish what exists, buildings and grass first, how they read **from a
 distance** first. No new generators. Gains are ESTIMATES until a shot or the photo metric says otherwise.
 
-Where the next session starts: item 5 (height fog), sky visibility on the terrain map, or lifting
+Where the next session starts: items 10-14 (ground and grass), sky visibility on the terrain map, or lifting
 the chimney's box filter into a helper once a second user (barn boards, gravel) needs it.
 
 ## Look: lighting and color (everything, at every range)
@@ -121,3 +121,15 @@ the chimney's box filter into a helper once a second user (barn boards, gravel) 
   F3). Known ceiling: the tree map keeps the max, so a belt row gets one crown's worth (x1.6 stands in); a second,
   additive pass if rows read too light. Not done: occlusion on grass and crop blades (they take no `ambMul`), on the
   yard lawn's blades, and of walls by other walls.
+- Item 5, height fog (`atmosphere.js` fog, `sky.js`, `world.js`): a lake of constant density under a top height and an
+  exponential tail above it (scale height 15 m), integrated in closed form along each ray inside `aerial()`, so every
+  surface takes it, and on the sky dome over 20 km. The fog's light is the sky plus the sun with a cheap forward lobe.
+  world.js drives dawn mist: it builds after midnight (sun in the east), needs calm wind (gone by 6 m/s) and a clear sky
+  (gone by 0.8 cover), pools in the valley (top = floor + 10 + 50 x amount; the plain gets the tail as a horizon haze)
+  and burns off by a 14 deg morning sun; `fog` scales it (panel: dawn mist x). Shown at a 4 deg sun: the valley a sea
+  of fog from the rim (V2), the coulee misty (V1), the plain's far belts hazed. Cost +0.3-0.5 ms at 5120x1440 by day
+  (a uniform branch skips the work; the rest is register pressure). Not done: haze over sloughs (needs a local term,
+  not a height layer), fog lit in the terrain's shadow, the sun dimmed inside the fog lake (tried; ~0.4 ms for no
+  visible change), evening fog. Found on the way: the grade pass kept alpha-to-coverage's alpha and darkened every
+  partly covered edge by it (9eb6bd7): dark rims round far crowns against fog or sky; Midday's gold share rose
+  0.0753 -> 0.0889 with the fix (the canola band ~6% brighter at mid range).
