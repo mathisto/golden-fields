@@ -99,9 +99,9 @@ export function createFarTrees(u) {
     mat.positionNode = select(fadeIn.greaterThan(0.001), pos, vec3(0, -1e5, 0));
     const vUV = varying(vec2(cu.mul(1.18), cv.mul(1.04))); // x in crown radii, y in tree heights
     const vRH = varying(R.div(H)), vKind = varying(kind), vSeed = varying(seed), vFade = varying(fadeIn);
-    // trunks show under the crowns out to ~800 m, then the crowns merge over a dark base (07-far-impostors.md, rule 6):
-    // a 30 cm aspen trunk drawn a pixel wide at 1 km stood as a row of pale pickets under every bluff
-    const vTrunkFar = varying(float(1).sub(smoothstep(600, 1000, dist)));
+    // trunks show under the crowns while they are over ~half a pixel wide (~600-1000 m at 30 deg, further through a
+    // long lens), then the crowns merge over a dark base (07-far-impostors.md, rule 6)
+    const vTrunkFar = varying(smoothstep(0.25, 0.5, H.mul(0.025).div(wpp)));
     const vRgt = varying(rgt), vFwd = varying(n3), vUp = varying(upv), vAir = varying(smoothstep(0.25, 0.55, n3.y));
     const cAspen = color(palette.aspenLeaf);
     mat.colorNode = Fn(() => {
