@@ -270,7 +270,13 @@ export function createClouds(u) {
         const sg = select(au.lessThan(0), float(-1), float(1));
         const x = uu.mul(sg); // the anvil streams toward +x
         const a = abs(au), b = sqrt(max(float(1).sub(a.mul(a)), 1e-4));
-        If(abs(uu).lessThan(Ld.add(R.mul(5))).and(vv.lessThan(top.add(C.z).add(900))), () => {
+        // the anvil's depth: a point s further away by cph s Ld looks k(s) times its size on the plane (capped at 4)
+        const cph = dot(ad, toS); // > 0: the anvil streams away from us
+        const kAt = (sv) => t.div(max(t.add(cph.mul(Ld).mul(sv)), t.mul(0.25)));
+        const k1 = kAt(1), kM = max(k1, 1);
+        // inside the bounds, only the tower and rain column or the anvil's heights (the sky under the anvil is free)
+        const busy = abs(uu).lessThan(R.mul(5.5)).or(vv.greaterThan(top.sub(Th.mul(1.4)).mul(min(k1, 1)).sub(1500)));
+        If(abs(uu).lessThan(Ld.mul(kM).add(R.mul(5))).and(vv.lessThan(top.add(C.z).add(900).mul(kM))).and(busy), () => {
           const pq = vec2(uu, vv);
           // billows: noise on the plane (a per-storm slice of the 3D noise)
           const seedZ = A.x.mul(0.00013).add(A.y.mul(0.00007));
@@ -281,6 +287,7 @@ export function createClouds(u) {
           const disp = n0.sub(0.55).mul(1600).add(n1.sub(0.55).mul(1000)).add(n2.sub(0.5).mul(380));
           // the towers: smooth union of the bubbles; their sphere normals blended by closeness
           const sd = float(1e6).toVar(), nAcc = vec3(0).toVar();
+          If(abs(uu).lessThan(R.mul(5.5)), () => { // the anvil's long wing has no towers under it
           Loop({ start: int(0), end: int(NLOBE), type: 'int', name: 'bi' }, ({ bi }) => {
             const bl = lobes.element(bi);
             const col = bl.w.greaterThan(0), rw = abs(bl.w);
@@ -292,34 +299,61 @@ export function createClouds(u) {
             const k = float(900);
             const hh = clamp(float(0.5).add(float(0.5).mul(d.sub(sd)).div(k)), 0, 1);
             sd.assign(mix(d, sd, hh).sub(k.mul(hh).mul(float(1).sub(hh))));
-            const w = exp(d.div(-350)).mul(step(bl.y, 1e5));
+            // blended over ~0.6 km: a sharper weight switched bubbles in a hard seam, a softer one lost their roundness
+            const w = exp(d.div(-600)).mul(step(bl.y, 1e5));
             nAcc.addAssign(vec3(o.x, o.y, sqrt(max(float(1).sub(dot(o, o)), 0.04))).mul(w));
+          });
           });
           const px = max(t.mul(0.0018), 40); // about 5 px of edge at any distance (2.5 in the half-res pass)
           // the anvil's footprint: half-width h0 + h1 s across the wind at downwind distance s Ld (s from -sUp to 1);
-          // it covers x where |x - a Ld s| <= b (h0 + h1 s), two linear bounds on s
-          const h0 = R.mul(0.9), h1 = Ld.mul(0.35), sUp = R.mul(0.4).div(Ld);
-          const xLo = min(a.mul(Ld).mul(sUp).negate().sub(b.mul(h0.sub(h1.mul(sUp)))), a.mul(Ld).sub(b.mul(h0.add(h1))));
-          const xHi = max(a.mul(Ld).mul(sUp).negate().add(b.mul(h0.sub(h1.mul(sUp)))), a.mul(Ld).add(b.mul(h0.add(h1))));
+          // it covers x where |x - a Ld s| <= b (h0 + h1 s), two linear bounds on s. The anvil is long enough that
+          // its depth shows (k above): a receding anvil narrows and sinks toward the horizon, an approaching one
+          // rises and spreads overhead. Across, the fan is linearized between its ends as seen; up and down, k is
+          // applied per point.
+          const RE2 = 2 * R_EARTH;
+          const hApp = (h, sv) => { // apparent height on the plane of an anvil point at height h
+            const d = t.add(cph.mul(Ld).mul(sv));
+            return h.sub(d.mul(d).div(RE2)).mul(kAt(sv)).add(t.mul(t).div(RE2));
+          };
+          const h0 = R.mul(0.9), sUp = R.mul(0.4).div(Ld);
+          const LdA = Ld.mul(k1), h1 = h0.add(Ld.mul(0.35)).mul(k1).sub(h0);
+          const xLo = min(a.mul(LdA).mul(sUp).negate().sub(b.mul(h0.sub(h1.mul(sUp)))), a.mul(LdA).sub(b.mul(h0.add(h1))));
+          const xHi = max(a.mul(LdA).mul(sUp).negate().add(b.mul(h0.sub(h1.mul(sUp)))), a.mul(LdA).add(b.mul(h0.add(h1))));
           const xc = clamp(x, xLo, xHi);
-          const D2 = a.mul(Ld).sub(b.mul(h1));
+          const D2 = a.mul(LdA).sub(b.mul(h1));
           const q2 = xc.add(b.mul(h0)).div(select(abs(D2).lessThan(1), float(1), D2));
-          const sMin = max(max(sUp.negate(), xc.sub(b.mul(h0)).div(a.mul(Ld).add(b.mul(h1)))), select(D2.lessThan(-1), q2, float(-9)));
+          const sMin = max(max(sUp.negate(), xc.sub(b.mul(h0)).div(a.mul(LdA).add(b.mul(h1)))), select(D2.lessThan(-1), q2, float(-9)));
           const sMax = min(float(1), select(D2.greaterThan(1), q2, float(9)));
           const s0 = min(max(float(0), sMin), sMax); // the thickest part over this x
-          const sp = max(s0, 0);
-          const thick = select(s0.lessThan(0), Th.mul(sqrt(max(float(1).sub(s0.mul(s0).div(sUp.mul(sUp))), 0))),
-            Th.mul(exp(sp.mul(-3.5)).mul(0.88).add(0.12))); // a wedge: thick at the tower, a sheet beyond a third
+          // the part seen at this height: with depth, height on the plane picks the distance (k(s) = vv / top)
+          const sSeen = select(abs(cph).greaterThan(0.05),
+            clamp(t.mul(top.div(max(vv, 100))).sub(t).div(cph.mul(Ld)), sMin, sMax), s0);
+          const sp = max(sSeen, 0);
+          // a wedge: thick at the tower, a sheet beyond a third; the upwind overhang rounds off
+          const thAt = (sv) => select(sv.lessThan(0), Th.mul(sqrt(max(float(1).sub(sv.mul(sv).div(sUp.mul(sUp))), 0))),
+            Th.mul(exp(sv.max(0).mul(-3.5)).mul(0.88).add(0.12)));
+          // across the wind the sheet is a lens: its underside rises toward the fan's edges
+          const taper = (sv) => {
+            const cf = abs(x.sub(a.mul(LdA).mul(sv))).div(max(b.mul(h0.add(h1.mul(sv))), 1));
+            return sqrt(max(float(1).sub(cf.mul(cf)), 0));
+          };
+          const sC = clamp(x.div(max(a.mul(LdA), 1)), sMin, sMax); // the part right under the fan's axis
+          const thick = max(thAt(s0).mul(taper(s0)), thAt(sC).mul(taper(sC)));
           const dl = lobes.element(7); // the top bubble of the updraft: the overshooting dome stands over it
           const dx = uu.sub(dot(dl.xz, rgt)).div(R.mul(0.35));
-          const aTop = top.sub(sp.mul(sp).mul(500)).add(n2.sub(0.5).mul(160)).add(nTap(vec2(x.mul(0.3), top), NOISE_TILE * 3).sub(0.5).mul(500))
+          // the top edge: the nearest point over this x stands highest
+          const sN = select(cph.greaterThan(0), max(sMin, sUp.negate()), sMax);
+          const aTop = hApp(top.sub(sN.max(0).pow(2).mul(500)), sN).add(n2.sub(0.5).mul(160))
+            .add(nTap(vec2(x.mul(0.3), top), NOISE_TILE * 3).sub(0.5).mul(500))
             .add(C.z.mul(max(float(1).sub(dx.mul(dx)), 0).pow(0.6)));
-          // the underside sags and lifts in long swells (6 km), so the sheet is not a ruled plank
-          const swell = nTap(vec2(x.mul(0.5), top), NOISE_TILE * 4);
-          const aBot = top.sub(thick.mul(mix(float(0.55), float(1.3), swell)));
+          // the underside: the lowest of its points over this x; it sags and lifts in long swells (6 km), so the
+          // sheet is not a ruled plank
+          const swell = mix(float(0.55), float(1.3), nTap(vec2(x.mul(0.5), top), NOISE_TILE * 4));
+          const botAt = (sv) => hApp(top.sub(thAt(sv).mul(taper(sv)).mul(swell)), sv);
+          const aBot = min(min(botAt(sMin), botAt(sMax)), min(botAt(s0), botAt(sC)));
           // fibers streaming downwind: noise stretched 5x along the anvil, strongest toward the tip
           const fib = nTap(vec2(x.mul(0.2), vv), NOISE_TILE * 0.7);
-          const tipF = smoothstep(0.35, 1, sp);
+          const tipF = smoothstep(0.4, 1, sp);
           const anvD = max(max(vv.sub(aTop), aBot.sub(vv).add(fib.sub(0.5).mul(400))), max(xLo.sub(x), x.sub(xHi)))
             .add(fib.sub(0.5).mul(1600).mul(tipF));
           // never through the anvil's top (a young tower without an anvil keeps its round heads)
@@ -331,8 +365,9 @@ export function createClouds(u) {
           const wA = smoothstep(-500, 500, towerD.sub(anvD)); // 1 where the anvil is the nearer surface
           const aC = smoothstep(px, px.negate(), allD)
             .mul(smoothstep(base.sub(60), base.add(120), vv.add(n1.sub(0.5).mul(260))))
-            // thin ice is see-through: opacity from the sheet's thickness, and the tip thins to fibrous cirrus
-            .mul(mix(float(1), float(1).sub(exp(thick.div(-1100))).mul(clamp(fib.mul(1.6).sub(0.1), 0, 1).mul(tipF).add(float(1).sub(tipF))), wA));
+            // the ice thins downwind: the tip is see-through fibrous cirrus (seen edge-on or from below, the sheet
+            // is many km of ice deep elsewhere: opaque)
+            .mul(mix(float(1), mix(float(1), clamp(fib.mul(1.6).sub(0.2), 0, 1).mul(0.85), tipF), wA));
           // shading on the plane's frame: x across, y up, z toward the camera
           const sunF = vec3(dot(u.sunDir.xz, rgt), u.sunDir.y, dot(u.sunDir, n3).negate());
           // turrets: the gradient of the 5 km noise tilts the bubbles' normals; the finer billows only darken their
@@ -340,8 +375,13 @@ export function createClouds(u) {
           const g0x = nTap(pq.add(vec2(400, 0)), NOISE_TILE * 5.5).sub(n0), g0y = nTap(pq.add(vec2(0, 400)), NOISE_TILE * 5.5).sub(n0);
           const Nt = normalize(normalize(nAcc.add(vec3(0, 0, 0.001))).add(vec3(g0x, g0y, 0).mul(2.5)));
           const crease = mix(float(0.62), float(1.12), n1.mul(0.6).add(n2.mul(0.4)));
-          // the anvil: its top faces up, its underside down (lit only by the ground and the horizon)
-          const ay = mix(float(-0.8), float(0.9), smoothstep(aBot.add(thick.mul(0.3)), aBot.add(thick.mul(0.85)), vv));
+          // the anvil: from below we see the near edge's face (from its underside up to the top, lit from the side
+          // and above) and, under it, the receding underside (facing down, lit only by the ground and the horizon)
+          // (only along the wind does depth order the parts; side-on the face is the whole sheet)
+          const edgeBot = mix(aBot, botAt(sN), smoothstep(0.3, 0.8, abs(cph)));
+          const face = vv.sub(edgeBot).div(max(aTop.sub(edgeBot), 1));
+          const under = float(1).sub(smoothstep(-0.12, 0.15, face));
+          const ay = mix(float(-0.85), mix(float(0.1), float(0.9), smoothstep(0.3, 0.9, face)), smoothstep(-0.12, 0.15, face));
           const Na = normalize(vec3(0, ay, 0.45)); // ice: smooth, no cauliflower
           const N = normalize(mix(Nt, Na, wA));
           const hf = clamp(vv.sub(base).div(top.sub(base)), 0, 1);
@@ -350,12 +390,18 @@ export function createClouds(u) {
           const deep = mix(float(0.04), float(1), smoothstep(0.02, 0.6, hf)); // the lower tower in its own shadow
           const back = max(sunF.z.negate(), 0); // the sun behind the storm: silver edges
           const rim = pow(float(1).sub(clamp(N.z, 0, 1)), 3).mul(back).mul(2.2);
-          const sunL = sunC.mul(wrap.mul(deep).mul(float(1).sub(back.mul(0.6))).mul(0.55).add(rim));
-          const skyL = mix(amb.low.mul(0.2), amb.top.mul(0.85), hf.pow(0.7)).mul(0.75).mul(mix(float(0.5), float(1), smoothstep(0, 0.2, hf)));
+          const sunL = sunC.mul(wrap.mul(deep).mul(float(1).sub(back.mul(0.6))).mul(0.55).add(rim))
+            .mul(float(1).sub(under.mul(wA))); // no sun on the anvil's underside
+          const skyL0 = mix(amb.low.mul(0.2), amb.top.mul(0.85), hf.pow(0.7)).mul(0.75).mul(mix(float(0.5), float(1), smoothstep(0, 0.2, hf)));
+          // a face turned down sees the ground (sunlit prairie, albedo ~0.15) and the horizon, not the zenith
+          const gnd = sunCol.mul(vec3(u.stormSunLow)).mul(max(u.sunDir.y, 0).mul(0.1)).add(amb.low.mul(0.18));
+          const skyL = mix(skyL0, gnd, max(N.y.negate(), 0));
           const fd = length(pq.sub(vec2(dot(F.xz.sub(A.xy), rgt), F.y)));
           // in-cloud lightning lights the cloud body from inside: wide (~5 km), modest, and through the billows
           const glow = F.w.mul(exp(fd.mul(fd).div(-2.5e7))).mul(n1.mul(0.9).add(0.3)).mul(n0.mul(0.6).add(0.6)).mul(2.2);
-          const cloudC = sunL.add(skyL).mul(mix(crease, mix(float(0.88), float(1.08), fib), wA)).add(vec3(0.75, 0.8, 1.0).mul(glow));
+          // texture: cauliflower creases on the towers, fibers on the anvil's face, lumps on its underside
+          const cloudC = sunL.add(skyL).mul(mix(crease, mix(mix(float(0.88), float(1.08), fib), crease, under), wA))
+            .add(vec3(0.75, 0.8, 1.0).mul(glow));
           // rain: soft shafts under the downwind side of the base, trailing back as they fall, split into 2-3 of
           // differing weight, streaked; the edges end above the ground (virga)
           const ru = uu.sub(au.mul(R).mul(0.45)).add(base.sub(vv).mul(0.15).mul(sg)).div(R.mul(0.6));
