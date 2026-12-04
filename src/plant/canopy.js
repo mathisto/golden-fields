@@ -176,146 +176,151 @@ export function createCanopy(u, groundH) {
     // with this at 1). Looking downwind the lean already moved it ~3.5
     const gustBend = theta.sub(w.mean.mul(w.mean).mul(u.bendGain).min(1.2));
     const cov = clamp(mix(u.canopyCovDown, float(1), pow(grazing, 3)).add(lean.mul(u.tiltEffect)), 0, 1);
-    // flower-cluster texture near, averaging out with distance (cells become sub-pixel)
-    const cell = floor(p.xz.div(0.09));
-    const hv = hash(int(cell.x).mul(73856093).bitXor(int(cell.y).mul(19349663)).add(int(u.seed).mul(83492791)));
-    const wdt = clamp(dist.mul(0.012), 0.04, 0.5);
-    // (within ~15 m the plants normally cover the shell; where they stop short, at field edges, the 9 cm cells drew a
-    // hard checkerboard: there the cells fade to their mean coverage, under a soft mottle)
-    const nearM = smoothstep(15, 5, dist);
-    const soft = gnoiseNode(int(u.seed).add(617), p.xz.div(0.7)).mul(0.25);
-    const sel = mix(smoothstep(hv.sub(wdt), hv.add(wdt), cov), clamp(cov.add(soft), 0, 1), nearM);
-    const sheen = float(1).add(lean.mul(u.tiltSheen));
-    let canolaC = mix(gap, gold, sel).mul(sheen);
-    // sprayer wheel tracks: thin dark creases (0.35 m: the crushed strip under the neighbors' branches, machinery 04),
-    // band-limited by the pixel footprint; at grazing angles the standing crop
-    // hides them, so they show most when looking down the rows or from above
-    const fTr = fFrag;
-    const sdK = sloughSD(u, p.xz); // (shared by the canola and hay tracks, which ring the sloughs)
-    const td = trackDist(u, p.xz, fTr, sdK);
-    const fwT = abs(dFdx(td)).add(abs(dFdy(td)));
-    const trk = smoothstep(float(0.17).add(fwT), float(0.17).sub(fwT).max(0), td).mul(clamp(float(1).sub(fwT.div(1.5)), 0, 1))
-      .mul(float(1).sub(pow(grazing, 2).mul(0.75)));
-    canolaC = mix(canolaC, gap.mul(0.8), trk.mul(0.85).mul(float(1).sub(vVC.y)));
-    // other crops: a per-field color with a tint, tramlines and a weedy edge band, band-limited by the pixel footprint
+    // derivatives first, in uniform control flow: the crop branches below may not take them (WGSL). Coordinates keep
+    // exact footprints; a distance field's is the pixel's own footprint (its gradient is ~1)
+    // (.toVar: an expression is otherwise re-emitted where it is used, inside the branch, where derivatives are garbage)
+    const dpx = dFdx(p).toVar(), dpy = dFdy(p).toVar();
+    const fpx = max(length(dpx.xz), length(dpy.xz)).toVar();
+    const fsd = length(dpx.xz).add(length(dpy.xz)).toVar();
+    const fwX = abs(dpx.x).add(abs(dpy.x)).toVar(), fwZ = abs(dpx.z).add(abs(dpy.z)).toVar(); // meters per pixel along x and z
     const f = fFrag;
     const pick = (i) => step(float(i).sub(0.5), f.crop).mul(step(f.crop, float(i).add(0.5)));
-    // forage by hay state (landcover.js): pasture, standing hay, or stubble once cut
-    const fHay = cutHay(u, p.xz, f.hay, f.ns);
-    let hayC = select(fHay.lessThan(0.5), cPasture, select(fHay.lessThan(1.5), cHayStanding, cStubble));
-    // wheel tracks in the cut hay (landcover hayTracks): pressed stubble, band-limited like the windrows (far away a
-    // track pair averages to its area share); the heavier the machine per tire, the harder it presses (machinery 04)
-    const ht = hayTracks(u, p.xz, f, fHay, sdK);
-    const press = (d, hw, amt) => {
-      const dd = d.min(10), fwd = abs(dFdx(dd)).add(abs(dFdy(dd)));
-      return mix(smoothstep(float(hw).add(fwd), float(hw).sub(fwd).max(0), dd), float((4 * hw) / WINDROW), clamp(fwd.div(hw * 4), 0, 1)).mul(amt);
-    };
-    const pressed = clamp(press(ht.x, HAY_TRACK.windrower.hw, HAY_TRACK.windrower.dark).mul(select(fHay.greaterThan(2.5), float(0.7), float(1))) /* a few days older under the baled field's regrowth */.add(press(ht.y, HAY_TRACK.baler.hw, HAY_TRACK.baler.dark)), 0, 1);
-    hayC = hayC.mul(float(1).sub(pressed.mul(float(1).sub(vVC.y))));
-    // flax in bloom: a pale blue sheet in the morning that thickens toward grazing angles (the flowers sit on top)
-    // (the bloom as an area color only beyond the flowers cereal.js draws, ~25 m: nearer, the sheet under them read as
-    // pale blue water, speckled by the 9 cm cells)
-    const flaxC = mix(cFlax, cFlaxBloom, u.flaxBloom.mul(mix(0.15, 0.65, pow(grazing, 2))).mul(mix(0.6, 1.4, hv)).mul(smoothstep(14, 40, dist)));
-    let cropC = cWheat.mul(pick(1)).add(cDurum.mul(pick(2))).add(cLentils.mul(pick(3))).add(cPeas.mul(pick(4)))
-      .add(flaxC.mul(pick(5))).add(hayC.mul(pick(6))).add(cNative.mul(pick(7))).add(cNative.mul(pick(8))); // 7, 8: the rail right-of-way (valley cover blends below)
-    // valley cover, smooth (the same masks that raise the woods in the vertex stage)
-    const vcf = vec2(valleyWoods(p.xz, vVW), lakeNative(vVW));
-    // woods: as the bluff shells do it, a canopy seen from outside is mostly shadowed leaves (bluffValue); crowns
-    // ~5 m across catch light with dark gaps between them, and big lumps tint whole groups
-    const crown = gnoiseNode(int(u.seed).add(711), p.xz.div(4.5)).mul(0.6).add(gnoiseNode(int(u.seed).add(713), p.xz.div(1.7)).mul(0.25));
-    const lumpT = gnoiseNode(int(u.seed).add(707), p.xz.div(22));
-    const woodsC = cWoods.mul(u.bluffValue).mul(mix(0.55, 1.35, crown.mul(0.5).add(0.5))).mul(mix(0.8, 1.15, lumpT.mul(0.5).add(0.5)));
-    // windrows: 1.5 m ribbons of drying hay every WINDROW m along the field (headlands left clear), band-limited
-    // like the tramlines; far away they average to their area share. Baled fields keep a faint trace of them.
-    const sW = select(f.ns.greaterThan(0.5), p.x, p.z).div(WINDROW);
-    const dW = abs(fract(sW).sub(0.5)).mul(WINDROW);
-    const fwW = abs(dFdx(sW)).add(abs(dFdy(sW))).mul(WINDROW);
-    const wr = mix(smoothstep(float(0.75).add(fwW), float(0.75).sub(fwW).max(0), dW), float(1.5 / WINDROW), clamp(fwW.div(3), 0, 1));
-    const wrAmt = pick(6).mul(step(1.5, fHay)).mul(select(fHay.greaterThan(2.5), float(0.25), float(1))).mul(step(10, f.edge)).mul(step(DRY, sdK));
-    cropC = mix(cropC, cWindrow, wr.mul(wrAmt).mul(float(1).sub(vVC.y)));
-    const tint = mix(0.88, 1.12, f.id).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3))));
-    // tramlines every 24 m along a per-field direction (north-south or east-west)
-    const ns = step(0.5, fract(f.id.mul(7.3)));
-    const s = select(ns.greaterThan(0.5), p.x, p.z).div(24);
-    // a tramline is the sprayer's two wheel tracks, ~1.9 m apart and ~0.25 m wide, not one dark band; the standing
-    // crop hides them toward grazing views (as the canola tracks), and far off they average to their area share
-    const dm = abs(abs(fract(s).sub(0.5)).mul(24).sub(0.95)); // meters from the nearer wheel track's center
-    const fw = abs(dFdx(s)).add(abs(dFdy(s))).mul(24); // meters per pixel along the row coordinate
-    const tram = mix(smoothstep(float(0.13).add(fw), float(0.13).sub(fw).max(0), dm), float(0.5 / 24), clamp(fw.div(0.5), 0, 1))
-      .mul(0.4).mul(float(1).sub(pow(grazing, 2).mul(0.75)))
-      .mul(float(1).sub(pick(6)).sub(pick(7)).sub(pick(8))).mul(float(1).sub(vVC.y)); // none in forage, nor on the valley walls
-    // weedy, darker edge band along field boundaries (hides the hand-off, lane 3)
-    const fwE = abs(dFdx(f.edge)).add(abs(dFdy(f.edge)));
-    const weed = smoothstep(float(2).add(fwE), float(0.5), f.edge).mul(clamp(float(1).sub(fwE.div(6)), 0, 1)).mul(float(1).sub(pick(7)).sub(pick(8)));
-    // life in the carpet: fine mottling (faded with distance), the heads' pale sheen at grazing angles (cereals and
-    // flax), and the shared wind's lean, so gusts sweep through every crop as they do through the canola
-    // smooth two-scale mottling (gradient noise; hashed cells read as tiles up close)
+    const fwE = abs(dFdx(f.edge)).add(abs(dFdy(f.edge))).toVar();
+    const gd = gridRoad(u, p.xz);
+    const fwG = abs(dFdx(gd)).add(abs(dFdy(gd))).toVar();
+    // cell hash of the canola's flower clusters (and the flax bloom's patchiness)
+    const cell = floor(p.xz.div(0.09));
+    const hv = hash(int(cell.x).mul(73856093).bitXor(int(cell.y).mul(19349663)).add(int(u.seed).mul(83492791)));
+    // smooth two-scale mottling (gradient noise; hashed cells read as tiles up close), on every cover
     const n16 = gnoiseNode(int(u.seed).add(611), p.xz.div(1.6)), n7 = gnoiseNode(int(u.seed).add(613), p.xz.div(7));
     const mott = n16.mul(0.6).add(n7.mul(0.4));
     // (a crop seen edge-on shows its head tops, which even out: at full strength the 1.6 m mottle, squeezed by the
     // grazing view, drew a durum field as horizontal streaks; grass keeps it)
     const cropy = float(1).sub(pick(6)).sub(pick(7)).sub(pick(8));
     const mot = float(1).add(mott.mul(0.35).mul(float(1).sub(smoothstep(40, 300, dist))).mul(float(1).sub(pow(grazing, 2).mul(0.6).mul(cropy))));
-    // and the field-scale patchwork that stays at any distance (patches 20-100 m: soil, moisture, grazing): pastures
-    // and native grass strongly, greener where grazed short and wet, straw where dry and rank; crops faintly. Past the
-    // fine mottle's fade a pasture was one flat olive plane to the horizon
-    const n28 = gnoiseNode(int(u.seed).add(621), p.xz.div(28)), n85 = gnoiseNode(int(u.seed).add(623), p.xz.div(85));
-    const patchN = n28.mul(0.6).add(n85.mul(0.4));
-    const grassy = pick(6).add(pick(7)).add(pick(8));
-    // grass: its patches are the dead-leaf share (landcover grassStraw), faded by the pixel's footprint, not distance:
-    // the 40-300 m distance fade had left 50-250 m one smooth olive, and looking down it holds further
-    const fpx = max(length(dFdx(p.xz)), length(dFdy(p.xz)));
-    const straw = grassStraw(u, p.xz, fpx, { n16, n7, n28, n85 }, vKnoll);
-    const strawAx = cStrawTip.sub(cHayStanding); // green leaf to cured litter
+    // a cropped-through wet low: the crop there was seeded late (or drowned out and reseeded), so it is shorter, thinner
+    // and still green with few flowers; greener toward the middle (wet-lows lane 1; Matt's aerial reference)
+    const lowW = smoothstep(3, -10, vCropSD).mul(float(1).sub(smoothstep(1200, 2000, dist)));
     // the canopy's phase: a shadow-hiding hot spot with the sun behind the viewer, strong in dense green hay, weak in
     // pale cured grass (Hapke 1998; Konza); blades lit from behind glow (leaf transmission ~ reflection in green); and
     // toward the horizon a grazing view sees only the canopy top, its heads and bleached tips (by the view's elevation:
     // 1 - |V.N| is already 0.92 at 20 m, no distance cue)
     const phase = dot(u.sunDir, V);
     const hotE = exp(phase.sub(1).div(0.034));
-    const hot = hotE.mul(select(pick(6).lessThan(0.5), float(0.03), select(fHay.lessThan(0.5), float(0.08), select(fHay.lessThan(1.5), float(0.2), float(0.03)))));
     const glow = pow(max(phase.negate(), 0), 8).mul(0.15);
     const tipShare = smoothstep(5, 0.5, V.y.mul(57.3)).mul(0.12);
-    const grassTone = (c, hotA) => mix(c.add(strawAx.mul(straw)).max(0.005).mul(float(1).add(hotA)).add(cHayStanding.mul(vec3(1, 1, 0.6)).mul(glow)), cHead, tipShare);
-    const cereal = step(0.5, f.crop).mul(step(f.crop, 2.5)).add(pick(5));
-    // cereals ripen unevenly: knolls (thin, dry soil) turn first, paler and yellower, lows and wet patches stay green
-    // (landcover lane 3; lane 1: barley turns #8FA64A -> #B6B462). Past the near stems a cereal field was one flat
-    // olive plane to the horizon
-    const ripe = smoothstep(-1, 1, vKnoll.mul(0.45).add(patchN.mul(0.8)));
-    cropC = mix(cropC, mix(cropC.mul(vec3(0.88, 1.02, 0.84)), mix(cropC, vec3(0.66, 0.64, 0.38), 0.35), ripe), cereal);
-    const headC = mix(cropC, vec3(0.6, 0.64, 0.4), cereal.mul(0.35));
-    const sheenC = mix(cropC, headC, pow(grazing, 2).mul(0.6));
-    // under the near stems (cereal.js, out to 20-30 m) the shell is the shaded lower canopy, not the sunlit heads' sheen:
-    // it showed between the stems as pale sand, and the stems ended against a paler band
-    // (peas and lentils the same under their leaf tufts, legumes.js to 26 m, with lumps of deeper shade at the leaf
-    // clusters' scale: a flat sheet in the leaves' own color read as cutouts pasted on a carpet)
-    const pulse = pick(3).add(pick(4));
-    const leafy = gnoiseNode(int(u.seed).add(631), p.xz.div(0.22)).mul(smoothstep(0.5, 0.2, fpx.div(0.22)));
-    // and the mass itself as leaflets (~1.5 x 0.6 cm, one turned per 3 cm cell, pale on the shaded interior), gone
-    // once a cell is under ~4 px: between the tufts the near shell was a smooth blur
-    const lc = p.xz.div(0.03), lcell = floor(lc), lf = fract(lc).sub(0.5);
-    const lh = hash(int(lcell.x).mul(73856093).bitXor(int(lcell.y).mul(19349663)).add(int(u.seed).mul(5)));
-    const la = lh.mul(6.283), lca = cos(la), lsa = sin(la);
-    const lj = lf.sub(vec2(fract(lh.mul(13.7)), fract(lh.mul(29.3))).sub(0.5).mul(0.36)); // off the lattice
-    const ld = length(vec2(lj.x.mul(lca).add(lj.y.mul(lsa)), lj.y.mul(lca).sub(lj.x.mul(lsa))).div(vec2(0.42, 0.17))).sub(1);
-    const lpx = fpx.div(0.03 * 0.18);
-    const leaflet = smoothstep(lpx, lpx.negate(), ld).mul(smoothstep(0.3, 0.18, fpx.div(0.03))).mul(pick(3)); // (peas are semi-leafless)
-    const under = cereal.mul(smoothstep(32, 12, dist)).mul(0.4)
-      // (past the tufts, a share of that shade fades out to 150 m: the field's mean stepped ~18 levels paler at 26 m)
-      .add(pulse.mul(mix(smoothstep(150, 26, dist).mul(0.16), leafy.mul(0.25).add(0.42).mul(float(1).sub(leaflet.mul(0.6))), smoothstep(30, 12, dist))));
-    const patchC = mix(sheenC.mul(float(1).add(patchN.mul(0.08))).mul(mot), grassTone(sheenC, hot), grassy);
-    const otherC = mix(patchC.mul(float(1).sub(under)).mul(tint).mul(float(1).add(lean.mul(u.tiltSheen).mul(1.5)).add(gustBend.mul(u.gustSheen).mul(cereal))).mul(float(1).sub(tram)), cWeed, weed.mul(0.6));
+    const strawAx = cStrawTip.sub(cHayStanding); // green leaf to cured litter
+    // grass: its patches are the dead-leaf share (landcover grassStraw), faded by the pixel's footprint, not distance:
+    // the 40-300 m distance fade had left 50-250 m one smooth olive, and looking down it holds further
+    const patchNoise = () => ({ n28: gnoiseNode(int(u.seed).add(621), p.xz.div(28)), n85: gnoiseNode(int(u.seed).add(623), p.xz.div(85)) });
+    const strawAt = ({ n28, n85 }) => grassStraw(u, p.xz, fpx, { n16, n7, n28, n85 }, vKnoll);
+    const grassTone = (c, hotA, straw) => mix(c.add(strawAx.mul(straw)).max(0.005).mul(float(1).add(hotA)).add(cHayStanding.mul(vec3(1, 1, 0.6)).mul(glow)), cHead, tipShare);
+
+    // one crop per pixel: the canola and the other crops each compute only their own look (all of it ran for every
+    // pixel and was then selected: ~7 ms of the M1 Max's frame in Midday at 5120x1440)
+    const c0 = vec3(0).toVar();
+    If(f.crop.lessThan(0.5), () => {
+      // flower-cluster texture near, averaging out with distance (cells become sub-pixel)
+      const wdt = clamp(dist.mul(0.012), 0.04, 0.5);
+      // (within ~15 m the plants normally cover the shell; where they stop short, at field edges, the 9 cm cells drew a
+      // hard checkerboard: there the cells fade to their mean coverage, under a soft mottle)
+      const nearM = smoothstep(15, 5, dist);
+      const soft = gnoiseNode(int(u.seed).add(617), p.xz.div(0.7)).mul(0.25);
+      const sel = mix(smoothstep(hv.sub(wdt), hv.add(wdt), cov), clamp(cov.add(soft), 0, 1), nearM);
+      const sheen = float(1).add(lean.mul(u.tiltSheen));
+      let canolaC = mix(gap, gold, sel).mul(sheen);
+      // sprayer wheel tracks: thin dark creases (0.35 m: the crushed strip under the neighbors' branches, machinery 04),
+      // band-limited by the pixel footprint; at grazing angles the standing crop
+      // hides them, so they show most when looking down the rows or from above
+      const td = trackDist(u, p.xz, f, sloughSD(u, p.xz));
+      const fwT = fsd;
+      const trk = smoothstep(float(0.17).add(fwT), float(0.17).sub(fwT).max(0), td).mul(clamp(float(1).sub(fwT.div(1.5)), 0, 1))
+        .mul(float(1).sub(pow(grazing, 2).mul(0.75)));
+      canolaC = mix(canolaC, gap.mul(0.8), trk.mul(0.85).mul(float(1).sub(vVC.y)));
+      c0.assign(mix(canolaC, mix(color(0x557a2e), canolaC, 0.2).mul(mot), lowW.mul(0.85)));
+    }).Else(() => {
+      // other crops: a per-field color with a tint, tramlines and a weedy edge band, band-limited by the pixel footprint
+      const sdK = sloughSD(u, p.xz); // (the hay tracks and windrows keep off the sloughs)
+      // forage by hay state (landcover.js): pasture, standing hay, or stubble once cut
+      const fHay = cutHay(u, p.xz, f.hay, f.ns);
+      let hayC = select(fHay.lessThan(0.5), cPasture, select(fHay.lessThan(1.5), cHayStanding, cStubble));
+      // wheel tracks in the cut hay (landcover hayTracks): pressed stubble, band-limited like the windrows (far away a
+      // track pair averages to its area share); the heavier the machine per tire, the harder it presses (machinery 04)
+      const ht = hayTracks(u, p.xz, f, fHay, sdK);
+      const press = (d, hw, amt) => {
+        const dd = d.min(10), fwd = select(d.lessThan(10), fsd, float(0)); // (the clamp's derivative: none past 10 m)
+        return mix(smoothstep(float(hw).add(fwd), float(hw).sub(fwd).max(0), dd), float((4 * hw) / WINDROW), clamp(fwd.div(hw * 4), 0, 1)).mul(amt);
+      };
+      const pressed = clamp(press(ht.x, HAY_TRACK.windrower.hw, HAY_TRACK.windrower.dark).mul(select(fHay.greaterThan(2.5), float(0.7), float(1))) /* a few days older under the baled field's regrowth */.add(press(ht.y, HAY_TRACK.baler.hw, HAY_TRACK.baler.dark)), 0, 1);
+      hayC = hayC.mul(float(1).sub(pressed.mul(float(1).sub(vVC.y))));
+      // flax in bloom: a pale blue sheet in the morning that thickens toward grazing angles (the flowers sit on top)
+      // (the bloom as an area color only beyond the flowers cereal.js draws, ~25 m: nearer, the sheet under them read as
+      // pale blue water, speckled by the 9 cm cells)
+      const flaxC = mix(cFlax, cFlaxBloom, u.flaxBloom.mul(mix(0.15, 0.65, pow(grazing, 2))).mul(mix(0.6, 1.4, hv)).mul(smoothstep(14, 40, dist)));
+      let cropC = cWheat.mul(pick(1)).add(cDurum.mul(pick(2))).add(cLentils.mul(pick(3))).add(cPeas.mul(pick(4)))
+        .add(flaxC.mul(pick(5))).add(hayC.mul(pick(6))).add(cNative.mul(pick(7))).add(cNative.mul(pick(8))); // 7, 8: the rail right-of-way (valley cover blends below)
+      // windrows: 1.5 m ribbons of drying hay every WINDROW m along the field (headlands left clear), band-limited
+      // like the tramlines; far away they average to their area share. Baled fields keep a faint trace of them.
+      const sW = select(f.ns.greaterThan(0.5), p.x, p.z).div(WINDROW);
+      const dW = abs(fract(sW).sub(0.5)).mul(WINDROW);
+      const fwW = select(f.ns.greaterThan(0.5), fwX, fwZ);
+      const wr = mix(smoothstep(float(0.75).add(fwW), float(0.75).sub(fwW).max(0), dW), float(1.5 / WINDROW), clamp(fwW.div(3), 0, 1));
+      const wrAmt = pick(6).mul(step(1.5, fHay)).mul(select(fHay.greaterThan(2.5), float(0.25), float(1))).mul(step(10, f.edge)).mul(step(DRY, sdK));
+      cropC = mix(cropC, cWindrow, wr.mul(wrAmt).mul(float(1).sub(vVC.y)));
+      const tint = mix(0.88, 1.12, f.id).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3))));
+      // tramlines every 24 m along a per-field direction (north-south or east-west)
+      const ns = step(0.5, fract(f.id.mul(7.3)));
+      const s = select(ns.greaterThan(0.5), p.x, p.z).div(24);
+      // a tramline is the sprayer's two wheel tracks, ~1.9 m apart and ~0.25 m wide, not one dark band; the standing
+      // crop hides them toward grazing views (as the canola tracks), and far off they average to their area share
+      const dm = abs(abs(fract(s).sub(0.5)).mul(24).sub(0.95)); // meters from the nearer wheel track's center
+      const fw = select(ns.greaterThan(0.5), fwX, fwZ); // meters per pixel along the row coordinate
+      const tram = mix(smoothstep(float(0.13).add(fw), float(0.13).sub(fw).max(0), dm), float(0.5 / 24), clamp(fw.div(0.5), 0, 1))
+        .mul(0.4).mul(float(1).sub(pow(grazing, 2).mul(0.75)))
+        .mul(cropy).mul(float(1).sub(vVC.y)); // none in forage, nor on the valley walls
+      // weedy, darker edge band along field boundaries (hides the hand-off, lane 3)
+      const weed = smoothstep(float(2).add(fwE), float(0.5), f.edge).mul(clamp(float(1).sub(fwE.div(6)), 0, 1)).mul(float(1).sub(pick(7)).sub(pick(8)));
+      // and the field-scale patchwork that stays at any distance (patches 20-100 m: soil, moisture, grazing): pastures
+      // and native grass strongly, greener where grazed short and wet, straw where dry and rank; crops faintly. Past the
+      // fine mottle's fade a pasture was one flat olive plane to the horizon
+      const pn = patchNoise();
+      const patchN = pn.n28.mul(0.6).add(pn.n85.mul(0.4));
+      const grassy = pick(6).add(pick(7)).add(pick(8));
+      const straw = strawAt(pn);
+      const hot = hotE.mul(select(pick(6).lessThan(0.5), float(0.03), select(fHay.lessThan(0.5), float(0.08), select(fHay.lessThan(1.5), float(0.2), float(0.03)))));
+      const cereal = step(0.5, f.crop).mul(step(f.crop, 2.5)).add(pick(5));
+      // cereals ripen unevenly: knolls (thin, dry soil) turn first, paler and yellower, lows and wet patches stay green
+      // (landcover lane 3; lane 1: barley turns #8FA64A -> #B6B462). Past the near stems a cereal field was one flat
+      // olive plane to the horizon
+      const ripe = smoothstep(-1, 1, vKnoll.mul(0.45).add(patchN.mul(0.8)));
+      cropC = mix(cropC, mix(cropC.mul(vec3(0.88, 1.02, 0.84)), mix(cropC, vec3(0.66, 0.64, 0.38), 0.35), ripe), cereal);
+      const headC = mix(cropC, vec3(0.6, 0.64, 0.4), cereal.mul(0.35));
+      const sheenC = mix(cropC, headC, pow(grazing, 2).mul(0.6));
+      // under the near stems (cereal.js, out to 20-30 m) the shell is the shaded lower canopy, not the sunlit heads' sheen:
+      // it showed between the stems as pale sand, and the stems ended against a paler band
+      // (peas and lentils the same under their leaf tufts, legumes.js to 26 m, with lumps of deeper shade at the leaf
+      // clusters' scale: a flat sheet in the leaves' own color read as cutouts pasted on a carpet)
+      const pulse = pick(3).add(pick(4));
+      const leafy = gnoiseNode(int(u.seed).add(631), p.xz.div(0.22)).mul(smoothstep(0.5, 0.2, fpx.div(0.22)));
+      // and the mass itself as leaflets (~1.5 x 0.6 cm, one turned per 3 cm cell, pale on the shaded interior), gone
+      // once a cell is under ~4 px: between the tufts the near shell was a smooth blur
+      const lc = p.xz.div(0.03), lcell = floor(lc), lf = fract(lc).sub(0.5);
+      const lh = hash(int(lcell.x).mul(73856093).bitXor(int(lcell.y).mul(19349663)).add(int(u.seed).mul(5)));
+      const la = lh.mul(6.283), lca = cos(la), lsa = sin(la);
+      const lj = lf.sub(vec2(fract(lh.mul(13.7)), fract(lh.mul(29.3))).sub(0.5).mul(0.36)); // off the lattice
+      const ld = length(vec2(lj.x.mul(lca).add(lj.y.mul(lsa)), lj.y.mul(lca).sub(lj.x.mul(lsa))).div(vec2(0.42, 0.17))).sub(1);
+      const lpx = fpx.div(0.03 * 0.18);
+      const leaflet = smoothstep(lpx, lpx.negate(), ld).mul(smoothstep(0.3, 0.18, fpx.div(0.03))).mul(pick(3)); // (peas are semi-leafless)
+      const under = cereal.mul(smoothstep(32, 12, dist)).mul(0.4)
+        // (past the tufts, a share of that shade fades out to 150 m: the field's mean stepped ~18 levels paler at 26 m)
+        .add(pulse.mul(mix(smoothstep(150, 26, dist).mul(0.16), leafy.mul(0.25).add(0.42).mul(float(1).sub(leaflet.mul(0.6))), smoothstep(30, 12, dist))));
+      const patchC = mix(sheenC.mul(float(1).add(patchN.mul(0.08))).mul(mot), grassTone(sheenC, hot, straw), grassy);
+      const otherC = mix(patchC.mul(float(1).sub(under)).mul(tint).mul(float(1).add(lean.mul(u.tiltSheen).mul(1.5)).add(gustBend.mul(u.gustSheen).mul(cereal))).mul(float(1).sub(tram)), cWeed, weed.mul(0.6));
+      c0.assign(mix(otherC, otherC.mul(vec3(0.8, 1.02, 0.72)).mul(mot), lowW.mul(0.85)));
+    });
     // grid roads: 9 m of gravel, then grassy ditches out to 10 m (band-limited edges)
-    const gd = gridRoad(u, p.xz);
-    const fwG = abs(dFdx(gd)).add(abs(dFdy(gd)));
     const gravelM = smoothstep(float(4.5).add(fwG), float(4.5).sub(fwG), gd);
     const ditchM = smoothstep(float(11.5).add(fwG), float(11).sub(fwG), gd); // (over the bank where the shell rises to the crop)
-    let c0 = select(f.crop.lessThan(0.5), canolaC, otherC);
-    // a cropped-through wet low: the crop there was seeded late (or drowned out and reseeded), so it is shorter, thinner
-    // and still green with few flowers; greener toward the middle (wet-lows lane 1; Matt's aerial reference)
-    const lowW = smoothstep(3, -10, vCropSD).mul(float(1).sub(smoothstep(1200, 2000, dist)));
-    const lateC = select(f.crop.lessThan(0.5), mix(color(0x557a2e), canolaC, 0.2), otherC.mul(vec3(0.8, 1.02, 0.72))).mul(mot);
-    c0 = mix(c0, lateC, lowW.mul(0.85));
     // a grassed swale through the crop (swale.js, wet-lows step 2): a green strip with a ragged edge, a band-limited
     // edge, gone beyond ~1.5 km where it is under a pixel
     // (evaluated per vertex as a signed distance and interpolated: per pixel it cost ~0.4 ms in a swale region)
@@ -325,21 +330,33 @@ export function createCanopy(u, groundH) {
     const swM = smoothstep(sw.y.add(swRag).add(fwS), sw.y.add(swRag).sub(fwS), sw.x).mul(smoothstep(0.5, 2, sw.y))
       .mul(float(1).sub(smoothstep(1000, 1600, dist)));
     const swC = mix(color(0x55733a), color(0x435d2e), mott.mul(0.5).add(0.5)).mul(mot);
-    c0 = mix(c0, swC, swM.mul(0.92));
-    // valley cover over whatever crop (canola included) the field would otherwise grow
+    c0.assign(mix(c0, swC, swM.mul(0.92)));
+    // valley cover over whatever crop (canola included) the field would otherwise grow, only where it is (the smooth
+    // masks that raise the woods in the vertex stage)
+    const vcf = vec2(valleyWoods(p.xz, vVW), lakeNative(vVW));
     // native grass on the walls: patchy at every distance (grass mottling at ~30 and ~9 m), with dark clumps of
     // buckbrush and wolf willow (UNVERIFIED shares); a flat tan sheet otherwise beyond ~300 m
     // (soft and low-contrast: hard dark blobs foreshortened on a wall read as camouflage)
-    const shrub = smoothstep(0.2, 0.6, gnoiseNode(int(u.seed).add(737), p.xz.div(16)));
-    const nativeC = mix(grassTone(cNative, hotE.mul(0.03)), cNative.mul(vec3(0.66, 0.76, 0.56)), shrub.mul(0.55));
-    // the grid road over all of it (down a coulee wall too: the cover blended over it, and the road melted away)
+    If(vcf.y.greaterThan(0.001), () => {
+      const shrub = smoothstep(0.2, 0.6, gnoiseNode(int(u.seed).add(737), p.xz.div(16)));
+      const nativeC = mix(grassTone(cNative, hotE.mul(0.03), strawAt(patchNoise())), cNative.mul(vec3(0.66, 0.76, 0.56)), shrub.mul(0.55));
+      c0.assign(mix(c0, nativeC, vcf.y));
+    });
+    // woods: as the bluff shells do it, a canopy seen from outside is mostly shadowed leaves (bluffValue); crowns
+    // ~5 m across catch light with dark gaps between them, and big lumps tint whole groups
+    // (the grid road over all of it, down a coulee wall too: the cover blended over it, and the road melted away)
     const wd = vcf.x.mul(float(1).sub(ditchM));
-    c0 = mix(mix(c0, nativeC, vcf.y), woodsC, wd);
+    If(wd.greaterThan(0.001), () => {
+      const crown = gnoiseNode(int(u.seed).add(711), p.xz.div(4.5)).mul(0.6).add(gnoiseNode(int(u.seed).add(713), p.xz.div(1.7)).mul(0.25));
+      const lumpT = gnoiseNode(int(u.seed).add(707), p.xz.div(22));
+      const woodsC = cWoods.mul(u.bluffValue).mul(mix(0.55, 1.35, crown.mul(0.5).add(0.5))).mul(mix(0.8, 1.15, lumpT.mul(0.5).add(0.5)));
+      c0.assign(mix(c0, woodsC, wd));
+    });
     // (the highway verge's floor, a third of the way to ditch green: ditchGreen alone is a blade color, lit through; as a
     // floor it was a near-black plane beside the field, jd-verge)
-    c0 = mix(c0, mix(color(palette.pasture), cWeed, 0.35).mul(mot), ditchM);
-    c0 = mix(c0, cGravel.mul(mot), gravelM);
-    const nF = normalize(cross(dFdx(p), dFdy(p)));
+    c0.assign(mix(c0, mix(color(palette.pasture), cWeed, 0.35).mul(mot), ditchM));
+    c0.assign(mix(c0, cGravel.mul(mot), gravelM));
+    const nF = normalize(cross(dpx, dpy));
     const nWoods = normalize(mix(select(nF.y.lessThan(0), nF.negate(), nF), vec3(0, 1, 0), 0.35));
     const Nc = normalize(mix(N, nWoods, wd.mul(0.8)));
     return addLamps(shade(u, c0, Nc, p, { translucent: wd.mul(0.25), sunMul: u.treeSun(p.xz) }), poolLight(u, p, Nc), c0); // yard-light pools at night
