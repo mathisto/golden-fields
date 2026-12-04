@@ -1,0 +1,63 @@
+# Prior-art laundry list (2026-12-04)
+
+TL;DR. Matt asked for one list of upgrades from the prior-art sweeps, then to start building it. This list merges
+`01-iquilezles.md` (iq's ten upgrades), `02-albedo-and-shader-libraries.md` (measured albedos, GPU Gems, Godot),
+`../buildings/02-procedural-materials.md` (materials ranking) and `../aurora/03-deep-research.md` (gaps 4-10; 1-3 landed
+in 9e2a3be). Ordered by Matt's standing direction: polish what exists, buildings and grass first, how they read **from a
+distance** first. No new generators. Gains are ESTIMATES until a shot or the photo metric says otherwise.
+
+Where the next session starts: item 1 (it needs Matt's eye on before/after shots), or item 2 if he is away.
+
+## Look: lighting and color (everything, at every range)
+
+1. **Coupled albedo recalibration** (02 section 4.1; L). Photo-sampled palette entries are screen radiance lit a second
+   time. Lower them to measured albedos (asphalt, ditch grass up 2x, crop greens, concrete, barn red, brick, galvanized,
+   machinery green, gravel hue; blue channels up in the greens), then raise `sunGain`/`ambientGain` until ground
+   luminance and the gold share match the photos (`fields.photos()`). Shoot before and after; needs Matt's yes on the
+   look. Delete the dead palette entries (`aspen`, `skyHorizon`, `skyZenith`) in the same commit.
+2. **The sky term on every material** (iq U2; S). `hemi` (`0.5 + 0.5 N.y` fill) is opt-in on four systems; farmyard
+   walls and roofs, bins, bales, rail, towers and poles get flat ambient, so a roof and a wall read the same value at
+   range. Make it the `shade()` default. Buildings at 1-2 km gain the most.
+3. **Terrain sun shadows** (iq U1; M-L). A horizon march into a sun-occlusion map: at low sun a 6 m rise throws a
+   ~340 m shadow and the valley wall shades its floor for a kilometer. Lighting synthesis pick 2.
+4. **Analytic occlusion stamps** (iq U3; S-M). Ground darkening under crowns, round bins and buildings (sphere/box AO
+   in closed form). Grounds every yard at range.
+5. **Height fog** (iq U4; S). A closed-form exponential layer: valley mist at dawn, haze over sloughs.
+
+## Look: buildings (materials ranking, buildings 02 section 4)
+
+6. **Roof slope tone** (rank 2; S). South slopes bleached lighter, north slopes darker with algae. The one roof cue that
+   survives to 1-2 km.
+7. **Siding: the shadow line under each lap, a per-board tone** (rank 1; S-M). Lap profile gradient as a bump, a hash per
+   board, sun-side chalking, streaks under sills. Fades to the mean by ~230 m.
+8. **Galvanized glint by variance** (rank 4; S). Replace the three-tap mirror average with Toksvig/LEAN widening so the
+   glint holds at every range; rust at laps and the lowest ring.
+9. **Brick chimney as the bump pipeline's first user** (rank 5, section 3; M), then lift the three helpers (box-filtered
+   edge, `bumpN`, footprint fade) once a second user exists. GPU Gems ch. 25's filter-width box filter is the same
+   helper (02 find 3).
+
+## Look: ground and grass
+
+10. **Slope-damped fbm with analytic derivatives** (iq U5 + U6; M). Flat till plain beside hummocky ground; the
+    derivatives also replace 4 extra ground evaluations per terrain vertex.
+11. **Jittered wildflower and fleck lattice** (02 find 1, GPU Gems texture bombing; S). Road wildflowers sit dead
+    center in 0.22 m cells: a lattice at grazing angles.
+12. **Gravel in two stone sizes with a per-stone tone** (rank 3; S-M), faded by footprint (the shimmer risk).
+13. **Foliage translucency lobe** (02 find 4, Zucconi; S). Normal-distorted transmit in `light.js`.
+14. **Slough rim through the water** (02 find 2, Beer-Lambert; M): brown-green shallows, dark middle.
+
+## Small fixes found on the way
+
+15. `atan` seam in the bin and tower corrugation filter (iq U7); C1 blends to quintic where lit by their own slope
+    (iq U8, valley and road ground); exact Voronoi border distance for mud cracks (iq U9); `float(u32) * 2^-32` can reach
+    1.0 (`noise-gpu.js`); a hash tone per rail tie (rank 7).
+
+## Aurora (existing system; after the above unless Matt asks)
+
+16. Gaps 4-10 of `../aurora/03-deep-research.md` section 3.2: field-aligned tilt and the corona (Kp 7+), storm red,
+    pink lower fringe, ray fine structure and anti-aliasing, magnetic-east sheet geometry, pulsating patches, July
+    sunlit tops.
+
+## Done from the sweeps
+
+- iq U10 (cull camera-centered meshes): the perf work of 2026-12-04, `../perf/SYNTHESIS.md`.
