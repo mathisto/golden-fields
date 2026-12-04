@@ -17,6 +17,7 @@ import { shade } from './light.js';
 import { roadCenterXcpu, groundYcpu, roadOffCpu } from './road.js';
 import { hash2 } from './noise.js';
 import { gnoiseNode } from './noise-gpu.js';
+import { yardOfCpu, Q, YARD } from './landcover.js';
 
 const NPOLES = 60;
 const SEG = 10; // segments per wire per span
@@ -42,7 +43,7 @@ function hardwareGeometry() {
 // function, which kept three small materials among the slowest to compile (~0.6 s of a shared-shading reload).
 export function createPowerLines(u) {
   const group = new THREE.Group();
-  const A0 = attributeArray(NPOLES + 1, 'vec4'), A1 = attributeArray(NPOLES + 1, 'vec4');
+  const A0 = attributeArray(NPOLES + 1, 'vec4'), A1 = attributeArray(NPOLES + 1, 'vec4'), A2 = attributeArray(NPOLES + 1, 'vec4');
   const S0 = storage(A0.value, 'vec4', NPOLES + 1).toReadOnly(), S1 = storage(A1.value, 'vec4', NPOLES + 1).toReadOnly();
   const baseOf = (i) => S0.element(i).xyz; // (x, ground y, z), weathering class * 10 + tint
   const extra = (i) => S1.element(i); // lean x, lean z, height above ground, this span's sag (share of its length)
@@ -134,11 +135,35 @@ export function createPowerLines(u) {
   wireGeo.setIndex(idx);
   const wires = new THREE.Mesh(wireGeo, wireMat);
 
-  const meshes = [poles, arms, hardware, wires];
+  // pole-top transformers (research powerlines/01: a 25-50 kVA gray can ~0.8 m tall, 0.5 m across, ~0.5 m under the
+  // arm hardware): one on the pole nearest each farmyard within 800 m of the line, hung on the field side
+  const S2 = storage(A2.value, 'vec4', NPOLES + 1).toReadOnly();
+  const xfMat = new THREE.MeshBasicNodeMaterial();
+  {
+    const f = S2.element(instanceIndex); // (on, side, 0, 0)
+    xfMat.positionNode = select(f.x.greaterThan(0.5), armC(instanceIndex).add(vec3(positionGeometry.x.mul(f.y), positionGeometry.y, positionGeometry.z)), vec3(0, -1e5, 0));
+    const kind = attribute('kind', 'float');
+    const vC = varying(select(kind.lessThan(0.5), color(0x8a8f92), select(kind.lessThan(1.5), color(0x6f7477), color(0x7a6a58))));
+    xfMat.colorNode = Fn(() => shade(u, vC, normalize(vec3(positionGeometry.x.mul(f.y), 0.4, positionGeometry.z)), positionWorld))();
+  }
+  const xfGeo = (() => {
+    const parts = [];
+    const add = (g, kind) => { g.setAttribute('kind', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(kind), 1)); parts.push(g.toNonIndexed()); };
+    add(new THREE.CylinderGeometry(0.25, 0.25, 0.8, 12).translate(0.42, -1.75, 0), 0); // the can
+    add(new THREE.CylinderGeometry(0.27, 0.27, 0.05, 12).translate(0.42, -1.33, 0), 1); // its lid
+    add(new THREE.BoxGeometry(0.2, 0.5, 0.08).translate(0.2, -1.75, 0), 1); // the hanger bracket to the pole
+    add(new THREE.CylinderGeometry(0.035, 0.05, 0.16, 8).translate(0.42, -1.23, 0.1), 2); // primary bushing (brown)
+    return mergeGeometries(parts);
+  })();
+  const transformers = new THREE.Mesh(xfGeo, xfMat);
+  transformers.name = 'power-transformers';
+
+  const meshes = [poles, arms, hardware, wires, transformers];
   for (const m of meshes) { m.frustumCulled = false; m.count = NPOLES; group.add(m); }
   wires.count = NPOLES - 1;
   poles.name = 'power-poles'; arms.name = 'power-arms'; hardware.name = 'power-hardware'; wires.name = 'power-wires';
 
+  const stats = { transformers: [] }; // pole (x, z) of each transformer in range
   const U32 = 4294967296;
   function follow(camera, p) {
     group.visible = p.powerLines > 0.5 && p.road > 0.5;
@@ -154,8 +179,23 @@ export function createPowerLines(u) {
       a1[i * 4] = (h(3) - 0.5) * 0.012; a1[i * 4 + 1] = (h(4) - 0.5) * 0.012;
       a1[i * 4 + 2] = h(6) < 0.6 ? 10.4 : 11.7; a1[i * 4 + 3] = 0.008 + 0.004 * h(7);
     }
-    A0.value.needsUpdate = true; A1.value.needsUpdate = true;
+    // the pole nearest each farmyard within 800 m of the line takes a transformer, on the yard's side
+    const a2 = A2.value.array; a2.fill(0); stats.transformers = [];
+    const z0 = k0 * p.poleSpan, z1 = (k0 + NPOLES) * p.poleSpan, xl = roadCenterXcpu(p, camera.position.z) + off;
+    for (let qi = Math.floor((xl - 800) / Q); qi <= Math.floor((xl + 800) / Q); qi++) {
+      for (let qj = Math.floor(z0 / Q); qj <= Math.floor(z1 / Q); qj++) {
+        const y = yardOfCpu(p, qi, qj);
+        if (!y) continue;
+        const lcx = y.ox + (y.sx * YARD) / 2, lcz = y.oz + (y.sz * YARD) / 2;
+        let bi = -1, bd = 1e9;
+        for (let i = 0; i <= NPOLES; i++) { const d = Math.abs(a0[i * 4 + 2] - lcz); if (d < bd) { bd = d; bi = i; } }
+        if (bi < 0 || bd > p.poleSpan || Math.abs(lcx - a0[bi * 4]) > 800) continue;
+        a2[bi * 4] = 1; a2[bi * 4 + 1] = Math.sign(lcx - a0[bi * 4]) || 1;
+        stats.transformers.push([Math.round(a0[bi * 4]), Math.round(a0[bi * 4 + 2])]);
+      }
+    }
+    A0.value.needsUpdate = true; A1.value.needsUpdate = true; A2.value.needsUpdate = true;
   }
   function dispose() { for (const m of meshes) { m.geometry.dispose(); m.material.dispose(); } }
-  return { group, follow, dispose };
+  return { group, follow, dispose, stats };
 }

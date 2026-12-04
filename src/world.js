@@ -515,5 +515,5 @@ export function createWorld(params, renderer) {
   // calls it: the live loop (main.js) and shots and benches (shot.js)
   scene.userData.prerender = (r, cam, w, h) => u.clouds.prerender(r, cam, w, h);
 
-  return { scene, apply, follow, dispose, canola, turbines, trees, bluffs, wind, clouds: u.clouds, cars, sloughs, yards, hay, trains, birds, boids, insects, machines, dust, nightLights, roadside, crossings, belts, cattle, fowl, farTrees, storms: () => stormList };
+  return { scene, apply, follow, dispose, canola, power, turbines, trees, bluffs, wind, clouds: u.clouds, cars, sloughs, yards, hay, trains, birds, boids, insects, machines, dust, nightLights, roadside, crossings, belts, cattle, fowl, farTrees, storms: () => stormList };
 }
