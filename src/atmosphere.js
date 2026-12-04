@@ -337,11 +337,11 @@ function mesopic(c, m) {
   return mix(c, vec3(0.72, 1.0, 1.86).mul(y), m.mul(float(1).sub(smoothstep(0.03, 0.3, y))));
 }
 // the display curve shared by sky and surfaces: identity below the knee, a smooth exponential shoulder above
-export function displayKnee(c0, knee = 0.75) {
+export function displayKnee(c0, knee = 0.75, keep = null) { // (keep: light that has had its own low-light shift)
   const c = vec3(c0).toVar();
   // a uniform branch: by day (mesopicU 0) the canola's heavy overdraw skips it (it cost ~0.3 ms at G1 unbranched).
   // It stays per material in both grades, so lamp light added afterwards keeps its color (addLamps)
-  If(mesopicU.greaterThan(0), () => { c.assign(mesopic(c, mesopicU)); });
+  If(mesopicU.greaterThan(0), () => { c.assign(keep ? mesopic(c.sub(keep), mesopicU).add(keep) : mesopic(c, mesopicU)); });
   If(gradeU.lessThan(0.5), () => {
     const k = float(knee);
     const over = max(c.sub(k), 0);

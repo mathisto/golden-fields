@@ -51,13 +51,13 @@ export function createSky(u) {
     col = col.add(trans.mul(disc).mul(40));
     // stars and the Milky Way (stars.js), seen through the air and against the sky; the clouds cover them below
     // (a uniform branch: by day and at sunset the whole star field is skipped)
-    const st = vec3(0).toVar();
+    const st = vec3(0).toVar(), au = vec3(0).toVar();
     If(u.starsOut.add(u.milkyWayOut).greaterThan(0.0001).and(u.stars.greaterThan(0.5)), () => { st.assign(starSky(u, dir, col, trans)); });
     // the moon (a uniform branch: skipped when it is new or down)
     If(u.moonOn.greaterThan(0.001), () => { st.assign(st.add(moonSky(u, dir, trans))); });
     // the aurora (aurora.js): a uniform branch, only when switched on and the sky is dark enough for stars
-    If(u.aurora.greaterThan(0).and(u.starsOut.greaterThan(0.01)), () => { st.assign(st.add(auroraSky(u, dir, trans).mul(u.starsOut))); });
-    col = col.add(st);
+    If(u.aurora.greaterThan(0).and(u.starsOut.greaterThan(0.01)), () => { au.assign(auroraSky(u, dir, trans).mul(u.starsOut)); });
+    col = col.add(st).add(au);
 
     const up = max(dir.y, 0.0005);
     const sunCol = u.cirrusSunTint.mul(1.1); // a sunlit white cloud is about a white Lambert surface under the sun (sun color at 8.5 km)
@@ -68,10 +68,11 @@ export function createSky(u) {
     const tc = float(8500).sub(cameraPosition.y).div(up);
     const ci = cirrusDensity(u, cameraPosition.xz.add(dir.xz.mul(tc))).mul(horizonFade);
     col = mix(col, skyAmb.mul(1.3).add(sunCol.mul(0.9)), ci.mul(0.55));
+    const auSeen = au.mul(float(1).sub(ci.mul(0.55))); // the aurora as it reaches us past the cirrus and the clouds
 
     // volumetric cumulus over everything (clouds.js, marched at half resolution before the scene)
     col = u.clouds.overSky(col);
-    const out = displayKnee(col).toVar();
+    const out = displayKnee(col, 0.75, auSeen.mul(u.clouds.cloudT())).toVar();
     // Below the horizon, past the edge of the land meshes (~4-6 km), the dome showed the dark under-sky as a navy band
     // at the horizon (a sea, from the air: the horizon is ~39 km off at 120 m). There, the far land: where the ray
     // meets the ground (the Earth's curvature lowers it d^2 / 2R), a patchwork of canola gold and greens on the survey

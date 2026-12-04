@@ -1142,7 +1142,7 @@ export function createClouds(u) {
     return { col, cov: cov.mul(min(w.mul(4), 1)) };
   }
   return {
-    update, dispose, prerender, overSky, quad, stormBench: (...a) => stormBench(...a),
+    update, dispose, prerender, overSky, quad, cloudT: () => cloudTexNode.sample(screenUV).a, stormBench: (...a) => stormBench(...a),
     shadow: (p) => shadowAt(vec3(p)).mul(stormSunVis(vec3(p))),
     reflect: (p, dir) => reflectAt(vec3(p), dir),
   };
