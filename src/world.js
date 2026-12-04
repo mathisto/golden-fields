@@ -213,7 +213,7 @@ export function createWorld(params, renderer) {
     // seen along the grass's lean, darker against it) and drier tan patches tens of meters across. It was a flat
     // olive paint from 2 m out (jl-a0)
     const fp = length(fwidth(xz)); // (derivatives outside the branch: WGSL wants them in uniform control flow)
-    const speck = float(0).toVar(), mown = vec3(1).toVar(), dry = float(0).toVar();
+    const speck = float(0).toVar(), mown = vec3(1).toVar(), dry = float(0).toVar(), grav = vec3(1).toVar(), weed = float(0).toVar();
     If(yard.greaterThan(0.01), () => {
       // a yard is mown along x or z (its quarter section's hash), the stripes wobbling a little
       const alongX = hash(int(floor(xz.x.div(805))).mul(73856093).bitXor(int(floor(xz.y.div(805))).mul(19349663))).greaterThan(0.5);
@@ -230,12 +230,23 @@ export function createWorld(params, renderer) {
       const Vh = normalize(toCam.xz.add(vec2(1e-4, 0)));
       mown.assign(vec3(float(1).add(band.mul(0.08).mul(select(alongX, Vh.x, Vh.y)))));
       dry.assign(smoothstep(0.05, 0.55, gnoiseNode(int(u.seed).add(745), xz.div(16)).add(fl.mul(0.15))).mul(0.5));
+      // gravel: loose stones (pale and dark pebbles a few centimeters across, faded by the footprint), the lane's two
+      // wheel ruts packed darker with a grass strip between them, and weeds where nothing drives (the yard was flat
+      // beige paint, jq-a0). The lane is landcover yardSurface's box at (120, 90), +-50 along a, +-3.5 across
+      const pb = gnoiseNode(int(u.seed).add(761), xz.div(0.011)), pb2 = gnoiseNode(int(u.seed).add(767), xz.div(0.03));
+      const peb = (n, a) => smoothstep(0.25, 0.55, n).mul(a).sub(smoothstep(-0.3, -0.6, n).mul(a));
+      grav.assign(vec3(float(1).add(peb(pb, 0.28).mul(smoothstep(0.011, 0.003, fp))).add(peb(pb2, 0.12).mul(smoothstep(0.03, 0.008, fp)))));
+      const db = abs(yardAB.y.sub(90)), lane = step(abs(yardAB.x.sub(120)), 50).mul(step(db, 3.5));
+      const rut = smoothstep(0.42, 0.18, abs(db.sub(0.95))).mul(lane);
+      grav.assign(grav.mul(mix(float(1), float(0.78), rut)).mul(mix(float(1), float(1).add(pb.mul(0.1)), rut)));
+      const wn = gnoiseNode(int(u.seed).add(763), xz.div(2.2)).mul(0.65).add(gnoiseNode(int(u.seed).add(765), xz.div(0.6)).mul(0.35));
+      weed.assign(max(smoothstep(0.3, 0.6, wn).mul(float(1).sub(lane)), smoothstep(0.45, 0.25, db).mul(lane).mul(smoothstep(-0.4, 0.1, wn))));
     });
     // lit blade tips yellower, the shade between them bluer (a lawn's grain is hue as well as value)
     const sp = speck.clamp(-1, 1);
     const tex = mix(vec3(1), select(sp.greaterThan(0), vec3(1.5, 1.42, 1.05), vec3(0.42, 0.5, 0.55)), abs(sp).mul(0.6));
     const lawnD = mix(lawn, color(0x8a8450), dry).mul(mown);
-    const lotC = mix(mix(mix(lawn, nativeG, 0.55).mul(mix(0.8, 1.15, fl1)), lawnD.mul(mix(0.85, 1.1, fl1)), ys.y).mul(tex), gravelC.mul(mix(0.8, 1.05, fl1)), ys.x);
+    const lotC = mix(mix(mix(lawn, nativeG, 0.55).mul(mix(0.8, 1.15, fl1)), lawnD.mul(mix(0.85, 1.1, fl1)), ys.y).mul(tex), mix(gravelC.mul(mix(0.8, 1.05, fl1)).mul(grav), mix(lawn, nativeG, 0.5).mul(tex).mul(0.95), weed.mul(0.85)), ys.x);
     const alb = mix(mix(mix(base, nativeG, vWall), lotC, yard), floorC, vWoods);
     // the night's lamps: pools under yard and street lights, headlights on the ground near the road (nightpool.js)
     return addLamps(shade(u, alb, N, positionWorld), poolLight(u, positionWorld, N).add(headLight(u, positionWorld)), alb);

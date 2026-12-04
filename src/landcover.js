@@ -223,10 +223,12 @@ export function yardAt(u, xz, mg = 0) { return yardLocal(u, xz, mg).x; }
 // round the house. From above the lot was one mown green plane with a crisp rim (a game board).
 export const yardSurface = Fn(([ab]) => {
   const box = (c, h, r) => { const d = abs(ab.sub(vec2(c[0], c[1]))).sub(vec2(h[0], h[1])); return length(max(d, 0)).add(min(max(d.x, d.y), 0)).sub(r); };
-  const n = gnoiseNode(int(7301), ab.div(6)).mul(2.5).add(gnoiseNode(int(7303), ab.div(1.8)).mul(0.8));
+  // (a 0.5 m octave and a narrow ramp: the gravel's edge is ragged and crisp, grass tufts biting into it; a 1.6 m ramp
+  // over 6 m noise was a smear meters wide at eye height, jq-a0)
+  const n = gnoiseNode(int(7301), ab.div(6)).mul(2.5).add(gnoiseNode(int(7303), ab.div(1.8)).mul(0.8)).add(gnoiseNode(int(7305), ab.div(0.5)).mul(0.45));
   const g = min(min(box([102, 128], [54, 26], 8), box([110, 80], [26, 14], 6)), box([120, 90], [50, 3.5], 1)).add(n);
   const l = box([62, 62], [22, 22], 10).add(n.mul(1.5));
-  return vec2(smoothstep(0.8, -0.8, g), smoothstep(1.5, -1.5, l).mul(smoothstep(-0.8, 0.8, g)));
+  return vec2(smoothstep(0.3, -0.3, g), smoothstep(1.5, -1.5, l).mul(smoothstep(-0.3, 0.3, g)));
 });
 
 // Sprayer wheel tracks (landcover research lane 1: tram lines follow the sprayer's wheels; booms 80-120 ft, UNVERIFIED;
