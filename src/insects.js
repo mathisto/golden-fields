@@ -13,7 +13,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec3, sin, cos, max, min, abs, mix, select, step, smoothstep, normalize, cross, dot, length, Fn, varying,
   attributeArray, storage, instanceIndex, positionGeometry, positionWorld, cameraPosition, cameraProjectionMatrix,
-  screenSize, fract, vec2, If, Discard, dFdx, dFdy,
+  screenSize, fract, vec2, If, Discard, dFdx, dFdy, sqrt, clamp,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { groundYcpu } from './road.js';
@@ -76,11 +76,15 @@ export function createInsects(u) {
     const chord = select(kind.greaterThan(2.5), float(0.28), select(kind.greaterThan(1.5), float(0.55), float(1.15))); // butterfly: fore + hind wing ~0.58 span deep (Pieris rapae)
     const wl = Rt.mul(sg.mul(s).mul(cos(th)).mul(span).mul(0.5)).add(Ut.mul(s.mul(sin(th)).mul(span).mul(0.5)))
       .add(F.mul(q.z.mul(chord).mul(span).mul(0.5)));
-    // body: two crossed slivers along the forward axis
-    const bw = select(kind.greaterThan(2.5), float(0.06), float(0.16)).mul(body);
-    const bl = Rt.mul(q.x.mul(bw).mul(float(1).sub(upright))).add(Ut.mul(q.x.mul(bw).mul(upright))).add(F.mul(q.z.mul(body)));
+    // body: one ribbon along the forward axis, turned to face the camera (two crossed quads drew every lobe twice: a
+    // bee's head read as a plus sign); the second body quad collapses. A darner's thorax sits on the wings' hinge, its
+    // abdomen trailing behind (the body was centered on the hinge, the wings on the abdomen)
+    const bw = select(kind.greaterThan(2.5), float(0.06), float(0.16)).mul(body).mul(float(1).sub(upright));
+    const across = normalize(cross(F, cameraPosition.sub(r0.xyz)));
+    const bl = across.mul(q.x.mul(bw)).add(F.mul(q.z.sub(select(kind.greaterThan(2.5), float(0.3), float(0))).mul(body)));
     mat.positionNode = r0.xyz.add(mix(bl, wl, isWing));
     // the wing's upper-face normal (the body's up turned with the stroke): which side of a raised wing we see
+    const vAx = varying(across); // the body's across axis (for its round normal)
     const vS = varying(s), vX = varying(q.x), vC = varying(q.z), vW = varying(isWing), vU = varying(Ut.mul(cos(th)).sub(Rt.mul(sg).mul(sin(th)))), vK = varying(kind), vV = varying(r2.w);
     const vA = varying(min(float(1), px.div(1.5)).mul(smoothstep(R, R - 6, dist)));
     mat.colorNode = Fn(() => {
@@ -101,8 +105,18 @@ export function createInsects(u) {
       const drag = min(e(0.5, 0.18, 0.52, 0.16), e(0.5, -0.18, 0.5, 0.18));
       const beeW = e(0.5, 0.05, 0.5, 0.38);
       const shp = select(darner.greaterThan(0.5), drag, select(bee.greaterThan(0.5), beeW, bfly));
-      // signed across (abs per vertex put both body edges at 1: every body fragment was discarded); ~3.5 mm at the thorax
-      const bodyShape = length(vec2(vX.mul(1.6), vC.mul(2.05)));
+      // signed across (abs per vertex put both body edges at 1: every body fragment was discarded). A butterfly's
+      // body: one thin ellipse, ~3.5 mm at the thorax. A bee: head, a round fuzzy thorax and an oval banded abdomen
+      // (a worker ~4 mm across, 12-15 mm long); a darner: the thorax ~8 mm across behind a big-eyed head and a long
+      // abdomen half as wide, ~3-4 mm, swelling slightly at its base (Anax junius, 68-80 mm). Each was one ellipse
+      const lobe = (c0, hl, w) => length(vec2(vX.div(w), vC.sub(c0).div(hl)));
+      const mBee = min(min(lobe(0.43, 0.07, 0.5), lobe(0.23, 0.14, 0.8)), lobe(-0.19, 0.3, 0.95));
+      const ac = abs(vC);
+      const wDar = mix(mix(float(0.3), float(0.42), smoothstep(-0.5, 0.1, vC)), float(0.85), smoothstep(0.14, 0.24, vC))
+        .mul(mix(float(1), float(0.82), smoothstep(0.41, 0.45, vC)))
+        .mul(sqrt(clamp(float(1).sub(max(ac.sub(0.44), 0).div(0.06).pow(2)), 0, 1))); // round ends
+      const mDar = abs(vX).div(max(wDar, 1e-3));
+      const bodyShape = select(darner.greaterThan(0.5), mDar, select(bee.greaterThan(0.5), mBee, length(vec2(vX.mul(1.6), vC.mul(2.05)))));
       const m = select(vW.greaterThan(0.5), shp, bodyShape);
       If(m.greaterThan(1), () => { Discard(); });
       // colors (research lane 1, sRGB guesses): whites with a dark forewing tip and a creamy underside; sulphurs
@@ -116,11 +130,18 @@ export function createInsects(u) {
       const sulphC = mix(mix(vec3(0.85, 0.8, 0.3).mul(mix(0.92, 1.05, vV)), vec3(0.12, 0.11, 0.08), border.mul(float(1).sub(under))), vec3(0.75, 0.7, 0.3), under.mul(0.6));
       const clearC = vec3(0.82, 0.84, 0.86);
       const wingC = whiteC.mul(white).add(sulphC.mul(sulph)).add(clearC.mul(bee.add(darner)));
-      const beeBody = mix(vec3(0.55, 0.38, 0.14), vec3(0.15, 0.1, 0.05), step(0.5, fract(vC.mul(5).add(0.25))).mul(step(vC, 0.25)));
+      // the bee: dark head, a tawny hairy thorax, the abdomen amber with ~5 dark bands; its hair catches the light at
+      // the silhouette (the fuzz, a pale rim)
+      const beeBody = select(vC.greaterThan(0.36), vec3(0.12, 0.09, 0.06), select(vC.greaterThan(0.09), vec3(0.42, 0.31, 0.16),
+        mix(vec3(0.6, 0.4, 0.12), vec3(0.12, 0.08, 0.04), step(0.6, fract(vC.add(0.5).div(0.12)))))).mul(1)
+        .add(vec3(0.3, 0.24, 0.13).mul(smoothstep(0.65, 1, mBee)));
       const darnerBody = mix(vec3(0.25, 0.45, 0.7), vec3(0.38, 0.55, 0.2), step(0.25, vC));
       const bodyC = select(vK.lessThan(1.5), vec3(0.1, 0.1, 0.09), select(vK.lessThan(2.5), beeBody, darnerBody));
       const c = select(vW.greaterThan(0.5), wingC, bodyC);
-      return shade(u, c, N, p, { translucent: 0.5 });
+      // the body is round: its normal turns toward the across axis with the distance from the middle (a flat quad
+      // lit as one tone read as a sliver)
+      const mm = m.min(1), Nb = normalize(N.mul(sqrt(float(1).sub(mm.mul(mm)).max(0.05))).add(vAx.mul(select(vX.lessThan(0), mm.negate(), mm))));
+      return shade(u, c, select(vW.greaterThan(0.5), N, Nb), p, { translucent: select(vW.greaterThan(0.5), float(0.5), float(0.15)) });
     })();
     const clearWing = step(1.5, vK).mul(vW); // bee and darner wings are see-through
     mat.opacityNode = vA.mul(mix(float(1), float(0.3), clearWing));
