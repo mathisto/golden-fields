@@ -15,7 +15,7 @@ import { poolUniforms, poolLight, headLight, addLamps } from '../nightpool.js';
 import { windAt } from '../wind.js';
 import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
-import { grassStraw, STRAW_AXIS, fieldAt, yardAt, gridRoad, WINDROW, trackDist, hayTracks, valleyWallAt, valleyWoods } from '../landcover.js';
+import { grassStraw, STRAW_AXIS, fieldAt, yardAt, yardLocal, YARD, gridRoad, WINDROW, trackDist, hayTracks, valleyWallAt, valleyWoods } from '../landcover.js';
 // pressed stubble in wheel tracks (machinery 04): half the crushed strip's width (m) and how much darker it reads,
 // 0.3 sqrt(ground pressure / 300 kPa): windrower ~150 kPa on 0.6 m tires, tractor ~130 on 0.48 m (AUTO rule)
 const HAY_TRACK = { windrower: { hw: 0.3, dark: 0.21 }, baler: { hw: 0.25, dark: 0.2 } };
@@ -67,7 +67,12 @@ export function shellHeight(u, xz, fv, rad) {
   // height, the gravel stood a meter up beside canola and rolled with the edge ramp: jd-canola2)
   // (not to the ground: the terrain grid lies there; a floor 6 cm up near, the crop's own height by ~250 m, where a
   // meter is under a pixel from eye height)
-  const fieldHE = mix(min(cropH, float(0.2)), cropH, smoothstep(float(0), edgeW, fv.edge));
+  // a farm lot is an edge too: the shell slopes down to it over the same ramp (cut sheer at the lot line, from above
+  // the gap under it drew a dark rim round every lot, jg-a2)
+  const yl = yardLocal(u, xz, 25);
+  const lotD = select(yl.x.greaterThan(0.5).and(yl.y.greaterThan(-900)),
+    max(max(float(-8).sub(yl.y), yl.y.sub(YARD)), max(float(-8).sub(yl.z), yl.z.sub(YARD))), float(1e4));
+  const fieldHE = mix(min(cropH, float(0.2)), cropH, smoothstep(float(0), edgeW, min(fv.edge, lotD)));
   const cropHE = mix(min(fieldHE, rad.mul(0.004).add(0.06)), fieldHE, smoothstep(float(9.5), edgeW.add(10), gridRoad(u, xz)));
   return { cropHE, edgeW };
 }
