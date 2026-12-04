@@ -127,6 +127,7 @@ export function createDitchFlowers(u, groundH) {
   const vUV = varying(vec2(cu, select(isStem, float(-2), cy)));
   const vSp = varying(sp), vSeed = varying(hc(7)), vLeaf = varying(select(isLeaf, float(1), float(0)));
   const leaf = color(0x3e5a22);
+  const cloverLeaf = color(0x587a34); // sweet clover's leaflets: a lighter, bluish mid-green (the sprigs read as dark clubs)
   mat.colorNode = Fn(() => {
     const p = positionWorld;
     const N = normalize(vN);
@@ -176,11 +177,15 @@ export function createDitchFlowers(u, groundH) {
           const ln = along.mul(3), lc = fract(ln).sub(0.5), ls = select(fract(floor(ln).mul(0.5)).lessThan(0.25), float(-1), float(1));
           const leafD = length(vec2(across.sub(ls.mul(0.07)).div(0.06), lc.div(0.4)));
           const mLf = select(fwc.greaterThan(0.08), step(abs(across), float(0.05)), step(leafD, 1).max(step(abs(across), float(0.008).add(fwc))));
-          const m = select(isLf, mLf, mix(step(fl, 0.95), step(abs(across), halfW.add(fwc.mul(0.5))), solid));
+          // florets crowd the raceme (drooping, overlapping): a scalloped spike on a solid core, not a checker of dots
+          const spike = max(step(fl, 1.15), step(abs(across), halfW.mul(0.4)));
+          const m = select(isLf, mLf, mix(spike, step(abs(across), halfW.add(fwc.mul(0.5))), solid));
           If(m.lessThan(0.5).and(along.greaterThanEqual(0)), () => { Discard(); });
           const fcol = select(sp2.lessThan(1.5), color(0xe8d44d), color(0xf2f0e2));
           If(along.lessThan(0), () => { c.assign(leaf.mul(0.85)); }).Else(() => {
-          c.assign(select(isLf, leaf.mul(mix(0.8, 1.1, hh(7))), mix(leaf.mul(0.9), fcol.mul(mix(1.0, 0.78, fl.min(1).mul(float(1).sub(solid)))), step(0.08, along))));
+          // open florets low on the raceme, green buds at its tip; each raceme its own shade
+          const flc = mix(fcol.mul(mix(1.0, 0.8, fl.min(1).mul(float(1).sub(solid)))), mix(fcol, leaf, 0.55), smoothstep(0.7, 1, along)).mul(mix(0.85, 1.08, hh(8)));
+          c.assign(select(isLf, cloverLeaf.mul(mix(0.8, 1.1, hh(7))), mix(leaf.mul(0.9), flc, step(0.08, along))));
           });
         }).Else(() => {
           // a spike of florets: beads along a slender raceme, tapering to the tip, gaps between them
