@@ -63,7 +63,8 @@ export function createFarTufts(u, groundH) {
           .mul(float(1).sub(smoothstep(240, 300, dist)));
         // the shell's color here: the field's kind and tint, and its dead-leaf share (footprint from the distance)
         const kindC = select(native, cNative, select(isHay, cHay, cPasture));
-        const straw = grassStraw(u, xz, dist.mul(dist).mul(3.06e-4).div(max(u.camPos.y.sub(g), 1)));
+        const knoll = g.sub(groundH(xz.add(vec2(70, 0))).add(groundH(xz.sub(vec2(70, 0)))).add(groundH(xz.add(vec2(0, 70)))).add(groundH(xz.sub(vec2(0, 70)))).mul(0.25));
+        const straw = grassStraw(u, xz, dist.mul(dist).mul(3.06e-4).div(max(u.camPos.y.sub(g), 1)), {}, knoll);
         const wnd = windAt(u, xz, { h: 0.4, bands: 2 });
         recs[0].element(i).assign(vec4(xz.x, g.add(select(isHay, float(0.55), float(0.3))), xz.y, over));
         recs[1].element(i).assign(vec4(kindC.mul(mix(0.88, 1.12, f.id)).add(strawAx.mul(straw)).max(0.005).mul(mix(0.92, 1.08, hk(7))), cell.mul(0.75).mul(mix(0.7, 1.3, hk(6)))));

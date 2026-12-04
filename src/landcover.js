@@ -397,12 +397,14 @@ export function hayTracks(u, xz, f, hay, sd = sloughSD(u, xz)) {
 // brightness, at every scale from 1.6 to 85 m. Each octave fades by the pixel's ground footprint `fpx` (meters, the
 // major axis): full at 5 px per cell, gone at 2, so ground detail holds as far as it can without shimmer. Callers that
 // already sample the 1.6, 7, 28 or 85 m octaves (seeds 611, 613, 621, 623) pass them in `n`. The far shell (canopy.js)
-// and the near blades (forage.js) share it, so the blades carry the patches they stand in.
-export function grassStraw(u, xz, fpx, n = {}) {
+// and the near blades (forage.js) share it, so the blades carry the patches they stand in. The largest patches follow
+// the land: `knoll` (m, the ground above its mean at +-70 m) cures knolls first and keeps the lows green.
+export function grassStraw(u, xz, fpx, n = {}, knoll = 0) {
   const g = (k, s, L) => n[k] ?? gnoiseNode(int(u.seed).add(s), xz.div(L));
   const oct = (k, s, L, a) => g(k, s, L).mul(a).mul(smoothstep(0.5, 0.2, fpx.div(L)));
   return oct('n16', 611, 1.6, 0.05).add(oct('n35', 615, 3.5, 0.07)).add(oct('n7', 613, 7, 0.1)).add(oct('n14', 619, 14, 0.12))
-    .add(oct('n28', 621, 28, 0.14)).add(oct('n56', 625, 56, 0.14)).add(oct('n85', 623, 85, 0.12)).mul(1.7).clamp(-0.35, 0.35);
+    .add(oct('n28', 621, 28, 0.14)).add(oct('n56', 625, 56, 0.1)).add(oct('n85', 623, 85, 0.06)).mul(1.7)
+    .add(float(knoll).mul(0.16).clamp(-0.25, 0.25)).clamp(-0.35, 0.35);
 }
 export const STRAW_AXIS = [0xb0a468, 0x5d7a35]; // cured grass litter, green leaf (palette.hayStanding)
 

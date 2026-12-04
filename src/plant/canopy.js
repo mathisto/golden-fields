@@ -239,7 +239,7 @@ export function createCanopy(u, groundH) {
     // grass: its patches are the dead-leaf share (landcover grassStraw), faded by the pixel's footprint, not distance:
     // the 40-300 m distance fade had left 50-250 m one smooth olive, and looking down it holds further
     const fpx = max(length(dFdx(p.xz)), length(dFdy(p.xz)));
-    const straw = grassStraw(u, p.xz, fpx, { n16, n7, n28, n85 });
+    const straw = grassStraw(u, p.xz, fpx, { n16, n7, n28, n85 }, vKnoll);
     const strawAx = cStrawTip.sub(cHayStanding); // green leaf to cured litter
     // the canopy's phase: a shadow-hiding hot spot with the sun behind the viewer, strong in dense green hay, weak in
     // pale cured grass (Hapke 1998; Konza); blades lit from behind glow (leaf transmission ~ reflection in green); and

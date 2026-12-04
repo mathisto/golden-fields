@@ -122,7 +122,7 @@ export function createForage(u, groundH) {
     const tipC = select(k.greaterThan(0.5).and(k.lessThan(1.5)), mix(bladeC, straw, 0.6), bladeC.mul(mix(0.95, 1.15, vH)));
     // the field's dead-leaf share where the blade stands, as the shell under it (not on the lawn)
     const p = positionWorld.xz;
-    const sh = color(STRAW_AXIS[0]).sub(color(STRAW_AXIS[1])).mul(grassStraw(u, p, max(length(dFdx(p)), length(dFdy(p)))).mul(step(k, 4.5)));
+    const sh = color(STRAW_AXIS[0]).sub(color(STRAW_AXIS[1])).mul(grassStraw(u, p, max(length(dFdx(p)), length(dFdy(p))), {}, u.camKnoll).mul(step(k, 4.5)));
     const c = mix(sheetC.mul(0.8), mix(bladeC, tipC, smoothstep(0.6, 1, vT)), smoothstep(0, 0.5, vT)).add(sh).max(0.005);
     return shade(u, c, Nn, positionWorld, { translucent: 0.35 });
   })();

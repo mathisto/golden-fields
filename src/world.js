@@ -79,6 +79,7 @@ export function createWorld(params, renderer) {
   u.time ??= uniform(0);
   u.cells4 ??= uniform(4, 'int'); // loop bound for the 2x2 cell searches (bluff.js): uniform so it is never unrolled
   u.camGround ??= uniform(0); // ground height under the camera, from the CPU twin (set in follow)
+  u.camKnoll ??= uniform(0); // the camera's ground above the mean at +-70 m (grass's dead-leaf share, landcover grassStraw)
   u.lakeX0 ??= uniform(0); // first lake strip segment (lakes.js)
   u.railZ0 ??= uniform(0); u.towerZ0 ??= uniform(0); // rail segments and trestle towers around the camera (rail.js)
   u.terrainOrigin ??= uniform(new THREE.Vector2()); // the terrain grid's center, snapped to its quads (follow)
@@ -456,6 +457,8 @@ export function createWorld(params, renderer) {
     if (renderer) u.clouds.update(renderer, lastParams, camera);
     u.camPos.value.copy(camera.position);
     u.camGround.value = groundYcpu(lastParams, camera.position.x, camera.position.z);
+    { const x = camera.position.x, z = camera.position.z, g = (dx, dz) => groundYcpu(lastParams, x + dx, z + dz);
+      u.camKnoll.value = u.camGround.value - (g(70, 0) + g(-70, 0) + g(0, 70) + g(0, -70)) / 4; }
     u.terrainOrigin.value.set(Math.round(camera.position.x / (SIZE / SEGS)) * (SIZE / SEGS), Math.round(camera.position.z / (SIZE / SEGS)) * (SIZE / SEGS));
     canola.setCamera(camera);
     canola.setTiles(pickTiles(camera, lastParams));
