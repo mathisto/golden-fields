@@ -10,12 +10,13 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, int, sin, cos, mix, clamp, max, min, normalize, cross, dot, length, smoothstep, select,
-  step, sqrt, hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, If, varyingProperty,
+  step, sqrt, hash, uniform, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, If, varyingProperty,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
-import { roadCenterX, XS } from './road.js';
+import { roadCenterX, XS, roadCenterXcpu, roadOffCpu, groundYcpu } from './road.js';
+import { frustumOf } from './cull.js';
 import { gnoiseNode } from './noise-gpu.js';
 
 const CELL = 0.3;
@@ -28,7 +29,8 @@ const VPB = (SEG + 1) * 2; // verts per blade
 export function createDitchGrass(u, groundH) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const inst = instanceIndex;
-  const ia = inst.mod(uint(NA)), ix = inst.div(uint(NA));
+  u.grassNA ??= uniform(NA, 'uint'); // rows drawn this frame: the ones in view (follow)
+  const ia = inst.mod(u.grassNA), ix = inst.div(u.grassNA);
   // four verges: 0/1 outer left/right, 2/3 the median sides of the left/right carriageway (divided highway only)
   const vg = ix.div(uint(NX));
   const side = select(vg.mod(uint(2)).equal(uint(0)), float(-1), float(1));
@@ -120,12 +122,30 @@ export function createDitchGrass(u, groundH) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'ditch-grass';
   mesh.frustumCulled = false;
-  mesh.count = NA * NX * 4;
+  mesh.count = 0;
 
+  // only the rows whose 10 m stretch of verge is in the frustum and within the 70 m the tufts live, and the median
+  // verges only on a divided highway: all four verges 140 m round the camera were 6 M vertices a frame, most of them
+  // dead tufts behind the camera or the whole lot with the camera away from the road (M1 Max: 6-9 ms at any size)
+  let P = null;
+  const fr = new THREE.Frustum(), box = new THREE.Box3();
   function follow(camera) {
-    u.grassZ0.value = Math.floor(camera.position.z / CELL) * CELL - (NA / 2) * CELL;
+    if (!P) return;
+    const c = camera.position, z0 = Math.floor(c.z / CELL) * CELL - (NA / 2) * CELL;
+    const off = roadOffCpu(P), w = off + XS.gravelEnd + 0.3 + NX * CELL + 2;
+    frustumOf(camera, fr);
+    let lo = Infinity, hi = -Infinity;
+    for (let z = z0; z < z0 + NA * CELL; z += 10) {
+      const x = roadCenterXcpu(P, z + 5), y = groundYcpu(P, x, z + 5);
+      box.min.set(x - w, y - 6, z); box.max.set(x + w, y + 6, z + 10);
+      if (box.distanceToPoint(c) < 72 && fr.intersectsBox(box)) { lo = Math.min(lo, z); hi = Math.max(hi, z + 10); }
+    }
+    if (lo > hi) { mesh.count = 0; return; }
+    u.grassZ0.value = Math.floor(lo / CELL) * CELL;
+    u.grassNA.value = Math.min(NA, Math.ceil((hi - u.grassZ0.value) / CELL) + 1);
+    mesh.count = u.grassNA.value * NX * (off > 0 ? 4 : 2);
   }
-  function apply(p) { mesh.visible = p.ditchGrass > 0.5 && p.road > 0.5; }
+  function apply(p) { P = p; mesh.visible = p.ditchGrass > 0.5 && p.road > 0.5; }
   function dispose() { geo.dispose(); mat.dispose(); }
   return { mesh, follow, apply, dispose };
 }
