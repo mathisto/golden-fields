@@ -6,7 +6,7 @@ TL;DR. Matt asked for one list of upgrades from the prior-art sweeps, then to st
 in 9e2a3be). Ordered by Matt's standing direction: polish what exists, buildings and grass first, how they read **from a
 distance** first. No new generators. Gains are ESTIMATES until a shot or the photo metric says otherwise.
 
-Where the next session starts: item 1 (it needs Matt's eye on before/after shots), or item 6 if he is away.
+Where the next session starts: item 1 (it needs Matt's eye on before/after shots), or item 7 if he is away.
 
 ## Look: lighting and color (everything, at every range)
 
@@ -64,3 +64,7 @@ Where the next session starts: item 1 (it needs Matt's eye on before/after shots
 - Item 2, the sky term: `shade()` takes `hemi = 1` by default (1 facing up, 0.7 on a wall, 0.4 facing down); grass and
   crop blades pass 0. Small on screen: shaded walls and tank-car bellies a little darker, trees within 10/255 (their old
   top was 1.15).
+- Item 6, roof slope tone (`farmyards.js`, asphalt only): the slope toward the south-southwest bleaches (up to ~1.4x,
+  grayer), the opposite one darkens 12-42% with algae streaks down the slope; east and west slopes get a third. Subtle
+  on screen because the roofs are near black (0.05 albedo) already; R3 max 28/255 on 0.2% of pixels. Item 1 (the
+  albedo recalibration) decides whether it needs more.

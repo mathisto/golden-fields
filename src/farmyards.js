@@ -485,6 +485,16 @@ export function createFarmyards(u, groundH) {
         const ridge = step(vS.y.sub(0.14), up).mul(float(1).sub(steel)).mul(0.25);
         const mottle = gnoiseNode(int(7161), p.xz.div(2.5)).mul(0.08).add(gnoiseNode(int(7163), p.xz.div(9)).mul(0.1)).add(1);
         col = col.mul(mix(float(1), pat.mul(mottle).mul(float(1).sub(ridge)), slope));
+        // facing (buildings 02 rank 2, asphalt only): the slope toward the afternoon sun (south-southwest) bleaches lighter
+        // and grayer (sun and heat wear the granules), the opposite slope stays damp and grows dark algae streaks down the
+        // slope; east and west slopes get a third of it. The mean tone is the roof cue that survives to 1-2 km, so only
+        // the streaks fade with the footprint (north is +z, east +x)
+        const south = dot(N0.xz.div(length(N0.xz).max(1e-3)), vec2(-0.33, -0.94)).mul(slope).mul(float(1).sub(steel)).mul(step(abs(vMetal), 0.1));
+        const sF = south.max(0), nF = south.negate().max(0);
+        col = mix(col, vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))).mul(1.6), sF.mul(0.6));
+        const sA = ax.div(0.45), fwA = abs(dFdx(sA)).add(abs(dFdy(sA)));
+        const streak = mix(smoothstep(0, 0.6, gnoiseNode(int(7181), vec2(sA, up.div(3)))), float(0.3), smoothstep(0.3, 0.8, fwA));
+        col = col.mul(float(1).sub(nF.mul(streak.mul(0.3).add(0.12)))).mul(mix(vec3(1), vec3(0.92, 1, 0.9), nF));
         // a house's trim (asphalt roofs only): the fascia board along the eaves, 17 cm tall, drawn on the slope's lowest
         // strip whose rise is those 17 cm (from the road it projects the same); the rake board up a gable's ends; the
         // soffit and the rake's underside painted. White, lit as an upright board facing out. From 300 m the fascia is
