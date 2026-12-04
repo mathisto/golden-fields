@@ -38,9 +38,11 @@ function gableGeometry() {
     0.5, 0, 0.5, -0.5, 0, 0.5, -0.5, 1, 0, 0.5, 1, 0, // north slope
     -0.5, 0, 0.5, -0.5, 0, -0.5, -0.5, 1, 0, // west gable
     0.5, 0, -0.5, 0.5, 0, 0.5, 0.5, 1, 0, // east gable
+    -0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5, // soffit: the eaves' underside, seen from the ground
   ];
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-  g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 11, 12, 13]);
+  g.setIndex([0, 2, 1, 0, 3, 2, 4, 6, 5, 4, 7, 6, 8, 10, 9, 11, 13, 12, 14, 15, 16, 14, 16, 17]); // wound outward (they faced in: from outside the near slope
+  // was culled and the far slope's underside showed behind the walls' flat top)
   g.computeVertexNormals();
   return g;
 }
@@ -60,7 +62,7 @@ export function createFarmyards(u) {
   const group = new THREE.Group();
   const kinds = {};
   // instanced kit: rec0 (x, y, z, yaw), rec1 (sx, sy, sz, metal), rec2 (r, g, b, lumps)
-  function kit(name, geo, cap) {
+  function kit(name, geo, cap, arch = false) {
     const a0 = attributeArray(cap, 'vec4'), a1 = attributeArray(cap, 'vec4'), a2 = attributeArray(cap, 'vec4');
     const R0 = storage(a0.value, 'vec4', cap).toReadOnly(), R1 = storage(a1.value, 'vec4', cap).toReadOnly();
     const R2 = storage(a2.value, 'vec4', cap).toReadOnly();
@@ -87,7 +89,7 @@ export function createFarmyards(u) {
     const vNL = varying(normalLocal); // the box's own axes: walls are found and measured in these (a yawed shed swapped them)
     const vCol = varying(r2.xyz), vMetal = varying(r1.w), vHedge = varying(r2.w);
     // dwellings (metal < 0): windows on the walls, dark glass by day, lamplight at dusk (u.lightsOn)
-    const vG = varying(positionGeometry), vS = varying(r1.xyz);
+    const vG = varying(positionGeometry), vS = varying(r1.xyz), vAx = varying(rot(vec3(1, 0, 0)));
     mat.colorNode = Fn(() => {
       const p = positionWorld;
       const V = normalize(cameraPosition.sub(p));
@@ -105,12 +107,15 @@ export function createFarmyards(u) {
       // galvanized steel: the sky in the mirror direction, a soft sun sheen. Bin and shed walls are corrugated
       // (~7.6 cm pitch): the normal rocks up and down with the ribs, which smears the sun's highlight into a vertical
       // streak and lines the walls; the ribs fade out before they alias, with a seam at every ~0.8 m ring.
-      const ribPh = p.y.div(0.076);
+      // A quonset's ribs run over the arch instead: phase along its axis, the normal rocking along it, the whole shell
+      // (not the end walls). Bin rings on it lined its flanks and stopped half-way up
+      const ribPh = arch ? vG.x.mul(vS.x).div(0.076) : p.y.div(0.076);
       const fwR = abs(dFdx(ribPh)).add(abs(dFdy(ribPh)));
-      const wall = step(abs(N0.y), 0.6).mul(step(0.01, vMetal));
+      const wall = (arch ? step(abs(normalize(vNL).x), 0.5) : step(abs(N0.y), 0.6)).mul(step(0.01, vMetal));
       const rib = sin(ribPh.mul(6.2832)).mul(0.45).mul(float(1).sub(smoothstep(0.25, 0.5, fwR))).mul(wall);
-      const Nm = normalize(N0.add(vec3(0, rib, 0)));
-      const seamPh = p.y.div(0.81);
+      const Nm = normalize(N0.add(arch ? vAx.mul(rib) : vec3(0, rib, 0)));
+      const wallV = arch ? float(0) : wall; // the vertical sun streak is for upright ribbed walls
+      const seamPh = arch ? vG.x.mul(vS.x).div(0.81) : p.y.div(0.81);
       const fwS2 = abs(dFdx(seamPh)).add(abs(dFdy(seamPh)));
       const sd = min(seamPh.fract(), float(1).sub(seamPh.fract())); // phase distance to the nearest seam
       const seam = clamp(float(0.02).sub(sd).div(fwS2.max(1e-4)).add(0.5), 0, 1).mul(float(1).sub(smoothstep(0.05, 0.2, fwS2))).mul(wall);
@@ -118,14 +123,14 @@ export function createFarmyards(u) {
       const R = reflect(V.negate(), Nm);
       // (on ribbed walls the mirror direction's elevation is smeared by the ribs: half-way toward the sun's, so the sun's
       // bright halo in the sky reflects as a vertical streak, not a round spot)
-      const Ry = mix(R.y, u.sunDir.y, wall.mul(0.6));
+      const Ry = mix(R.y, u.sunDir.y, wallV.mul(0.6));
       const sky = u.atmo.skyRadiance(normalize(vec3(R.x, max(Ry, 0.02), R.z))).mul(u.skyGain);
       const fres = float(0.5).add(float(0.5).mul(pow(float(1).sub(max(dot(N0, V), 0)), 3)));
       // on corrugated walls the ribs spread the reflection up and down: a vertical streak where the sun lines up across
       // the bin, not a round spot
       const hAl = max(dot(normalize(R.xz), normalize(u.sunDir.xz)), 0);
       const sunStreak = pow(hAl, 60).mul(smoothstep(0.9, 0.15, abs(R.y.sub(u.sunDir.y)))).mul(1.1);
-      const sun = mix(pow(max(dot(R, u.sunDir), 0), 40).mul(2), sunStreak, wall).mul(u.sunTint);
+      const sun = mix(pow(max(dot(R, u.sunDir), 0), 40).mul(2), sunStreak, wallV).mul(u.sunTint);
       col = col.add(sky.mul(fres).mul(0.22).add(sun.mul(0.6)).mul(max(vMetal, 0)));
       const dwelling = step(vMetal, -0.25).mul(step(-1.5, vMetal)).mul(step(abs(N0.y), 0.5));
       const NL = normalize(vNL);
@@ -230,12 +235,12 @@ export function createFarmyards(u) {
   }
   const box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, 0.5, 0);
   const hedge = new THREE.BoxGeometry(1, 1, 1, 48, 3, 2); hedge.translate(0, 0.5, 0); // (48 along: the end taper needs ~3.5 m steps)
-  const quon = new THREE.CylinderGeometry(1, 1, 1, 18, 1, false, -Math.PI / 2, Math.PI);
-  quon.rotateZ(Math.PI / 2); // axis along x, arch upward
+  const quon = new THREE.CylinderGeometry(1, 1, 1, 18, 1, false, 0, Math.PI); // the +x half...
+  quon.rotateZ(Math.PI / 2); // ...turned up: axis along x, arch over the ground (from -PI/2 it stood half underground, bulging sideways)
   kit('box', box, 512);
   kit('roof', gableGeometry(), 512);
   kit('bin', binGeometry(), 1024);
-  kit('quonset', quon, 256);
+  kit('quonset', quon, 256, true);
   kit('hopper', hopperGeometry(), 1024);
   kit('leg', box, 4096);
   kit('hedge', hedge, 1024);
