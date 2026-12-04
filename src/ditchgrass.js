@@ -17,6 +17,7 @@ import { palette } from './palette.js';
 import { windAt } from './wind.js';
 import { roadCenterX, XS, roadCenterXcpu, roadOffCpu, groundYcpu } from './road.js';
 import { frustumOf } from './cull.js';
+import { createCompactor } from './compact.js';
 import { gnoiseNode } from './noise-gpu.js';
 
 const CELL = 0.3;
@@ -28,31 +29,37 @@ const VPB = (SEG + 1) * 2; // verts per blade
 
 export function createDitchGrass(u, groundH) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
-  const inst = instanceIndex;
   u.grassNA ??= uniform(NA, 'uint'); // rows drawn this frame: the ones in view (follow)
-  const ia = inst.mod(u.grassNA), ix = inst.div(u.grassNA);
-  // four verges: 0/1 outer left/right, 2/3 the median sides of the left/right carriageway (divided highway only)
-  const vg = ix.div(uint(NX));
-  const side = select(vg.mod(uint(2)).equal(uint(0)), float(-1), float(1));
-  const innerV = vg.greaterThanEqual(uint(2));
-  const k = ix.mod(uint(NX));
-  // world-stable cell id along the road
-  const cz = int(floor(u.grassZ0.div(CELL).add(0.5))).add(int(ia)); // round: z0 is a multiple of CELL
-  const hk = (salt) => hash(uint(cz).mul(73856093).bitXor(uint(ix).mul(19349663)).bitXor(uint(int(u.seed).add(salt)).mul(83492791)));
-  const z = float(cz).add(hk(1)).mul(CELL);
-  const dAbs = float(XS.gravelEnd + 0.3).add(float(k).add(hk(2)).mul(CELL));
-  const lateral = select(innerV, u.roadOff.sub(dAbs), u.roadOff.add(dAbs));
-  const xz = vec2(roadCenterX(u, z).add(side.mul(lateral)), z);
-  // verge only: up to a ragged line just under the canola edge
-  const inVerge = select(innerV, lateral.greaterThan(0.2), dAbs.lessThan(u.fieldEdge.add(hk(3).sub(0.3).mul(0.8))))
-    .and(u.road.greaterThan(0.5)).and(u.ditchGrass.greaterThan(0.5));
-  // distance thinning (all, 1/2, 1/4, 1/8 at 15, 30, 50 m), survivors widen
-  const dist = length(xz.sub(u.camPos.xz));
-  const keep = select(dist.lessThan(15), float(1), select(dist.lessThan(30), float(0.5), select(dist.lessThan(50), float(0.25), float(0.125))));
-  const alive = inVerge.and(hk(4).lessThan(keep)).and(dist.lessThan(70));
-  const widen = sqrt(float(1).div(keep));
-  // the ditch bottom is wetter: taller, greener grass there
-  const wet = smoothstep(XS.backTop, XS.ditchEnd, dAbs).mul(smoothstep(XS.gravelEnd, XS.ditchStart, dAbs));
+  // one tuft of the grid, from its index (the compute pass asks whether it lives; the vertex shader builds it)
+  function tuft(inst) {
+    const ia = inst.mod(u.grassNA), ix = inst.div(u.grassNA);
+    // four verges: 0/1 outer left/right, 2/3 the median sides of the left/right carriageway (divided highway only)
+    const vg = ix.div(uint(NX));
+    const side = select(vg.mod(uint(2)).equal(uint(0)), float(-1), float(1));
+    const innerV = vg.greaterThanEqual(uint(2));
+    const k = ix.mod(uint(NX));
+    // world-stable cell id along the road
+    const cz = int(floor(u.grassZ0.div(CELL).add(0.5))).add(int(ia)); // round: z0 is a multiple of CELL
+    const hk = (salt) => hash(uint(cz).mul(73856093).bitXor(uint(ix).mul(19349663)).bitXor(uint(int(u.seed).add(salt)).mul(83492791)));
+    const z = float(cz).add(hk(1)).mul(CELL);
+    const dAbs = float(XS.gravelEnd + 0.3).add(float(k).add(hk(2)).mul(CELL));
+    const lateral = select(innerV, u.roadOff.sub(dAbs), u.roadOff.add(dAbs));
+    const xz = vec2(roadCenterX(u, z).add(side.mul(lateral)), z);
+    // verge only: up to a ragged line just under the canola edge
+    const inVerge = select(innerV, lateral.greaterThan(0.2), dAbs.lessThan(u.fieldEdge.add(hk(3).sub(0.3).mul(0.8))))
+      .and(u.road.greaterThan(0.5)).and(u.ditchGrass.greaterThan(0.5));
+    // distance thinning (all, 1/2, 1/4, 1/8 at 15, 30, 50 m), survivors widen
+    const dist = length(xz.sub(u.camPos.xz));
+    const keep = select(dist.lessThan(15), float(1), select(dist.lessThan(30), float(0.5), select(dist.lessThan(50), float(0.25), float(0.125))));
+    const alive = inVerge.and(hk(4).lessThan(keep)).and(dist.lessThan(70));
+    const widen = sqrt(float(1).div(keep));
+    // the ditch bottom is wetter: taller, greener grass there
+    const wet = smoothstep(XS.backTop, XS.ditchEnd, dAbs).mul(smoothstep(XS.gravelEnd, XS.ditchStart, dAbs));
+    return { ix, cz, xz, alive, widen, wet };
+  }
+  // only the living tufts are drawn (compact.js): ~80% are thinned away by distance, and each ran its 70 vertices
+  const comp = createCompactor(NA * NX * 4, (i) => tuft(i).alive, BLADES * SEG * 6);
+  const { ix, cz, xz, alive, widen, wet } = tuft(comp.ids.element(instanceIndex));
 
   // blade within the tuft (the ground, the wind and the blade shape run only for living tufts: ~80% of the 86k
   // tufts are thinned away by distance, and their vertices ran the whole shader; M1 lost 0.7 ms to this)
@@ -119,6 +126,7 @@ export function createDitchGrass(u, groundH) {
     for (let s = 0; s < SEG; s++) { const i = o + s * 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
   }
   geo.setIndex(idx);
+  geo.setIndirect(comp.indirect);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'ditch-grass';
   mesh.frustumCulled = false;
@@ -140,12 +148,15 @@ export function createDitchGrass(u, groundH) {
       box.min.set(x - w, y - 6, z); box.max.set(x + w, y + 6, z + 10);
       if (box.distanceToPoint(c) < 72 && fr.intersectsBox(box)) { lo = Math.min(lo, z); hi = Math.max(hi, z + 10); }
     }
-    if (lo > hi) { mesh.count = 0; return; }
+    if (lo > hi) { mesh.count = 0; nodes = []; return; }
     u.grassZ0.value = Math.floor(lo / CELL) * CELL;
     u.grassNA.value = Math.min(NA, Math.ceil((hi - u.grassZ0.value) / CELL) + 1);
     mesh.count = u.grassNA.value * NX * (off > 0 ? 4 : 2);
+    nodes = comp.run(mesh.count);
   }
+  let nodes = [];
+  function computeNodes() { return mesh.visible ? nodes : []; }
   function apply(p) { P = p; mesh.visible = p.ditchGrass > 0.5 && p.road > 0.5; }
   function dispose() { geo.dispose(); mat.dispose(); }
-  return { mesh, follow, apply, dispose };
+  return { mesh, follow, apply, dispose, computeNodes };
 }

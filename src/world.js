@@ -512,6 +512,7 @@ export function createWorld(params, renderer) {
     turbines.follow(camera, lastParams);
     bluffs.follow(camera, lastParams);
     ditch.follow(camera);
+    if (renderer) { const dn = ditch.computeNodes(); if (dn.length) renderer.compute(dn); }
     flowers.follow(camera);
     cars.follow(camera, lastParams, lastT);
     power.follow(camera, lastParams);
