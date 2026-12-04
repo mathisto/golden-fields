@@ -847,7 +847,7 @@ export function createClouds(u) {
   }
 
   // storm k as drawn: the impostor at this direction (rain and all), the lightning's light, and the air in front, all
-  // on a vertical plane through the storm's center facing the camera (uu across, vv height above the curved ground).
+  // on a vertical plane through the storm's center facing the camera (vv the height above the curved ground).
   // Returns (light, transmittance)
   function stormMarch(k, dir, camPos) {
     const S = stormParams(k), F = u.storm.element(k.mul(4).add(3));
@@ -861,19 +861,17 @@ export function createClouds(u) {
       const el = asin(clamp(dir.y, -1, 1));
       const uv = vec2(az.sub(Wn.x).div(Wn.y.sub(Wn.x)), el.sub(Wn.z).div(Wn.w.sub(Wn.z)));
       const toS = normalize(S.ctr.sub(camPos.xz)); // horizontal, camera to storm
-      const n3 = vec3(toS.x, 0, toS.y), rgt = vec2(toS.y, toS.x.negate());
+      const n3 = vec3(toS.x, 0, toS.y);
       const dn = dot(dir, n3);
       If(dn.greaterThan(0.05).and(uv.x.greaterThan(0)).and(uv.x.lessThan(1)).and(uv.y.greaterThan(0)).and(uv.y.lessThan(1)), () => {
         const im = texture(imp, vec2(uv.x, clamp(uv.y, 0.5 / IH, 1 - 0.5 / IH).add(float(slot)).div(4)), 0);
         const t = dot(S.ctr.sub(camPos.xz), toS).div(dn);
-        const H = camPos.add(dir.mul(t));
-        const uu = dot(H.xz.sub(S.ctr), rgt), vv = heightAt(camPos.y, dir.y, t);
-        const base = S.base, R = S.R, au = dot(S.ad, rgt);
+        const vv = heightAt(camPos.y, dir.y, t);
+        const base = S.base, R = S.R;
         const back = max(dot(u.sunDir, n3), 0); // the sun behind the storm
         const D = R.mul(float(1.2).add(back.mul(1.5)));
-        const fx = uu.sub(au.mul(R).mul(0.3)).div(R.mul(1.4)), foot = exp(fx.mul(fx).mul(fx.mul(fx)).negate());
-        // the air below only where the storm or its shaded foot is (most of the window is clear sky)
-        If(im.a.lessThan(0.998).or(vv.lessThan(base.add(3000)).and(abs(fx).lessThan(1.8))), () => {
+        // only where the storm is drawn (most of the window is clear sky)
+        If(im.a.lessThan(0.998), () => {
         // in-cloud lightning: the flash's point's baked light through the volume, scaled by the flash
         const bl = texture(bolt, vec2(uv.x, clamp(uv.y, 0.5 / BH, 1 - 0.5 / BH).add(float(slot)).div(4)), 0);
         const glow = F.w.mul(dot(bl, clamp(float(1).sub(abs(vec4(0, 1, 2, 3).sub(F.x))), 0, 1))).mul(BOLT_GAIN);
@@ -894,11 +892,10 @@ export function createClouds(u) {
         }
         const Tf = exp(tau.mul(seg).negate());
         const sky = u.atmo.skyRadiance(normalize(vec3(dir.x, max(dir.y, 0.003), dir.z))).mul(u.skyGain);
-        // the air the storm shades: the last stretch D of the ray, under the base and in front of the lower tower,
-        // loses its in-scatter (a storm's base and rain read dark from afar for this, not for their own color).
-        // D is about the storm's width, longer when the sun stands behind it and its shadow reaches toward us
-        const shade = max( foot.mul(smoothstep(base.add(3000), base.sub(300), vv)).mul(mix(float(0.55), float(0.9), back)),
-          cov.mul(smoothstep(base, base.sub(500), vv)).mul(0.95)); // and darker in front of the rain (in its shade)
+        // the rain's shade: in front of the drawn rain, the last stretch D of the ray loses its in-scatter (rain is
+        // not in the volume, so not in the sun map's rays). D is about the storm's width, longer when the sun stands
+        // behind it. The towers' and anvil's shade on the air is stormRayLoss's, from the sun map
+        const shade = cov.mul(smoothstep(base, base.sub(500), vv)).mul(0.95);
         const apD = u.atmo.aerial(camPos.add(dir.mul(min(max(t.sub(D), 0), 39000))), camPos);
         const hD = max(vv.mul(0.5), 0); // the shaded air's height, for the stretch beyond the table
         const TfD = exp(vec3(5.8e-6, 13.5e-6, 33.1e-6).mul(exp(hD.div(-8000))).add(exp(hD.div(-1500)).mul(2.5e-5)).mul(min(D, t.sub(39000).max(0))).negate());
@@ -975,8 +972,8 @@ export function createClouds(u) {
   const STORM_RAY_STEPS = 16, FAR_STEPS = 16;
   function stormRayLoss(dir, cam, stA) {
     const loss = vec3(0).toVar();
-    // the true sun direction decides, so from just below the horizon (the tops still lit) to 30 deg
-    const fade = smoothstep(-0.05, 0.05, u.sunDir.y).mul(smoothstep(0.5, 0.4, u.sunDir.y));
+    // the true sun direction decides, so from just below the horizon (the tops still lit) up
+    const fade = smoothstep(-0.05, 0.05, u.sunDir.y);
     If(u.rays.greaterThan(0).and(dir.y.greaterThan(-0.01)).and(fade.greaterThan(0)), () => {
       const jit = hash(uint(screenCoordinate.x).add(uint(screenCoordinate.y).mul(8191)).add(uint(104729)));
       for (let k = 0; k < 2; k++) {
