@@ -15,11 +15,11 @@ import {
 
 const P = 256, DEAD = 0xffffffff;
 
-export function createCompactor(capacity, alive, indexCount) {
+export function createCompactor(capacity, alive, indexCount = 0) {
   const cap = Math.ceil(capacity / P) * P, maxG = cap / P;
   const rank = attributeArray(cap, 'uint'), ids = attributeArray(cap, 'uint');
   const gCount = attributeArray(maxG, 'uint'), gOff = attributeArray(maxG, 'uint');
-  const n = uniform(0, 'uint'), nG = uniform(0, 'uint');
+  const n = uniform(0, 'uint'), nG = uniform(0, 'uint'), ic = uniform(indexCount, 'uint');
   const indirect = new IndirectStorageBufferAttribute(5, 1);
   const args = storage(indirect, 'uint', 5);
 
@@ -47,7 +47,7 @@ export function createCompactor(capacity, alive, indexCount) {
       gOff.element(i).assign(run);
       run.addAssign(gCount.element(i));
     });
-    args.element(uint(0)).assign(uint(indexCount));
+    args.element(uint(0)).assign(ic);
     args.element(uint(1)).assign(run);
     args.element(uint(2)).assign(uint(0));
     args.element(uint(3)).assign(uint(0));
@@ -64,6 +64,8 @@ export function createCompactor(capacity, alive, indexCount) {
   const nodes = [rankPass, offsetPass, scatterPass];
   return {
     indirect,
+    // the drawn geometry: its indirect args and index count (geometry built after the shader that reads ids)
+    attach(geo) { geo.setIndirect(indirect); ic.value = geo.index.count; },
     ids: storage(ids.value, 'uint', cap).toReadOnly(),
     // the grid's instance count this frame; returns the compute nodes to dispatch before the draw
     run(count) {

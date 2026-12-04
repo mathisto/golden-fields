@@ -49,25 +49,31 @@ The lake reflector read 37 ms in V1 by timestamps and ~0 by wall clock.
 | Cattails: grid shrunk to the rims in view | Sunset 45.3 to 37.4, F3 44.0 to 41.7 |
 | Cereal, legumes, forage: grid shrunk to the part in view (`cull.js gridInView`) | 1/16 size: Midday 27.0 to 21.4, K1 16.9 to 14.4 |
 
-Net, full size: Sunset 46 to ~38, Midday 48 to ~40, F3 50 to ~42, V1 39 to ~36.
+| FSR 1 upscale on Render Scale (three's `FSR1Node`), then Auto: 5% steps between 50 and 100% to hold 60 fps | live only; shots and bench render native |
+| Far canopy shell: one crop's look per pixel (canola or the rest; woods and native grass only inside their masks) | M4 42.5 to 33.4, F3 42.3 to 40.5, Sunset 40.5 to 39.2 |
+| Ditch grass draws only living tufts (`compact.js`: per-workgroup prefix sum, indirect draw, no atomics) | Sunset 38.2 to 35.6, V1 36.4 to 34.3, Midday 36.4 to 34.9 |
+| Cereal, legumes, forage, cattails (both tiers) compacted the same way | full size: Midday 38.4 to 36.3, Sunset 39.3 to 37.7, V1 37.4 to 35.7, K1 32.2 to 31.1, F3 39.3 to 38.5; 1/16 size 1-2.3 ms off each view |
 
-Tried and reverted: canopy shell drawn before the terrain (V1 38.2 to 45.6, F3 47.4 to 49.4).
+Net, full size (3-run medians, the frame bench at the end of the day): Sunset 46 to 38, Midday 48 to 36, F3 50 to 38.5, V1 39 to 36.
+
+Tried and reverted: canopy shell drawn before the terrain (V1 38.2 to 45.6, F3 47.4 to 49.4).; canopy sub-branches (tracks, hay, leaflets each in their own `If`: +4 ms at Midday, a compiler cliff).
+
+Gotchas found on the way: a derivative used inside an `If` must be hoisted (`.toVar()`) or it is re-emitted in
+non-uniform flow; the derivative of a clamped distance (`d.min(10)`) is zero past the clamp, so a footprint taken from
+it vanishes there (the hay tracks lost their straw until `select(d < 10, fsd, 0)` restored it).
 
 ## Next, ranked (gain ESTIMATES unless measured)
 
-1. **FSR 1 upscale on Render Scale, then an Auto (dynamic) scale** (S, then M). three 0.187 ships `FSR1Node`. Live only;
-   shots and bench stay native. Matt's ~6.5 Mpx at 75% is ~0.56x the pixels; with the pixel half of the frame that is
-   ~-8-10 ms on the M1.
-2. **Distance branches in the far canopy shell and terrain fragments** (S-M, lane 2 item 2): wrap each fine-term family
-   in `If(fade > 0.01)` after hoisting derivatives. farCanopy is 11-15 ms at full size. Then the far-tree lobe loop.
-3. **Canola flowers in the mid and far rings opaque** (M, lane 3 item 4): A2C and discard cost the tiled GPU its hidden
+1. **Distance branches in the terrain fragments** (S-M, lane 2 item 2), as done for the canopy shell; then the far-tree
+   lobe loop.
+2. **Canola flowers in the mid and far rings opaque** (M, lane 3 item 4): A2C and discard cost the tiled GPU its hidden
    surface removal. Changes the petal look at 3-7 px: needs Matt's eye. plants is 15-24 ms.
-4. **Clouds** (6-14 ms): the march is already half size per axis; next is the smooth sky work (aurora, cirrus) into the
+3. **Clouds** (6-14 ms): the march is already half size per axis; next is the smooth sky work (aurora, cirrus) into the
    same pass (lane 3 item 5), then a cheaper march at distance.
-5. **Remaining 360-degree systems**: road (4.6 ms fixed at Midday), terrain (641k vertices, a clipmap: lane 2 item 4),
+4. **Remaining 360-degree systems**: road (4.6 ms fixed at Midday), terrain (641k vertices, a clipmap: lane 2 item 4),
    trains and cars (frustum-cull bodies; small), far tufts (97k instances, real frustum planes: lane 1 item 2).
-6. **Ground-albedo clipmap** for shell and terrain past ~60 m (L, lane 2 item 3): the big structural pixel win.
-7. **Per-pass timings bridge method** (lane 3 item 0) so the pixel half splits by pass, not by ablation.
+5. **Ground-albedo clipmap** for shell and terrain past ~60 m (L, lane 2 item 3): the big structural pixel win.
+6. **Per-pass timings bridge method** (lane 3 item 0) so the pixel half splits by pass, not by ablation.
 
 Open: the 5070 Ti numbers (needs Matt's OK to drive that page); whether Matt's "3362x1934" is DPR 2 of a 1681x967
 window (it is the canvas size, so yes, device pixels).

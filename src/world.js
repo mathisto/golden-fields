@@ -512,7 +512,6 @@ export function createWorld(params, renderer) {
     turbines.follow(camera, lastParams);
     bluffs.follow(camera, lastParams);
     ditch.follow(camera);
-    if (renderer) { const dn = ditch.computeNodes(); if (dn.length) renderer.compute(dn); }
     flowers.follow(camera);
     cars.follow(camera, lastParams, lastT);
     power.follow(camera, lastParams);
@@ -523,6 +522,8 @@ export function createWorld(params, renderer) {
     forage.follow(camera, lastParams);
     tufts.follow(camera, lastParams, renderer);
     cattails.follow(camera, lastParams); cattailsFar.follow(camera, lastParams);
+    // the grids' compaction (compact.js), after their follow has set this frame's cells
+    if (renderer) for (const g of [ditch, cereal, legumes, forage, cattails, cattailsFar]) { const n = g.computeNodes(); if (n.length) renderer.compute(n); }
     hay.follow(camera, lastParams, lastT);
     lakes.follow(camera, lastParams);
     waves.update(lastT, camera, u.windVec.value);

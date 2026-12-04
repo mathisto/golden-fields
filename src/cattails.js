@@ -16,6 +16,7 @@ import {
   sqrt, hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, If, varyingProperty,
   uniform,
 } from 'three/tsl';
+import { createCompactor } from './compact.js';
 import { shade } from './light.js';
 import { windAt } from './wind.js';
 import { sloughSD, listSloughs } from './slough.js';
@@ -34,16 +35,22 @@ export function createCattails(u, groundH, tier = 0) {
   const X0 = u[`cattailX0_${tier}`] ??= uniform(0), Z0 = u[`cattailZ0_${tier}`] ??= uniform(0);
   u.cattails ??= uniform(1);
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
-  const inst = instanceIndex;
   const NX = u[`cattailNX_${tier}`] ??= uniform(N, 'uint'); // columns drawn this frame (follow)
-  const ix = int(inst.mod(NX)), iz = int(inst.div(NX));
-  const cx = int(floor(X0.div(CELL).add(0.5))).add(ix), cz = int(floor(Z0.div(CELL).add(0.5))).add(iz);
-  const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
-  const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
-  const dist = length(xz.sub(u.camPos.xz));
-  const keep = tier ? float(1) : select(dist.lessThan(15), float(1), select(dist.lessThan(30), float(0.5), select(dist.lessThan(50), float(0.25), float(0.125))));
-  // (the tiers overlap 60-65 m, each tuft in one of them by a hash: no seam)
-  const pre = hk(3).lessThan(keep).and(dist.lessThan(R1)).and(dist.greaterThan(float(R0).add(hk(11).mul(5)))).and(u.cattails.greaterThan(0.5));
+  // one cell of the grid, from its index (the compute pass asks whether it lives; the vertex shader builds it)
+  function cellOf(inst) {
+    const ix = int(inst.mod(NX)), iz = int(inst.div(NX));
+    const cx = int(floor(X0.div(CELL).add(0.5))).add(ix), cz = int(floor(Z0.div(CELL).add(0.5))).add(iz);
+    const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
+    const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
+    const dist = length(xz.sub(u.camPos.xz));
+    const keep = tier ? float(1) : select(dist.lessThan(15), float(1), select(dist.lessThan(30), float(0.5), select(dist.lessThan(50), float(0.25), float(0.125))));
+    // (the tiers overlap 60-65 m, each tuft in one of them by a hash: no seam)
+    const pre = hk(3).lessThan(keep).and(dist.lessThan(R1)).and(dist.greaterThan(float(R0).add(hk(11).mul(5)))).and(u.cattails.greaterThan(0.5));
+    return { ix, iz, cx, cz, hk, xz, dist, keep, pre };
+  }
+  // only the cells that pass the cheap test are drawn (compact.js): the rest ran every vertex of a dead tuft
+  const comp = createCompactor(N * N, (i) => cellOf(i).pre);
+  const { ix, iz, cx, cz, hk, xz, dist, keep, pre } = cellOf(comp.ids.element(instanceIndex));
   const widen = sqrt(float(1).div(keep));
   const vid = vertexIndex.toUint();
   const b = vid.div(uint(VPB)), v = vid.mod(uint(VPB));
@@ -121,6 +128,7 @@ export function createCattails(u, groundH, tier = 0) {
     for (let s = 0; s < SEG; s++) { const i = o + s * 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
   }
   geo.setIndex(idx);
+  comp.attach(geo);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = tier ? 'cattails-far' : 'cattails';
   mesh.frustumCulled = false;
@@ -161,7 +169,9 @@ export function createCattails(u, groundH, tier = 0) {
   }
   function apply(p) { on = (p.cattails ?? 1) > 0.5 && p.sloughs > 0.5; mesh.visible = on && mesh.count > 0; }
   function dispose() { geo.dispose(); mat.dispose(); }
-  return { mesh, follow, apply, dispose };
+  // the compaction to dispatch before the draw (world.follow)
+  function computeNodes() { return mesh.visible && mesh.count ? comp.run(mesh.count) : []; }
+  return { mesh, follow, apply, dispose, computeNodes };
 }
 // (its own factory: the hot-reload cache keys systems by factory)
 export function createCattailsFar(u, groundH) { return createCattails(u, groundH, 1); }

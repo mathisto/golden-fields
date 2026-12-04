@@ -9,6 +9,7 @@ import {
   hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, dot, If, varyingProperty,
   fract, fwidth, atan, Discard, uniform,
 } from 'three/tsl';
+import { createCompactor } from './compact.js';
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
@@ -26,19 +27,25 @@ const VPS = (SEG + 1) * 2;
 
 export function createCereal(u, groundH) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
-  const inst = instanceIndex;
   const NX = u.cerealNX ??= uniform(N, 'uint'); // columns drawn this frame (follow: the part in view)
-  const ix = int(inst.mod(NX)), iz = int(inst.div(NX));
-  const cx = int(floor(u.cerealX0.div(CELL).add(0.5))).add(ix), cz = int(floor(u.cerealZ0.div(CELL).add(0.5))).add(iz);
-  const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
-  const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
-  const dist = length(xz.sub(u.camPos.xz));
-  const keep = select(dist.lessThan(10), float(1), select(dist.lessThan(20), float(0.5), float(0.25)));
-  // the cheap tests first; the field lookup, the ground, the wind and the stem only for cells that pass them (every
-  // one of the 160k cells ran the whole shader, field lookup included, even in a view with no cereal at all)
-  // each stem ends at its own distance (20-30 m), so the stems thin out instead of stopping in a line
-  const endD = mix(20, 30, hk(9));
-  const pre = hk(3).lessThan(keep).and(dist.lessThan(endD)).and(u.cereal.greaterThan(0.5));
+  // one cell of the grid, from its index (the compute pass asks whether it lives; the vertex shader builds it)
+  function cellOf(inst) {
+    const ix = int(inst.mod(NX)), iz = int(inst.div(NX));
+    const cx = int(floor(u.cerealX0.div(CELL).add(0.5))).add(ix), cz = int(floor(u.cerealZ0.div(CELL).add(0.5))).add(iz);
+    const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
+    const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
+    const dist = length(xz.sub(u.camPos.xz));
+    const keep = select(dist.lessThan(10), float(1), select(dist.lessThan(20), float(0.5), float(0.25)));
+    // the cheap tests first; the field lookup, the ground, the wind and the stem only for cells that pass them (every
+    // one of the 160k cells ran the whole shader, field lookup included, even in a view with no cereal at all)
+    // each stem ends at its own distance (20-30 m), so the stems thin out instead of stopping in a line
+    const endD = mix(20, 30, hk(9));
+    const pre = hk(3).lessThan(keep).and(dist.lessThan(endD)).and(u.cereal.greaterThan(0.5));
+    return { ix, iz, cx, cz, hk, xz, dist, keep, endD, pre };
+  }
+  // only the cells that pass the cheap test are drawn (compact.js): the rest ran every vertex of a dead tuft
+  const comp = createCompactor(N * N, (i) => cellOf(i).pre);
+  const { ix, iz, cx, cz, hk, xz, dist, keep, endD, pre } = cellOf(comp.ids.element(instanceIndex));
   const widen = sqrt(float(1).div(keep));
   const vid = vertexIndex.toUint();
   const s = vid.div(uint(VPS)), v = vid.mod(uint(VPS));
@@ -150,6 +157,7 @@ export function createCereal(u, groundH) {
     for (let k = 0; k < SEG; k++) { const i = o + k * 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
   }
   geo.setIndex(idx);
+  comp.attach(geo);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'cereal-heads';
   mesh.frustumCulled = false;
@@ -165,5 +173,7 @@ export function createCereal(u, groundH) {
   }
   function apply(p) { P = p; mesh.visible = p.cereal > 0.5 && p.plants > 0.5 && p.cropMix > 0; }
   function dispose() { geo.dispose(); mat.dispose(); }
-  return { mesh, follow, apply, dispose };
+  // the compaction to dispatch before the draw (world.follow)
+  function computeNodes() { return mesh.visible && mesh.count ? comp.run(mesh.count) : []; }
+  return { mesh, follow, apply, dispose, computeNodes };
 }

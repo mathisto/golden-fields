@@ -58,7 +58,7 @@ export function createDitchGrass(u, groundH) {
     return { ix, cz, xz, alive, widen, wet };
   }
   // only the living tufts are drawn (compact.js): ~80% are thinned away by distance, and each ran its 70 vertices
-  const comp = createCompactor(NA * NX * 4, (i) => tuft(i).alive, BLADES * SEG * 6);
+  const comp = createCompactor(NA * NX * 4, (i) => tuft(i).alive);
   const { ix, cz, xz, alive, widen, wet } = tuft(comp.ids.element(instanceIndex));
 
   // blade within the tuft (the ground, the wind and the blade shape run only for living tufts: ~80% of the 86k
@@ -126,7 +126,7 @@ export function createDitchGrass(u, groundH) {
     for (let s = 0; s < SEG; s++) { const i = o + s * 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
   }
   geo.setIndex(idx);
-  geo.setIndirect(comp.indirect);
+  comp.attach(geo);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'ditch-grass';
   mesh.frustumCulled = false;
@@ -148,14 +148,13 @@ export function createDitchGrass(u, groundH) {
       box.min.set(x - w, y - 6, z); box.max.set(x + w, y + 6, z + 10);
       if (box.distanceToPoint(c) < 72 && fr.intersectsBox(box)) { lo = Math.min(lo, z); hi = Math.max(hi, z + 10); }
     }
-    if (lo > hi) { mesh.count = 0; nodes = []; return; }
+    if (lo > hi) { mesh.count = 0; return; }
     u.grassZ0.value = Math.floor(lo / CELL) * CELL;
     u.grassNA.value = Math.min(NA, Math.ceil((hi - u.grassZ0.value) / CELL) + 1);
     mesh.count = u.grassNA.value * NX * (off > 0 ? 4 : 2);
-    nodes = comp.run(mesh.count);
   }
-  let nodes = [];
-  function computeNodes() { return mesh.visible ? nodes : []; }
+  // the compaction to dispatch before the draw (world.follow)
+  function computeNodes() { return mesh.visible && mesh.count ? comp.run(mesh.count) : []; }
   function apply(p) { P = p; mesh.visible = p.ditchGrass > 0.5 && p.road > 0.5; }
   function dispose() { geo.dispose(); mat.dispose(); }
   return { mesh, follow, apply, dispose, computeNodes };

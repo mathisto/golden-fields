@@ -15,6 +15,7 @@ import {
   sqrt, hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, If, varyingProperty,
   uniform, abs, dFdx, dFdy,
 } from 'three/tsl';
+import { createCompactor } from './compact.js';
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
@@ -35,15 +36,21 @@ export function createForage(u, groundH) {
   u.forageX0 ??= uniform(0); u.forageZ0 ??= uniform(0);
   u.forage ??= uniform(1);
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
-  const inst = instanceIndex;
   const NX = u.forageNX ??= uniform(N, 'uint'); // columns drawn this frame (follow: the part in view)
-  const ix = int(inst.mod(NX)), iz = int(inst.div(NX));
-  const cx = int(floor(u.forageX0.div(CELL).add(0.5))).add(ix), cz = int(floor(u.forageZ0.div(CELL).add(0.5))).add(iz);
-  const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
-  const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
-  const dist = length(xz.sub(u.camPos.xz));
-  const keep = select(dist.lessThan(6), float(1), select(dist.lessThan(12), float(0.5), select(dist.lessThan(18), float(0.25), float(0.125))));
-  const pre = hk(3).lessThan(keep).and(dist.lessThan(25)).and(u.forage.greaterThan(0.5));
+  // one cell of the grid, from its index (the compute pass asks whether it lives; the vertex shader builds it)
+  function cellOf(inst) {
+    const ix = int(inst.mod(NX)), iz = int(inst.div(NX));
+    const cx = int(floor(u.forageX0.div(CELL).add(0.5))).add(ix), cz = int(floor(u.forageZ0.div(CELL).add(0.5))).add(iz);
+    const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
+    const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
+    const dist = length(xz.sub(u.camPos.xz));
+    const keep = select(dist.lessThan(6), float(1), select(dist.lessThan(12), float(0.5), select(dist.lessThan(18), float(0.25), float(0.125))));
+    const pre = hk(3).lessThan(keep).and(dist.lessThan(25)).and(u.forage.greaterThan(0.5));
+    return { ix, iz, cx, cz, hk, xz, dist, keep, pre };
+  }
+  // only the cells that pass the cheap test are drawn (compact.js): the rest ran every vertex of a dead tuft
+  const comp = createCompactor(N * N, (i) => cellOf(i).pre);
+  const { ix, iz, cx, cz, hk, xz, dist, keep, pre } = cellOf(comp.ids.element(instanceIndex));
   const widen = sqrt(float(1).div(keep));
   const vid = vertexIndex.toUint();
   const b = vid.div(uint(VPB)), v = vid.mod(uint(VPB));
@@ -147,6 +154,7 @@ export function createForage(u, groundH) {
     for (let s = 0; s < SEG; s++) { const i = o + s * 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
   }
   geo.setIndex(idx);
+  comp.attach(geo);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'forage-grass';
   mesh.frustumCulled = false;
@@ -179,5 +187,7 @@ export function createForage(u, groundH) {
   }
   function apply(p) { P = p; on = (p.forage ?? 1) > 0.5 && p.plants > 0.5 && p.cropMix > 0; mesh.visible = on && near; }
   function dispose() { geo.dispose(); mat.dispose(); }
-  return { mesh, follow, apply, dispose };
+  // the compaction to dispatch before the draw (world.follow)
+  function computeNodes() { return mesh.visible && mesh.count ? comp.run(mesh.count) : []; }
+  return { mesh, follow, apply, dispose, computeNodes };
 }
