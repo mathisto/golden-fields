@@ -16,7 +16,7 @@ import { hash2, gnoise } from './noise.js';
 import { hash2Node, gnoiseNode, worleyNode } from './noise-gpu.js';
 import { roadClearCpu, roadD } from './road.js';
 import { valleyClearCpu, valleyClear } from './valley.js';
-import { gridDistCpu, gridDist } from './landcover.js'; // (a cycle: both only called at run time)
+import { gridDistCpu, gridDist } from './grid.js';
 import { shade } from './light.js';
 import { displayKnee } from './atmosphere.js';
 

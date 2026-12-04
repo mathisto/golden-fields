@@ -10,7 +10,8 @@ import { hash2 } from './noise.js';
 import { hash2Node, gnoiseNode } from './noise-gpu.js';
 import { sloughSD, DRY } from './slough.js';
 
-export const Q = 805; // m, a quarter section
+import { Q, GRID_NS, GRID_EW, gridDistCpu, gridDist } from './grid.js';
+export { Q };
 export const CROPS = ['canola', 'wheat', 'durum', 'lentils', 'peas', 'flax', 'pasture'];
 // cover classes the valley walls take instead of a crop (docs/research/valleys, lane 2)
 export const NATIVE = 7, WOODS = 8;
@@ -57,7 +58,9 @@ export function coverPatchNode(xz) {
 }
 export function valleyCoverCpu(p, x, z) {
   const v = valleyCpu(p, x, z, roadCenterXcpu(p, z));
-  if (!(v.P > 0.04 && v.P < 0.96)) return v.lake > 0.03 ? NATIVE : -1; // the marshy floor around a lake: no crop
+  // the marshy floor around a lake: no crop (the floor only, P <= 0.04: P is 1 on the plain past the rim too, and a lake
+  // stretch turned the plain native out to the coulees' reach, ~850 m past the rim)
+  if (!(v.P > 0.04 && v.P < 0.96)) return v.lake > 0.03 && v.P <= 0.04 ? NATIVE : -1;
   const n = coverPatch(x, z);
   return (v.d < 0 ? n > -0.55 : n > 0.45) ? WOODS : NATIVE;
 }
@@ -169,7 +172,7 @@ function makeFieldFn(withCover) {
     const n = coverPatchNode(xz);
     const woods = select(v.d.lessThan(0), n.greaterThan(-0.55), n.greaterThan(0.45));
     const onWall = v.P.greaterThan(0.04).and(v.P.lessThan(0.96));
-    cropV = select(onWall, select(woods, float(WOODS), float(NATIVE)), select(v.lake.greaterThan(0.03), float(NATIVE), crop)); // (and no crop on the lake floor: plants poked through the water)
+    cropV = select(onWall, select(woods, float(WOODS), float(NATIVE)), select(v.lake.greaterThan(0.03).and(v.P.lessThanEqual(0.04)), float(NATIVE), crop)); // (and no crop on the lake floor, not the plain past the rim: plants poked through the water)
   }
   cropV = select(rp.y.greaterThan(0.5).and(abs(xz.x.sub(rp.x)).lessThan(RAIL_ROW)), float(NATIVE), cropV); // rail right-of-way
   const w = select(cropV.equal(float(PASTURE)), st, float(0)).add(float(hh.bitAnd(uint(1))).mul(4));
@@ -178,24 +181,7 @@ function makeFieldFn(withCover) {
 }
 const fieldFn = makeFieldFn(true), fieldFnPlain = makeFieldFn(false);
 
-// Grid roads (landcover research lane 2): gravel on the section lines, north-south every mile (2 quarters) and
-// east-west every 2 miles; meters to the nearest one's centerline
-export const GRID_NS = 2 * Q, GRID_EW = 4 * Q;
-// lines sit at half-period offsets (still quarter lines), so none runs under the highway or out of the golden views
-export function gridDistCpu(x, z) {
-  const fx = x / GRID_NS - 0.5, fz = z / GRID_EW - 0.5;
-  const dx = Math.abs(fx - Math.round(fx)) * GRID_NS, dz = Math.abs(fz - Math.round(fz)) * GRID_EW;
-  return Math.min(dx, dz);
-}
-export function gridDist(xz) {
-  const fx = xz.x.div(GRID_NS).sub(0.5), fz = xz.y.div(GRID_EW).sub(0.5);
-  const dx = abs(fx.sub(floor(fx.add(0.5)))).mul(GRID_NS);
-  const dz = abs(fz.sub(floor(fz.add(0.5)))).mul(GRID_EW);
-  return min(dx, dz);
-}
-
-// a grid road ends at the valley rim, where its traffic turns back (cars.js); before that it crosses the side
-// coulees' walls, through their woods. Meters to the nearest drawn road's centerline, 1e9 where none.
+export { GRID_NS, GRID_EW, gridDistCpu, gridDist } from './grid.js';
 export const GRID_RIM = 40;
 export function gridRoadCpu(p, x, z) { return p.gridRoads > 0.5 && valleyClearCpu(p, x, z, GRID_RIM) ? gridDistCpu(x, z) : 1e9; }
 export function gridRoad(u, xz) { return select(valleyClear(u, xz, GRID_RIM).and(u.gridRoads.greaterThan(0.5)), gridDist(xz), float(1e9)); }
@@ -330,7 +316,7 @@ export function valleyWallAt(u, xz) {
   const p = vec2(xz);
   const v = valleyAt(u, p, roadCenterX(u, p.y));
   const wall = smoothstep(0.02, 0.07, v.P).mul(smoothstep(0.98, 0.93, v.P));
-  return vec3(wall, step(v.d, 0), v.lake); // (z: the lake stretch, 0..1)
+  return vec3(wall, step(v.d, 0), v.lake.mul(smoothstep(0.12, 0.04, v.P))); // (z: the lake stretch on the floor, 0..1)
 }
 // the woods patches on the walls (two sines, ~100 m transitions): cheap enough per pixel, which keeps the far
 // canopy's 100 m-long triangles from drawing them as sawteeth
