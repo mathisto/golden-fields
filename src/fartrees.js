@@ -332,8 +332,9 @@ export function createFarTrees(u) {
             const la = a + (r - 0.5) * 2.6;
             const x = side ? y.ox + y.sx * d : y.ox + y.sx * la, z = side ? y.oz + y.sz * la : y.oz + y.sz * d;
             const H = h * (0.7 + 0.45 * r) * (0.75 + 0.25 * Math.min(end, 1));
-            // white spruce crowns ~0.3 of their height across; the deciduous row's elm and ash crowns are broad and touch
-            put(x, z, H, kind === 3 ? H * (0.26 + 0.1 * r2) : kind === 1 ? H * (0.36 + 0.12 * r2) : H * 0.24, kind, r, 0); // no real trees in the yard rows: at every distance
+            // white spruce crowns ~0.3 of their height across; the deciduous row's elm and ash crowns are broad and touch; the
+            // caragana bushes, 3 m apart, wide enough to close into the hedge they are (no box under them)
+            put(x, z, H, kind === 3 ? H * (0.26 + 0.1 * r2) : kind === 1 ? H * (0.36 + 0.12 * r2) : H * (0.38 + 0.1 * r2), kind, r, 0); // no real trees in the yard rows: at every distance
           }
         }
       }

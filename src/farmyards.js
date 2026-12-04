@@ -225,10 +225,11 @@ export function createFarmyards(u) {
       // shelterbelts along the two outer sides: spruce outside, deciduous, caragana inside
       // a shelterbelt seen whole is mostly shadowed interior foliage: dark, like the bluffs
       const rows = [[3, 16 + 4 * rnd(1), [0.035, 0.06, 0.035]], [9, 12 + 3 * rnd(2), [0.07, 0.1, 0.045]], [15, 4.5, [0.1, 0.13, 0.06]]];
-      const hs = (p.farTrees ?? 1) > 0 ? 0.4 : 1; // under the crowns of fartrees.js (drawn at every distance) the hedge is fill, not the skyline
-      for (const [d, h, col] of rows) {
-        let [x, z] = W(YARD / 2, d); put('hedge', x, z, 0, YARD, h * hs, 4.5, col, 0, 1, 0, p);
-        [x, z] = W(d, YARD / 2); put('hedge', x, z, Math.PI / 2, YARD, h * hs, 4.5, col, 0, 1, 0, p);
+      // with the crowns of fartrees.js (every distance) the rows are those trees: the hedge boxes under them, at any
+      // height, read as smooth green walls with sheer ends from the road
+      if ((p.farTrees ?? 1) <= 0) for (const [d, h, col] of rows) {
+        let [x, z] = W(YARD / 2, d); put('hedge', x, z, 0, YARD, h, 4.5, col, 0, 1, 0, p);
+        [x, z] = W(d, YARD / 2); put('hedge', x, z, Math.PI / 2, YARD, h, 4.5, col, 0, 1, 0, p);
       }
       // house with a gable roof
       const houseC = [[0.82, 0.8, 0.74], [0.78, 0.74, 0.62], [0.6, 0.66, 0.7], [0.85, 0.85, 0.85]][Math.floor(rnd(3) * 4)];
@@ -314,10 +315,11 @@ export function createFarmyards(u) {
         put('box', chx, chz + 9, 0, 3.5, 13, 3.5, [0.88, 0.87, 0.83], 0, 0, 0, p);
         put('roof', chx, chz + 9, 0, 3.7, 6, 3.7, [0.25, 0.22, 0.2], 0, 0, 13, p);
         // shelterbelts on the north and west of the houses
-        // (under the crowns of fartrees.js the hedges are fill, as the yards' rows)
-        const hs = (p.farTrees ?? 1) > 0 ? 0.4 : 1;
-        put('hedge', p.railX + 190, t.zc + TOWN_HALF - 6, 0, 280, 10 * hs, 6, [0.06, 0.09, 0.05], 0, 1, 0, p);
-        put('hedge', p.railX + TOWN_X1 - 6, t.zc, Math.PI / 2, 2 * TOWN_HALF, 9 * hs, 6, [0.07, 0.1, 0.05], 0, 1, 0, p);
+        // (with the crowns of fartrees.js the belts are those trees, as the yards' rows)
+        if ((p.farTrees ?? 1) <= 0) {
+          put('hedge', p.railX + 190, t.zc + TOWN_HALF - 6, 0, 280, 10, 6, [0.06, 0.09, 0.05], 0, 1, 0, p);
+          put('hedge', p.railX + TOWN_X1 - 6, t.zc, Math.PI / 2, 2 * TOWN_HALF, 9, 6, [0.07, 0.1, 0.05], 0, 1, 0, p);
+        }
       }
     }
     stats.towns = towns;
