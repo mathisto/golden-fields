@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import {
   uniform, positionGeometry, positionWorld, cameraPosition, vec2, vec3, float, int, mix, clamp, dot, varying,
-  normalize, sin, exp, max, abs, pow, smoothstep, floor, length, hash, color, Fn, select, If, step,
+  normalize, sin, exp, max, abs, pow, smoothstep, floor, length, hash, color, Fn, select, If, step, fwidth,
 } from 'three/tsl';
 import { unitHeightNode } from './noise-gpu.js';
 import { palette } from './palette.js';
@@ -208,7 +208,34 @@ export function createWorld(params, renderer) {
     const townGravel = max(smoothstep(4, -4, tx.sub(55).add(fl.mul(8))), ave);
     const ys = select(yardAB.x.greaterThan(-500), yardSurface(yardAB), vec2(townGravel, float(1).sub(townGravel)));
     const fl1 = fl.mul(0.5).add(0.5);
-    const lotC = mix(mix(mix(lawn, nativeG, 0.55).mul(mix(0.8, 1.15, fl1)), lawn.mul(mix(0.85, 1.1, fl1)), ys.y), gravelC.mul(mix(0.8, 1.05, fl1)), ys.x);
+    // the grass of a lot, which the ground carries (forage.js blades reach 25 m at ~80 per m2; a lawn has thousands):
+    // a blade-scale speckle faded by the pixel's footprint, and on the mown part mower stripes 1.1 m wide (lighter
+    // seen along the grass's lean, darker against it) and drier tan patches tens of meters across. It was a flat
+    // olive paint from 2 m out (jl-a0)
+    const fp = length(fwidth(xz)); // (derivatives outside the branch: WGSL wants them in uniform control flow)
+    const speck = float(0).toVar(), mown = vec3(1).toVar(), dry = float(0).toVar();
+    If(yard.greaterThan(0.01), () => {
+      // a yard is mown along x or z (its quarter section's hash), the stripes wobbling a little
+      const alongX = hash(int(floor(xz.x.div(805))).mul(73856093).bitXor(int(floor(xz.y.div(805))).mul(19349663))).greaterThan(0.5);
+      // tufts of blades a few centimeters across (single blades are under a pixel past a few meters), lying 3:1 along
+      // the mowing, bent by a small warp, with thin dark gaps; faded where they near a pixel. (Rotating xz by a
+      // turning angle swung the pattern by the distance from the origin: per-pixel noise, jl-a5f)
+      const q = xz.add(vec2(gnoiseNode(int(u.seed).add(747), xz.div(0.3)), gnoiseNode(int(u.seed).add(749), xz.div(0.3))).mul(0.07));
+      const st = (seed, w, l) => { const n = gnoiseNode(int(u.seed).add(seed), select(alongX, vec2(q.y.div(w), q.x.div(l)), vec2(q.x.div(w), q.y.div(l)))); return n.mul(1.2).sub(smoothstep(0.1, 0, abs(n)).mul(0.5)); };
+      const s1 = st(741, 0.006, 0.03), s0 = st(751, 0.02, 0.07);
+      const s2 = gnoiseNode(int(u.seed).add(743), xz.div(0.15));
+      speck.assign(s1.mul(smoothstep(0.006, 0.002, fp)).mul(0.6).add(s0.mul(smoothstep(0.02, 0.006, fp)).mul(0.45)).add(s2.mul(smoothstep(0.15, 0.04, fp)).mul(0.2)));
+      const across = select(alongX, xz.y, xz.x).add(fl.mul(0.5));
+      const band = clamp(sin(across.mul(Math.PI / 1.1)).mul(3), -1, 1).mul(smoothstep(0.6, 0.2, fp));
+      const Vh = normalize(toCam.xz.add(vec2(1e-4, 0)));
+      mown.assign(vec3(float(1).add(band.mul(0.08).mul(select(alongX, Vh.x, Vh.y)))));
+      dry.assign(smoothstep(0.05, 0.55, gnoiseNode(int(u.seed).add(745), xz.div(16)).add(fl.mul(0.15))).mul(0.5));
+    });
+    // lit blade tips yellower, the shade between them bluer (a lawn's grain is hue as well as value)
+    const sp = speck.clamp(-1, 1);
+    const tex = mix(vec3(1), select(sp.greaterThan(0), vec3(1.5, 1.42, 1.05), vec3(0.42, 0.5, 0.55)), abs(sp).mul(0.6));
+    const lawnD = mix(lawn, color(0x8a8450), dry).mul(mown);
+    const lotC = mix(mix(mix(lawn, nativeG, 0.55).mul(mix(0.8, 1.15, fl1)), lawnD.mul(mix(0.85, 1.1, fl1)), ys.y).mul(tex), gravelC.mul(mix(0.8, 1.05, fl1)), ys.x);
     const alb = mix(mix(mix(base, nativeG, vWall), lotC, yard), floorC, vWoods);
     // the night's lamps: pools under yard and street lights, headlights on the ground near the road (nightpool.js)
     return addLamps(shade(u, alb, N, positionWorld), poolLight(u, positionWorld, N).add(headLight(u, positionWorld)), alb);

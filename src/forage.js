@@ -127,7 +127,7 @@ export function createForage(u, groundH) {
     // darker with a pale seed-head tip; stubble straw with a few green regrowth blades
     const sheetC = select(k.greaterThan(5.5), mix(color(palette.pasture), green, 0.35), select(k.lessThan(1.5), cPasture, select(k.lessThan(2.5), cHay, select(k.lessThan(3.5), cStub, select(k.lessThan(4.5), cNative, lawnC.mul(0.8)))))).mul(vTintP);
     const bladeC = select(k.lessThan(0.5), mix(green.mul(1.6), straw, vH.mul(vH).mul(0.8)), select(k.lessThan(1.5), green.mul(0.85),
-      select(k.lessThan(2.5), cHay.mul(1.15), select(k.lessThan(3.5), select(vH.lessThan(0.75), straw, green), select(k.lessThan(4.5), mix(cNative, straw, 0.3), mix(lawnC.mul(mix(1.15, 1.6, vH)), straw, vH.mul(vH).mul(0.25)))))));
+      select(k.lessThan(2.5), cHay.mul(1.15), select(k.lessThan(3.5), select(vH.lessThan(0.75), straw, green), select(k.lessThan(4.5), mix(cNative, straw, 0.3), mix(lawnC.mul(mix(0.95, 1.3, vH)), straw, vH.mul(vH).mul(0.2)))))));
     const bladeD = select(k.greaterThan(5.5), mix(green.mul(1.45), straw, vH.mul(vH).mul(0.55)), bladeC); // the grid ditch
     const tipC = select(k.greaterThan(0.5).and(k.lessThan(1.5)), mix(bladeC, straw, 0.6), bladeD.mul(mix(0.95, 1.15, vH)));
     // the field's dead-leaf share where the blade stands, as the shell under it (not on the lawn)
