@@ -192,7 +192,7 @@ export function gridRoadCpu(p, x, z) { return p.gridRoads > 0.5 && valleyClearCp
 export function gridRoad(u, xz) { return select(valleyClear(u, xz, GRID_RIM).and(u.gridRoads.greaterThan(0.5)), gridDist(xz), float(1e9)); }
 
 // 1 inside a farmyard lot (crops keep out), GPU twin of yardOfCpu
-const yardFn = Fn(({ xz, seed, dens, vz, vw, von, vd, vf, rx, ron, rp }) => {
+const yardFn = Fn(({ xz, seed, dens, vz, vw, von, vd, vf, rx, ron, rp, mg }) => {
   const qi = int(floor(xz.x.div(Q))), qj = int(floor(xz.y.div(Q)));
   const s = seed.add(SALT + 101);
   const h = float(hash2Node(s, qi, qj)).div(U32);
@@ -202,7 +202,7 @@ const yardFn = Fn(({ xz, seed, dens, vz, vw, von, vd, vf, rx, ron, rp }) => {
   const lx = xz.x.sub(float(qi).mul(Q)), lz = xz.y.sub(float(qj).mul(Q));
   const ix = select(east, float(Q - INSET).sub(lx), lx.sub(INSET)); // meters into the lot from its outer corner
   const iz = select(north, float(Q - INSET).sub(lz), lz.sub(INSET));
-  const inside = ix.greaterThan(-8).and(ix.lessThan(YARD)).and(iz.greaterThan(-8)).and(iz.lessThan(YARD));
+  const inside = ix.greaterThan(mg.negate().sub(8)).and(ix.lessThan(mg.add(YARD))).and(iz.greaterThan(mg.negate().sub(8))).and(iz.lessThan(mg.add(YARD)));
   const lotC = vec2(select(east, float(Q - INSET - YARD / 2), float(INSET + YARD / 2)).add(float(qi).mul(Q)),
     select(north, float(Q - INSET - YARD / 2), float(INSET + YARD / 2)).add(float(qj).mul(Q)));
   const vu = { valleyZ: vz, valleyWidth: vw, valley: von, valleyDepth: vd, valleyFloor: vf, roadX: rx, road: ron };
@@ -212,14 +212,15 @@ const yardFn = Fn(({ xz, seed, dens, vz, vw, von, vd, vf, rx, ron, rp }) => {
   const tk = floor(xz.y.sub(TOWN_Z0).div(TOWN_SPACING).add(0.5));
   const tj = float(hash2Node(seed.add(SALT + 211), int(tk), int(77))).div(U32);
   const tzc = float(TOWN_Z0).add(tk.mul(TOWN_SPACING)).add(select(tk.equal(0), float(0), tj.sub(0.5).mul(3000)));
-  const town = rp.y.greaterThan(0.5).and(xz.x.greaterThan(rp.x.add(TOWN_X0))).and(xz.x.lessThan(rp.x.add(TOWN_X1)))
-    .and(abs(xz.y.sub(tzc)).lessThan(TOWN_HALF));
+  const town = rp.y.greaterThan(0.5).and(xz.x.greaterThan(rp.x.add(TOWN_X0).sub(mg))).and(xz.x.lessThan(rp.x.add(TOWN_X1).add(mg)))
+    .and(abs(xz.y.sub(tzc)).lessThan(mg.add(TOWN_HALF)));
   const farm = hero.not().and(h.lessThan(dens)).and(inside).and(clear);
   // vec3(1 inside a lot, then the farm lot's own coordinates: meters in from its outer corner; -999 in a town)
   return vec3(select(farm.or(town), float(1), float(0)), select(farm, ix, float(-999)), select(farm, iz, float(-999)));
-}, { xz: 'vec2', seed: 'int', dens: 'float', vz: 'float', vw: 'float', von: 'float', vd: 'float', vf: 'float', rx: 'float', ron: 'float', rp: 'vec2', return: 'vec3' });
-export function yardLocal(u, xz) { return yardFn({ xz: vec2(xz), seed: int(u.seed), dens: u.farmDensity, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, vd: u.valleyDepth, vf: u.valleyFloor, rx: u.roadX, ron: u.road, rp: vec2(u.railX, u.rail) }); }
-export function yardAt(u, xz) { return yardLocal(u, xz).x; }
+}, { xz: 'vec2', seed: 'int', dens: 'float', vz: 'float', vw: 'float', von: 'float', vd: 'float', vf: 'float', rx: 'float', ron: 'float', rp: 'vec2', mg: 'float', return: 'vec3' });
+// (mg grows every lot by that many meters: the terrain's per-vertex test for 'a lot edge crosses this quad')
+export function yardLocal(u, xz, mg = 0) { return yardFn({ xz: vec2(xz), seed: int(u.seed), dens: u.farmDensity, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, vd: u.valleyDepth, vf: u.valleyFloor, rx: u.roadX, ron: u.road, rp: vec2(u.railX, u.rail), mg: float(mg) }); }
+export function yardAt(u, xz, mg = 0) { return yardLocal(u, xz, mg).x; }
 // What covers a farm lot where nothing is built, from its coordinates (yardLocal .yz; the layout is farmyards.js):
 // vec2(gravel, mown lawn), each 0..1 with ragged edges; the rest is rank, unmown grass. Gravel is the working yard
 // in front of the machine shed, the bins and the quonset, with the lane in from the lot's open side; the lawn is
