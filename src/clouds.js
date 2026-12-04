@@ -335,7 +335,7 @@ export function createClouds(u) {
     const tl = u.stormLobes.element(k.mul(NLOBE).add(7));
     const oR = q.sub(tl.xz).div(S.R.mul(1.3));
     const wF = wA.mul(float(1).sub(exp(dot(oR, oR).negate()).mul(0.85))).mul(smoothstep(0.05, 0.3, e.s)); // the anvil's fibers, not at its root
-    let dT = n1.sub(0.45).mul(2200), dF = float(0), pouch = float(1e6), base = S.base, scud = float(0), densR = float(0), near = float(1e6);
+    let dT = n1.sub(0.45).mul(2200), dF = float(0), pouch = float(1e6), pn = vec3(0, -1, 0), base = S.base, scud = float(0), densR = float(0), near = float(1e6);
     if (lvl > 0) {
       const n2 = nt(p3.add(vec3(1300, 700, 2100)), 5000), n3 = nt(p3.add(vec3(410, 20, 90)), 1800);
       dT = dT.add(n2.sub(0.45).mul(1100)).add(n3.sub(0.45).mul(300));
@@ -352,6 +352,8 @@ export function createClouds(u) {
       const om = vec3(e.w.sub(cell.x.add(mix(float(0.35), float(0.65), hm(0))).mul(P)), h.sub(e.yBot.add(rp.mul(0.1))),
         e.c.sub(cell.y.add(mix(float(0.35), float(0.65), hm(17.3))).mul(P)));
       pouch = select(wM.greaterThan(0.02), length(om).sub(rp.mul(wM)), float(1e6));
+      // its normal, in the world (w along the anvil, c across)
+      pn = normalize(vec3(S.ad.x.mul(om.x).sub(S.ad.y.mul(om.z)), om.y, S.ad.y.mul(om.x).add(S.ad.x.mul(om.z))));
     }
     if (lvl > 1) {
       const n2 = nt(p3.add(vec3(1300, 700, 2100)), 5000), n3 = nt(p3.add(vec3(410, 20, 90)), 1800); // (the same taps)
@@ -370,20 +372,22 @@ export function createClouds(u) {
       densR = exp(rN.mul(rN).mul(-2.2)).mul(mix(float(0.15), float(1), bands)).mul(mix(float(0.2), float(1), streak))
         .mul(smoothstep(S.base.add(100), S.base.sub(300), h)).mul(smoothstep(0, rN.mul(rN).mul(900).add(200), h)).mul(smoothstep(0.4, 0.8, S.stage));
     }
-    const dD = max(smin(e.sd.sub(mix(dT, dF, wF)), pouch, 200), base.sub(h));
-    const dens = max(clamp(dD.negate().div(mix(float(160), float(350), wF)), 0, 1)
+    const dB = e.sd.sub(mix(dT, dF, wF)), wP = smoothstep(-300, 700, dB.sub(pouch)); // wP: a pouch's surface, fading into the underside
+    const dD = max(smin(dB, pouch, 700), base.sub(h)); // the pouches flow out of the underside
+    const dens = max(clamp(dD.negate().div(mix(mix(float(160), float(350), wF), float(450), wP)), 0, 1) // soft pouches
       .mul(mix(float(1), float(0.25), smoothstep(0.55, 1, e.s).mul(wA))), scud); // the tip thins
-    return { dens, dD, densR, near: min(dD, near), sig: mix(float(0.03), float(0.01), wA), wA };
+    return { dens, dD, densR, near: min(dD, near), sig: mix(float(0.03), float(0.01), wA), wA, wP, pn };
   }
   // optical depth toward the sun from (q, h): doubling taps from 100 m; the near `fine` of them see all the billows
   // (the coarse one alone left dark blotches on sunlit faces), the far ones reach 25 km and catch the storm's shadow
-  // (not when `short`: the anvil, with nothing above it to shade it)
-  function sunTau(k, S, q, h, taps, fine, short) {
+  // (not when `short`: the anvil, with nothing above it to shade it). The far ones go from hFar: a pouch's from just
+  // under the anvil (from its own height they crossed the sheet's skin at one height: a hard line across every pouch)
+  function sunTau(k, S, q, h, taps, fine, short, hFar = h) {
     const tau = float(0).toVar();
     for (let j = 0; j < taps; j++) {
       const seg = 100 * 2 ** j, ls = seg * 1.5 - 50; // the middle of the tap's segment: 100, 250, 550, ...
       If(j < 6 ? tau.lessThan(40) : tau.lessThan(40).and(short.not()), () => {
-        const ql = q.add(u.sunDir.xz.mul(ls)), hl = h.add(u.sunDir.y.mul(ls));
+        const ql = q.add(u.sunDir.xz.mul(ls)), hl = (j < fine ? h : hFar).add(u.sunDir.y.mul(ls));
         const dl = stormDensity(k, S, ql, hl, stormEnv(k, S, ql, hl), j < fine ? 1 : 0);
         tau.addAssign(dl.dens.mul(dl.sig).mul(seg));
       });
@@ -486,12 +490,13 @@ export function createClouds(u) {
     const X = vec3(0).toVar();
     If(d.dens.greaterThan(0.001), () => {
       const inAnvil = d.wA.greaterThan(0.5);
-      const tau = sunTau(k, S, q, h, 8, 3, inAnvil);
+      const tau = sunTau(k, S, q, h, 8, 3, inAnvil, mix(h, e.yBot.sub(300), d.wP));
       const ms = ph[0].mul(exp(tau.negate())).add(ph[1].mul(exp(tau.mul(-0.5))).mul(0.5)).add(ph[2].mul(exp(tau.mul(-0.25))).mul(0.25))
         .add(exp(tau.mul(-0.06)).mul(0.35)); // and the light diffused deep into the body (higher octaves)
       const tauUp = float(0).toVar();
+      const hU = mix(h, max(h, e.yBot), d.wP); // a pouch's sky is the anvil over it (its bottom is no window to the sky)
       for (const [lu, sg] of [[400, 800], [1600, 1600]]) {
-        const du = stormDensity(k, S, q, h.add(lu), stormEnv(k, S, q, h.add(lu)), 0);
+        const du = stormDensity(k, S, q, hU.add(lu), stormEnv(k, S, q, hU.add(lu)), 0);
         tauUp.addAssign(du.dens.mul(du.sig).mul(sg));
       }
       const sky = exp(tauUp.mul(-0.4));
@@ -511,12 +516,15 @@ export function createClouds(u) {
       const occ = mix(float(0.2), float(1), smoothstep(-2500, 0, d.dD)).mul(mix(float(0.3), float(1), ao));
       // under the anvil: the daylight through it and the ground's light, both dimmer where it is thick, and the
       // horizon's light, half hidden by the tower close to it
-      const thru = d.wA.mul(exp(max(e.yTop.sub(h), 0).mul(-0.0009)));
+      const thru = d.wA.mul(exp(max(e.yTop.sub(max(h, e.yBot)), 0).mul(-0.0009))); // (a pouch's bottom no darker)
       const byTower = mix(float(1), mix(float(0.45), float(1), smoothstep(0, 0.4, e.s)), d.wA);
       const ambC = mix(amb.low.mul(0.45).mul(byTower), amb.top.mul(0.9), hf.mul(sky)).mul(occ).mul(mix(float(0.35), float(1), sky))
         .add(amb.top.mul(0.7).mul(thru).mul(mix(float(0.5), float(1), ao)))
         .add(gnd.mul(mix(float(1).sub(hf).mul(0.6), float(0.6), float(1).sub(sky))).mul(mix(float(1), mix(float(0.4), float(1), thru.div(max(d.wA, 0.01))), d.wA)).mul(mix(float(0.5), float(1), ao)));
-      X.assign(sunC.mul(ms).mul(0.25).add(ambC));
+      // a pouch: the light diffused under the anvil and from below lights its bottom more than its flanks, so by day
+      // they read as soft lumps
+      const pF = mix(float(1), mix(float(0.3), float(1.25), smoothstep(0.3, -0.9, d.pn.y)), d.wP);
+      X.assign(sunC.mul(ms).mul(0.25).add(ambC).mul(pF));
     }).Else(() => { // rain alone
       const tau = float(0);
       let tr = tau;
