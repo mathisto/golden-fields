@@ -16,7 +16,7 @@ import {
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
-import { fieldAt, fieldsOfQuarterMemo, Q, HAY, WINDROW, PASTURE } from './landcover.js';
+import { fieldAt, fieldsOfQuarterMemo, yardAt, Q, HAY, WINDROW, PASTURE } from './landcover.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { hash2 } from './noise.js';
 import { groundYcpu } from './road.js';
@@ -130,7 +130,8 @@ export function createHay(u, groundH) {
     const isRows = f.hay.equal(float(HAY.windrows)).or(f.hay.equal(float(HAY.standing)).and(laid));
     const alive = f.crop.equal(float(PASTURE)).and(isRows).and(f.ns.equal(want))
       .and(f.edge.greaterThan(10)).and(u.hay.greaterThan(0.5)).and(baled.not())
-      .and(sloughSD(u, mid).greaterThan(DRY)); // they stop where the windrower drove round the slough (machinery.js dry)
+      .and(sloughSD(u, mid).greaterThan(DRY)) // they stop where the windrower drove round the slough (machinery.js dry)
+      .and(yardAt(u, mid).lessThan(0.5)); // and none across a farmyard's or a town's lot (R3: a hay ridge over the town lawn)
     // a windrow wanders a little and its crest is lumpy (rake and swather), all from noise along the row
     const n1 = gnoiseNode(int(811).add(k.mul(7)), vec2(a.div(6), c.mul(0.13)));
     const n2 = gnoiseNode(int(823), vec2(a.div(1.7), c.mul(0.29)));
