@@ -26,11 +26,11 @@ const TOWER = 30; // m between trestle towers
 const NT = 300; // towers drawn (9 km)
 
 // ---------- CPU twin ----------
-export function railDeckCpu(p, z) { return unitHeight(p.seed, p.hillWavelength, p.railX, z) * p.hillAmp + 1.0; }
+export function railDeckCpu(p, z) { return unitHeight(p.seed, p.hillWavelength, p.railX, z, p.hillPlain ?? 0) * p.hillAmp + 1.0; }
 
 export function createRail(u, groundH) {
   const group = new THREE.Group();
-  const deckAt = (z) => unitHeightNode(int(u.seed), u.hillWavelength, vec2(u.railX, z)).mul(u.hillAmp).add(1);
+  const deckAt = (z) => unitHeightNode(int(u.seed), u.hillWavelength, vec2(u.railX, z), u.hillPlain).mul(u.hillAmp).add(1);
 
   // ---------- roadbed ----------
   const bedMat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });

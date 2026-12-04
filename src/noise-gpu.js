@@ -5,7 +5,9 @@
 // Every helper here is a real WGSL function (Fn with a layout), emitted once per shader and called. Plain JS
 // helpers get pasted inline at every call site by TSL, which made the terrain vertex shader alone 219 KB of WGSL
 // and hot reloads that touch lighting take ~3 s to compile (2026-12-02).
-import { Fn, uint, int, float, floor, cos, sin, vec2, vec3, length, If } from 'three/tsl';
+import { DataTexture, RedFormat, UnsignedByteType, RepeatWrapping, LinearFilter } from 'three/webgpu';
+import { Fn, uint, int, float, floor, cos, sin, vec2, vec3, length, If, mix, texture } from 'three/tsl';
+import { MASK_RES, MASK_SPAN, PLAIN_W0, PLAIN_W1, plainMaskGrid } from './noise.js';
 
 const TAU = Math.PI * 2;
 
@@ -53,12 +55,36 @@ export function fbmNode(seed, p, octaves = 5) {
   return fbmFn(octaves)({ seed: int(seed), p: vec2(p) });
 }
 
-const unitHeight = Fn(({ seed, wavelength, xz }) => fbmFn(5)({ seed, p: xz.div(wavelength) }),
-  { seed: 'int', wavelength: 'float', xz: 'vec2', return: 'float' });
+// noise.js plainMaskGrid as a texture, refilled when the seed changes (syncPlainMask, each frame)
+const maskTex = new DataTexture(new Uint8Array(MASK_RES * MASK_RES), MASK_RES, MASK_RES, RedFormat, UnsignedByteType);
+maskTex.wrapS = maskTex.wrapT = RepeatWrapping;
+maskTex.minFilter = maskTex.magFilter = LinearFilter;
+export function syncPlainMask(seed) {
+  if (maskTex.userData.seed === seed) return;
+  maskTex.image.data.set(plainMaskGrid(seed));
+  maskTex.needsUpdate = true;
+  maskTex.userData.seed = seed;
+}
 
-// Unit terrain height at world xz (vec2 node). seed: int node; wavelength: float node.
-export function unitHeightNode(seed, wavelength, xz) {
-  return unitHeight({ seed: int(seed), wavelength: float(wavelength), xz: vec2(xz) });
+// noise.js unitHeight: fbm whose broad octave and finer ones the plain/moraine mask weights (plain 0 = the fbm)
+const unitHeight = Fn(({ seed, wavelength, xz, plain, m }) => {
+  const p = xz.div(wavelength);
+  const w0 = plain.mul(mix(PLAIN_W0[0], PLAIN_W0[1], m).sub(1)).add(1);
+  const w1 = plain.mul(mix(PLAIN_W1[0], PLAIN_W1[1], m).sub(1)).add(1);
+  let sum = gnoise({ seed, p }).mul(w0.mul(0.5)), amp = 0.25, f = 2.03, fine = float(0);
+  for (let o = 1; o < 5; o++) { fine = fine.add(gnoise({ seed: seed.add(o * 1013), p: p.mul(f) }).mul(amp)); amp *= 0.5; f *= 2.03; }
+  return sum.add(fine.mul(w1)).div(0.96875);
+}, { seed: 'int', wavelength: 'float', xz: 'vec2', plain: 'float', m: 'float', return: 'float' });
+
+// The mask at world xz. A texture inside a layout Fn breaks: three compiles each layout Fn once per backend and reuses
+// that code in every shader, binding names and all, so callers sample it outside and pass it in (unitHeightNode's m)
+export function plainMaskNode(xz) {
+  return texture(maskTex, vec2(xz).div(MASK_SPAN), 0).r;
+}
+// Unit terrain height at world xz (vec2 node). seed: int node; wavelength, plain: float nodes; m: plainMaskNode(xz),
+// sampled here when not given (only outside a layout Fn)
+export function unitHeightNode(seed, wavelength, xz, plain = 0, m = plainMaskNode(xz)) {
+  return unitHeight({ seed: int(seed), wavelength: float(wavelength), xz: vec2(xz), plain: float(plain), m: float(m) });
 }
 
 export { vec2 };

@@ -12,7 +12,7 @@
 // field, then the ditch; canola starts at fieldEdge. Ditch slopes and marking colors are UNVERIFIED (5.2, 5.3).
 // CPU and GPU twins: change both together.
 import { Fn, If, float, int, vec2, vec4, abs, sin, cos, atan, clamp, mix, smoothstep, select } from 'three/tsl';
-import { unitHeightNode } from './noise-gpu.js';
+import { unitHeightNode, plainMaskNode } from './noise-gpu.js';
 import { unitHeight } from './noise.js';
 import { valleyCpu, valleyAt } from './valley.js';
 
@@ -48,7 +48,7 @@ function medianRemapCpu(ad, inner, off) {
 }
 // the prairie with the valley cut in (valley.js): what the road prism sits on
 export function terrainCpu(p, x, z) {
-  const t = unitHeight(p.seed, p.hillWavelength, x, z) * p.hillAmp;
+  const t = unitHeight(p.seed, p.hillWavelength, x, z, p.hillPlain ?? 0) * p.hillAmp;
   const v = valleyCpu(p, x, z, roadCenterXcpu(p, z));
   return v.floorY + (t - v.floorY) * v.P;
 }
@@ -81,11 +81,11 @@ function medianRemap(ad, ra, off) {
   const st = float(XS.gravelEnd).add(ad.sub(XS.gravelEnd).mul(11.5 - XS.gravelEnd).div(off.sub(XS.gravelEnd).max(1)));
   return select(ra.lessThan(off).and(ad.greaterThan(XS.gravelEnd)), st, ad);
 }
-const ground = Fn(({ xz, seed, wavelength, amp, road, roadX, curve, curveLen, embank, ditch, off, vp, vOn }) => {
+const ground = Fn(({ xz, seed, wavelength, amp, plain, masks, road, roadX, curve, curveLen, embank, ditch, off, vp, vOn }) => {
   const cx = centerX({ z: xz.y, roadX, curve, curveLen });
   // the prairie with the valley cut in (valley.js), here and at the road's centerline
   const vt = valleyAt({ seed, valleyZ: vp.x, valleyDepth: vp.y, valleyWidth: vp.z, valleyFloor: vp.w, valley: vOn, road }, xz, cx);
-  const terr = mix(vt.floorY, unitHeightNode(seed, wavelength, xz).mul(amp), vt.P);
+  const terr = mix(vt.floorY, unitHeightNode(seed, wavelength, xz, plain, masks.x).mul(amp), vt.P);
   const ra = abs(signedD({ xz, roadX, curve, curveLen }));
   const ad = medianRemap(abs(ra.sub(off)), ra, off);
   const out = terr.toVar();
@@ -93,7 +93,7 @@ const ground = Fn(({ xz, seed, wavelength, amp, road, roadX, curve, curveLen, em
   // is evaluated only near the road
   If(road.greaterThan(0.5).and(ad.lessThan(XS.blendEnd)), () => {
     const vb = valleyAt({ seed, valleyZ: vp.x, valleyDepth: vp.y, valleyWidth: vp.z, valleyFloor: vp.w, valley: vOn, road }, vec2(cx, xz.y), cx);
-    const base = mix(vb.floorY, unitHeightNode(seed, wavelength, vec2(cx, xz.y)).mul(amp), vb.P);
+    const base = mix(vb.floorY, unitHeightNode(seed, wavelength, vec2(cx, xz.y), plain, masks.y).mul(amp), vb.P);
     const fore = mix(embank, ditch.negate(), smoothstep(XS.gravelEnd, XS.ditchStart, ad));
     const back = ditch.negate().mul(float(1).sub(smoothstep(XS.ditchEnd, XS.backTop, ad)));
     const prof = select(ad.lessThan(XS.ditchStart), fore, back);
@@ -102,7 +102,7 @@ const ground = Fn(({ xz, seed, wavelength, amp, road, roadX, curve, curveLen, em
   });
   return out;
 }, {
-  xz: 'vec2', seed: 'int', wavelength: 'float', amp: 'float', road: 'float', roadX: 'float', curve: 'float',
+  xz: 'vec2', seed: 'int', wavelength: 'float', amp: 'float', plain: 'float', masks: 'vec2', road: 'float', roadX: 'float', curve: 'float',
   curveLen: 'float', embank: 'float', ditch: 'float', off: 'float', vp: 'vec4', vOn: 'float', return: 'float',
 });
 
@@ -121,11 +121,12 @@ export function roadProfileDist(u, xz) {
 }
 // distance beyond the road zone; 0 inside the median, so nothing grows there
 export function roadClear(u, xz) { return abs(roadD(u, xz)).sub(u.roadOff).max(0); }
-// the composite ground: terrain with the road prism cut in (terrainH is kept for the signature; the function
-// evaluates the terrain itself)
+// the composite ground: terrain with the road prism cut in
 export function makeGround(u) {
   return (xz) => ground({
-    xz: vec2(xz), seed: int(u.seed), wavelength: u.hillWavelength, amp: u.hillAmp, road: u.road, roadX: u.roadX,
+    xz: vec2(xz), seed: int(u.seed), wavelength: u.hillWavelength, amp: u.hillAmp, plain: u.hillPlain, road: u.road, roadX: u.roadX,
+    // the plain/moraine mask here and at the road's centerline (sampled out here: see noise-gpu.js plainMaskNode)
+    masks: vec2(plainMaskNode(xz), plainMaskNode(vec2(roadCenterX(u, vec2(xz).y), vec2(xz).y))),
     curve: u.roadCurve, curveLen: u.roadCurveLen, embank: u.roadEmbank, ditch: u.ditchDepth, off: u.roadOff,
     vp: vec4(u.valleyZ, u.valleyDepth, u.valleyWidth, u.valleyFloor), vOn: u.valley,
   });

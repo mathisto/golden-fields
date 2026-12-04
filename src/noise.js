@@ -9,13 +9,14 @@ export function hash2(seed, ix, iz) {
 }
 
 // Gradient noise in about [-1, 1].
-export function gnoise(seed, x, z) {
+export function gnoise(seed, x, z, period = 0) { // period: the lattice wraps every that many cells (0 = never)
   const ix = Math.floor(x), iz = Math.floor(z);
+  const w = (c) => (period ? ((c % period) + period) % period : c);
   const fx = x - ix, fz = z - iz;
   const ux = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
   const uz = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
   const g = (cx, cz, dx, dz) => {
-    const a = (hash2(seed, cx, cz) / 4294967296) * Math.PI * 2;
+    const a = (hash2(seed, w(cx), w(cz)) / 4294967296) * Math.PI * 2;
     return Math.cos(a) * dx + Math.sin(a) * dz;
   };
   const n00 = g(ix, iz, fx, fz), n10 = g(ix + 1, iz, fx - 1, fz);
@@ -35,7 +36,40 @@ export function fbm(seed, x, z, octaves = 5) {
   return sum / norm;
 }
 
-// Unit terrain height (multiply by hillAmp). The field every system will read for ground height.
-export function unitHeight(seed, wavelength, x, z) {
-  return fbm(seed, x / wavelength, z / wavelength);
+// Glacial landforms (prior-art LAUNDRY item 10): a mask splits the prairie into lake plain (near flat for kilometers,
+// 0) and hummocky moraine (knob-and-kettle relief, 1). Gradient noise on a 5 km lattice wrapped every 16 cells, baked
+// into a 256x256 grid of bytes and read bilinearly; the GPU samples the same bytes as a texture (a noise call per
+// ground sample cost 1.4 ms at 5120x1440, and the ground is sampled ~10 times per canopy vertex)
+export const MASK_RES = 256, MASK_SPAN = 80000, PLAIN_W0 = [0.35, 1.0], PLAIN_W1 = [0.12, 1.6];
+const maskGrids = new Map();
+export function plainMaskGrid(seed) {
+  let g = maskGrids.get(seed);
+  if (g) return g;
+  g = new Uint8Array(MASK_RES * MASK_RES);
+  const P = 16;
+  for (let j = 0; j < MASK_RES; j++) for (let i = 0; i < MASK_RES; i++) {
+    const n = gnoise(seed + 77, ((i + 0.5) / MASK_RES) * P, ((j + 0.5) / MASK_RES) * P, P);
+    const t = Math.min(Math.max((n + 0.25) / 0.5, 0), 1);
+    g[j * MASK_RES + i] = Math.round(255 * t * t * (3 - 2 * t));
+  }
+  maskGrids.set(seed, g);
+  return g;
+}
+export function plainMask(seed, x, z) {
+  const g = plainMaskGrid(seed), fx = (x / MASK_SPAN) * MASK_RES - 0.5, fz = (z / MASK_SPAN) * MASK_RES - 0.5;
+  const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j, N = MASK_RES;
+  const at = (a, b) => g[(((b % N) + N) % N) * N + (((a % N) + N) % N)] / 255;
+  const r0 = at(i, j) + (at(i + 1, j) - at(i, j)) * tx, r1 = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * tx;
+  return r0 + (r1 - r0) * tz;
+}
+
+// Unit terrain height (multiply by hillAmp). The field every system will read for ground height. plain weights the
+// fbm's broad octave and its finer ones by the mask; 0 is the plain fbm, bit for bit
+export function unitHeight(seed, wavelength, x, z, plain = 0) {
+  if (!plain) return fbm(seed, x / wavelength, z / wavelength);
+  const m = plainMask(seed, x, z);
+  const w0 = 1 + plain * (PLAIN_W0[0] + (PLAIN_W0[1] - PLAIN_W0[0]) * m - 1);
+  const w1 = 1 + plain * (PLAIN_W1[0] + (PLAIN_W1[1] - PLAIN_W1[0]) * m - 1);
+  const b = gnoise(seed, x / wavelength, z / wavelength) * 0.5 / 0.96875;
+  return w0 * b + w1 * (fbm(seed, x / wavelength, z / wavelength) - b);
 }

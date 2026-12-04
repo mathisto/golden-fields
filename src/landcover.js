@@ -98,7 +98,7 @@ export function cropAtCpu(p, x, z) { return fieldAtCpu(p, x, z).crop; }
 // The same, memoized per quarter for the systems that scan many quarters every frame (machinery, birds, hay). The
 // world calls fieldMemoFrame(p) once per frame; any param a field depends on clears the memo.
 const FIELD_KEYS = ['seed', 'cropMix', 'valley', 'valleyZ', 'valleyDepth', 'valleyWidth', 'valleyFloor', 'rail', 'railX',
-  'road', 'roadX', 'roadCurve', 'roadCurveLen', 'roadDivided', 'roadMedian', 'hillAmp', 'hillWavelength'];
+  'road', 'roadX', 'roadCurve', 'roadCurveLen', 'roadDivided', 'roadMedian', 'hillAmp', 'hillWavelength', 'hillPlain'];
 const fqMemo = new Map();
 let fqSig = '';
 export function fieldMemoFrame(p) {

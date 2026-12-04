@@ -111,6 +111,7 @@ function groups(app) {
       r('seed', 1, 999, 1, 'world seed'),
       r('hillAmp', 0, 30, 0.1, 'hill amplitude (m)'),
       r('hillWavelength', 50, 2000, 10, 'hill wavelength (m)'),
+      r('hillPlain', 0, 1, 0.01, 'plain / moraine'),
       h('Valley'),
       tog('valley', 'valley'),
       r('valleyZ', 2600, 8000, 10, 'centerline z (m)'),

@@ -6,12 +6,12 @@ import {
   uniform, positionGeometry, positionWorld, cameraPosition, vec2, vec3, float, int, mix, clamp, dot, varying,
   normalize, sin, exp, max, abs, pow, smoothstep, floor, length, hash, color, Fn, select, If, step, fwidth,
 } from 'three/tsl';
-import { unitHeightNode } from './noise-gpu.js';
 import { palette } from './palette.js';
 import { createCanola } from './plant/canola.js';
 import { createCanopy } from './plant/canopy.js';
 import { pickTiles } from './plant/tiles.js';
 import { makeGround, roadD, roadClear, roadOffCpu } from './road.js';
+import { syncPlainMask } from './noise-gpu.js';
 import { createRoad } from './roadmesh.js';
 import { createSky } from './sky.js';
 import { createAtmosphere, sunTintCpu, mesopicU } from './atmosphere.js';
@@ -146,9 +146,7 @@ export function createWorld(params, renderer) {
   poolUniforms(u);
   const mat = new THREE.MeshBasicNodeMaterial();
   // height and normal from the GPU height field, per vertex (central differences, 1 m)
-  const seedI = int(u.seed);
-  const Hterr = (xz) => unitHeightNode(seedI, u.hillWavelength, xz).mul(u.hillAmp);
-  const H = makeGround(u, Hterr); // terrain with the road prism cut in
+  const H = makeGround(u); // terrain with the road prism cut in
   const treeShadow = hot(createTreeShadow, D, () => createTreeShadow(u, H)); // u.treeSun(xz): trees' shadows on the ground
   const DT = [...D, treeShadow]; // receivers of u.treeSun rebuild with it (a cached one would sample a disposed map)
   // the coarse (10 m) terrain sinks 2 m under the road strip, which draws the road zone at full resolution
@@ -441,6 +439,7 @@ export function createWorld(params, renderer) {
       const L = 0.12 * u.moonIllum.value * up * (1 - nf * 0.9);
       u.moonLight.value.setRGB(L * tm[0] * 0.85, L * tm[1] * 0.9, L * tm[2]);
     }
+    syncPlainMask(p.seed); // the plain/moraine mask texture follows the seed (noise.js)
     { const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
       u.starsOut.value = sm(-4, -11, p.sunElevation); u.milkyWayOut.value = sm(-10, -16, p.sunElevation); }
     { const x = Math.min(1, Math.max(0, (p.sunElevation + 12) / 11.5)); u.nightFade.value = 0.02 + 0.98 * x * x * (3 - 2 * x); }

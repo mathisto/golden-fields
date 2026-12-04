@@ -137,7 +137,7 @@ export function createTreeShadow(u, groundH) {
   const tPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), tMat);
   tPlane.frustumCulled = false;
   const tScene = new THREE.Scene(); tScene.add(tPlane);
-  const TP = ['seed', 'hillAmp', 'hillWavelength', 'valley', 'valleyZ', 'valleyDepth', 'valleyWidth', 'valleyFloor', 'road', 'roadX',
+  const TP = ['seed', 'hillAmp', 'hillWavelength', 'hillPlain', 'valley', 'valleyZ', 'valleyDepth', 'valleyWidth', 'valleyFloor', 'road', 'roadX',
     'roadCurve', 'roadCurveLen', 'ditchDepth', 'roadEmbank', 'roadDivided', 'roadMedian'];
   let tKey = '';
   function updateTerrain(renderer, ox, oz, s, p) {

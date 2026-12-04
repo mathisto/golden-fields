@@ -10,6 +10,7 @@ export const DEFAULTS = {
   // terrain
   hillAmp: 6, // m, peak-ish relief (prairie relief 2-10 m)
   hillWavelength: 420, // m
+  hillPlain: 0, // glacial landforms: 0 = plain fbm, 1 = lake plain (near flat) beside hummocky moraine on a 5 km mask
   // placeholder gold-to-green material
   goldCoverage: 0.55, // base fraction of gold
   grazingGain: 0.9, // how much a grazing view adds gold (crude stand-in for the view-angle effect)
