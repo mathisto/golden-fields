@@ -258,7 +258,7 @@ export function createClouds(u) {
   // crisp cauliflower: a union of sphere caps on a jittered grid (cell in m) seen face-on. Returns the tallest cap's
   // height over p (0 in the gaps), its radius and its sphere normal's tilt on the plane; caps meet in sharp creases
   function domes(p, cell, salt) {
-    const best = float(-1e12).toVar(), fc = vec3(0, 0, 1).toVar(); // the winning cap: center x, y, radius
+    const best = float(-1e12).toVar(), fc = vec3(0, 0, 1).toVar(); // the winning sphere: center x, y, radius
     const g = floor(p.div(cell));
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
       const c = g.add(vec2(i, j));
@@ -267,9 +267,11 @@ export function createClouds(u) {
       const r = hash(h.add(2)).mul(hash(h.add(3))).mul(0.55).add(0.5).mul(cell); // mostly small, a few big
       const o = p.sub(f);
       const cap = r.mul(r).sub(dot(o, o));
-      If(cap.greaterThan(best), () => { best.assign(cap); fc.assign(vec3(f, r)); });
+      // each sphere at its own depth, so the creases between them curve (equal depths meet in straight lines)
+      const z = select(cap.greaterThan(0), sqrt(max(cap, 0)).add(hash(h.add(4)).sub(0.5).mul(r).mul(0.6)), float(-1e9));
+      If(z.greaterThan(best), () => { best.assign(z); fc.assign(vec3(f, r)); });
     }
-    const H = sqrt(max(best, 0));
+    const H = max(best, 0);
     return { H, r: fc.z, tilt: p.sub(fc.xy).div(fc.z) };
   }
   function stormMarch(A, B, C, F, lobes, dir, camPos, sunCol, amb) {
@@ -411,7 +413,8 @@ export function createClouds(u) {
           const kU = float(1500);
           const hU = clamp(float(0.5).add(float(0.5).mul(anvD.sub(towerD)).div(kU)), 0, 1);
           const allD = mix(anvD, towerD, hU).sub(kU.mul(hU).mul(float(1).sub(hU)));
-          const wA = smoothstep(-500, 500, towerD.sub(anvD)); // 1 where the anvil is the nearer surface
+          // the anvil where the tower is not: below the junction the tower stands in front of the far underside
+          const wA = smoothstep(-500, 500, towerD.sub(anvD)).mul(smoothstep(-400, 100, towerD));
           const aC = smoothstep(px, px.negate(), allD)
             .mul(smoothstep(base.sub(60), base.add(120), vv.add(n1.sub(0.5).mul(260))))
             // the ice thins downwind: the tip is see-through fibrous cirrus (seen edge-on or from below, the sheet
