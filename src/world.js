@@ -195,7 +195,9 @@ export function createWorld(params, renderer) {
       const ylp = yardLocal(u, xz);
       yard.assign(ylp.x); yardAB.assign(ylp.yz);
     });
-    const ys = select(yardAB.x.greaterThan(-500), yardSurface(yardAB), vec2(0, 1));
+    // a rail town's track side is gravel, not lawn: the elevator row, bins and siding (40-55 m in from the rail, ragged)
+    const townGravel = smoothstep(4, -4, xz.x.sub(u.railX).sub(55).add(fl.mul(8)));
+    const ys = select(yardAB.x.greaterThan(-500), yardSurface(yardAB), vec2(townGravel, float(1).sub(townGravel)));
     const fl1 = fl.mul(0.5).add(0.5);
     const lotC = mix(mix(mix(lawn, nativeG, 0.55).mul(mix(0.8, 1.15, fl1)), lawn.mul(mix(0.85, 1.1, fl1)), ys.y), gravelC.mul(mix(0.8, 1.05, fl1)), ys.x);
     const alb = mix(mix(mix(base, nativeG, vWall), lotC, yard), floorC, vWoods);

@@ -152,12 +152,13 @@ export function createFarmyards(u) {
       const streak = gnoiseNode(int(7131), vec2(along.mul(1.7), up.mul(0.08))).mul(0.5).add(0.5);
       const weather = mix(float(0.82), float(1.08), streak).mul(float(1).sub(board));
       const nameBand = step(vS.y.sub(5.5), up).mul(step(up, vS.y.sub(3.2))).mul(step(0.5, abs(N0.x))).mul(step(15, vS.y));
-      col = mix(col, col.mul(weather), elev);
+      // and a grimy foot (grain dust, splash off the gravel), darkest at the ground, ~3 m up
+      col = mix(col, col.mul(weather).mul(mix(0.7, 1, smoothstep(0, 3, up))), elev);
       col = mix(col, shade(u, vec3(0.86, 0.85, 0.8), N, p), nameBand.mul(elev).mul(0.85));
       // the cues that make a building read from the road at 300 m: the eave's shadow along the top of every wall (houses
       // and sheds), and on a machine shed (metal 0.3) a big sliding door on each long wall, its edges in shadow, with a
       // grimy splash band along the foot. The shed was a featureless box, both walls the same flat value
-      const anyWall = step(abs(N0.y), 0.5).mul(step(vMetal, 0.5)).mul(float(1).sub(elev)).mul(float(1).sub(vHedge));
+      const anyWall = step(abs(N0.y), 0.5).mul(step(vMetal, 0.5)).mul(float(1).sub(vHedge)); // (elevators too: a crisp box without it)
       const fwU = abs(dFdx(up)).add(abs(dFdy(up))).max(1e-3);
       const eave = clamp(up.sub(vS.y.sub(0.45)).div(fwU).add(0.5), 0, 1);
       col = col.mul(float(1).sub(eave.mul(anyWall).mul(0.35)));
