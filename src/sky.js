@@ -92,7 +92,7 @@ export function createSky(u) {
     return out;
   })();
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(15000, 64, 32), mat);
-  mesh.renderOrder = -1;
+  mesh.renderOrder = 10; // after every opaque mesh: early depth rejects the sky's shader wherever the ground covers it
   mesh.frustumCulled = false;
   return { mesh, dispose() { mesh.geometry.dispose(); mat.dispose(); } };
 }
