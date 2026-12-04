@@ -99,6 +99,9 @@ export function createFarTrees(u) {
     mat.positionNode = select(fadeIn.greaterThan(0.001), pos, vec3(0, -1e5, 0));
     const vUV = varying(vec2(cu.mul(1.18), cv.mul(1.04))); // x in crown radii, y in tree heights
     const vRH = varying(R.div(H)), vKind = varying(kind), vSeed = varying(seed), vFade = varying(fadeIn);
+    // trunks show under the crowns out to ~800 m, then the crowns merge over a dark base (07-far-impostors.md, rule 6):
+    // a 30 cm aspen trunk drawn a pixel wide at 1 km stood as a row of pale pickets under every bluff
+    const vTrunkFar = varying(float(1).sub(smoothstep(600, 1000, dist)));
     const vRgt = varying(rgt), vFwd = varying(n3), vUp = varying(upv), vAir = varying(smoothstep(0.25, 0.55, n3.y));
     const cAspen = color(palette.aspenLeaf);
     mat.colorNode = Fn(() => {
@@ -186,7 +189,7 @@ export function createFarTrees(u) {
       // ~30 cm wide; below a pixel it keeps one pixel's width and fades by its true coverage (fat white posts otherwise)
       const trunkT = float(0.0125).div(rh); // half-width in radii (R ~ H/4)
       const trunkW = max(trunkT, fw.mul(0.5));
-      const trunk = step(abs(cx), trunkW).mul(step(uv.y, cb.add(0.1))).mul(trunkT.div(trunkW).mul(1.3).min(1)).mul(float(1).sub(vAir)); // from the air the crown hides it
+      const trunk = step(abs(cx), trunkW).mul(step(uv.y, cb.add(0.1))).mul(trunkT.div(trunkW).min(1)).mul(float(1).sub(vAir)).mul(vTrunkFar); // from the air the crown hides it
       const alpha = max(crown, trunk).mul(vFade);
       If(alpha.lessThan(0.02), () => { Discard(); });
       // world normal of the lobe (billboard frame: x right, y up, z toward the camera); cones lean outward
@@ -202,7 +205,9 @@ export function createFarTrees(u) {
       // tops lit by the sky
       const vari = mix(0.85, 1.3, sd);
       const ao = mix(0.7, 1, smoothstep(-1.2, 0.8, cy)).mul(mix(0.85, 1, nl.z)).mul(float(1).add(max(nl.y, 0).mul(0.25)));
-      const bark = select(k.lessThan(0.5).or(k.greaterThan(4.5)), vec3(0.62, 0.6, 0.52), vec3(0.16, 0.14, 0.12));
+      // in the crown's shade (the real trees' trunks take their crown's shadow): fully lit, the aspens' white trunks under a
+      // bluff at 300-600 m stood as a row of pale pickets
+      const bark = select(k.lessThan(0.5).or(k.greaterThan(4.5)), vec3(0.62, 0.6, 0.52), vec3(0.16, 0.14, 0.12)).mul(0.5);
       const isTrunk = trunk.mul(float(1).sub(crown));
       // leaf clusters inside the lobes: two octaves of crossed sines (~10 and ~20 per radius), shading the clumps and
       // the gaps between them, so a crown 20-60 px across is foliage, not a flat rounded shape (Matt's grove at
