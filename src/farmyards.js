@@ -175,11 +175,69 @@ export function createFarmyards(u, groundH) {
     const vCol = varying(r2.xyz), vMetal = varying(r1.w), vHedge = varying(lumpsW), vEave = varying(eaveH);
     // dwellings (metal < 0): windows on the walls, dark glass by day, lamplight at dusk (u.lightsOn)
     const vG = varying(positionGeometry), vS = varying(r1.xyz), vAx = varying(rot(vec3(1, 0, 0))), vPos = varying(r0.xz);
+    // a brick chimney (buildings 02 section 3, its own kit so only its pixels pay): US modular running bond (6.77 cm
+    // courses, 20.3 cm bricks, 9.5 mm joints raked 6 mm deep). Every term is box-filtered over the pixel's footprint, so
+    // the wall keeps its mean tone at any range with no far fade: the joints (each axis on its own), the sun's shadow in
+    // each joint under the brick above it and beside the brick on the sun side (its width follows the sun's angle over
+    // the wall, as the siding's laps), and each brick's rounded arris bending the normal (an analytic height gradient in
+    // Mikkelsen's surface-gradient form, gone once under a pixel). Three tones and a rare dark hard-fired brick, grain,
+    // soot under the cap and lime streaks below it; a concrete cap, the flue dark
+    function chimneyColor(p, N0) {
+      const COURSE = 0.0677, BRICK = 0.203, JOINT = 0.0095, RECESS = 0.006, BEVEL = 0.004, jy = JOINT / COURSE, jx = JOINT / BRICK;
+      const cUp = vG.y.mul(vS.y), cAl = vG.x.mul(vS.x).add(vG.z.mul(vS.z));
+      const m = (a) => abs(dFdx(a)).add(abs(dFdy(a))).max(1e-5);
+      const crs = cUp.div(COURSE), row = floor(crs);
+      const brk = cAl.div(BRICK).add(row.mul(0.5)), cell = floor(brk);
+      const fwY = m(crs), fwX = m(cAl).div(BRICK), pxM = fwY.mul(COURSE); // (brk jumps half a brick between rows: cAl)
+      // the share of the footprint [x - w/2, x + w/2] inside [lo, hi) of every unit period (an exact box filter)
+      const I = (x, lo, hi) => floor(x).mul(hi.sub(lo)).add(clamp(x.fract().sub(lo), 0, hi.sub(lo)));
+      const band = (x, w, lo, hi) => I(x.add(w.mul(0.5)), lo, hi).sub(I(x.sub(w.mul(0.5)), lo, hi)).div(w);
+      const one = float(1), Jy = band(crs, fwY, float(1 - jy), one), Jx = band(brk, fwX, float(1 - jx), one);
+      const mortarCov = Jy.add(Jx.mul(one.sub(Jy)));
+      // sun shadows in the recess: the bed joint's top under the brick above, the head joint's sun side
+      const NLc = normalize(vNL), xFace = abs(NLc.x).greaterThan(abs(NLc.z));
+      const alongW = rot(select(xFace, vec3(0, 0, 1), vec3(1, 0, 0)));
+      const sIn = dot(N0.xz, u.sunDir.xz).max(0.02), sAl = dot(u.sunDir, alongW);
+      const shY = u.sunDir.y.max(0).mul(RECESS / COURSE).div(sIn).min(jy), shX = abs(sAl).mul(RECESS / BRICK).div(sIn).min(jx);
+      const Sy = band(crs, fwY, one.sub(shY), one);
+      const Sx = select(sAl.greaterThan(0), band(brk, fwX, one.sub(shX), one), band(brk, fwX, float(1 - jx), shX.add(1 - jx)));
+      const shadowCov = Sy.add(Sx.mul(one.sub(Jy))).min(1);
+      const sunL = max(dot(N0, u.sunDir), 0).mul(u.sunGain).mul(u.clouds.shadow(p)), sunShare = sunL.div(sunL.add(u.ambientGain.mul(0.7)).max(1e-3));
+      // the arris: the face drops 3 mm over its outer 4 mm toward the nearest edge
+      const fx = brk.fract(), fy = crs.fract();
+      const dxL = fx.mul(BRICK), dxR = float(1 - jx).sub(fx).mul(BRICK), dyB = fy.mul(COURSE), dyT = float(1 - jy).sub(fy).mul(COURSE);
+      const dX = min(dxL, dxR), dY = min(dyB, dyT), t = clamp(min(dX, dY).div(BEVEL), 0, 1);
+      const slope = t.mul(one.sub(t)).mul(6 * 0.003 / BEVEL).mul(one.sub(smoothstep(0.002, 0.006, pxM)));
+      const onX = dX.lessThan(dY);
+      const g = alongW.mul(select(onX, select(dxL.lessThan(dxR), slope, slope.negate()), float(0)))
+        .add(vec3(0, 1, 0).mul(select(onX, float(0), select(dyB.lessThan(dyT), slope, slope.negate()))));
+      const Nb = normalize(N0.sub(g.sub(N0.mul(dot(N0, g)))));
+      // per brick: tone, tint, the rare dark one; faded to their mean once a course is under ~2 px (they sparkled)
+      const vary = one.sub(smoothstep(0.3, 0.8, fwY)), fine = one.sub(smoothstep(0.004, 0.012, pxM));
+      const hb = hash(uint(int(cell).mul(73).add(int(row).mul(1291)).add(500)));
+      const hb2 = hash(uint(int(cell).mul(131).add(int(row).mul(577)).add(9000)));
+      const tone = mix(float(0.97), mix(0.84, 1.14, hb).mul(one.sub(step(hb2, 0.05).mul(0.4))), vary);
+      const tint = mix(vec3(1.005, 0.985, 0.97), mix(vec3(1.06, 0.97, 0.9), vec3(0.95, 1.0, 1.04), hb2), vary);
+      const grain = gnoiseNode(int(7211), vec2(cAl, cUp).mul(55)).mul(0.07).mul(fine);
+      const topD = vS.y.sub(0.1).sub(cUp); // m under the cap
+      const wz = gnoiseNode(int(7213), vec2(cAl.mul(3), cUp.mul(1.5))).mul(0.5).add(0.5);
+      let brickC = vCol.mul(tint).mul(tone.add(grain));
+      brickC = mix(brickC, brickC.mul(0.35).add(vec3(0.02, 0.015, 0.01)), smoothstep(0.5, 0, topD).mul(wz).mul(0.6));
+      const eff = smoothstep(0.55, 0.8, gnoiseNode(int(7215), vec2(cAl.mul(9), cUp.mul(0.7))));
+      brickC = mix(brickC, vec3(0.5, 0.49, 0.46), eff.mul(0.22).mul(smoothstep(0, 0.5, topD)));
+      const mortarC = vec3(0.45, 0.44, 0.41).mul(gnoiseNode(int(7217), vec2(cAl, cUp).mul(30)).mul(0.1).mul(fine).add(0.88)).mul(0.8);
+      const wallC = mix(brickC, mortarC, mortarCov).mul(one.sub(shadowCov.mul(sunShare).mul(0.85)));
+      const capC = select(N0.y.greaterThan(0.5), select(max(abs(vG.x), abs(vG.z)).lessThan(0.3), vec3(0.03), vec3(0.28, 0.27, 0.25)), vec3(0.28, 0.27, 0.25));
+      const isCap = max(step(vS.y.sub(0.1), cUp), step(0.5, N0.y));
+      return mix(shade(u, wallC, Nb, p), shade(u, capC, N0, p), isCap);
+    }
+    const isChim = name === 'chimney'; // (the fragment declares its own name: test it out here)
     mat.colorNode = Fn(() => {
       const p = positionWorld;
       const V = normalize(cameraPosition.sub(p));
       const N0 = normalize(vN).mul(roof ? faceDirection : float(1)); // a roof's underside faces down
       const N = normalize(mix(N0, vec3(0, 1, 0), vHedge.mul(0.5)));
+      if (isChim) return chimneyColor(p, N0);
       // hedges: leaf-cluster mottling (sunlit tufts, dark holes) and a darker foot, faded once sub-pixel (they were flat
       // gray-green boxes between the spruce up close)
       const q = vec2(p.x.add(p.z), p.y).div(1.3);
@@ -401,18 +459,6 @@ export function createFarmyards(u, groundH) {
       const fwAl = abs(dFdx(along)).add(abs(dFdy(along))).max(1e-4);
       const cornerB = clamp(abs(along).sub(halfW.sub(0.1)).div(fwAl).add(0.5), 0, 1).mul(step(0.4, up));
       col = mix(col, col.div(vCol.max(0.02)).mul(0.8), cornerB.mul(dwelling));
-      // a chimney (metal -0.05): brick courses (7.6 cm, 20 cm bricks offset every other course, pale mortar), a concrete
-      // cap round its top, the flue dark; faded to the mean tone once a course is under ~2 px (it was a salmon prism)
-      const chim = step(vMetal, -0.03).mul(step(-0.07, vMetal));
-      const cUp = vG.y.mul(vS.y), cAl = vG.x.mul(vS.x).add(vG.z.mul(vS.z));
-      const crs = cUp.div(0.076), brk = cAl.div(0.2).add(floor(crs).mul(0.5));
-      const fwC = abs(dFdx(crs)).add(abs(dFdy(crs)));
-      const mortar = max(step(crs.fract(), 0.14), step(brk.fract(), 0.05)).mul(float(1).sub(smoothstep(0.25, 0.5, fwC)));
-      const bv = hash(uint(int(floor(crs).mul(31).add(floor(brk).mul(7)).add(500))));
-      const brickC = mix(vCol.mul(mix(0.85, 1.12, bv)), vec3(0.62, 0.6, 0.56), mortar.add(smoothstep(0.25, 0.5, fwC).mul(0.15)));
-      const cap = step(vS.y.sub(0.1), cUp);
-      const capC = select(N0.y.greaterThan(0.5), select(max(abs(vG.x), abs(vG.z)).lessThan(0.3), vec3(0.03), vec3(0.28, 0.27, 0.25)), vec3(0.28, 0.27, 0.25));
-      col = mix(col, shade(u, mix(brickC, capC, max(cap, step(0.5, N0.y))), N, p), chim);
       // elevators (metal < -1.5): weathered board siding with rain streaks, and the painted name band near the top of
       // the walls that face the track (lane 3: town names were painted there; we draw the band, not the letters)
       const elev = step(vMetal, -1.5).mul(step(abs(N0.y), 0.5));
@@ -585,6 +631,7 @@ export function createFarmyards(u, groundH) {
   kit('leg', box, 4096);
   kit('auger', augerGeometry(), 1024); // (augers and the legs' spouts)
   kit('hedge', hedge, 1024);
+  kit('chimney', box, 256);
 
   // Ground shadows of the buildings (the yards had none: every building stood pasted on the ground, jq-a1). Each
   // caster is a simple solid in its own frame: 0 a box (half extents hx, hz, from yb up to h) under a gable prism
@@ -712,7 +759,7 @@ export function createFarmyards(u, groundH) {
     const steps = (W, D) => { const dx = Math.floor(W * 0.18 / 3.2 + 0.5) * 3.2, g = [0.28, 0.27, 0.25];
       at('box', dx, D / 2 + 0.45, 0, 1.4, 0.55, 0.9, g, 0, 0, 1); at('box', dx, D / 2 + 1.07, 0, 1.4, 0.28, 0.36, g, 0, 0, 1); };
     const sh = (dx, dz, a, hx, hz, h, rise, over) => { const [wx, wz] = L(dx, dz); cast(wx, wz, yaw + a, hx, hz, h, 0, rise, 0, over, p); };
-    const chimney = (dx, dz, top) => at('box', dx, dz, 0, 0.6, 1.2, 0.6, [0.3, 0.12, 0.07], -0.05, top - 0.6); // (metal -0.05: brick in the shader)
+    const chimney = (dx, dz, top) => at('chimney', dx, dz, 0, 0.6, 1.2, 0.6, [0.3, 0.12, 0.07], 0, top - 0.6);
     if (type === 1) { // 1.5-storey: 7.3 x 9.5, the walls to 3.4 m, a 45 deg roof, a gable dormer on the front slope
       const W = 9.5 + 1.5 * r(1), D = 7.3, wall = 3.4, rise = D / 2;
       at('box', 0, 0, 0, W, wall, D, wc, wm, 0, 1); steps(W, D);
