@@ -108,6 +108,13 @@ function binGeometry() {
   return new THREE.LatheGeometry(pts, 20);
 }
 
+function augerGeometry() {
+  // a grain auger's tube: unit length along +x from 0 to 1, unit radius (kit() tilts it up by its angle)
+  const g = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true);
+  g.rotateZ(-Math.PI / 2); g.translate(0.5, 0, 0);
+  return g;
+}
+
 export function createFarmyards(u, groundH) {
   poolUniforms(u);
   const group = new THREE.Group();
@@ -137,6 +144,10 @@ export function createFarmyards(u, groundH) {
     const isBin = name === 'bin'; // (the fragment declares its own name further down: test this out here)
     const binRoof = isBin ? positionGeometry.y.sub(1).max(0) : float(0);
     if (isBin) lp = vec3(lp.x, positionGeometry.y.min(1).mul(r1.y).add(binRoof.mul(r1.x)), lp.z);
+    // an auger: rec1 is (length, angle up from the ground, radius); its tube tilted up by the angle
+    const isAuger = name === 'auger', ca = cos(r1.y), sa = sin(r1.y);
+    if (isAuger) lp = vec3(positionGeometry.x.mul(r1.x).mul(ca).sub(positionGeometry.y.mul(r1.z).mul(sa)),
+      positionGeometry.x.mul(r1.x).mul(sa).add(positionGeometry.y.mul(r1.z).mul(ca)), positionGeometry.z.mul(r1.z));
     // roof: rec2.w is the overhang; the soffit spans the walls' length only, so the gable ends show no shelf at the eave
     // height (it stuck out under the rake as a gray band across every gable end)
     if (roof) lp = select(vertexIndex.greaterThanEqual(name === 'gambrel' ? 24 : 8), vec3(positionGeometry.x.mul(r1.x.sub(r2.w.mul(2))), lp.y, lp.z), lp);
@@ -153,7 +164,7 @@ export function createFarmyards(u, groundH) {
     lp = vec3(lp.x, lp.y.mul(taper), lp.z.mul(mix(float(1), taper, lumpsW)));
     const wp = r0.xyz.add(rot(lp));
     mat.positionNode = wp;
-    const vN = varying(normalize(rot(normalLocal.div(isBin ? select(binRoof.greaterThan(0), vec3(r1.x, r1.x, r1.z), r1.xyz) : r1.xyz))));
+    const vN = varying(normalize(rot(isAuger ? vec3(normalLocal.y.mul(sa).negate(), normalLocal.y.mul(ca), normalLocal.z) : normalLocal.div(isBin ? select(binRoof.greaterThan(0), vec3(r1.x, r1.x, r1.z), r1.xyz) : r1.xyz))));
     const vNL = varying(normalLocal); // the box's own axes: walls are found and measured in these (a yawed shed swapped them)
     const vCol = varying(r2.xyz), vMetal = varying(r1.w), vHedge = varying(lumpsW), vEave = varying(eaveH);
     // dwellings (metal < 0): windows on the walls, dark glass by day, lamplight at dusk (u.lightsOn)
@@ -186,7 +197,7 @@ export function createFarmyards(u, groundH) {
       const alongW = select(abs(NLw.x).greaterThan(abs(NLw.z)), vG.z.mul(vS.z), vG.x.mul(vS.x));
       const ribPh = mix(arch ? vG.x.mul(vS.x).div(0.076) : p.y.div(0.076), alongW.div(0.229), shedM);
       const fwR = abs(dFdx(ribPh)).add(abs(dFdy(ribPh)));
-      const wall = (arch ? float(1) : step(abs(N0.y), 0.6)).mul(step(0.01, vMetal));
+      const wall = (arch ? float(1) : isAuger ? float(0) : step(abs(N0.y), 0.6)).mul(step(0.01, vMetal));
       const rib = sin(ribPh.mul(6.2832)).mul(0.45).mul(float(1).sub(smoothstep(0.25, 0.5, fwR))).mul(wall);
       const Nm = normalize(N0.add(mix(arch ? vAx : vec3(0, 1, 0), normalize(vec3(N0.z.negate(), 0, N0.x).add(vec3(1e-4, 0, 0))), shedM).mul(rib)));
       const wallV = arch ? float(0) : wall.mul(float(1).sub(shedM)); // the vertical sun streak is for ringed walls (bins)
@@ -513,6 +524,7 @@ export function createFarmyards(u, groundH) {
   kit('quonset', quon, 256, { arch: true });
   kit('hopper', hopperGeometry(), 1024);
   kit('leg', box, 4096);
+  kit('auger', augerGeometry(), 256);
   kit('hedge', hedge, 1024);
 
   // Ground shadows of the buildings (the yards had none: every building stood pasted on the ground, jq-a1). Each
@@ -770,6 +782,24 @@ export function createFarmyards(u, groundH) {
           const a = (l / nl) * Math.PI * 2 + 0.4, lr = dia / 2 * 0.86;
           put('leg', x + Math.cos(a) * lr, z + Math.sin(a) * lr, a, 0.14, 1.7, 0.14, [0.35, 0.36, 0.37], 1, 0, -0.1, p);
         }
+      }
+      // a grain auger left leaning on one of the hopper bins, its spout at the fill cap, ~30 deg up from an intake
+      // ~0.6 m off the ground, on a wheeled A-frame a third of the way up (the long diagonal by every bin row)
+      {
+        const ib = Math.floor(rnd(11) * nb), [bx, bz] = W(100 + ib * (dia + 2.2), 120);
+        const top = groundYcpu(p, bx, bz) + 1.6 + dia * 0.6 + dia / 2 * 0.62 * 0.85;
+        const run0 = (top - groundYcpu(p, bx, bz) - 0.6) / Math.tan(0.52) + dia / 2 * 0.15;
+        const fx = bx, fz = bz - y.sz * run0, fy = groundYcpu(p, fx, fz) + 0.6;
+        const h = top - fy, run = run0 - dia / 2 * 0.15, ang = Math.atan2(h, run), len = Math.hypot(h, run) + 0.8;
+        const yaw = -y.sz * Math.PI / 2, gal = [0.4, 0.41, 0.42];
+        put('auger', fx, fz, yaw, len, ang, 0.13, gal, 0.6, 0, 0.6, p);
+        const t = 0.33, ax = fx, az = fz + y.sz * run * t, ah = fy + h * t - 0.15;
+        const g0 = groundYcpu(p, ax, az), hub = 0.36;
+        for (const sd of [-1, 1]) {
+          put('leg', ax + sd * 0.8, az, yaw, 0.08, ah - g0 - hub, 0.08, [0.3, 0.31, 0.32], 0.6, 0, hub, p); // the frame up to the tube
+          put('leg', ax + sd * 1.0, az, yaw, 0.68, 0.68, 0.2, [0.05, 0.05, 0.05], 0, 0, 0, p); // a tire (local x runs along the tube)
+        }
+        put('leg', ax, az, yaw, 0.07, 0.07, 2.0, [0.3, 0.31, 0.32], 0.6, 0, hub - 0.035, p); // the axle
       }
       for (let i = 0; i < 1 + Math.floor(rnd(9) * 2); i++) {
         [x, z] = W(132 + i * 13, 148);
