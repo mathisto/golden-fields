@@ -20,7 +20,7 @@ import { grassStraw, STRAW_AXIS, fieldAt, yardAt, gridRoad, WINDROW, trackDist, 
 // 0.3 sqrt(ground pressure / 300 kPa): windrower ~150 kPa on 0.6 m tires, tractor ~130 on 0.48 m (AUTO rule)
 const HAY_TRACK = { windrower: { hw: 0.3, dark: 0.21 }, baler: { hw: 0.25, dark: 0.2 } };
 
-import { cutHay } from '../landcover.js'; // (moved there: forage.js uses it too, and importing it from here made every
+import { cutHay, cutHayDist } from '../landcover.js'; // (moved there: forage.js uses it too, and importing it from here made every
 // canopy edit rebuild the forage grass as well)
 import { gnoiseNode } from '../noise-gpu.js';
 import { sloughSD, sloughCellSD, DRY } from '../slough.js';
@@ -72,11 +72,15 @@ export function createCanopy(u, groundH) {
   // the shell sits at the crop's top: canola as before, others at their July height (UNVERIFIED, lane 1)
   const fv = fieldAt(u, xz);
   const fvHay = cutHay(u, xz, fv.hay, fv.ns);
+  // (each field's shell slopes down toward its edge over about two vertex spacings, rings ~3.6% of the radius apart)
+  const edgeW = rad.mul(0.07).add(1.5);
+  // standing hay ramps down to the stubble inside its own edge, where its blades stand over the slope
+  const standH = mix(float(0.08), float(0.55), smoothstep(float(0), edgeW, cutHayDist(u, xz, fv.ns)));
   const cropH = select(fv.crop.lessThan(0.5), canopyH,
     select(fv.crop.lessThan(2.5), float(0.85), select(fv.crop.lessThan(3.5), float(0.35),
       select(fv.crop.lessThan(4.5), float(0.55), select(fv.crop.lessThan(5.5), float(0.6),
         // forage: grazed pasture 0.3 m, standing hay 0.55 m, cut fields a stubble of 0.08 m
-        select(fvHay.lessThan(0.5), float(0.3), select(fvHay.lessThan(1.5), float(0.55), float(0.08))))))));
+        select(fvHay.lessThan(0.5), float(0.3), select(fvHay.lessThan(1.5), standH, float(0.08))))))));
   // valley cover (landcover.js): native grass, and woods as a crown layer ~11 m up with a lumpy top
   u.farTrees ??= uniform(1);
   // (under the far crowns of fartrees.js the woods layer is fill: 75% of its height, the crowns make the skyline)
@@ -109,7 +113,6 @@ export function createCanopy(u, groundH) {
   // each field's shell slopes down toward its edge over about two vertex spacings (rings ~3.6% of the radius apart):
   // a step in height between two fields, set per vertex on this polar mesh, rose along the boundary as a row of
   // triangles (canola against cut hay drew a sawtooth from the road)
-  const edgeW = rad.mul(0.07).add(1.5);
   const cropHE = mix(min(cropH, float(0.2)), cropH, smoothstep(float(0), edgeW, fv.edge));
   const cropHV = mix(mix(cropHE, float(0.35), vc.y), woodsLift, vc.x);
   // (grid roads keep the shell's height and only change its color: lowering it per vertex smears into sawteeth)

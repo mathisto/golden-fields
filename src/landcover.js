@@ -408,6 +408,18 @@ export function grassStraw(u, xz, fpx, n = {}, knoll = 0) {
 }
 export const STRAW_AXIS = [0xb0a468, 0x5d7a35]; // cured grass litter, green leaf (palette.hayStanding)
 
+// meters from xz to the hay laid so far in the field being cut (0 on it): the windrows of the passes before the current
+// one, the current pass behind the machine, all inside cutRect. The shell (canopy.js) ramps standing hay down over it:
+// a 0.55 -> 0.08 m step set per vertex zigzagged across the polar mesh's triangles at the cut edge
+export function cutHayDist(u, xz, ns) {
+  const across = select(ns.greaterThan(0.5), xz.x, xz.y), along = select(ns.greaterThan(0.5), xz.y, xz.x);
+  const lo = floor(u.cutProg.x.div(WINDROW)).mul(WINDROW); // the current pass's low edge (cutProg.x is its center)
+  const ahead = along.sub(u.cutProg.y).mul(u.cutProg.z);
+  const laid = min(across.sub(lo), length(vec2(max(across.sub(lo.add(WINDROW)), 0), max(ahead, 0))));
+  const r = u.cutRect;
+  const out = length(vec2(max(max(r.x.sub(xz.x), xz.x.sub(r.z)), 0), max(max(r.y.sub(xz.y), xz.y.sub(r.w)), 0)));
+  return max(max(laid, out), 0);
+}
 export function cutHay(u, xz, hay, ns) {
   const inCut = xz.x.greaterThan(u.cutRect.x).and(xz.x.lessThan(u.cutRect.z)).and(xz.y.greaterThan(u.cutRect.y)).and(xz.y.lessThan(u.cutRect.w));
   const across = select(ns.greaterThan(0.5), xz.x, xz.y), along = select(ns.greaterThan(0.5), xz.y, xz.x);
