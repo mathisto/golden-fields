@@ -810,8 +810,10 @@ the canola pixel cost (E) is no longer the frame's limit. The lean-sign spike S8
 A fly camera. **Left-drag** to look. **Right- or middle-drag** to pan. **Scroll** to dolly along the view direction.
 **W/S** fly forward/back where you are looking (pitch included), **A/D** strafe, **Q/E** down/up, **Shift** for
 speed. Speeds scale with height above ground, so zooming out to see the whole field stays quick. Moving or looking
-leaves the golden camera; the URL then carries the free camera. The canvas is always the largest 32:9 rectangle in
-the window, so what is on screen is what shots capture.
+leaves the golden camera; the URL then carries the free camera. The canvas fills the window by default (Matt,
+2026-12-04: a 4:3 window showed a 32:9 strip between huge bars); the panel's `aspect` setting picks a fixed 32:9, 21:9,
+16:9 or 4:3 instead. Shots stay 32:9, so on screen matches them only at `aspect: 1` or in a 32:9 window. The fov is
+vertical, but a view narrower than 16:9 keeps 16:9's horizontal span.
 - **Opaque output and fresh-load baselines (2026-12-02).** The canvas was premultiplied (three's default): petal
   pixels from alpha-to-coverage kept alpha < 1, so the page and any PNG viewer showed white specks through the canola
   (they looked like a lighting bug at night). The renderer is now `alpha: false` and `shot` writes alpha 255; RGB is

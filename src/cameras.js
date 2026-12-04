@@ -86,8 +86,10 @@ export function applyCamera(camera, cam, params, aspect) {
   camera.position.set(cam.x, groundY(params, cam.x, cam.z) + cam.h, cam.z);
   camera.rotation.order = 'YXZ';
   camera.rotation.set((cam.pitch * Math.PI) / 180, (cam.yaw * Math.PI) / 180, 0);
-  camera.fov = params.fov;
   if (aspect) camera.aspect = aspect;
+  // vertical fov, but a view narrower than 16:9 keeps 16:9's horizontal span (a 4:3 window was a telephoto slit)
+  const t = Math.tan((params.fov * Math.PI) / 360);
+  camera.fov = camera.aspect < 16 / 9 ? (360 / Math.PI) * Math.atan((t * 16) / 9 / camera.aspect) : params.fov;
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld(true);
 }

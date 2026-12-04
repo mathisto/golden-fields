@@ -17,6 +17,7 @@ function groups(app) {
   return [
     ['View & time', [
       r('fov', 10, 90, 0.5, 'field of view (deg)'),
+      sel('aspect', { 'fill window': 0, '32:9': 1, '21:9': 2, '16:9': 3, '4:3': 4 }, 'aspect'),
       { ...r('h', 0.3, 30, 0.05, 'eye height (m)'), obj: () => state.cam, after: () => { state.golden = null; } },
       { ...r('t', 0, 120, 0.01, 'time t (s)'), obj: () => state },
       { ...tog('playing', 'play'), obj: () => state, bool: true },
