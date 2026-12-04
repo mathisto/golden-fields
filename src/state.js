@@ -132,6 +132,7 @@ export const DEFAULTS = {
   farTufts: 1, // grass tufts out of the far shell, 20-300 m, in pastures, hay and native grass (fartufts.js)
   cattails: 1, // cattail leaves and spikes on the slough rims near the camera (cattails.js)
   valley: 1, // a Qu'Appelle-like meltwater valley north of the hero quarters (valley.js)
+  waveGain: 1, // x the wind waves' slope on the lake and sloughs (waves.js; 1 = the fetch-limited estimate)
   lakeReflect: 1, // the valley lake mirrors the trestle, walls and trees (lakes.js), not only the sky
   valleyZ: 3900, // m, its centerline
   valleyDepth: 120, // m below the prairie (lane 1: ~140, 120-180)

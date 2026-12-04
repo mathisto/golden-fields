@@ -116,6 +116,7 @@ function groups(app) {
       r('valleyWidth', 800, 3000, 10, 'width (m)'),
       r('valleyFloor', 200, 1600, 10, 'floor (m)'),
       tog('lakeReflect', 'lake mirror'),
+      r('waveGain', 0, 3, 0.05, 'wind waves (x estimate)'),
       h('Sloughs'),
       tog('sloughs', 'sloughs'),
       r('sloughDensity', 0, 1, 0.01, 'density'),

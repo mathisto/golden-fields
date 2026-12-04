@@ -30,6 +30,7 @@ import { createFarTufts } from './fartufts.js';
 import { createCattails, createCattailsFar } from './cattails.js';
 import { createHay } from './hay.js';
 import { createLakes, REFLECT_LAYER } from './lakes.js';
+import { createWaves } from './waves.js';
 import { createRail } from './rail.js';
 import { createTrains } from './trains.js';
 import { createBirds } from './birds.js';
@@ -270,6 +271,7 @@ export function createWorld(params, renderer) {
   const flowers = hot(createDitchFlowers, D, () => createDitchFlowers(u, H));
   const cars = hot(createCars, D, () => createCars(u));
   const power = hot(createPowerLines, D, () => createPowerLines(u));
+  const waves = createWaves(u); // (before the water: its uniforms)
   const sloughs = hot(createSloughs, D, () => createSloughs(u, H));
   const yards = hot(createFarmyards, D, () => createFarmyards(u, H));
   const cereal = hot(createCereal, D, () => createCereal(u, H));
@@ -388,7 +390,7 @@ export function createWorld(params, renderer) {
     tufts.apply(p);
     cattails.apply(p); cattailsFar.apply(p);
     hay.apply(p);
-    lakes.apply(p);
+    lakes.apply(p); waves.apply(p);
     rail.apply(p);
   }
 
@@ -522,6 +524,7 @@ export function createWorld(params, renderer) {
     cattails.follow(camera, lastParams); cattailsFar.follow(camera, lastParams);
     hay.follow(camera, lastParams, lastT);
     lakes.follow(camera, lastParams);
+    waves.update(lastT, camera, u.windVec.value);
     // what the lake mirrors (lakes.js): set and cleared each frame, since hot-reused systems keep their layers and
     // lazy children arrive late
     for (const o of scene.children) { const on = mirrored.includes(o); o.traverse((m) => (on ? m.layers.enable(REFLECT_LAYER) : m.layers.disable(REFLECT_LAYER))); }

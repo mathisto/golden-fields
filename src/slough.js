@@ -19,6 +19,8 @@ import { valleyClearCpu, valleyClear } from './valley.js';
 import { gridDistCpu, gridDist } from './grid.js';
 import { shade } from './light.js';
 import { displayKnee } from './atmosphere.js';
+import { waveSlope } from './waves.js';
+import { windAt } from './wind.js';
 
 const SALT = 70117;
 const U32 = 4294967296;
@@ -254,25 +256,34 @@ export function createSloughs(u, groundH) {
         const a = atan(lz, lx);
         return [a, edgeAt(a).mul(vRR).sub(length(vec2(lx, lz))).mul(reedK(vRid, a))];
       };
-      // ripples: wind-driven capillary waves, none in a calm, drifting downwind (~5% of the wind's travel), in cat's-paw
-      // patches that sweep across with the air, and glassy in the lee of the upwind belt where the wind has had no
-      // fetch (a calm strip along the upwind shore); faded past ~300 m where they would only shimmer
-      const fade = float(1).sub(smoothstep(40, 300, length(cameraPosition.sub(p))));
-      const drift = u.windVec.mul(u.windTravel);
-      const r1 = gnoiseNode(int(961), p.xz.div(2.3).sub(drift.mul(0.05).div(2.3)));
-      const r2 = gnoiseNode(int(963), p.xz.div(0.9).sub(drift.mul(0.05).div(0.9)));
-      const paw = smoothstep(-0.4, 0.6, gnoiseNode(int(965), p.xz.sub(drift.mul(0.8)).div(22)));
-      const [, dUp4] = local(p.xz.sub(u.windVec.mul(4))), [, dUp12] = local(p.xz.sub(u.windVec.mul(12)));
-      const lee = step(u.sloughReed, dUp4).mul(0.35).add(step(u.sloughReed, dUp12).mul(0.65)).mul(step(vState, 0.5));
-      const amp = clamp(u.windNow.div(5), 0, 1).mul(0.05).mul(paw.mul(0.8).add(0.35)).mul(lee).mul(fade);
-      const Nw = normalize(vec3(r1.mul(amp), 1, r2.mul(amp)));
+      // wind waves (waves.js): sized by the 10 m wind here (its gust bands sweep cat's-paw patches across) and by the
+      // fetch, the open water upwind of this point: glassy along the upwind shore, ruffled toward the downwind one.
+      // The fetch is where the wind's line back meets the open water's edge, solved in the pond's own frame (where
+      // the open water is about a circle of radius vRR less the reed belt)
+      const dq = p.xz.sub(vC);
+      const lq = vec2(dq.x.mul(cr).add(dq.y.mul(sr)).div(vAsp), dq.y.mul(cr).sub(dq.x.mul(sr)));
+      const wl = vec2(u.windVec.x.mul(cr).add(u.windVec.y.mul(sr)).div(vAsp), u.windVec.y.mul(cr).sub(u.windVec.x.mul(sr)));
+      const Rw = max(vRR.sub(u.sloughReed), 1), qw = dot(lq, wl), ww = dot(wl, wl);
+      const fetch = qw.add(sqrt(max(qw.mul(qw).sub(ww.mul(dot(lq, lq).sub(Rw.mul(Rw)))), 0))).div(ww).mul(step(vState, 0.5));
+      const fpW = length(fwidth(p.xz));
+      // cat's paws: gust footprints tens of meters across sweeping over with the air (the wind's own gust bands are
+      // 80 m and up, wider than most ponds)
+      const paw = smoothstep(-0.5, 0.6, gnoiseNode(int(965), p.xz.sub(u.windVec.mul(u.windTravel).mul(0.8)).div(22)));
+      const wv = waveSlope(u, p.xz, windAt(u, p.xz, { h: 10, bands: 2 }).speed.mul(paw.mul(0.6).add(0.6)), fetch, fpW);
+      const Nw = normalize(vec3(wv.slope.x.negate(), 1, wv.slope.y.negate()));
+      // in view-aligned axes, for nudging the mirror lookups (a reflection stretches along the view far more than across)
+      const Vh = normalize(vec2(V.x, V.z).add(1e-5)), sA = dot(wv.slope, Vh), sC = Vh.x.mul(wv.slope.y).sub(Vh.y.mul(wv.slope.x));
+      // (a variable here, outside the mirror's loops: re-derived in there, the footprint's derivatives were garbage)
+      const nudge = vec2(clamp(sC.mul(-0.01), -0.0015, 0.0015), clamp(sA.mul(0.04), -0.006, 0.006)).toVar();
       const cosV = max(dot(Nw, V), 0);
       const F = float(0.02).add(float(0.98).mul(pow(float(1).sub(cosV), 5)));
       const Rv = reflect(V.negate(), Nw), Rv0 = reflect(V.negate(), vec3(0, 1, 0));
       const Rn = normalize(vec3(Rv.x, max(Rv.y, 0.01), Rv.z));
       const cl = u.clouds.reflect(p, Rn); // the clouds in the mirror (a cheap lookup of the weather map)
       const sky = mix(u.atmo.skyRadiance(Rn).mul(u.skyGain), cl.col, cl.cov);
-      const glint = pow(max(dot(Rv, u.sunDir), 0), 300).mul(25).mul(u.sunTint);
+      // the glint widened by the slope of the waves too small to draw (Toksvig), its energy kept
+      const gx = float(300).div(float(1).add(wv.rem.mul(300)));
+      const glint = pow(max(dot(Rv, u.sunDir), 0), gx).mul(25).mul(gx.add(2).div(302)).mul(u.sunTint);
       const body = water.mul(u.skyTint).mul(0.5);
       const lin = mix(body, sky, F).add(glint.mul(F));
       const ap = u.atmo.aerial(p, cameraPosition);
@@ -326,9 +337,9 @@ export function createSloughs(u, groundH) {
           const tc = float(0.9).div(max(Rv0.y, 1e-4));
           hitP.assign(select(tc.lessThan(400).and(tb.greaterThan(0)).and(tc.greaterThan(t0.add(df.mul(16)))), p.add(Rv0.mul(tc)), cameraPosition.add(Rv0.mul(5000))));
         });
-        // the ripples nudge the lookup, mostly up and down (as on the lake)
+        // the waves nudge the lookup, mostly up and down (as on the lake)
         const [uv0, on] = proj(hitP);
-        const uv = uv0.add(vec2(r1.mul(-0.03), r2.mul(0.12)).mul(amp));
+        const uv = uv0.add(nudge);
         const scr = viewportSharedTexture(uv).rgb;
         const bodyC = displayKnee(body.mul(ap.T).add(ap.L.mul(u.skyGain)));
         waterC.assign(mix(waterC, mix(bodyC, scr, F).add(displayKnee(glint.mul(F).mul(ap.T))), on));

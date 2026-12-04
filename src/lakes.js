@@ -11,10 +11,11 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, sin, cos, max, pow, dot, normalize, reflect, mix, length, smoothstep, select, color, Fn,
-  instanceIndex, vertexIndex, positionWorld, cameraPosition, reflector, screenUV, screenSize, step, uniform,
+  instanceIndex, vertexIndex, positionWorld, cameraPosition, reflector, screenUV, screenSize, step, uniform, abs, clamp, fwidth, min,
 } from 'three/tsl';
-import { gnoiseNode } from './noise-gpu.js';
 import { displayKnee } from './atmosphere.js';
+import { waveSlope } from './waves.js';
+import { windAt } from './wind.js';
 
 const TAU = Math.PI * 2;
 const K1 = TAU / 7400, A1 = 260, P1 = 0.9, K2 = TAU / 2300, A2 = 70, P2 = 2.3; // valley.js centerline (keep in step)
@@ -45,17 +46,22 @@ export function createLakes(u) {
     const toCam = cameraPosition.sub(p);
     const dist = length(toCam);
     const V = toCam.div(dist);
-    // ripples: two gradient-noise slopes, gone by ~400 m where they would only shimmer
-    const fade = float(1).sub(smoothstep(60, 400, dist));
-    const r1 = gnoiseNode(951, p.xz.div(3.1).add(vec2(u.time.mul(0.3), 0))), r2 = gnoiseNode(953, p.xz.div(1.3).sub(vec2(0, u.time.mul(0.4))));
-    const Nw = normalize(vec3(r1.mul(0.05).mul(fade), 1, r2.mul(0.05).mul(fade)));
+    // wind waves (waves.js), sized by the 10 m wind and the fetch: the open water upwind, across the strip to its
+    // upwind shore (the valley's ~1 km) and at most 5 km along it
+    const zcP = u.valleyZ.add(sin(p.x.mul(K1).add(P1)).mul(A1)).add(sin(p.x.mul(K2).add(P2)).mul(A2));
+    const halfW = u.valleyFloor.mul(0.5).add(90), wz = u.windVec.y;
+    const fetch = min(select(wz.greaterThan(0), p.z.sub(zcP.sub(halfW)), zcP.add(halfW).sub(p.z)).div(max(abs(wz), 1e-3)), 5000);
+    const wv = waveSlope(u, p.xz, windAt(u, p.xz, { h: 10, bands: 2 }).speed, fetch, length(fwidth(p.xz)));
+    const Nw = normalize(vec3(wv.slope.x.negate(), 1, wv.slope.y.negate()));
+    const Vh = normalize(vec2(V.x, V.z).add(1e-5)), sA = dot(wv.slope, Vh), sC = Vh.x.mul(wv.slope.y).sub(Vh.y.mul(wv.slope.x));
     const cosV = max(dot(Nw, V), 0);
     const F = float(0.02).add(float(0.98).mul(pow(float(1).sub(cosV), 5)));
     const Rv = reflect(V.negate(), Nw);
     const Rn = normalize(vec3(Rv.x, max(Rv.y, 0.01), Rv.z));
     const cl = u.clouds.reflect(p, Rn); // the clouds in the mirror (a cheap lookup of the weather map)
     const sky = mix(u.atmo.skyRadiance(Rn).mul(u.skyGain), cl.col, cl.cov);
-    const glint = pow(max(dot(Rv, u.sunDir), 0), 300).mul(25).mul(u.sunTint);
+    const gx = float(300).div(float(1).add(wv.rem.mul(300))); // widened by the undrawn waves' slope (Toksvig)
+    const glint = pow(max(dot(Rv, u.sunDir), 0), gx).mul(25).mul(gx.add(2).div(302)).mul(u.sunTint);
     const body = water.mul(u.skyTint).mul(0.5);
     const lin = mix(body, sky, F).add(glint.mul(F));
     const ap = u.atmo.aerial(p, cameraPosition);
@@ -64,7 +70,7 @@ export function createLakes(u) {
     // the whole reflected path, so it mixes in after the water's
     // (at a grazing angle ripples stretch a reflection up and down far more than sideways: a sideways nudge as wide
     // as the trestle's leg spacing scrambled its legs)
-    const ruv = screenUV.flipX().add(vec2(r1.mul(-0.0015), r2.mul(0.006)).mul(fade));
+    const ruv = screenUV.flipX().add(vec2(clamp(sC.mul(-0.01), -0.0015, 0.0015), clamp(sA.mul(0.04), -0.006, 0.006)));
     // four taps a mirror texel apart: what the mirror holds there, and its coverage, so a lattice (the trestle at a
     // grazing angle) blends into the sky instead of a binary hit-or-sky speckle
     const tx = vec2(1).div(screenSize).mul(2);
