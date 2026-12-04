@@ -112,7 +112,7 @@ function pathDetours(p, key, path, S, f) {
       }
       if (sd < DRY && !open) open = { s, b };
       else if (sd >= DRY && open) {
-        if (open.s > 0) ds.push(arcOf(open.b, path, root(open.s - STEP, open.s, open.b), root(s - STEP, s, open.b)));
+        if (open.s > 0) { const a = arcOf(open.b, path, root(open.s - STEP, open.s, open.b), root(s - STEP, s, open.b)); if (a) ds.push(a); }
         else ds.head = root(s - STEP, s, open.b); // starts inside: it waits where the path comes out
         open = null;
       }
@@ -127,12 +127,15 @@ function pathDetours(p, key, path, S, f) {
   detours.set(key, ds);
   return ds;
 }
-// the contour arc around basin b from where the path enters (s0) to where it leaves (s1), the shorter way
+// the contour arc around basin b from where the path enters (s0) to where it leaves (s1), the shorter way; null when
+// an end falls where the path is off (null): the bisection counts those points as outside the basin
 function arcOf(b, path, s0, s1) {
   const c = Math.cos(-b.rot), sn = Math.sin(-b.rot), Ra = b.R * b.aspect;
-  const ang = (s) => { const [x, z] = path(s), dx = x - b.cx, dz = z - b.cz; return Math.atan2((dx * sn + dz * c) / b.R, (dx * c - dz * sn) / Ra); };
-  const th0 = ang(s0);
-  let dt = ang(s1) - th0;
+  const P0 = path(s0), P1 = path(s1);
+  if (!P0 || !P1) return null;
+  const ang = ([x, z]) => { const dx = x - b.cx, dz = z - b.cz; return Math.atan2((dx * sn + dz * c) / b.R, (dx * c - dz * sn) / Ra); };
+  const th0 = ang(P0);
+  let dt = ang(P1) - th0;
   dt -= Math.round(dt / (2 * Math.PI)) * 2 * Math.PI;
   const N = 48, pts = [], cum = [0];
   for (let i = 0; i <= N; i++) {
