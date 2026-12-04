@@ -207,6 +207,21 @@ export function createFarmyards(u, groundH) {
         const lip = clamp(vS.y.sub(hM).sub(0.07).div(fwH).negate().add(0.5), 0, 1).mul(float(1).sub(roofF));
         const cap = step(0.9, vG.y.sub(1).div(0.62)).mul(roofF);
         binDark = max(lip.mul(0.45), cap.mul(0.3));
+        // the ladder: two rails 0.44 m apart with rungs every 0.3 m from the foot to the eave, then steps up the roof to
+        // the cap, on a side of its own per bin; it stands off the wall, so it reads darker (box-filtered: a ~10% darker
+        // strip once the rungs are sub-pixel)
+        const cov = (d, w, f) => clamp(min(d.add(w * 0.5), f.mul(0.5)).sub(max(d.sub(w * 0.5), f.mul(-0.5))).div(f), 0, 1);
+        const a0 = hash(uint(int(floor(vPos.x)).mul(7919).add(int(floor(vPos.y)).mul(104729)).add(int(31))));
+        const rAt = vS.x.mul(float(1).sub(vG.y.sub(1).max(0).div(0.62).mul(0.92)));
+        const sL = atan(vG.z, vG.x).div(6.2832).sub(a0).add(0.5).fract().sub(0.5).mul(6.2832).mul(rAt); // m round the bin
+        const fwL = abs(dFdx(sL)).add(abs(dFdy(sL))).max(1e-3);
+        const upL = hM.add(vG.y.sub(1).max(0).mul(vS.x).div(0.56)); // m up the wall, then along the roof's slope
+        const fwU = abs(dFdx(upL)).add(abs(dFdy(upL))).max(1e-3);
+        const rails = cov(abs(sL).sub(0.22), 0.04, fwL);
+        const rungP = upL.div(0.3).add(0.5).fract().sub(0.5).mul(0.3);
+        const rungs = mix(cov(rungP, 0.035, fwU), float(0.12), smoothstep(0.1, 0.3, fwU)).mul(cov(sL, 0.44, fwL));
+        const ladder = max(rails, rungs).mul(step(0.4, upL)).mul(step(vG.y, 1.5));
+        binDark = max(binDark, ladder.mul(0.5));
         // (the ribs' faces take the sun too, not only the sky: diffuse is shaded with the smooth normal above)
         binDark = binDark.sub(max(dot(NmB, u.sunDir), 0).sub(max(dot(N0, u.sunDir), 0)).mul(0.8).mul(roofF));
       }
