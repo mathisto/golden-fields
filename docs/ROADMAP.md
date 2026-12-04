@@ -42,6 +42,21 @@ deterministic: a flock is simulated at a fixed step from a seeded start, so the 
 ### I. Polish: buildings and grass at distance
 After H. Shots of farmyards, bins and ditch/forage grass from 50 m to 2 km, find what breaks the look, fix in order.
 
+### J. Harvest and machines (Matt, 2026-12-04)
+Done: ride the farm machines (double-click), ripe winter wheat, the combine's cut on every field at any distance
+(`harvest.js`), the combine (`machinery.js combine`, research `docs/research/machinery/combine.md`). Next, in order:
+1. The sprayer rebuilt from research (Matt: the old one "looks like shit"): boom wings with their fold and truss,
+   the high-clearance legs, a real cab, the product tank.
+2. Windrowers cut visibly on every standing-hay field, not just the nearest (`u.cutRect` holds one field): port
+   `hay.js cutterPlan` to a GPU twin as `harvest.js` did for the combine.
+3. Explorer mode (Matt): a panel setting; when on, a click on any entity (bale, grass, canola, turbine, building,
+   tree, machine) opens a wiki-style HUD: what it is, the code that makes it, the research and real data behind it,
+   the decisions (DECISIONS.md rows). Needs a pick per system and an index from entity kind to files and docs.
+4. Combine polish: round the headland corners (the machine pivots at them), keep it off sloughs (machinery's
+   detours), the grain cart and truck unloading on the go, chaff dust behind it (`dust.js`), the cut edge ramp on
+   the headland rounds too (lands only now), and a measured cost (the GPU cut test runs per vertex and per pixel on
+   ripe fields: not benched yet, the machine was loaded).
+
 ## Pillars (they win over any feature; boids bend pillar 3 by Matt's call)
 
 1. **The loop is the product.** Edit, hot reload (~0.5 s), shot, numbers. Any step slower than a couple of seconds
