@@ -16,6 +16,7 @@ import { hash2, gnoise } from './noise.js';
 import { hash2Node, gnoiseNode, worleyNode } from './noise-gpu.js';
 import { roadClearCpu, roadD } from './road.js';
 import { valleyClearCpu, valleyClear } from './valley.js';
+import { gridDistCpu, gridDist } from './landcover.js'; // (a cycle: both only called at run time)
 import { shade } from './light.js';
 import { displayKnee } from './atmosphere.js';
 
@@ -41,6 +42,8 @@ export function sloughCellCpu(p, ci, cj) {
   if (p.road > 0.5 && roadClearCpu(p, cx, cz) < R * aspect + p.fieldEdge + 10) return null;
   if (!valleyClearCpu(p, cx, cz, R * aspect + 60)) return null; // none in the valley (valley.js)
   if (p.rail > 0.5 && Math.abs(cx - p.railX) < R * aspect + 25) return null; // none on the rail line
+  // nor on a grid road (one ran into a basin's margin and stopped there): 4.5 m of gravel, ditches to 10, then 5 clear
+  if (p.gridRoads > 0.5 && gridDistCpu(cx, cz) < R * aspect + 15) return null;
   // July state (docs/research/wet-lows/SYNTHESIS.md): 0 open water, 1 wet meadow (no water), 2 dry basin (mud, a
   // foxtail ring, sometimes a salt rim); wetter cells (lower moist) lean toward open water
   const st = r(7) + 0.3 * moist - 0.25 * (R - 15) / 40; // (bigger basins are the more permanent ones)
@@ -109,6 +112,7 @@ const cellFn = Fn(({ xz, ci, cj, vz, vw, von, vfar, rp, seed, S, density, hillWl
   const present = r(1).lessThan(prob).and(road.lessThan(0.5).or(dRoad.greaterThanEqual(R.mul(aspect).add(edgeMin))))
     .and(vfar.greaterThan(0.5).or(valleyClear({ valleyZ: vz, valleyWidth: vw, valley: von }, vec2(cx, cz), R.mul(aspect).add(60))))
     .and(rp.y.lessThan(0.5).or(abs(cx.sub(rp.x)).greaterThan(R.mul(aspect).add(25))))
+    .and(rp.z.lessThan(0.5).or(gridDist(vec2(cx, cz)).greaterThan(R.mul(aspect).add(15))))
     // sh = (open, meadow, cropped shares, mode): mode 0 every basin but the cropped-through ones (keep-outs), 1 only
     // those holding water (cattails), 2 only the cropped-through ones (the shell's late-green patches)
     .and(selectState(r(7).add(moist.mul(0.3)).sub(R.sub(15).div(40).mul(0.25)), sh));
@@ -123,7 +127,7 @@ const cellFn = Fn(({ xz, ci, cj, vz, vw, von, vfar, rp, seed, S, density, hillWl
   const sd = select(sd0.lessThan(0), sd0.mul(reedK(id, th)), sd0);
   return select(present, sd, float(1e9));
 }, {
-  xz: 'vec2', ci: 'int', cj: 'int', vz: 'float', vw: 'float', von: 'float', vfar: 'float', rp: 'vec2', seed: 'int', S: 'float', density: 'float', hillWl: 'float', road: 'float',
+  xz: 'vec2', ci: 'int', cj: 'int', vz: 'float', vw: 'float', von: 'float', vfar: 'float', rp: 'vec3', seed: 'int', S: 'float', density: 'float', hillWl: 'float', road: 'float',
   roadX: 'float', curve: 'float', curveLen: 'float', edgeMin: 'float', off: 'float', sh: 'vec4', return: 'float',
 });
 const sdFn = Fn(({ n, vz, vw, von, rp, xz, seed, S, density, hillWl, road, roadX, curve, curveLen, edgeMin, off, on, sh }) => {
@@ -139,7 +143,7 @@ const sdFn = Fn(({ n, vz, vw, von, rp, xz, seed, S, density, hillWl, road, roadX
   });
   return select(on.greaterThan(0.5), best, float(1e9));
 }, {
-  n: 'int', vz: 'float', vw: 'float', von: 'float', rp: 'vec2', xz: 'vec2', seed: 'int', S: 'float', density: 'float', hillWl: 'float', road: 'float', roadX: 'float',
+  n: 'int', vz: 'float', vw: 'float', von: 'float', rp: 'vec3', xz: 'vec2', seed: 'int', S: 'float', density: 'float', hillWl: 'float', road: 'float', roadX: 'float',
   curve: 'float', curveLen: 'float', edgeMin: 'float', off: 'float', on: 'float', sh: 'vec4', return: 'float',
 });
 // the one cell under xz only (a quarter of sloughSD's cost; a basin's edge spilling into the next cell is missed):
@@ -149,7 +153,7 @@ export function sloughCellSD(u, xz, { cropped = false } = {}) {
   const vfar = select(valleyClear({ valleyZ: u.valleyZ, valleyWidth: u.valleyWidth, valley: u.valley }, p, 1200), float(1), float(0));
   return select(u.sloughs.greaterThan(0.5), cellFn({
     xz: p, ci: int(floor(p.x.div(u.sloughCell))), cj: int(floor(p.y.div(u.sloughCell))), vz: u.valleyZ, vw: u.valleyWidth,
-    von: u.valley, vfar, rp: vec2(u.railX, u.rail), seed: int(u.seed), S: u.sloughCell, density: u.sloughDensity,
+    von: u.valley, vfar, rp: vec3(u.railX, u.rail, u.gridRoads), seed: int(u.seed), S: u.sloughCell, density: u.sloughDensity,
     hillWl: u.hillWavelength, road: u.road, roadX: u.roadX, curve: u.roadCurve, curveLen: u.roadCurveLen,
     edgeMin: u.fieldEdge.add(10), off: u.roadOff, sh: vec4(u.sloughOpen, u.sloughMeadow, u.sloughCropped, float(cropped ? 2 : 0)),
   }), float(1e9));
@@ -158,7 +162,7 @@ export function sloughCellSD(u, xz, { cropped = false } = {}) {
 // basin (the shell's late-green patches); otherwise to any other basin (keep-outs)
 export function sloughSD(u, xz, { openOnly = false, cropped = false } = {}) {
   return sdFn({
-    n: u.cells4, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, rp: vec2(u.railX, u.rail), xz: vec2(xz), seed: int(u.seed), S: u.sloughCell, density: u.sloughDensity, hillWl: u.hillWavelength,
+    n: u.cells4, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, rp: vec3(u.railX, u.rail, u.gridRoads), xz: vec2(xz), seed: int(u.seed), S: u.sloughCell, density: u.sloughDensity, hillWl: u.hillWavelength,
     road: u.road, roadX: u.roadX, curve: u.roadCurve, curveLen: u.roadCurveLen, edgeMin: u.fieldEdge.add(10),
     off: u.roadOff, on: u.sloughs, sh: vec4(u.sloughOpen, u.sloughMeadow, u.sloughCropped, float(cropped ? 2 : openOnly ? 1 : 0)),
   });
