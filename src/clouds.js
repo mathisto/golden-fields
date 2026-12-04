@@ -357,6 +357,14 @@ export function createClouds(u) {
   // octave only (the far light taps); 1: all the billows (the near taps); 2 (the view ray): also the ragged base, scud
   // and rain
   const SIG_R = 0.0012; // rain's extinction (1/m): a shaft ~7 km across has an optical depth of ~5 at its core
+  // the rain's density before its streaks: 2-3 shafts of differing weight with edges ~1 km wide (a Gaussian left a
+  // haze with no edge) under the base around cR, the edges ending above the ground (virga)
+  function rainCore(S, q, h, cR) {
+    const rN = length(q.sub(cR)).div(S.R.mul(0.6));
+    const bands = clamp(nt(vec3(q.x, 0, q.y).add(vec3(S.ctr.x, 0, S.ctr.y).mul(0.37)), S.R.mul(2)).mul(3).sub(0.9), 0, 1);
+    return smoothstep(1.15, 0.8, rN).mul(mix(float(0.15), float(1), bands))
+      .mul(smoothstep(S.base.add(100), S.base.sub(300), h)).mul(smoothstep(0, rN.mul(rN).mul(900).add(200), h)).mul(smoothstep(0.4, 0.8, S.stage));
+  }
   function stormDensity(k, S, q, h, e, lvl) {
     const p3 = vec3(q.x, h, q.y).add(vec3(S.ctr.x, 0, S.ctr.y).mul(0.37));
     const n1 = nt(p3, 12000);
@@ -398,13 +406,9 @@ export function createClouds(u) {
       const nS = nt(p3.add(vec3(700, 50, 300)), 2400).mul(0.6).add(n3.mul(0.4));
       scud = clamp(nS.sub(0.68).mul(5), 0, 1).mul(wS).mul(0.5); // thin wisps
       near = select(wS.greaterThan(0.01), float(0), near);
-      // rain: 2-3 shafts of differing weight with edges ~1 km wide (a Gaussian left a haze with no edge), streaked down
-      // at two scales (~1 km and ~350 m), the edges ending above the ground (virga)
-      const rN = length(q.sub(e.cR)).div(S.R.mul(0.6));
-      const bands = clamp(nt(vec3(q.x, 0, q.y).add(vec3(S.ctr.x, 0, S.ctr.y).mul(0.37)), S.R.mul(2)).mul(3).sub(0.9), 0, 1);
+      // rain: its shafts streaked down at two scales (~1 km and ~350 m)
       const streak = clamp(nt(vec3(q.x, h.mul(0.08), q.y), 4000).mul(1.6).sub(0.3).add(nt(vec3(q.x, h.mul(0.05), q.y), 1400).sub(0.45).mul(1.5)), 0, 1);
-      densR = smoothstep(1.15, 0.8, rN).mul(mix(float(0.15), float(1), bands)).mul(mix(float(0.2), float(1), streak))
-        .mul(smoothstep(S.base.add(100), S.base.sub(300), h)).mul(smoothstep(0, rN.mul(rN).mul(900).add(200), h)).mul(smoothstep(0.4, 0.8, S.stage));
+      densR = rainCore(S, q, h, e.cR).mul(mix(float(0.2), float(1), streak));
     }
     const dB = e.sd.sub(mix(dT, dF, wF)), wP = smoothstep(-300, 700, dB.sub(pouch)); // wP: a pouch's surface, fading into the underside
     const dD = max(smin(dB, pouch, 700), base.sub(h)); // the pouches flow out of the underside
@@ -429,7 +433,8 @@ export function createClouds(u) {
   })().compute(VX * VY * VZ).setName('storms.volume');
   // the storm's shadow on the air and the ground (docs/research/storms/04-storm-rays.md, section 3): per storm, a map
   // seen from the sun, SW x SH over the rectangle its box covers across the sun ray, holding the optical depth of the
-  // ray through the volume (R) and the sun-axis depth of its first and last cloud (G, B; 0 where it misses). A point
+  // ray through the volume and the rain under it (R) and the sun-axis depth of its first and last cloud or rain (G, B;
+  // 0 where it misses). The rain is not in the volume: its shafts' mean extinction is added on the way. A point
   // anti-sunward of the first cloud is in the whole shadow, one sunward of the last in none, between them a ramp.
   // Rebuilt after the volume and when the sun moves 0.1 deg. Per storm, 4 vec4 at 4k: A (across the sun, horizontal)
   // and the map's a from; B (across the sun, up) and a to; S (toward the sun) and b from; b to, ready
@@ -446,11 +451,11 @@ export function createClouds(u) {
     const e0 = u.stormSun.element(k.mul(4)), e1 = u.stormSun.element(k.mul(4).add(1)), e2 = u.stormSun.element(k.mul(4).add(2)), e3 = u.stormSun.element(k.mul(4).add(3));
     const a = mix(e0.w, e1.w, float(x).add(0.5).div(SW)), b = mix(e2.w, e3.x, float(y).add(0.5).div(SH));
     const P0 = e0.xyz.mul(a).add(e1.xyz.mul(b)), D = e2.xyz; // the sun ray P0 + D s, storm-local (x, height, z)
-    // clip it to the volume's box (w along the anvil, c across, h up)
+    // clip it to the volume's box (w along the anvil, c across, h up), down to the ground for the rain
     const B = u.stormVol.element(k.mul(2)), H = u.stormVol.element(k.mul(2).add(1)), ad = u.storm.element(k.mul(4).add(1)).xy;
-    const pr = vec2(ad.y.negate(), ad.x);
+    const pr = vec2(ad.y.negate(), ad.x), S = stormParams(k);
     const s0 = float(-1e7).toVar(), s1 = float(1e7).toVar();
-    for (const [o, d, lo, hi] of [[dot(P0.xz, ad), dot(D.xz, ad), B.x, B.y], [dot(P0.xz, pr), dot(D.xz, pr), B.z, B.w], [P0.y, D.y, H.x, H.y]]) {
+    for (const [o, d, lo, hi] of [[dot(P0.xz, ad), dot(D.xz, ad), B.x, B.y], [dot(P0.xz, pr), dot(D.xz, pr), B.z, B.w], [P0.y, D.y, float(0), H.y]]) {
       const dd = select(abs(d).lessThan(1e-6), float(1e-6), d);
       const t1 = lo.sub(o).div(dd), t2 = hi.sub(o).div(dd);
       s0.assign(max(s0, min(t1, t2))); s1.assign(min(s1, max(t1, t2)));
@@ -461,7 +466,8 @@ export function createClouds(u) {
       Loop(256, ({ i: j }) => {
         If(float(j).greaterThanEqual(n), () => { Break(); });
         const sj = s0.add(float(j).add(0.5).mul(ds)), P = P0.add(D.mul(sj));
-        const ex = volExt(k, P.xz, P.y);
+        const cR = S.ad.mul(S.R.mul(0.45).sub(max(S.base.sub(P.y), 0).mul(0.6))); // as stormEnv slants it
+        const ex = volExt(k, P.xz, P.y).add(select(P.y.lessThan(S.base.add(100)), rainCore(S, P.xz, P.y, cR).mul(SIG_R * 0.6), float(0)));
         tau.addAssign(ex.mul(ds));
         If(ex.greaterThan(1e-4), () => { fr.assign(min(fr, sj)); bk.assign(max(bk, sj)); });
       });
@@ -470,12 +476,13 @@ export function createClouds(u) {
     textureStore(smap, ivec2(x, y.add(k.mul(SH))), vec4(min(tau, 30), select(hit, clamp(fr, -6e4, 6e4), 0), select(hit, clamp(bk, -6e4, 6e4), 0), 1));
   })().compute(SW * SH).setName('storms.sunMap');
   // the optical depth toward the sun from storm k at P (storm-local: x, height, z); 0 off its map
-  function stormSunTau(k, P) {
-    const e0 = u.stormSun.element(k * 4), e1 = u.stormSun.element(k * 4 + 1), e2 = u.stormSun.element(k * 4 + 2), e3 = u.stormSun.element(k * 4 + 3);
+  function stormSunTau(k, P) { // k: a number (the cloud pass's loop) or a node (a bake kernel's storm)
+    const k4 = int(k).mul(4);
+    const e0 = u.stormSun.element(k4), e1 = u.stormSun.element(k4.add(1)), e2 = u.stormSun.element(k4.add(2)), e3 = u.stormSun.element(k4.add(3));
     const a = dot(P, e0.xyz), b = dot(P, e1.xyz), sp = dot(P, e2.xyz);
     const uv = vec2(a.sub(e0.w).div(e1.w.sub(e0.w)), b.sub(e2.w).div(e3.x.sub(e2.w)));
     const inside = min(uv.x, uv.y).greaterThan(0).and(max(uv.x, uv.y).lessThan(1));
-    const m = texture(smap, vec2(uv.x, clamp(uv.y, 0.5 / SH, 1 - 0.5 / SH).add(k).div(2)), 0);
+    const m = texture(smap, vec2(uv.x, clamp(uv.y, 0.5 / SH, 1 - 0.5 / SH).add(float(k)).div(2)), 0);
     const tau = select(sp.lessThanEqual(m.g), m.r, select(sp.greaterThanEqual(m.b), float(0), m.r.mul(m.b.sub(sp)).div(max(m.b.sub(m.g), 1))));
     return select(inside, tau, float(0));
   }
@@ -574,8 +581,8 @@ export function createClouds(u) {
   // (Wrenninge: a = b = c = 1/2) plus a diffuse term, two-lobe phase; skylight by height dimmed by the cloud above (2
   // taps up), by depth and by the billows beside it (2 taps across the view and 1 up: crevices darker, so billows read
   // in shadow too); under the anvil, the daylight through it (dimmer where it is thick, by the tower) and the ground's
-  // light, shaded by it; the sun reddened at the base at sunset and gone below the Earth's shadow after it. Rain: 4 long
-  // sun taps, the base above it, the same phase (bright when backlit). Stores the light (premultiplied) and the
+  // light, shaded by it; the sun reddened at the base at sunset and gone below the Earth's shadow after it. Rain: the
+  // sun from the sun map (storm and rain between), the base above it, the same octaves (bright when backlit). Stores the light (premultiplied) and the
   // transmittance, without the air in front (applied per pixel when drawn)
   const impSample = (c) => {
     const { k, S, dir, q, h, e, d } = c;
@@ -628,13 +635,13 @@ export function createClouds(u) {
       const pF = mix(float(1), mix(float(0.3), float(1.25), smoothstep(0.3, -0.9, d.pn.y)), d.wP);
       X.assign(sunC.mul(ms).mul(0.25).add(ambC).mul(pF));
     }).Else(() => { // rain alone
-      const tau = float(0);
-      let tr = tau;
-      for (const [ls, sg] of [[1500, 3000], [9000, 12000]]) {
-        tr = tr.add(volExt(k, q.add(u.sunDir.xz.mul(ls)), h.add(u.sunDir.y.mul(ls))).mul(sg));
-      }
+      // the sun through the storm and the rain between, from the sun map (the volume holds no rain: two taps of it
+      // lit every drop as if the shaft toward the sun were clear, a blown-out white slab when backlit), and multiple
+      // scattering as the cloud's octaves: deep in a thick shaft the forward glow spreads and dims
+      const tr = stormSunTau(k, vec3(q.x, h, q.y));
+      const msR = ph[0].mul(exp(tr.negate())).add(ph[1].mul(exp(tr.mul(-0.5))).mul(0.5)).add(ph[2].mul(exp(tr.mul(-0.25))).mul(0.25));
       const sky = exp(volExt(k, q, max(h.add(1500), S.base.add(500))).mul(-800));
-      X.assign(sunC.mul(ph[0]).mul(exp(tr.negate())).mul(0.25)
+      X.assign(sunC.mul(msR).mul(0.25)
         .add(amb.low.mul(0.25).mul(mix(float(0.3), float(1), sky))).add(gnd.mul(0.2))); // the ground under it is shaded
     });
     c.L.addAssign(X.mul(c.wgt));
@@ -747,9 +754,9 @@ export function createClouds(u) {
   const mapSun = [new THREE.Vector3(), new THREE.Vector3()];
   function buildSunMap(renderer, k) {
     const S = u.sunDir.value.clone().normalize(), A = new THREE.Vector3(-S.z, 0, S.x).normalize(), Bv = new THREE.Vector3().crossVectors(S, A);
-    const V = u.stormVol.array, [w0, w1, c0, c1] = V[2 * k].toArray(), [h0, h1] = V[2 * k + 1].toArray(), ad = u.storm.array[4 * k + 1];
+    const V = u.stormVol.array, [w0, w1, c0, c1] = V[2 * k].toArray(), [, h1] = V[2 * k + 1].toArray(), ad = u.storm.array[4 * k + 1];
     let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
-    for (const w of [w0, w1]) for (const c of [c0, c1]) for (const h of [h0, h1]) {
+    for (const w of [w0, w1]) for (const c of [c0, c1]) for (const h of [0, h1]) { // from the ground: the rain
       const P = new THREE.Vector3(ad.x * w - ad.y * c, h, ad.y * w + ad.x * c);
       const a = P.dot(A), b = P.dot(Bv);
       a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b);
@@ -847,7 +854,7 @@ export function createClouds(u) {
   }
 
   // storm k as drawn: the impostor at this direction (rain and all), the lightning's light, and the air in front, all
-  // on a vertical plane through the storm's center facing the camera (vv the height above the curved ground).
+  // on a vertical plane through the storm's center facing the camera.
   // Returns (light, transmittance)
   function stormMarch(k, dir, camPos) {
     const S = stormParams(k), F = u.storm.element(k.mul(4).add(3));
@@ -864,12 +871,13 @@ export function createClouds(u) {
       const n3 = vec3(toS.x, 0, toS.y);
       const dn = dot(dir, n3);
       If(dn.greaterThan(0.05).and(uv.x.greaterThan(0)).and(uv.x.lessThan(1)).and(uv.y.greaterThan(0)).and(uv.y.lessThan(1)), () => {
-        const im = texture(imp, vec2(uv.x, clamp(uv.y, 0.5 / IH, 1 - 0.5 / IH).add(float(slot)).div(4)), 0);
+        // a 3x3 tent over the texels (4 bilinear taps half a texel off): the bake's march sets a texel by the 2-3 samples
+        // it takes in the cloud's skin, so where the light changes fast (backlit, the sun found through a gap) single
+        // texels speckle; the billows span ~20 texels at 36 km
+        const vy = clamp(uv.y, 1 / IH, 1 - 1 / IH).add(float(slot)).div(4);
+        const im = [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]].map(([ox, oy]) => texture(imp, vec2(uv.x.add(ox / IW), vy.add(oy / (4 * IH))), 0))
+          .reduce((A, B) => A.add(B)).mul(0.25);
         const t = dot(S.ctr.sub(camPos.xz), toS).div(dn);
-        const vv = heightAt(camPos.y, dir.y, t);
-        const base = S.base, R = S.R;
-        const back = max(dot(u.sunDir, n3), 0); // the sun behind the storm
-        const D = R.mul(float(1.2).add(back.mul(1.5)));
         // only where the storm is drawn (most of the window is clear sky)
         If(im.a.lessThan(0.998), () => {
         // in-cloud lightning: the flash's point's baked light through the volume, scaled by the flash
@@ -892,16 +900,8 @@ export function createClouds(u) {
         }
         const Tf = exp(tau.mul(seg).negate());
         const sky = u.atmo.skyRadiance(normalize(vec3(dir.x, max(dir.y, 0.003), dir.z))).mul(u.skyGain);
-        // the rain's shade: in front of the drawn rain, the last stretch D of the ray loses its in-scatter (rain is
-        // not in the volume, so not in the sun map's rays). D is about the storm's width, longer when the sun stands
-        // behind it. The towers' and anvil's shade on the air is stormRayLoss's, from the sun map
-        const shade = cov.mul(smoothstep(base, base.sub(500), vv)).mul(0.95);
-        const apD = u.atmo.aerial(camPos.add(dir.mul(min(max(t.sub(D), 0), 39000))), camPos);
-        const hD = max(vv.mul(0.5), 0); // the shaded air's height, for the stretch beyond the table
-        const TfD = exp(vec3(5.8e-6, 13.5e-6, 33.1e-6).mul(exp(hD.div(-8000))).add(exp(hD.div(-1500)).mul(2.5e-5)).mul(min(D, t.sub(39000).max(0))).negate());
-        // the shaded stretch's part inside the table plus its part beyond (one formula at 39 km left a circular step)
-        const segIn = ap.L.sub(apD.L).mul(u.skyGain).add(select(t.greaterThan(39000), sky.mul(vec3(1).sub(TfD)).mul(Tf.div(TfD)), vec3(0)));
-        out.assign(vec4(mix(sky.mul(cov), nearC, Tf).sub(min(segIn.max(0).mul(shade), sky.mul(0.85))), T));
+        // (the storm's and its rain's shade on the air in front is stormRayLoss's, from the sun map)
+        out.assign(vec4(mix(sky.mul(cov), nearC, Tf), T));
         });
       });
     });
@@ -924,11 +924,11 @@ export function createClouds(u) {
   // ---------- crepuscular rays (docs/research/rays/SYNTHESIS.md) ----------
   // The sky's in-scattered light assumes sunlit air all the way. Below the slab, air in a cloud's shadow only gives the
   // multiply scattered part. The aerial LUT's increments along the view ray are the in-scatter of each segment,
-  // already attenuated to the camera, so the light lost to shadow is sum (1 - shadow_i) * dA_i, times the share of
-  // single scattering (the rays param). Marched to the cloud base or 39 km, stratified quadratic steps with the cloud
+  // already attenuated to the camera, and the single-scattered table's increments are what a shadow takes: the light
+  // lost is sum (1 - shadow_i) * dA1_i, times the rays param (1 = physical). Marched to the cloud base or 39 km, stratified quadratic steps with the cloud
   // march's per-pixel jitter. Returns the loss in sky units (x skyGain).
   const RAY_STEPS = 24;
-  u.rays ??= uniform(0.8);
+  u.rays ??= uniform(1);
   function shaftLoss(dir, cam) {
     const loss = vec3(0).toVar();
     // from 3 deg of sun up (below that the shadow lookup's projection, clamped at 3 deg, is wrong, and the shading
@@ -942,7 +942,7 @@ export function createClouds(u) {
       Loop(RAY_STEPS, ({ i }) => {
         const f = float(i).add(jit).div(RAY_STEPS);
         const P = cam.add(dir.mul(tM.mul(f.mul(f))));
-        const A = u.atmo.aerial(P, cam).L;
+        const A = u.atmo.aerial(P, cam, true).L;
         loss.addAssign(A.sub(prev).mul(float(1).sub(shadowAt(P))));
         prev.assign(A);
       });
@@ -964,76 +964,83 @@ export function createClouds(u) {
   }
 
   // ---------- rays through the storms (docs/research/storms/04-storm-rays.md, 3.4) ----------
-  // The air in a storm's shadow loses its single-scattered in-scatter, as under the slab: per storm, the view ray is
-  // clipped to the rectangle its sun map covers, and STORM_RAY_STEPS jittered samples there each take the aerial
-  // table's increment times the share of sun the storm takes away (one map tap) times the slab's sun (the two layers'
-  // transmittances multiply, so the loss adds to shaftLoss without counting twice). Air behind the storm's drawn
-  // surface counts only through its transmittance stA. Past the table's 39 km, FAR_STEPS more samples share out the air beyond it.
+  // The air in a storm's shadow loses its single-scattered in-scatter, as under the slab. The view ray is clipped to
+  // the rectangles the storms' sun maps cover, and STORM_RAY_STEPS jittered samples there each take the single-scattered
+  // table's increment times the share of sun the storms take away together (one tap of each map; the sun through two
+  // storms is the product of their transmittances: added, a storm behind another darkened the same air twice, past
+  // black) times the slab's sun (the layers multiply, so the loss adds to shaftLoss without counting twice). Air behind
+  // a storm's drawn surface counts through that storm's transmittance (a0, a1). Past the table's 39 km, FAR_STEPS more
+  // samples share out the air beyond it. The steps tile the ray; only where the shadow is looked up is jittered (the
+  // air near us going in and out by the jitter was grain where the air is most of the pixel, a backlit storm)
   const STORM_RAY_STEPS = 16, FAR_STEPS = 16;
-  function stormRayLoss(dir, cam, stA) {
+  function stormRayLoss(dir, cam, a0, a1) {
     const loss = vec3(0).toVar();
     // the true sun direction decides, so from just below the horizon (the tops still lit) up
     const fade = smoothstep(-0.05, 0.05, u.sunDir.y);
     If(u.rays.greaterThan(0).and(dir.y.greaterThan(-0.01)).and(fade.greaterThan(0)), () => {
       const jit = hash(uint(screenCoordinate.x).add(uint(screenCoordinate.y).mul(8191)).add(uint(104729)));
-      for (let k = 0; k < 2; k++) {
+      const tA = float(1e9).toVar(), tB = float(0).toVar();
+      const K = [0, 1].map((k) => {
         const e0 = u.stormSun.element(k * 4), e1 = u.stormSun.element(k * 4 + 1), e2 = u.stormSun.element(k * 4 + 2), e3 = u.stormSun.element(k * 4 + 3);
-        If(e3.y.greaterThan(0.5), () => {
-          const ctr = u.storm.element(k * 4).xy;
-          const Pc = vec3(cam.x.sub(ctr.x), cam.y, cam.z.sub(ctr.y));
-          // the (flat) view ray in the map's plane, clipped to its rectangle (and to 150 km)
-          const t0 = float(0).toVar(), t1 = float(150000).toVar();
-          for (const [o, d, lo, hi] of [[dot(Pc, e0.xyz), dot(dir, e0.xyz), e0.w, e1.w], [dot(Pc, e1.xyz), dot(dir, e1.xyz), e2.w, e3.x]]) {
-            const dd = select(abs(d).lessThan(1e-6), float(1e-6), d);
-            const ta = lo.sub(o).div(dd), tb = hi.sub(o).div(dd);
-            t0.assign(max(t0, min(ta, tb))); t1.assign(min(t1, max(ta, tb)));
-          }
-          // the storm's drawn surface: its impostor plane (as stormMarch places it)
-          const toS = normalize(ctr.sub(cam.xz)), dn = dot(dir.xz, toS);
-          const tPl = select(dn.greaterThan(0.05), dot(ctr.sub(cam.xz), toS).div(max(dn, 0.05)), float(1e9));
-          const n0 = t0, n1 = min(t1, 39000); // within the aerial table
-          If(n1.greaterThan(n0), () => {
-            const t0 = n0, t1 = n1;
-            const ds = t1.sub(t0).div(STORM_RAY_STEPS);
-            const lk = vec3(0).toVar();
-            Loop(STORM_RAY_STEPS, ({ i }) => {
-              const t = t0.add(float(i).add(jit).mul(ds));
-              const Pw = cam.add(dir.mul(t));
-              const P = vec3(Pw.x.sub(ctr.x), heightAt(cam.y, dir.y, t), Pw.z.sub(ctr.y));
-              const lost = float(1).sub(exp(stormSunTau(k, P).negate())).mul(0.95).toVar(); // never black: light diffuses through
-              // only shaded samples pay for the table and the slab: the step's own in-scatter, its two ends
-              If(lost.greaterThan(0.002), () => {
-                const ta = max(t.sub(ds.mul(0.5)), 0), tb = t.add(ds.mul(0.5));
-                const dA = u.atmo.aerial(cam.add(dir.mul(tb)), cam).L.sub(u.atmo.aerial(cam.add(dir.mul(ta)), cam).L).max(0);
-                const slab = select(u.sunDir.y.lessThan(0.05).or(u.cloudCover.lessThanEqual(0)), float(1), shadowAt(Pw));
-                const v = select(t.greaterThan(tPl), stA, float(1));
-                lk.addAssign(dA.mul(lost.mul(slab).mul(v)));
-              });
-            });
-            loss.addAssign(lk);
-          });
-          // beyond the table: the air there holds the sky's radiance less the table's in-scatter to 39 km; each stretch
-          // gets the share of it that its extinction takes out of the transmittance from 39 km (one gray extinction from
-          // the ray's own heights, so the loss keeps that light's hue), times the share of sun the storm takes away
-          const f0 = max(t0, 39000), f1 = t1;
-          If(f1.greaterThan(f0), () => {
-            const sky = u.atmo.skyRadiance(normalize(vec3(dir.x, max(dir.y, 0.003), dir.z)));
-            const beyond = sky.sub(u.atmo.aerial(cam.add(dir.mul(39000)), cam).L).max(0);
-            const ext = (h) => exp(max(h, 0).div(-8000)).mul(17.5e-6).add(exp(max(h, 0).div(-1500)).mul(2.5e-5));
-            const Tto = (t) => exp(ext(heightAt(cam.y, dir.y, t.add(39000).mul(0.5))).mul(t.sub(39000)).negate());
-            const ds = f1.sub(f0).div(FAR_STEPS), lf = float(0).toVar();
-            Loop(FAR_STEPS, ({ i }) => {
-              const t = f0.add(float(i).add(jit).mul(ds));
-              const Pw = cam.add(dir.mul(t));
-              const P = vec3(Pw.x.sub(ctr.x), heightAt(cam.y, dir.y, t), Pw.z.sub(ctr.y));
-              const lost = float(1).sub(exp(stormSunTau(k, P).negate())).mul(0.95);
-              const w = Tto(max(t.sub(ds.mul(0.5)), 39000)).sub(Tto(t.add(ds.mul(0.5)))).max(0);
-              lf.addAssign(w.mul(lost).mul(select(t.greaterThan(tPl), stA, float(1))));
-            });
-            loss.addAssign(beyond.mul(lf));
+        const ctr = u.storm.element(k * 4).xy;
+        const Pc = vec3(cam.x.sub(ctr.x), cam.y, cam.z.sub(ctr.y));
+        // the (flat) view ray in the map's plane, clipped to its rectangle (and to 150 km)
+        const t0 = float(0).toVar(), t1 = float(150000).toVar();
+        for (const [o, d, lo, hi] of [[dot(Pc, e0.xyz), dot(dir, e0.xyz), e0.w, e1.w], [dot(Pc, e1.xyz), dot(dir, e1.xyz), e2.w, e3.x]]) {
+          const dd = select(abs(d).lessThan(1e-6), float(1e-6), d);
+          const ta = lo.sub(o).div(dd), tb = hi.sub(o).div(dd);
+          t0.assign(max(t0, min(ta, tb))); t1.assign(min(t1, max(ta, tb)));
+        }
+        const ok = e3.y.greaterThan(0.5).and(t1.greaterThan(t0));
+        If(ok, () => { tA.assign(min(tA, t0)); tB.assign(max(tB, t1)); });
+        // the storm's drawn surface: its impostor plane (as stormMarch places it)
+        const toS = normalize(ctr.sub(cam.xz)), dn = dot(dir.xz, toS);
+        const tPl = select(dn.greaterThan(0.05), dot(ctr.sub(cam.xz), toS).div(max(dn, 0.05)), float(1e9));
+        return { k, ctr, ok, tPl, a: k ? a1 : a0 };
+      });
+      // the share of sun the storms take at t (never all: light diffuses through), and the step [ta, tb]'s share of
+      // what is behind each drawn surface
+      const lostAt = (t, Pw) => {
+        const h = heightAt(cam.y, dir.y, t);
+        const vis = K.reduce((v, s) => v.mul(select(s.ok, float(1).sub(float(1).sub(exp(stormSunTau(s.k, vec3(Pw.x.sub(s.ctr.x), h, Pw.z.sub(s.ctr.y))).negate())).mul(0.95)), float(1))), float(1));
+        return float(1).sub(vis);
+      };
+      const seen = (ta, tb) => K.reduce((v, s) => v.mul(mix(float(1), s.a, clamp(tb.sub(s.tPl).div(tb.sub(ta)), 0, 1))), float(1));
+      const n0 = tA, n1 = min(tB, 39000); // within the aerial table
+      If(n1.greaterThan(n0), () => {
+        const ds = n1.sub(n0).div(STORM_RAY_STEPS);
+        Loop(STORM_RAY_STEPS, ({ i }) => {
+          const t = n0.add(float(i).add(jit).mul(ds));
+          const Pw = cam.add(dir.mul(t));
+          const lost = lostAt(t, Pw).toVar();
+          // only shaded samples pay for the table and the slab: the step's own in-scatter, its two ends
+          If(lost.greaterThan(0.002), () => {
+            const ta = n0.add(float(i).mul(ds)), tb = ta.add(ds);
+            const dA = u.atmo.aerial(cam.add(dir.mul(tb)), cam, true).L.sub(u.atmo.aerial(cam.add(dir.mul(ta)), cam, true).L).max(0);
+            const slab = select(u.sunDir.y.lessThan(0.05).or(u.cloudCover.lessThanEqual(0)), float(1), shadowAt(Pw));
+            loss.addAssign(dA.mul(lost.mul(slab).mul(seen(ta, tb))));
           });
         });
-      }
+      });
+      // beyond the table: the air there holds the sky's radiance less the table's in-scatter to 39 km; each stretch
+      // gets the share of it that its extinction takes out of the transmittance from 39 km (one gray extinction from
+      // the ray's own heights, so the loss keeps that light's hue), times the share of sun the storms take away
+      const f0 = max(tA, 39000), f1 = tB;
+      If(f1.greaterThan(f0), () => {
+        const sky = u.atmo.skyRadiance(normalize(vec3(dir.x, max(dir.y, 0.003), dir.z)));
+        // (its single-scattered share taken as the table's at 39 km)
+        const a39 = u.atmo.aerial(cam.add(dir.mul(39000)), cam), s39 = u.atmo.aerial(cam.add(dir.mul(39000)), cam, true);
+        const beyond = sky.sub(a39.L).max(0).mul(s39.L.div(a39.L.max(1e-6)).clamp(0, 1));
+        const ext = (h) => exp(max(h, 0).div(-8000)).mul(17.5e-6).add(exp(max(h, 0).div(-1500)).mul(2.5e-5));
+        const Tto = (t) => exp(ext(heightAt(cam.y, dir.y, t.add(39000).mul(0.5))).mul(t.sub(39000)).negate());
+        const ds = f1.sub(f0).div(FAR_STEPS), lf = float(0).toVar();
+        Loop(FAR_STEPS, ({ i }) => {
+          const t = f0.add(float(i).add(jit).mul(ds));
+          const ta = f0.add(float(i).mul(ds)), tb = ta.add(ds);
+          lf.addAssign(Tto(ta).sub(Tto(tb)).max(0).mul(lostAt(t, cam.add(dir.mul(t)))).mul(seen(ta, tb)));
+        });
+        loss.addAssign(beyond.mul(lf));
+      });
       loss.assign(loss.mul(u.rays.mul(fade)).mul(u.skyGain));
     });
     return loss;
@@ -1058,16 +1065,17 @@ export function createClouds(u) {
     const amb = { top: sp.top.mul(u.skyGain), low: sp.low.mul(u.skyGain) };
     const slab = march(dir, u.cloudCamPos, u.cloudSunTint.mul(2.9), amb);
     // distant storms behind the slab (the far one first)
-    const st = vec4(0, 0, 0, 1).toVar();
+    const st = vec4(0, 0, 0, 1).toVar(), sa = vec2(1).toVar(); // sa: each storm's own transmittance, for the rays
     Loop({ start: int(0), end: int(2), type: 'int', name: 'si' }, ({ si }) => {
       const s = stormMarch(int(1).sub(si), dir, u.cloudCamPos);
       st.assign(vec4(s.rgb.add(s.a.mul(st.rgb)), s.a.mul(st.a)));
+      sa.assign(select(si.equal(0), vec2(sa.x, s.a), vec2(s.a, sa.y)));
     });
     // the rays: the air between us and the cloud base loses the in-scatter of its shadowed parts. That segment is
     // counted once either way (in the sky through a gap, in the march's haze in front of a cloud), so the loss is
     // not scaled by the clouds' transmittance; rgb may go negative (half float), overSky adds it to sky x a
     const aT = slab.a.mul(st.a);
-    return vec4(slab.rgb.add(slab.a.mul(st.rgb)).sub(shaftLoss(dir, u.cloudCamPos)).sub(stormRayLoss(dir, u.cloudCamPos, st.a)), aT);
+    return vec4(slab.rgb.add(slab.a.mul(st.rgb)).sub(shaftLoss(dir, u.cloudCamPos)).sub(stormRayLoss(dir, u.cloudCamPos, sa.x, sa.y)), aT);
   })();
   const quad = new THREE.QuadMesh(qMat);
   const blank = new THREE.DataTexture(new Uint16Array([0, 0, 0, 15360]), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);

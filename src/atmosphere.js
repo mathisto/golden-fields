@@ -115,11 +115,17 @@ export function createAtmosphere(u) {
     return t;
   };
   const trans = mk2(TW, TH), ms = mk2(MS, MS), sky = mk2(SW, SH);
-  const ap = new THREE.Storage3DTexture(AW, AH, AD);
-  ap.type = THREE.HalfFloatType; ap.format = THREE.RGBAFormat;
-  ap.minFilter = ap.magFilter = THREE.LinearFilter;
-  ap.wrapS = ap.wrapT = ap.wrapR = THREE.ClampToEdgeWrapping;
-  ap.generateMipmaps = false;
+  // the aerial table, and beside it its single-scattered part alone: a cloud's shadow takes that part only, so the
+  // rays are deep toward a low sun (its haze glow is all single scattering) and faint away from it
+  const mk3 = () => {
+    const t = new THREE.Storage3DTexture(AW, AH, AD);
+    t.type = THREE.HalfFloatType; t.format = THREE.RGBAFormat;
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.wrapS = t.wrapT = t.wrapR = THREE.ClampToEdgeWrapping;
+    t.generateMipmaps = false;
+    return t;
+  };
+  const ap = mk3(), ap1 = mk3();
 
   const camR = u.atmoCamR; // km, camera radius (rounded on the CPU)
   const T = (r, h, mu) => texture(trans, transUV({ r, h, mu }), 0).rgb;
@@ -193,15 +199,16 @@ export function createAtmosphere(u) {
   })().compute(MS * MS).setName('atmo.multiscatter');
 
   // in-scattering along one ray from the camera: quadratic sample spacing (Hillaire), energy-conserving steps
-  function scatterStep(P, sun, cosV, dt, thr, L) {
+  function scatterStep(P, sun, cosV, dt, thr, L, L1) {
     const rP = length(P), h = rP.sub(RG);
     const m = medium(u, h);
     const muP = dot(P, sun).div(rP);
     const lit = select(raySphere(P, sun, RG).greaterThan(0), float(0), float(1));
     const phase = m.sR.mul(rayleighPhase(cosV)).add(m.sM.mul(hgPhase(u.mieG, cosV)));
-    const S = phase.mul(T(rP, h, muP)).mul(lit).add(m.scat.mul(msAt(h, muP)));
+    const S1 = phase.mul(T(rP, h, muP)).mul(lit), S = S1.add(m.scat.mul(msAt(h, muP)));
     const Ts = exp(m.ext.mul(dt).negate());
     L.addAssign(thr.mul(S.sub(S.mul(Ts)).div(m.ext)));
+    if (L1) L1.addAssign(thr.mul(S1.sub(S1.mul(Ts)).div(m.ext)));
     thr.mulAssign(Ts);
   }
 
@@ -239,16 +246,17 @@ export function createAtmosphere(u) {
     const sun = vec3(sqrt(max(float(1).sub(muS.mul(muS)), 0)), muS, 0);
     const ro = vec3(0, r, 0);
     const cosV = dot(rd, sun);
-    const thr = vec3(1).toVar(), L = vec3(0).toVar();
+    const thr = vec3(1).toVar(), L = vec3(0).toVar(), L1 = vec3(0).toVar();
     const tPrev = float(0).toVar();
     Loop(AD, ({ i }) => {
       const w = float(i).add(0.5).div(AD);
       const tk = w.mul(w).mul(AP_MAX);
       const dt = tk.sub(tPrev).mul(0.5);
-      scatterStep(ro.add(rd.mul(tPrev.add(dt.mul(0.5)))), sun, cosV, dt, thr, L);
-      scatterStep(ro.add(rd.mul(tPrev.add(dt.mul(1.5)))), sun, cosV, dt, thr, L);
+      scatterStep(ro.add(rd.mul(tPrev.add(dt.mul(0.5)))), sun, cosV, dt, thr, L, L1);
+      scatterStep(ro.add(rd.mul(tPrev.add(dt.mul(1.5)))), sun, cosV, dt, thr, L, L1);
       tPrev.assign(tk);
       textureStore(ap, ivec3(ix, iy, i), vec4(L.mul(u.lutScale), dot(thr, vec3(1 / 3))));
+      textureStore(ap1, ivec3(ix, iy, i), vec4(L1.mul(u.lutScale), 1));
     });
   })().compute(AW * AH).setName('atmo.aerial');
 
@@ -262,7 +270,7 @@ export function createAtmosphere(u) {
     if (ck !== constKey) { constKey = ck; renderer.compute(transK); renderer.compute(msK); }
     if (vk !== viewKey) { viewKey = vk; renderer.compute(skyK); renderer.compute(apK); }
   }
-  function dispose() { trans.dispose(); ms.dispose(); sky.dispose(); ap.dispose(); }
+  function dispose() { trans.dispose(); ms.dispose(); sky.dispose(); ap.dispose(); ap1.dispose(); }
 
   // ---------- lookups (nodes) ----------
   // sky radiance in a direction (surface units: x pi), without the sun disc
@@ -274,18 +282,19 @@ export function createAtmosphere(u) {
     const h = camR.sub(RG);
     return T(camR, h, dir.y);
   }
-  // aerial perspective between the camera and a world point: { L (surface units), T }
-  function aerial(worldPos, camPos) {
+  // aerial perspective between the camera and a world point: { L (surface units), T }; single: L's single-scattered
+  // part (a cloud's shadow takes that)
+  function aerial(worldPos, camPos, single = false) {
     const toP = worldPos.sub(camPos);
     const dist = max(length(toP), 1e-3);
     const dir = toP.div(dist);
     const uv = skyUV({ dir, sunDir: u.sunDir, r: camR });
     const w = sqrt(dist.mul(0.001).mul(u.hazeScale).div(AP_MAX));
-    const s = texture3D(ap, vec3(uv.x, uv.y, w), 0);
+    const s = texture3D(single ? ap1 : ap, vec3(uv.x, uv.y, w), 0);
     const near = clamp(w.mul(AD * 2), 0, 1); // fade in from zero before the first slice center
     return { L: s.rgb.mul(near).mul(PI).div(u.lutScale), T: float(1).sub(float(1).sub(s.a).mul(near)) };
   }
-  return { update, dispose, skyRadiance, viewTransmittance, aerial, textures: { trans, ms, sky, ap } };
+  return { update, dispose, skyRadiance, viewTransmittance, aerial, textures: { trans, ms, sky, ap, ap1 } };
 }
 
 // ---------- CPU twin: transmittance toward the sun from a height (km; the ground by default) ----------
