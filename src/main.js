@@ -148,6 +148,7 @@ function pd(e) {
 function wheel(e) {
   e.preventDefault();
   const notches = -e.deltaY / 100;
+  if (state.follow) { followZoom = Math.min(8, Math.max(0.15, followZoom * Math.exp(-notches * 0.15))); return; } // up: closer
   moveBy(camBasis().fwd, notches * 0.25 * speedScale() * (fast(e) ? 5 : 1));
   touched();
 }
@@ -180,7 +181,7 @@ function moveCamera(dt) {
 
 // follow a flock (F): the camera chases the flock in the air nearest it, ~25 m behind and ~14 m to one side, a few
 // meters above it, looking at it; it keeps that flock until it drops into the crop, then takes the next nearest
-let flockKey = null;
+let flockKey = null, followZoom = 1; // scroll while following scales the chase offsets
 function followFlock(dt) {
   if (!state.follow) return;
   const C = world.boids?.centers(renderer);
@@ -194,10 +195,11 @@ function followFlock(dt) {
   const c = f.c.map((x, k) => x + f.v[k] * (state.t - C.t)); // the readback is a frame or two old
   const sp = Math.hypot(f.v[0], f.v[2]) || 1, hx = f.v[0] / sp, hz = f.v[2] / sp;
   const a = 1 - Math.exp(-dt * 1.5);
-  cam.x += (c[0] - hx * 25 - hz * 14 - cam.x) * a;
-  cam.z += (c[2] - hz * 25 + hx * 14 - cam.z) * a;
+  const zb = 25 * followZoom, zs = 14 * followZoom;
+  cam.x += (c[0] - hx * zb - hz * zs - cam.x) * a;
+  cam.z += (c[2] - hz * zb + hx * zs - cam.z) * a;
   const gy = groundY(state.params, cam.x, cam.z);
-  cam.h += (Math.max(1.5, c[1] + 4 - gy) - cam.h) * a;
+  cam.h += (Math.max(1.5, c[1] + 4 * followZoom - gy) - cam.h) * a;
   const dx = c[0] - cam.x, dy = c[1] - gy - cam.h, dz = c[2] - cam.z;
   cam.yaw = (Math.atan2(-dx, -dz) * 180) / Math.PI;
   cam.pitch = (Math.atan2(dy, Math.hypot(dx, dz)) * 180) / Math.PI;
@@ -285,7 +287,7 @@ function loop(ts) {
     `${state.golden || 'free'}  t=${state.t.toFixed(2)}${state.playing ? ' >' : ' ||'}  seed ${state.params.seed}  ` +
     `x ${c.x.toFixed(1)} z ${c.z.toFixed(1)} h ${c.h.toFixed(2)} yaw ${c.yaw.toFixed(1)} pitch ${c.pitch.toFixed(1)}\n` +
     `${adapterInfo.description || adapterInfo.architecture || 'adapter?'}   ; world stats   ${app.audio.hud()}` +
-    (state.ride ? `\nriding ${state.ride.key}: drag to look, Esc to get out` : state.follow ? '\nfollowing a flock: F or Esc to stop' : '\nF follow a flock   double-click a vehicle to ride it');
+    (state.ride ? `\nriding ${state.ride.key}: drag to look, Esc to get out` : state.follow ? '\nfollowing a flock: scroll to zoom, F or Esc to stop' : '\nF follow a flock   double-click a vehicle to ride it');
   stats.update(ts);
   if (state.playing) syncURL();
   raf = requestAnimationFrame(loop);
