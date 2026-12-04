@@ -7,7 +7,7 @@
 //             spacing and per-field phase, so its wheels run in the tracks the canopy already shows)
 import * as THREE from 'three/webgpu';
 import {
-  float, vec3, sin, cos, max, abs, mix, select, step, smoothstep, normalize, cross, dot, dFdx, dFdy, Fn, varying,
+  float, vec3, vec4, sin, cos, max, min, abs, mix, select, step, smoothstep, normalize, cross, dot, dFdx, dFdy, Fn, varying,
   attributeArray, storage, instanceIndex, positionGeometry, positionWorld, cameraPosition, length,
   cameraProjectionMatrix, screenSize, fract, atan, Discard, If, screenCoordinate, floor,
 } from 'three/tsl';
@@ -318,6 +318,7 @@ export function createMachinery(u) {
   const pa = [0, 1, 2, 3, 4].map(() => attributeArray(MAXP, 'vec4'));
   const [p0, p1, p2, p3, p4] = pa.map((a) => storage(a.value, 'vec4', MAXP).toReadOnly().element(instanceIndex));
   const boxMat = new THREE.MeshBasicNodeMaterial();
+  boxMat.alphaToCoverage = true;
   {
     const q = positionGeometry;
     const kind = p1.w; // 0 plain, 1 glass, 2 boom truss, 3 tank (rounded)
@@ -334,7 +335,12 @@ export function createMachinery(u) {
     const local = vec3(lx.mul(tk), float(0.5).sub(float(0.5).sub(ly).mul(tk)), q.z).mul(sz);
     const Rv = p3.xyz, Uv = p4.xyz, Fv = cross(Rv, Uv);
     boxMat.positionNode = p0.xyz.add(Rv.mul(local.x)).add(Uv.mul(local.y)).add(Fv.mul(local.z));
-    const vQ = varying(q), vK = varying(kind), vC = varying(p2.xyz), vS = varying(p1.xyz);
+    // thin parts keep their real share of the pixel they are widened to (the median of the three axis ratios: a rod
+    // thins, a plate seen face on keeps its strength); at full strength a 6 cm boom 500 m off drew seven times its width.
+    // (packed into vS's w: one more varying broke the pipeline, and with it every pass after it, the crops among them)
+    const rt = p1.xyz.div(sz);
+    const vQ = varying(q), vK = varying(kind), vC = varying(p2.xyz), vS = varying(vec4(p1.xyz, max(min(rt.x, rt.y), min(max(rt.x, rt.y), rt.z))));
+    boxMat.opacityNode = vS.w.mul(1.3).min(1);
     boxMat.colorNode = Fn(() => {
       const p = positionWorld;
       const nF = normalize(cross(dFdx(p), dFdy(p)));
