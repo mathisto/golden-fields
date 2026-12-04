@@ -45,6 +45,33 @@ function annulus() {
   return g;
 }
 
+// The shell's height over the ground at xz (rad: horizontal distance from the camera, which sets how far in from a
+// field's edge it slopes down). forage.js roots the grid ditch's blades in it.
+export function shellHeight(u, xz, fv, rad) {
+  const canopyH = mix(u.plantHeightMin, u.plantHeightMax, 0.5).mul(u.canopyLift);
+  // the shell sits at the crop's top: canola as before, others at their July height (UNVERIFIED, lane 1)
+  const fvHay = cutHay(u, xz, fv.hay, fv.ns);
+  // (each field's shell slopes down toward its edge over about two vertex spacings, rings ~3.6% of the radius apart)
+  const edgeW = rad.mul(0.07).add(1.5);
+  // standing hay ramps down to the stubble inside its own edge, where its blades stand over the slope
+  const standH = mix(float(0.08), float(0.55), smoothstep(float(0), edgeW, cutHayDist(u, xz, fv.ns)));
+  const cropH = select(fv.crop.lessThan(0.5), canopyH,
+    select(fv.crop.lessThan(2.5), float(0.85), select(fv.crop.lessThan(3.5), float(0.35),
+      select(fv.crop.lessThan(4.5), float(0.55), select(fv.crop.lessThan(5.5), float(0.6),
+        // forage: grazed pasture 0.3 m, standing hay 0.55 m, cut fields a stubble of 0.08 m
+        select(fvHay.lessThan(0.5), float(0.3), select(fvHay.lessThan(1.5), standH, float(0.08))))))));
+  // each field's shell slopes down toward its edge over about two vertex spacings (rings ~3.6% of the radius apart):
+  // a step in height between two fields, set per vertex on this polar mesh, rose along the boundary as a row of
+  // triangles (canola against cut hay drew a sawtooth from the road)
+  // a grid road and its ditch lie on the ground, the crop rising past them over the same ramp (held at the crop's
+  // height, the gravel stood a meter up beside canola and rolled with the edge ramp: jd-canola2)
+  // (not to the ground: the terrain grid lies there; a floor 6 cm up near, the crop's own height by ~250 m, where a
+  // meter is under a pixel from eye height)
+  const fieldHE = mix(min(cropH, float(0.2)), cropH, smoothstep(float(0), edgeW, fv.edge));
+  const cropHE = mix(min(fieldHE, rad.mul(0.004).add(0.06)), fieldHE, smoothstep(float(9.5), edgeW.add(10), gridRoad(u, xz)));
+  return { cropHE, edgeW };
+}
+
 export function createCanopy(u, groundH) {
   poolUniforms(u);
   const mat = new THREE.MeshBasicNodeMaterial();
@@ -66,21 +93,10 @@ export function createCanopy(u, groundH) {
   const af = positionGeometry.z.mul(Math.PI * 2);
   const rad = meshInner.mul(pow(outer.div(meshInner), rf));
   const xz = cameraPosition.xz.add(vec2(cos(af), sin(af)).mul(rad));
-  const canopyH = mix(u.plantHeightMin, u.plantHeightMax, 0.5).mul(u.canopyLift);
   const e = 1.5;
   const H = (p) => groundH(p);
-  // the shell sits at the crop's top: canola as before, others at their July height (UNVERIFIED, lane 1)
   const fv = fieldAt(u, xz);
-  const fvHay = cutHay(u, xz, fv.hay, fv.ns);
-  // (each field's shell slopes down toward its edge over about two vertex spacings, rings ~3.6% of the radius apart)
-  const edgeW = rad.mul(0.07).add(1.5);
-  // standing hay ramps down to the stubble inside its own edge, where its blades stand over the slope
-  const standH = mix(float(0.08), float(0.55), smoothstep(float(0), edgeW, cutHayDist(u, xz, fv.ns)));
-  const cropH = select(fv.crop.lessThan(0.5), canopyH,
-    select(fv.crop.lessThan(2.5), float(0.85), select(fv.crop.lessThan(3.5), float(0.35),
-      select(fv.crop.lessThan(4.5), float(0.55), select(fv.crop.lessThan(5.5), float(0.6),
-        // forage: grazed pasture 0.3 m, standing hay 0.55 m, cut fields a stubble of 0.08 m
-        select(fvHay.lessThan(0.5), float(0.3), select(fvHay.lessThan(1.5), standH, float(0.08))))))));
+  const { cropHE } = shellHeight(u, xz, fv, rad);
   // valley cover (landcover.js): native grass, and woods as a crown layer ~11 m up with a lumpy top
   u.farTrees ??= uniform(1);
   // (under the far crowns of fartrees.js the woods layer is fill: 75% of its height, the crowns make the skyline)
@@ -113,9 +129,7 @@ export function createCanopy(u, groundH) {
   // each field's shell slopes down toward its edge over about two vertex spacings (rings ~3.6% of the radius apart):
   // a step in height between two fields, set per vertex on this polar mesh, rose along the boundary as a row of
   // triangles (canola against cut hay drew a sawtooth from the road)
-  const cropHE = mix(min(cropH, float(0.2)), cropH, smoothstep(float(0), edgeW, fv.edge));
   const cropHV = mix(mix(cropHE, float(0.35), vc.y), woodsLift, vc.x);
-  // (grid roads keep the shell's height and only change its color: lowering it per vertex smears into sawteeth)
   const y = h0.add(cropHV);
   mat.positionNode = vec3(xz.x, y, xz.y);
   const dx = H(xz.add(vec2(e, 0))).sub(H(xz.sub(vec2(e, 0))));
@@ -285,7 +299,7 @@ export function createCanopy(u, groundH) {
     const gd = gridRoad(u, p.xz);
     const fwG = abs(dFdx(gd)).add(abs(dFdy(gd)));
     const gravelM = smoothstep(float(4.5).add(fwG), float(4.5).sub(fwG), gd);
-    const ditchM = smoothstep(float(10).add(fwG), float(9.5).sub(fwG), gd);
+    const ditchM = smoothstep(float(11.5).add(fwG), float(11).sub(fwG), gd); // (over the bank where the shell rises to the crop)
     let c0 = select(f.crop.lessThan(0.5), canolaC, otherC);
     // a cropped-through wet low: the crop there was seeded late (or drowned out and reseeded), so it is shorter, thinner
     // and still green with few flowers; greener toward the middle (wet-lows lane 1; Matt's aerial reference)
@@ -311,7 +325,9 @@ export function createCanopy(u, groundH) {
     // the grid road over all of it (down a coulee wall too: the cover blended over it, and the road melted away)
     const wd = vcf.x.mul(float(1).sub(ditchM));
     c0 = mix(mix(c0, nativeC, vcf.y), woodsC, wd);
-    c0 = mix(c0, cWeed.mul(mot), ditchM);
+    // (the highway verge's floor, a third of the way to ditch green: ditchGreen alone is a blade color, lit through; as a
+    // floor it was a near-black plane beside the field, jd-verge)
+    c0 = mix(c0, mix(color(palette.pasture), cWeed, 0.35).mul(mot), ditchM);
     c0 = mix(c0, cGravel.mul(mot), gravelM);
     const nF = normalize(cross(dFdx(p), dFdy(p)));
     const nWoods = normalize(mix(select(nF.y.lessThan(0), nF.negate(), nF), vec3(0, 1, 0), 0.35));
