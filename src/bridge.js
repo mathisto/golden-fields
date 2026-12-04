@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { color, Fn, instanceIndex, storage, vec4 } from 'three/tsl';
 import { windAt, windAtCpu, windClock } from './wind.js';
-import { GOLDEN, applyCamera } from './cameras.js';
+import { GOLDEN, applyCamera, applyGolden } from './cameras.js';
 import { goldStats, photoMetric, boxValue } from './metric.js';
 import { capture, renderOnly, sha256, upload } from './shot.js';
 import { render as renderGraded } from './grade.js';
@@ -80,12 +80,7 @@ export function createBridge(app) {
   // afterwards. Use set(), camera() and time() to change the live view on purpose.
   async function withOpts(opts, fn) {
     const snap = { params: { ...state.params }, cam: { ...state.cam }, golden: state.golden, t: state.t };
-    if (opts.golden) {
-      const g = GOLDEN[opts.golden];
-      if (!g) throw new Error(`unknown golden "${opts.golden}". Known: ${Object.keys(GOLDEN).join(', ')}`);
-      Object.assign(state.cam, g.cam); if (g.set) Object.assign(state.params, g.set);
-      state.t = g.t; state.golden = opts.golden;
-    }
+    if (opts.golden) applyGolden(state, opts.golden);
     if (opts.cam) {
       // also the URL's array form [x, z, h, yaw, pitch] (an array was silently ignored)
       const c = Array.isArray(opts.cam) ? { x: opts.cam[0], z: opts.cam[1], h: opts.cam[2], yaw: opts.cam[3], pitch: opts.cam[4] } : opts.cam;

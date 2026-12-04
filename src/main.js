@@ -5,7 +5,7 @@ import * as THREE from 'three/webgpu';
 import { state, syncURL } from './state.js';
 import { getGPU } from './gpu.js';
 import { createWorld } from './world.js';
-import { GOLDEN, applyCamera, groundY } from './cameras.js';
+import { GOLDEN, applyCamera, applyGolden, groundY } from './cameras.js';
 import { createPanel } from './panel.js';
 import { createBridge } from './bridge.js';
 import { createStats } from './stats.js';
@@ -57,15 +57,7 @@ const app = {
   state, renderer, world, adapterInfo,
   changed() { dirty = true; syncURL(); panel?.refresh(); },
   requestRender() { dirty = true; },
-  setGolden(id) {
-    const g = GOLDEN[id];
-    if (!g) throw new Error(`unknown golden "${id}". Known: ${Object.keys(GOLDEN).join(', ')}`);
-    Object.assign(state.cam, g.cam);
-    if (g.set) Object.assign(state.params, g.set);
-    state.t = g.t;
-    state.golden = id;
-    app.changed();
-  },
+  setGolden(id) { applyGolden(state, id); app.changed(); },
   step(dt) { state.t += dt; app.changed(); return state.t; },
   frameStats: () => ({ ...frame }),
   renderNow,

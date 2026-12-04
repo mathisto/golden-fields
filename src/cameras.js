@@ -3,10 +3,20 @@
 // Positions are placeholders until M2 lays out the road and parcels; yaw 0 looks toward -Z, yaw 90 toward -X.
 // Each golden fixes camera and time, plus `set` for the params that define the view (which plants are shown);
 // every other param comes from state, so it can be A/B'd at a fixed view.
+// Presets (`preset`: the name in the settings drawer's Scene list) are goldens that pin the whole look: applying one
+// first resets every param to its default, so a preset is the same seed, place, view, time, light and weather every time.
 // P1/P2/F1 are M1 plant views: one plant, the 10-plant contact sheet, and the patch from its edge.
 import { groundYcpu } from './road.js';
+import { DEFAULTS } from './state.js';
 
 export const GOLDEN = {
+  // Scene presets: times of day and weather from the same stretch of Highway 1 (seed 1)
+  Dawn: { preset: 'Dawn', label: 'Dawn: civil twilight, the glow low in the northeast over the canola', cam: { x: 22, z: 0, h: 1.5, yaw: -130, pitch: 2 }, t: 0, set: { seed: 1, sunElevation: -3, sunAzimuth: 50, cloudCover: 0.25, windSpeed: 1.5 } },
+  Sunrise: { preset: 'Sunrise', label: 'Sunrise: the sun just up in the northeast, long shadows across the field', cam: { x: 22, z: 0, h: 1.5, yaw: -125, pitch: 1.5 }, t: 0, set: { seed: 1, sunElevation: 1.5, sunAzimuth: 55, cloudCover: 0.3, windSpeed: 2 } },
+  Midday: { preset: 'Midday', label: 'Midday: high July sun, fair-weather cumulus, canola to the horizon', cam: { x: 22, z: 45, h: 1.5, yaw: -70, pitch: 0 }, t: 0, set: { seed: 1, sunElevation: 60, sunAzimuth: 180, cloudCover: 0.35 } },
+  GoldenHour: { preset: 'Golden hour', label: 'Golden hour: a 6 deg evening sun behind us, warm light across the canola', cam: { x: 22, z: 45, h: 1.5, yaw: -60, pitch: 0 }, t: 0, set: { seed: 1, sunElevation: 6, sunAzimuth: 280, cloudCover: 0.3 } },
+  Sunset: { preset: 'Sunset', label: 'Sunset: the sun on the northwest horizon under broken cumulus, rays', cam: { x: 22, z: 0, h: 1.5, yaw: 125, pitch: 3 }, t: 0, set: { seed: 1, sunElevation: 1, sunAzimuth: 305, cloudCover: 0.5, rays: 1 } },
+  StormNight: { preset: 'Stormy night', label: 'Stormy night: a thunderstorm 36 km north-northwest lit by its lightning', cam: { x: 22, z: 0, h: 1.6, yaw: 167, pitch: 8 }, t: 13201.7, set: { seed: 1, storms: 1, sunElevation: -14, sunAzimuth: 250, cloudCover: 0.2 } },
   // Road views: the road runs along z through x = 0, traffic toward -z keeps right, so the passenger window
   // (the photos' viewpoint) looks toward +x, which is yaw -90. Since the divided highway (median 30 m) the -z
   // carriageway is centered at x = +19.7, so the road views sit 19.7 m further out than their two-lane originals.
@@ -56,6 +66,17 @@ export const GOLDEN = {
   S1: { label: 'S1 a poplar shelterbelt across the canola: real trees near, the wall beyond', cam: { x: 1540, z: 250, h: 1.7, yaw: -155, pitch: 3 }, t: 30, set: { plantLayout: 3, road: 1 } },
   F2: { label: 'F2 patch at a grazing angle, car window', cam: { x: 0, z: 14, h: 1.35, yaw: 0, pitch: -2 }, t: 0, set: { plantLayout: 2, road: 0 } },
 };
+
+// Put a golden's camera, time and params into state (the caller re-syncs). A preset starts from the defaults.
+export function applyGolden(state, id) {
+  const g = GOLDEN[id];
+  if (!g) throw new Error(`unknown golden "${id}". Known: ${Object.keys(GOLDEN).join(', ')}`);
+  Object.assign(state.cam, g.cam);
+  if (g.preset) Object.assign(state.params, DEFAULTS);
+  if (g.set) Object.assign(state.params, g.set);
+  state.t = g.t;
+  state.golden = id;
+}
 
 export function groundY(params, x, z) {
   return groundYcpu(params, x, z);
