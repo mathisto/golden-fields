@@ -179,14 +179,16 @@ export function createFarmyards(u, groundH) {
       // (not the end walls). Bin rings on it lined its flanks and stopped half-way up
       // A machine shed's (metal 0.2-0.4) steel cladding runs up the wall instead: major ribs every 23 cm on 0.91 m
       // panels (horizontal bin rings on it read as siding, jb-a1), the normal rocking sideways
-      const shedM = arch ? float(0) : step(0.2, vMetal).mul(step(vMetal, 0.4));
+      // (a quonset's end walls are clad like a machine shed's, ribs running up them; they were blank flat gray)
       const NLw = normalize(vNL);
+      const capA = arch ? step(0.5, abs(NLw.x)) : float(0);
+      const shedM = arch ? capA : step(0.2, vMetal).mul(step(vMetal, 0.4));
       const alongW = select(abs(NLw.x).greaterThan(abs(NLw.z)), vG.z.mul(vS.z), vG.x.mul(vS.x));
-      const ribPh = arch ? vG.x.mul(vS.x).div(0.076) : mix(p.y.div(0.076), alongW.div(0.229), shedM);
+      const ribPh = mix(arch ? vG.x.mul(vS.x).div(0.076) : p.y.div(0.076), alongW.div(0.229), shedM);
       const fwR = abs(dFdx(ribPh)).add(abs(dFdy(ribPh)));
-      const wall = (arch ? step(abs(normalize(vNL).x), 0.5) : step(abs(N0.y), 0.6)).mul(step(0.01, vMetal));
+      const wall = (arch ? float(1) : step(abs(N0.y), 0.6)).mul(step(0.01, vMetal));
       const rib = sin(ribPh.mul(6.2832)).mul(0.45).mul(float(1).sub(smoothstep(0.25, 0.5, fwR))).mul(wall);
-      const Nm = normalize(N0.add(arch ? vAx.mul(rib) : mix(vec3(0, 1, 0), normalize(vec3(N0.z.negate(), 0, N0.x).add(vec3(1e-4, 0, 0))), shedM).mul(rib)));
+      const Nm = normalize(N0.add(mix(arch ? vAx : vec3(0, 1, 0), normalize(vec3(N0.z.negate(), 0, N0.x).add(vec3(1e-4, 0, 0))), shedM).mul(rib)));
       const wallV = arch ? float(0) : wall.mul(float(1).sub(shedM)); // the vertical sun streak is for ringed walls (bins)
       // a bin's roof: ~1 m steel panels lapped on raised radial ribs (a lit and a shaded face each, down the cone),
       // a dark line under the lip where it overhangs the wall, and the fill cap's collar at the peak. The cone was one
@@ -208,7 +210,7 @@ export function createFarmyards(u, groundH) {
         // (the ribs' faces take the sun too, not only the sky: diffuse is shaded with the smooth normal above)
         binDark = binDark.sub(max(dot(NmB, u.sunDir), 0).sub(max(dot(N0, u.sunDir), 0)).mul(0.8).mul(roofF));
       }
-      const seamPh = arch ? vG.x.mul(vS.x).div(0.81) : mix(p.y.div(0.81), alongW.div(0.914), shedM);
+      const seamPh = mix(arch ? vG.x.mul(vS.x).div(0.81) : p.y.div(0.81), alongW.div(0.914), shedM);
       const fwS2 = abs(dFdx(seamPh)).add(abs(dFdy(seamPh)));
       const sd = min(seamPh.fract(), float(1).sub(seamPh.fract())); // phase distance to the nearest seam
       const seam = clamp(float(0.02).sub(sd).div(fwS2.max(1e-4)).add(0.5), 0, 1).mul(float(1).sub(smoothstep(0.05, 0.2, fwS2))).mul(wall);
