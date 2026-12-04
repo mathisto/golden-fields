@@ -1,6 +1,6 @@
 // July roadside wildflowers (docs/research/wetlands/SYNTHESIS.md, lane 2). Saskatchewan mows a 4 m strip beside the
 // shoulder of Highway 1 until July 15 (VERIFIED), so the flowers start past it, on the ditch bottom and backslope:
-//   sweet clover   bushy plants 1-1.6 m tall in bands 40-400 m long (about a third of the ditch), yellow or white by
+//   sweet clover   bushy plants 1.2-1.9 m tall (above the 0.5-1.4 m ditch grass) in bands 40-400 m long (about a third of the ditch), yellow or white by
 //                  stretch; the band's haze of tiny flowers over green is what reads from the car
 //   alfalfa        purple patches near the crop edge (escapes from hay fields)
 //   forbs          scattered gaillardia (red and yellow), prairie coneflower (yellow), oxeye daisy (white)
@@ -63,7 +63,7 @@ export function createDitchFlowers(u, groundH) {
   const alive = inVerge.and(sp.greaterThan(0.5)).and(hk(6).lessThan(keep)).and(dist.lessThan(150));
   const grow = keep.pow(-0.5);
   const isClover = step(0.5, sp).mul(step(sp, 2.5)), isAlf = step(2.5, sp).mul(step(sp, 3.5));
-  const H = select(isClover.greaterThan(0.5), mix(1.0, 1.6, hk(7)), select(isAlf.greaterThan(0.5), mix(0.5, 0.75, hk(7)), mix(0.3, 0.55, hk(7))));
+  const H = select(isClover.greaterThan(0.5), mix(1.2, 1.9, hk(7)), select(isAlf.greaterThan(0.5), mix(0.5, 0.75, hk(7)), mix(0.3, 0.55, hk(7))));
   const headW = select(isClover.greaterThan(0.5), mix(0.45, 0.75, hk(8)), select(isAlf.greaterThan(0.5), float(0.35), float(0.12))).mul(grow);
   const headH = select(isClover.greaterThan(0.5), H.mul(0.55), select(isAlf.greaterThan(0.5), float(0.25), float(0.1))).mul(grow);
   const g = groundH(xz);
