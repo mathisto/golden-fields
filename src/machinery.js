@@ -343,7 +343,11 @@ export function createMachinery(u) {
       const along = vQ.x.mul(vS.x).div(max(vS.y, 0.1));
       const lace = step(0.75, abs(fract(along.add(vQ.y)).sub(0.5)).mul(2)).max(step(0.42, abs(vQ.y)));
       let col = vC.mul(mix(float(1), mix(float(0.35), float(1), lace), boom));
-      col = mix(col, vec3(0.04, 0.05, 0.06), glass);
+      // glass: dark, the sky's light catching it toward grazing; the four corner posts left in paint
+      const post = step(0.44, abs(vQ.x)).mul(step(0.44, abs(vQ.z)));
+      const graze = float(1).sub(abs(dot(N, normalize(cameraPosition.sub(p))))).pow(3);
+      const glassC = mix(vec3(0.04, 0.05, 0.06), vec3(0.3, 0.34, 0.4), graze.mul(0.6));
+      col = mix(col, glassC, glass.mul(float(1).sub(post)));
       // a propeller's blur (kind 4): a round disc, every third pixel, so the sky shows through it
       If(vK.greaterThan(3.5), () => {
         const st = floor(screenCoordinate.x).add(floor(screenCoordinate.y).mul(2)).mod(3);
@@ -412,9 +416,11 @@ export function createMachinery(u) {
     // legs from the axles up to the frame, the frame, the cab up front, the tank in the middle, the engine behind
     for (const [lx, lz] of [[-half, base / 2], [half, base / 2], [-half, -base / 2], [half, -base / 2]]) part(m, lx, clear / 2 + 0.5, lz, 0.22, clear - 0.2, 0.3, 0, [0.12, 0.12, 0.12]);
     part(m, 0, clear + 0.2, 0, 1.2, 0.35, base + 1.2, 0, [0.1, 0.1, 0.1]);
-    part(m, 0, clear + 1.3, base / 2 + 0.2, 1.9, 1.75, 1.8, 0, paint); // cab body
-    part(m, 0, clear + 1.72, base / 2 + 0.25, 1.95, 0.72, 1.6, 1, paint); // cab glass band (pillars and roof left in paint)
-    part(m, 0, clear + 2.24, base / 2 + 0.2, 2.0, 0.12, 1.95, 0, [0.85, 0.85, 0.82]); // roof
+    // the cab: a painted lower body and a glass box above it on every side (a sprayer cab is nearly all glass; the
+    // narrow band let the white body read as a box with one small window)
+    part(m, 0, clear + 0.9, base / 2 + 0.2, 1.9, 0.95, 1.8, 0, paint); // cab body
+    part(m, 0, clear + 1.8, base / 2 + 0.2, 1.94, 0.85, 1.84, 1, paint); // cab glass, corner pillars in paint (shader)
+    part(m, 0, clear + 2.28, base / 2 + 0.2, 2.05, 0.12, 2.0, 0, [0.85, 0.85, 0.82]); // roof
     part(m, 0, clear + 1.0, -0.3, 1.7, 1.45, 2.5, 3, [0.86, 0.86, 0.84]); // product tank (~1000 gal), white
     part(m, 0, clear + 0.85, -base / 2 - 0.4, 1.5, 1.1, 1.5, 0, paint); // engine hood
     // the boom: a center section and two wings at the rear, ~0.5 m above the canopy (truss pattern)

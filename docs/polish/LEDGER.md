@@ -95,7 +95,7 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 | Power lines | `powerlines.js` | `powerlines/01-look.md` | ok (2026-12-04) | ok (T1, N1) | ok | grid-road single-phase lines, transformers, guys, H-frame transmission |
 | Rail, trestle, trains | `rail.js`, `trains.js` | `rail/` | - | ok (R1, R2) | ok | - |
 | Cars, semis | `cars.js`, `cars/` | `cars/` | - | ok (T1) | ok | night: trailer is a black box from above (N5) |
-| Machinery | `machinery.js` | `machinery/` | - | ok (M1-M4) | ok | sprayer cab is a white box |
+| Machinery | `machinery.js` | `machinery/` | - | ok (M1-M4) | ok | sprayer cab glass all round with corner posts (`mc-M1-b`, 2026-12-04) |
 | Dust | `dust.js` | `dust/` | - | ok (D1, 2026-12-04) | ok | no photo for height and length |
 | Cattle | `cattle.js` | `cattle/` | ok (K1, `ct-K1-e`) | - | - | udder, sheath |
 | Waterfowl | `waterfowl.js` | `wetlands/01` | - | ok (W1) | - | - |
