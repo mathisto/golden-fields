@@ -342,6 +342,11 @@ export function createBridge(app) {
       // replays with those overrides (the live params are untouched; the next live frame marks the flocks dirty)
       const p = { ...state.params, ...set }, cam = new THREE.PerspectiveCamera();
       applyCamera(cam, state.cam, p, 32 / 9);
+      // boids('track'): swapping and the turn wave over the next 12 s of flight (the live loop holds meanwhile)
+      if (what === 'track') {
+        app.busy = true;
+        return app.world.boids?.track(renderer, cam, p, state.t, () => app.world.apply(p, state.t)).finally(() => { app.busy = false; app.changed(); });
+      }
       return app.world.boids?.replay(renderer, cam, p, state.t, () => app.world.apply(p, state.t));
     },
     status: () => ({ hmr: app.hmr, isolated: self.crossOriginIsolated, audio: app.audio?.status(), frame: app.frameStats(), golden: state.golden, t: state.t, cam: { ...state.cam }, wind: { ...app.world.wind, rpm: app.world.turbines.stats.rpm, hubWind: app.world.turbines.stats.hubWind }, cars: { ...(app.world.cars?.stats || {}) }, yards: app.world.yards?.stats.yards, hay: { ...(app.world.hay?.stats || {}) }, trains: { ...(app.world.trains?.stats || {}) }, birds: { ...(app.world.birds?.stats || {}) }, boids: { ...(app.world.boids?.stats || {}) }, machines: { ...(app.world.machines?.stats || {}) }, dust: { ...(app.world.dust?.stats || {}) }, nightLights: { ...(app.world.nightLights?.stats || {}) }, roadside: { ...(app.world.roadside?.stats || {}) }, crossings: { ...(app.world.crossings?.stats || {}) }, belts: { ...(app.world.belts?.stats || {}) }, cattle: { ...(app.world.cattle?.stats || {}) }, fowl: { ...(app.world.fowl?.stats || {}) }, farTrees: { ...(app.world.farTrees?.stats || {}) }, storms: (app.world.storms?.() || []).map((s) => [Math.round(s.x), Math.round(s.z), Math.round(s.d / 1000), +s.stage.toFixed(2)]), grid: app.world.cars?.stats.grid, sloughs: (app.world.sloughs?.list || []).slice(0, 3).map((b) => [Math.round(b.cx), Math.round(b.cz), Math.round(b.R)]), shaderErrors: window.__fieldsShaderErrors || [] }),

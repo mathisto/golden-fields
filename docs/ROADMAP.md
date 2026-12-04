@@ -18,8 +18,19 @@ deterministic: a flock is simulated at a fixed step from a seeded start, so the 
   twice, after a dirty live drag, and from a clean time path. Cost on hopper: about 0.035 ms a step for 16 flocks
   (live play is one step a frame); a full replay (up to 7,200 steps) takes about 250 ms. Bridge:
   `boids('bars' | 'list' | 'replay', {overrides})`.
-- **Left, M2:** a neighbor-swapping bar (the 7 nearest kept after 3 s) and a turn-wave check. A shot after a scrub or a
-  hot reload hitches ~250 ms per replay (fine for shots, felt live: chunk a replay across frames if it bothers).
+- **M2 bars 2026-12-03:** `boids('track', {overrides})` replays to the live time, flies 12 s more read back at 20 Hz
+  (the live loop holds), and returns per flock and the median: `swap` (share of each bird's 7 nearest kept after 3 s)
+  and the turn wave in each flock's sharpest 3 s turn of at least 25 deg (`waveMs`, a least-squares slope of meters
+  from the first five to turn against onset; `waveR2`; `crossS`, the 10th-90th percentile onset spread). B1 t = 60,
+  defaults: swap 0.44 (pass: well under 1). **Turn wave: fails, no wave.** 8 turns of 26-43 deg: waveMs 0.8, R2 0.25,
+  crossS 2.2 s across 4-9 m flocks (starlings 9.4-21.3 m/s, linear, a 15 m flock in about 1 s). Alignment 14 and
+  roll-in 6 freeze the neighbors (swap 0.86) and still make no wave (R2 0.04). The cause is the design: the turn comes
+  from 10% informed birds scattered through the flock steering at a smooth path, so the whole flock bends at once,
+  gently, and per-bird wander sets the onsets. **Next (Matt's call):** turn events, a few adjacent birds at one edge
+  taking a sudden 60-120 deg heading every 10-30 s, with the rest following by alignment, then measure the wave; if
+  plain alignment diffuses it, the inertial spin model (03 item 21) is the canonical fix.
+- A shot after a scrub or a hot reload hitches ~250 ms per replay (fine for shots, felt live: chunk a replay across
+  frames if it bothers).
 - **Closed-form blackbird members deleted 2026-12-03** (Matt: "looks right, delete"); `birds.js` keeps the cells and
   paths (`blackbirdCells`) and voices each flock on its path. **Open:** that voice sits on the path, but the flock
   trails it by up to ~85 m (the path runs up to 27 m/s against the flock's 16.5 m/s cap). Fix: slow the path to

@@ -294,8 +294,70 @@ export function createBoids(u, H) {
     const bars = await probe(renderer); // its readback is encoded now, before any live frame
     return { ms: +(performance.now() - t0).toFixed(1), ...r, ...bars.median };
   }
+  // the bars over time (SYNTHESIS M2), from a replay to t and then `dur` s of steps read back at `hz`:
+  // - swap: per bird, the share of its 7 nearest still among them 3 s later (frozen offsets score 1; starlings'
+  //   border birds turn theirs over in 0.8-2.5 s, 01 finding 15)
+  // - turn wave: in each flock's sharpest turn (mean heading, at least 25 deg over 3 s), each bird's onset (the time it
+  //   has turned half the flock's turn), and the wave speed: meters from the first five to turn against onset time,
+  //   a least-squares slope (starlings 9.4-21.3 m/s, linear, 01 finding 10)
+  async function track(renderer, camera, p, t, before, dur = 12, hz = 20) {
+    await renderer.getArrayBufferAsync(FL.value);
+    before?.();
+    for (const S of slots) if (S) S.dirty = true;
+    const fr = [];
+    for (let i = 0; i <= dur * hz; i++) {
+      follow(camera, p, t + i / hz, renderer, i === 0);
+      const [P, V, S] = await Promise.all([Pb, Vb, Sb].map((b) => renderer.getArrayBufferAsync(b.value).then((x) => new Float32Array(x))));
+      fr.push({ P, V, S, k: slots.map((Sl) => Sl?.k) });
+    }
+    const out = [];
+    slots.forEach((Sl, s) => {
+      if (!Sl) return;
+      const ids = [];
+      for (let b = 0; b < Sl.c.count; b++) {
+        const i = (s * N + b) * 4;
+        if (fr.every((f) => f.P[i + 3] < 0.5 && f.P[i + 1] > f.S[i + 3] + 0.9)) ids.push(i);
+      }
+      const r = { slot: s, up: ids.length, tEp: +(fr[0].k[s] * DT).toFixed(1) };
+      out.push(r);
+      if (ids.length < 12) return;
+      const d2 = (f, i, j) => (f.P[i] - f.P[j]) ** 2 + (f.P[i + 1] - f.P[j + 1]) ** 2 + (f.P[i + 2] - f.P[j + 2]) ** 2;
+      const knn = (f, i) => ids.filter((j) => j !== i).sort((a, b) => d2(f, i, a) - d2(f, i, b)).slice(0, 7);
+      const f3 = fr[Math.min(3 * hz, fr.length - 1)];
+      r.swap = +(ids.reduce((a, i) => { const n3 = new Set(knn(f3, i)); return a + knn(fr[0], i).filter((j) => n3.has(j)).length / 7; }, 0) / ids.length).toFixed(2);
+      // the flock's heading (unwrapped), and its sharpest 3 s turn
+      const hd = (f, i) => Math.atan2(f.V[i + 2], f.V[i]);
+      const unwrap = (a) => { for (let n = 1; n < a.length; n++) a[n] -= TAU * Math.round((a[n] - a[n - 1]) / TAU); return a; };
+      const th = unwrap(fr.map((f) => Math.atan2(ids.reduce((a, i) => a + f.V[i + 2], 0), ids.reduce((a, i) => a + f.V[i], 0))));
+      const w = 3 * hz;
+      let i0 = 0;
+      for (let n = 0; n + w < th.length; n++) if (Math.abs(th[n + w] - th[n]) > Math.abs(th[i0 + w] - th[i0])) i0 = n;
+      const turn = th[i0 + w] - th[i0];
+      r.turnDeg = Math.round(turn * 180 / Math.PI);
+      if (Math.abs(turn) < 25 * Math.PI / 180) return;
+      const on = [];
+      for (const i of ids) {
+        const a = unwrap(fr.slice(i0, i0 + w + 1).map((f) => hd(f, i)));
+        const n = a.findIndex((x) => (x - a[0]) * Math.sign(turn) >= Math.abs(turn) / 2);
+        if (n > 0) { const x0 = (a[n - 1] - a[0]) * Math.sign(turn), x1 = (a[n] - a[0]) * Math.sign(turn); on.push({ i, t: (n - 1 + (Math.abs(turn) / 2 - x0) / Math.max(x1 - x0, 1e-6)) / hz }); }
+      }
+      if (on.length < 12) return;
+      on.sort((a, b) => a.t - b.t);
+      const fm = fr[i0 + (w >> 1)];
+      const c = [0, 1, 2].map((k) => on.slice(0, 5).reduce((a, o) => a + fm.P[o.i + k], 0) / 5);
+      const xs = on.map((o) => o.t), ys = on.map((o) => Math.hypot(fm.P[o.i] - c[0], fm.P[o.i + 1] - c[1], fm.P[o.i + 2] - c[2]));
+      const mx = xs.reduce((a, x) => a + x, 0) / xs.length, my = ys.reduce((a, y) => a + y, 0) / ys.length;
+      const sxy = xs.reduce((a, x, n) => a + (x - mx) * (ys[n] - my), 0), sxx = xs.reduce((a, x) => a + (x - mx) ** 2, 0), syy = ys.reduce((a, y) => a + (y - my) ** 2, 0);
+      r.waveMs = +(sxy / Math.max(sxx, 1e-9)).toFixed(1);
+      r.waveR2 = +(sxy * sxy / Math.max(sxx * syy, 1e-9)).toFixed(2);
+      r.crossS = +(xs[Math.floor(xs.length * 0.9)] - xs[Math.floor(xs.length * 0.1)]).toFixed(2); // 10th to 90th percentile onset
+      r.spanM = +Math.max(...ys).toFixed(1);
+    });
+    const med = (k) => { const v = out.filter((r) => r[k] !== undefined).map((r) => r[k]).sort((x, y) => x - y); return v.length ? v[v.length >> 1] : null; };
+    return { median: { swap: med('swap'), waveMs: med('waveMs'), waveR2: med('waveR2'), crossS: med('crossS'), turns: out.filter((r) => r.waveMs !== undefined).length }, flocks: out };
+  }
   function dispose() { mesh.geometry.dispose(); mesh.material.dispose(); }
-  return { mesh, follow, dispose, stats, probe, replay };
+  return { mesh, follow, dispose, stats, probe, replay, track };
 }
 
 // eigenvalues of a symmetric 3x3 (the closed form for real roots), largest first
