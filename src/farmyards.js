@@ -198,7 +198,7 @@ export function createFarmyards(u, groundH) {
       const ribPh = mix(arch ? vG.x.mul(vS.x).div(0.076) : p.y.div(0.076), alongW.div(0.229), shedM);
       const fwR = abs(dFdx(ribPh)).add(abs(dFdy(ribPh)));
       const wall = (arch ? float(1) : isAuger ? float(0) : step(abs(N0.y), 0.6)).mul(step(0.01, vMetal));
-      const rib = sin(ribPh.mul(6.2832)).mul(0.45).mul(float(1).sub(smoothstep(0.25, 0.5, fwR))).mul(wall);
+      const rib = sin(ribPh.mul(6.2832)).mul(0.45).mul(float(1).sub(smoothstep(0.12, 0.3, fwR))).mul(wall);
       const Nm = normalize(N0.add(mix(arch ? vAx : vec3(0, 1, 0), normalize(vec3(N0.z.negate(), 0, N0.x).add(vec3(1e-4, 0, 0))), shedM).mul(rib)));
       const wallV = arch ? float(0) : wall.mul(float(1).sub(shedM)); // the vertical sun streak is for ringed walls (bins)
       // a bin's roof: ~1 m steel panels lapped on raised radial ribs (a lit and a shaded face each, down the cone),
@@ -249,7 +249,7 @@ export function createFarmyards(u, groundH) {
       // once a bin's ribs fade (under ~2 px), its wall mirrors their average: each rib tilts the normal up to ~24 deg,
       // so the mirror direction sweeps +-48 deg in elevation (three taps). Resolved ribs mirror their own direction.
       const eR = asin(clamp(R.y, -1, 1)), hR = normalize(vec2(R.x, R.z).add(vec2(1e-5, 0)));
-      const sR = smoothstep(0.25, 0.5, fwR).mul(wallV).mul(0.7);
+      const sR = smoothstep(0.12, 0.3, fwR).mul(wallV).mul(0.7);
       const tap = (e) => env(vec3(hR.x.mul(cos(e)), sin(e), hR.y.mul(cos(e))));
       const sky = select(sR.greaterThan(0.01), tap(eR).mul(0.3).add(tap(eR.add(sR)).add(tap(eR.sub(sR))).mul(0.35)), env(R));
       const fres = float(0.5).add(float(0.5).mul(pow(float(1).sub(max(dot(N0, V), 0)), 3)));
@@ -257,7 +257,7 @@ export function createFarmyards(u, groundH) {
       // the bin, not a round spot
       const hAl = max(dot(normalize(R.xz), normalize(u.sunDir.xz)), 0);
       const sunStreak = pow(hAl, 60).mul(smoothstep(0.9, 0.15, abs(R.y.sub(u.sunDir.y)))).mul(1.1);
-      const sun = mix(pow(max(dot(R, u.sunDir), 0), 40).mul(2), sunStreak, wallV).mul(u.sunTint);
+      const sun = mix(pow(max(dot(R, u.sunDir), 0), 40).mul(2), sunStreak, wallV).mul(u.sunTint).mul(isAuger ? 0.25 : 1); // (a weathered auger tube is dull: its glint, a px wide, broke into dots)
       col = col.add(sky.mul(fres).mul(0.22).add(sun.mul(0.6)).mul(max(vMetal, 0)));
       if (arch) {
         // a quonset, weathered: a grime band along its foot, streaks run down the arch from the rain (thin along the axis,
