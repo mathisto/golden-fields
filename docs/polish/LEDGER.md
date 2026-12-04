@@ -19,9 +19,9 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
    the cattails, stems striped round the rim in ~0.2 m and ~0.9 m clumps, brown heads, the belt's height in clumps.
    Water's edge (`sl-W1-a` -> `sl-W1-d`): the belt's width varies +-35% round the rim in bays and points ~10 m apart,
    one scaling inside every basin distance (mesh, cattails, mirror, CPU twin), so the water line wanders. Far belt top
-   (`sl-W1-e`): a second clump octave ~3 m apart (+-20%) on a 192-step rim, so the top heaves in clumps. Still: no
-   ragged stem fringe on the top past 65 m (a cut-out top showed the crop shell under the belt; needs the shell masked
-   under basins first).
+   (`sl-W1-e`): a second clump octave ~3 m apart (+-20%) on a 192-step rim, so the top heaves in clumps. Far fringe
+   (`sl-W1-f`): a second cattail tier, 60-200 m on 1.2 m cells, one tuft each, its tips and brown heads standing out of
+   the band's top; cost within noise (W1 24.0 ms with, 25.1 without, M1 Max).
 3. ~~**Broken cumulus at a low sun (C1)**~~ partly fixed 2026-12-04 (`cl-C1-a` -> `cl-C1-c`, midday `cl-sky-a` ->
    `cl-sky-b`): the felt was the lighting, which marches only the smooth weather field; the billows now shade
    themselves (crevices 0.55x, lobes 1.25x), a second erosion octave (85 m) under the 260 m one, and the base lifts in
@@ -88,7 +88,7 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 | Aspen bluffs | `trees.js`, `bluff*.js`, `fartrees.js` | `trees/`, `trees-near/` | ok (TG2, 2026-12-04) | ok | ok (fixed 2026-12-03) | - |
 | Shelterbelts | `shelterbelts.js`, `fartrees.js` | `trees/` | ok (S1, 2026-12-04) | ok | ok | - |
 | Valley, lakes | `valley.js`, `lakes.js` | `valleys/` | ok (V3) | ok (V2) | ok | lake mirrors the trestle, walls, trees (2026-12-04, `tres6`, `v3-mirror6`) |
-| Sloughs, cattails | `slough.js`, `cattails.js`, `swale.js` | `wetlands/`, `wet-lows/` | weak (W2) | weak (W1, W3 ring) | ok (W4) | #2, #4; water mirrors its belt, the crop and far scene from the frame (`w1-m1d`, `w1-low2-m1`), wind ripples with cat's paws and a glassy lee (`w1rip2-*`) |
+| Sloughs, cattails | `slough.js`, `cattails.js`, `swale.js` | `wetlands/`, `wet-lows/` | ok (W1, W2) | ok (`sl-W1-f`) | ok (W4) | #2, #4; water mirrors its belt, the crop and far scene from the frame (`w1-m1d`, `w1-low2-m1`), wind ripples with cat's paws and a glassy lee (`w1rip2-*`) |
 | Farmhouses, sheds, quonsets, bins | `farmyards.js` | `buildings/` | weak (trim, age) | ok | ok | #6 |
 | Elevators, towns | `farmyards.js` | `buildings/` | ok (`el-c`) | ok (R3) | ok | - |
 | Wind turbines | `turbines.js` | `turbines/01-look.md` | ok (tb2-hub) | ok (tb2-600) | ok | #11 |

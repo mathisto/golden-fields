@@ -27,7 +27,7 @@ import { createCereal } from './cereal.js';
 import { createLegumes } from './legumes.js';
 import { createForage } from './forage.js';
 import { createFarTufts } from './fartufts.js';
-import { createCattails } from './cattails.js';
+import { createCattails, createCattailsFar } from './cattails.js';
 import { createHay } from './hay.js';
 import { createLakes, REFLECT_LAYER } from './lakes.js';
 import { createRail } from './rail.js';
@@ -236,6 +236,7 @@ export function createWorld(params, renderer) {
   const forage = hot(createForage, D, () => createForage(u, H));
   const tufts = hot(createFarTufts, D, () => createFarTufts(u, H));
   const cattails = hot(createCattails, D, () => createCattails(u, H));
+  const cattailsFar = hot(createCattailsFar, D, () => createCattailsFar(u, H));
   const hay = hot(createHay, D, () => createHay(u, H));
   const lakes = hot(createLakes, D, () => createLakes(u));
   const rail = hot(createRail, D, () => createRail(u, H));
@@ -264,7 +265,7 @@ export function createWorld(params, renderer) {
   scene.add(legumes.mesh);
   scene.add(forage.mesh);
   scene.add(tufts.mesh);
-  scene.add(cattails.mesh);
+  scene.add(cattails.mesh); scene.add(cattailsFar.mesh);
   scene.add(hay.group);
   scene.add(lakes.mesh);
   scene.add(rail.group);
@@ -344,7 +345,7 @@ export function createWorld(params, renderer) {
     legumes.apply(p);
     forage.apply(p);
     tufts.apply(p);
-    cattails.apply(p);
+    cattails.apply(p); cattailsFar.apply(p);
     hay.apply(p);
     lakes.apply(p);
     rail.apply(p);
@@ -477,7 +478,7 @@ export function createWorld(params, renderer) {
     legumes.follow(camera);
     forage.follow(camera, lastParams);
     tufts.follow(camera, lastParams, renderer);
-    cattails.follow(camera, lastParams);
+    cattails.follow(camera, lastParams); cattailsFar.follow(camera, lastParams);
     hay.follow(camera, lastParams, lastT);
     lakes.follow(camera, lastParams);
     // what the lake mirrors (lakes.js): set and cleared each frame, since hot-reused systems keep their layers and
@@ -508,7 +509,7 @@ export function createWorld(params, renderer) {
 
   function dispose() {
     mat.dispose();
-    for (const sys of [skyDome, ditch, flowers, cars, power, sloughs, yards, cereal, legumes, hay, lakes, rail, trains, birds, boids, insects, forage, tufts, cattails, machines, dust, nightLights, roadside, crossings, belts, cattle, fowl, farTrees, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
+    for (const sys of [skyDome, ditch, flowers, cars, power, sloughs, yards, cereal, legumes, hay, lakes, rail, trains, birds, boids, insects, forage, tufts, cattails, cattailsFar, machines, dust, nightLights, roadside, crossings, belts, cattle, fowl, farTrees, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
   }
 
   // passes that must run before the scene renders at a given size (the half-resolution clouds); every render path

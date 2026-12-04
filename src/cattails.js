@@ -20,24 +20,27 @@ import { shade } from './light.js';
 import { windAt } from './wind.js';
 import { sloughSD, listSloughs } from './slough.js';
 
-const CELL = 0.38;
-const N = 344; // cells per side (~130 m)
+// tier 0: the near grid (0.38 m cells, ~130 m across, thinned to 65 m); tier 1: a far fringe 60-200 m on 1.2 m cells,
+// one tuft per cell, whose tips stand out of the belt's smooth top (past 65 m the band alone read as a clean bank)
+const TIERS = [{ cell: 0.38, n: 344, r0: 0, r1: 65 }, { cell: 1.2, n: 340, r0: 60, r1: 200 }];
 const BLADES = 5;
 const SEG = 5;
 const VPB = (SEG + 1) * 2;
 
-export function createCattails(u, groundH) {
-  u.cattailX0 ??= uniform(0); u.cattailZ0 ??= uniform(0);
+export function createCattails(u, groundH, tier = 0) {
+  const { cell: CELL, n: N, r0: R0, r1: R1 } = TIERS[tier];
+  const X0 = u[`cattailX0_${tier}`] ??= uniform(0), Z0 = u[`cattailZ0_${tier}`] ??= uniform(0);
   u.cattails ??= uniform(1);
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const inst = instanceIndex;
   const ix = int(inst.mod(uint(N))), iz = int(inst.div(uint(N)));
-  const cx = int(floor(u.cattailX0.div(CELL).add(0.5))).add(ix), cz = int(floor(u.cattailZ0.div(CELL).add(0.5))).add(iz);
+  const cx = int(floor(X0.div(CELL).add(0.5))).add(ix), cz = int(floor(Z0.div(CELL).add(0.5))).add(iz);
   const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
   const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
   const dist = length(xz.sub(u.camPos.xz));
-  const keep = select(dist.lessThan(15), float(1), select(dist.lessThan(30), float(0.5), select(dist.lessThan(50), float(0.25), float(0.125))));
-  const pre = hk(3).lessThan(keep).and(dist.lessThan(65)).and(u.cattails.greaterThan(0.5));
+  const keep = tier ? float(1) : select(dist.lessThan(15), float(1), select(dist.lessThan(30), float(0.5), select(dist.lessThan(50), float(0.25), float(0.125))));
+  // (the tiers overlap 60-65 m, each tuft in one of them by a hash: no seam)
+  const pre = hk(3).lessThan(keep).and(dist.lessThan(R1)).and(dist.greaterThan(float(R0).add(hk(11).mul(5)))).and(u.cattails.greaterThan(0.5));
   const widen = sqrt(float(1).div(keep));
   const vid = vertexIndex.toUint();
   const b = vid.div(uint(VPB)), v = vid.mod(uint(VPB));
@@ -116,7 +119,7 @@ export function createCattails(u, groundH) {
   }
   geo.setIndex(idx);
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'cattails';
+  mesh.name = tier ? 'cattails-far' : 'cattails';
   mesh.frustumCulled = false;
   mesh.count = N * N;
 
@@ -125,11 +128,11 @@ export function createCattails(u, groundH) {
   let on = false, near = false, key = '';
   const found = [];
   function follow(camera, p) {
-    u.cattailX0.value = Math.floor(camera.position.x / CELL) * CELL - (N / 2) * CELL;
-    u.cattailZ0.value = Math.floor(camera.position.z / CELL) * CELL - (N / 2) * CELL;
+    X0.value = Math.floor(camera.position.x / CELL) * CELL - (N / 2) * CELL;
+    Z0.value = Math.floor(camera.position.z / CELL) * CELL - (N / 2) * CELL;
     if (p) {
       const k = [Math.round(camera.position.x / 10), Math.round(camera.position.z / 10), p.seed, p.sloughs, p.sloughCell, p.sloughDensity, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
-      if (k !== key) { key = k; near = listSloughs(p, camera.position.x, camera.position.z, 65 + 110, found).some((b) => b.state === 0); }
+      if (k !== key) { key = k; near = listSloughs(p, camera.position.x, camera.position.z, R1 + 110, found).some((b) => b.state === 0); }
     }
     mesh.visible = on && near;
   }
@@ -137,3 +140,5 @@ export function createCattails(u, groundH) {
   function dispose() { geo.dispose(); mat.dispose(); }
   return { mesh, follow, apply, dispose };
 }
+// (its own factory: the hot-reload cache keys systems by factory)
+export function createCattailsFar(u, groundH) { return createCattails(u, groundH, 1); }
