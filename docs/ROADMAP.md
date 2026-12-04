@@ -41,6 +41,19 @@ deterministic: a flock is simulated at a fixed step from a seeded start, so the 
 
 ### I. Polish: buildings and grass at distance
 After H. Shots of farmyards, bins and ditch/forage grass from 50 m to 2 km, find what breaks the look, fix in order.
+Pass 1 (2026-12-04), fixed: the yard's elm/ash row is real trees up close (cards read as wavy cloth); barn paint
+peels along the boards; spruce cards break into noise sprays with sky holes at the silhouette; far-tree trunks sit
+in their crowns' shade and fade by their width on screen (pale pickets under every bluff at 300-600 m); grid-road
+ditches keep far tufts to 300 m (a flat olive band past 25 m); real trunks take `u.treeSun`/`u.treeAmb`.
+Checked and fine: yards and bins at 600 m, 1 km and 2 km (also through a 2-3 deg lens, midday and golden hour);
+the highway verge past the ditch grass. Open, in order:
+1. The valley woods from the highway (z ~1500, the road coulee): chalk-white trunks in an open stand over a
+   near-black floor, no understory. The woods' sky occlusion is one crown's worth (`treeshadow.js` aoCrown, max 0.5);
+   a closed canopy wants the bluff interior's ~0.6 eased over the woods mask. Then an understory (shrubs, suckers;
+   SYNTHESIS "understory ring", deferred) and a floor that is green in dappled light, not black.
+2. Spruce cards from inside a yard row (~5 m) still show flat; a real spruce (trunk and whorls of branch cards)
+   in `trees.js` is the fix if the camera goes there.
+3. Pasture blotches at 20 m are the grazing patches (`canopy.js` patchNoise), left as is; durum's pale mint, as is.
 
 ### J. Harvest and machines (Matt, 2026-12-04)
 Done: ride the farm machines (double-click), ripe winter wheat, the combine's cut on every field at any distance
