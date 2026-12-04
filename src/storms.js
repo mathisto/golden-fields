@@ -81,7 +81,7 @@ export function stormsFollow(u, p, t, camera) {
     if (!s) { B.set(0, 0, 0, 0); F.set(0, 0, 0, 0); continue; }
     const st = 0.4 + 0.6 * s.stage, R = s.towerR, base = s.base, top = base + (s.top - base) * st;
     A.set(s.x, s.z, top, s.stage);
-    B.set(ad[0], ad[1], R, 1);
+    B.set(ad[0], ad[1], R, 1); // w: the reach, set below
     // the anvil spreads once the updraft reaches the tropopause (none on a young tower: round heads, no lid)
     const grown = Math.min(1, Math.max(0, (s.stage - 0.5) / 0.35));
     C.set(Math.max(s.anvilL * s.stage ** 1.5, R), s.anvilTh * grown, s.dome * s.stage * s.stage, base);
@@ -109,6 +109,10 @@ export function stormsFollow(u, p, t, camera) {
       L[9 + 2 * f].set(cx - ad[1] * off, hTop - cr * 0.9, cz + ad[0] * off, -cr);
       dist += rf * 0.8;
     }
+    // B.w: how far across the towers reach from the center (the lobes' furthest edge, plus the domes and the blend)
+    let reach = 0;
+    for (let i = 0; i < 16; i++) reach = Math.max(reach, Math.hypot(L[i].x, L[i].z) + Math.abs(L[i].w));
+    B.w = reach + 2500;
     const fl = flashAt(s, t);
     F.set(fl.x, fl.y, fl.z, fl.I * s.stage);
   }
