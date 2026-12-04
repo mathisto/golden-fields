@@ -122,7 +122,10 @@ export function createBluffShells(u, groundH) {
     const mott = mix(float(1), mix(float(0.55), float(1.9), fleck), near);
     // (near the camera the shell is the inner canopy behind the edge trees' sunlit crowns: lighter, or it reads as a
     // black band between them)
-    const cc = leaf.mul(mix(float(u.bluffBaseDark), float(1), band)).mul(tint).mul(u.bluffValue).mul(mott).mul(vNear.mul(0.8).add(1));
+    // (under the far crowns of fartrees.js the shell is only the stand's lower band, stems and shrub skirt: at the whole
+    // crown's value it was so dark that haze turned it a blue-black slab under green crowns at 1 km)
+    const fill = mix(float(1), float(3), step(0.5, u.farTrees));
+    const cc = leaf.mul(mix(float(u.bluffBaseDark), float(1), band)).mul(tint).mul(u.bluffValue).mul(mott).mul(vNear.mul(0.8).add(1)).mul(fill);
     // the underside: shaded leaves lit by what comes through and around the canopy
     const ccU = leaf.mul(u.bluffValue).mul(mott).mul(0.6);
     const isU = under.greaterThan(0.5);
