@@ -11,8 +11,8 @@
 // docs/research/turbines/01-look.md.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec3, vec4, cos, sin, normalize, varying, positionLocal, normalLocal, instanceIndex, attributeArray, color,
-  Fn, positionWorld,
+  float, vec2, vec3, vec4, cos, sin, normalize, varying, positionLocal, normalLocal, instanceIndex, attributeArray, color,
+  Fn, positionWorld, positionGeometry, attribute, abs, fract, floor, mix, max, step, smoothstep, fwidth, atan, cameraPosition, length,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
@@ -94,6 +94,7 @@ function rotorGeometry(D) {
   // blades: an airfoil tube per station (round at the root, thin with a sharp trailing edge outboard), twisted,
   // coned forward and prebent upwind (+z), so from the side the rotor is a shallow bowl clear of the tower
   const R = D / 2, r0 = 1.9, span = R - r0, k = span / 63.7, n = 28, m = 10;
+  const le = new Array((pos.length / 3) * 2).fill(0); // per vertex: (leading-edge weight, span 0..1); 0 on the hub
   for (let b = 0; b < 3; b++) {
     const ba = (b / 3) * Math.PI * 2, rad = [Math.cos(ba), Math.sin(ba)], tan = [-Math.sin(ba), Math.cos(ba)];
     const base = pos.length / 3;
@@ -108,6 +109,7 @@ function rotorGeometry(D) {
         // leading edge at -0.3 chord (ca = -1), trailing edge at +0.7 (ca = 1), thinning toward it
         const xc = chord * (0.2 * airfoil + 0.5 * ca), yc = 0.5 * th * chord * sa * (1 - 0.8 * airfoil * Math.max(ca, 0));
         push(pos, rad[0] * r + cd[0] * xc + nd[0] * yc, rad[1] * r + cd[1] * xc + nd[1] * yc, z0 + cd[2] * xc + nd[2] * yc);
+        le.push(Math.max(-ca, 0) ** 3, s);
       }
       if (q > 0) band(base + (q - 1) * m, base + q * m, m);
     }
@@ -116,6 +118,7 @@ function rotorGeometry(D) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
+  g.setAttribute('le', new THREE.Float32BufferAttribute(le, 2));
   return g;
 }
 
@@ -207,26 +210,51 @@ export function createTurbines(u) {
     return vec3(v.x.mul(c2).add(v.z.mul(s2)), v.y, v.z.mul(c2).sub(v.x.mul(s2)));
   };
 
-  const makeMat = (local, nLocal) => {
+  const makeMat = (local, nLocal, albedo = () => white) => {
     const mat = new THREE.MeshBasicNodeMaterial();
     const wp = rotY(local).add(t.xyz);
     mat.positionNode = wp;
     const vN = varying(normalize(rotY(nLocal)));
     // shade at positionWorld: a varying of a positionLocal-based expression is evaluated after positionNode replaces
     // positionLocal, which transformed the point twice (haze and cloud shadow at the wrong place)
-    mat.colorNode = Fn(() => shade(u, white, normalize(vN), positionWorld))();
+    mat.colorNode = Fn(() => shade(u, albedo(), normalize(vN), positionWorld))();
     return mat;
   };
+  // the tower's wear (research turbines/01, look items 7 and the oil note): faint flange seams between four sections
+  // (coverage-faded once under a pixel), road and field dust on the lowest 15 m, and on ~1 machine in 10 an oil streak
+  // running 35 m down the lee side from the nacelle's rear
+  const vG = varying(positionGeometry), vSeed = varying(t.w);
+  const towerAlbedo = () => {
+    const g = vG, top = u.hubHeight.sub(2.05);
+    const tower = step(g.y, top);
+    const L = top.add(3).div(4), yy = g.y.add(3).div(L);
+    const dseam = abs(fract(yy.add(0.5)).sub(0.5)).mul(L), fw = max(fwidth(g.y), 1e-3);
+    const seam = smoothstep(max(fw, 0.04), 0, dseam).mul(fw.max(0.08).reciprocal().mul(0.08).min(1)).mul(0.25)
+      .mul(step(0.5, yy)).mul(step(yy, 3.5));
+    const dust = smoothstep(15, 0, g.y).mul(0.5);
+    const ang = atan(g.z, g.x).add(Math.PI / 2); // 0 under the nacelle's rear (-z)
+    const arc = abs(ang.sub(floor(ang.div(Math.PI * 2).add(0.5)).mul(Math.PI * 2))).mul(1.75);
+    const wob = sin(g.y.mul(0.31).add(vSeed.mul(40))).mul(0.4);
+    const oil = step(fract(vSeed.mul(7.31)), 0.1).mul(smoothstep(1.3, 0.5, arc.add(wob)))
+      .mul(smoothstep(top.sub(38), top.sub(3), g.y)).mul(0.35);
+    let c = mix(white, white.mul(vec3(0.82, 0.78, 0.7)), dust.mul(tower));
+    c = c.mul(float(1).sub(seam.mul(tower)));
+    return mix(c, vec3(0.1, 0.085, 0.06), oil.mul(tower));
+  };
+  // the blades: rain erosion and insects darken the leading edge of the outer third (research: ~5% from 1 km; more up
+  // close, where the band is a dull gray-brown)
+  const vLE = varying(attribute('le', 'vec2'));
+  const bladeAlbedo = () => mix(white, white.mul(vec3(0.72, 0.7, 0.64)), vLE.x.mul(smoothstep(0.6, 0.85, vLE.y)).mul(0.6));
 
   // body
   let bodyGeo = bodyGeometry(100);
-  const body = new THREE.Mesh(bodyGeo, makeMat(positionLocal, normalLocal));
+  const body = new THREE.Mesh(bodyGeo, makeMat(positionLocal, normalLocal, towerAlbedo));
   // rotor: spin about local z, then lift to the hub
   const phi = u.rotorAngle.add(t.w.mul(Math.PI * 2));
   const spin = (v) => vec3(v.x.mul(cos(phi)).sub(v.y.mul(sin(phi))), v.x.mul(sin(phi)).add(v.y.mul(cos(phi))), v.z);
   const tilt = (v) => vec3(v.x, v.y.mul(Math.cos(TILT)).add(v.z.mul(Math.sin(TILT))), v.z.mul(Math.cos(TILT)).sub(v.y.mul(Math.sin(TILT))));
   const rotorLocal = tilt(spin(positionLocal)).add(vec3(0, u.hubHeight, 0));
-  const rotorMat = makeMat(rotorLocal, tilt(spin(normalLocal)));
+  const rotorMat = makeMat(rotorLocal, tilt(spin(normalLocal)), bladeAlbedo);
   rotorMat.side = THREE.DoubleSide;
   let rotorGeo = rotorGeometry(136);
   const rotor = new THREE.Mesh(rotorGeo, rotorMat);

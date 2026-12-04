@@ -53,7 +53,9 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 11. ~~**Turbines**~~ partly fixed 2026-12-04 (`tb-near` -> `tb2-near`, `tb2-hub`, `tb2-n`, `tb2-s`, `tb-night-0.1`): the IEA
     3.4 MW reference blade (round root, 4.3 m max chord at 26%, near-pointed tip, twist and prebend tables) as an
     airfoil tube, 3 deg cone, 5 deg tilt, a 12.8 m nacelle with its cooler, an ogive spinner, RAL 7035 paint;
-    mid-tower CL-810s flashing with the nacelle. Still: tower flange seams, leading-edge wear, an oil streak on a few.
+    mid-tower CL-810s flashing with the nacelle. Wear (`tb3-tower`, `tb3-top`): flange seams between four tower
+    sections (coverage-faded under a pixel), dust on the lowest 15 m, an oil streak 35 m down the lee side on ~1 in 10,
+    a dull band on the outer third's leading edge. Still: the oil streak not yet seen in a shot (none on the near one).
 
 12. ~~**Spruce belts far**~~ partly fixed 2026-12-04 (`fy-se800` -> `fy-se800b`): each side of a cone has its own
     outline (long branches out, gaps in), the leader a thin spire. Still one flat dark tone per tree. Was: identical smooth cones, all one height and outline, edges
