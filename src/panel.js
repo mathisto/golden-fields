@@ -322,68 +322,78 @@ function groups(app) {
 }
 
 const CSS = `
+.fp, .fp-handle { --bg: #0e0f0d; --field: #1a1b18; --ink: #e8e4d0; --label: #d6d1ba; --muted: #aaa58f; --dim: #8d8975;
+  --gold: #e2bd3c; --gold-ink: #f0cf55; --line: rgb(232 228 208 / 0.1); --edge: rgb(232 228 208 / 0.16);
+  --mono: 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .fp-handle { position: fixed; top: 8px; right: 8px; z-index: 3; display: flex; align-items: center; gap: 8px;
-  padding: 5px 8px 5px 10px; border: 0; border-radius: 4px; background: rgb(12 13 12 / 0.72); color: #e8e4d0;
-  font: 500 12px/1.3 system-ui, sans-serif; cursor: pointer; }
+  padding: 5px 8px 5px 10px; border: 0; border-radius: 4px; background: rgb(12 13 12 / 0.72); color: var(--ink);
+  font: 500 13px/1.3 system-ui, sans-serif; cursor: pointer; }
 .fp-handle:hover { background: rgb(12 13 12 / 0.9); }
-.fp kbd, .fp-handle kbd { padding: 0 5px; border-radius: 3px; background: rgb(232 228 208 / 0.1); color: #aaa58f;
-  font: 11px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
-.fp { position: fixed; top: 0; right: 0; bottom: 0; z-index: 4; width: min(620px, 100vw); display: grid;
-  grid-template: auto minmax(0, 1fr) / 156px minmax(0, 1fr); color-scheme: dark; color: #e8e4d0;
-  background: rgb(14 15 13 / 0.95); box-shadow: -6px 0 24px rgb(0 0 0 / 0.35);
-  font: 12.5px/1.35 system-ui, -apple-system, 'Segoe UI', sans-serif; accent-color: #e2bd3c;
-  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0s; }
+.fp-handle[hidden], .fp [hidden] { display: none !important; }
+.fp kbd, .fp-handle kbd { padding: 0 5px; border-radius: 3px; background: rgb(232 228 208 / 0.14); color: var(--ink); font: var(--mono); }
+.fp { position: fixed; top: 0; right: 0; bottom: 0; z-index: 4; width: min(clamp(640px, 26vw, 780px), 100vw); display: grid;
+  grid-template: auto minmax(0, 1fr) / 160px minmax(0, 1fr); color-scheme: dark; color: var(--ink); background: var(--bg);
+  box-shadow: -6px 0 24px rgb(0 0 0 / 0.35); font: 13px/1.35 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  accent-color: var(--dim); transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0s; }
 .fp:not(.open) { transform: translateX(100%); visibility: hidden;
   transition: transform 160ms cubic-bezier(0.7, 0, 0.84, 0), visibility 0s linear 160ms; }
 @media (prefers-reduced-motion: reduce) { .fp, .fp:not(.open) { transition: none; } }
-.fp [hidden] { display: none !important; }
 .fp ::selection { background: rgb(226 189 60 / 0.35); }
-.fp * { scrollbar-width: thin; scrollbar-color: rgb(232 228 208 / 0.18) transparent; }
-.fp :focus-visible { outline: 2px solid #e2bd3c; outline-offset: 1px; }
-.fp header { grid-column: 1 / -1; display: grid; gap: 8px; padding: 12px 14px 10px;
-  border-bottom: 1px solid rgb(232 228 208 / 0.08); }
+.fp * { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.fp :focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.fp header { grid-column: 1 / -1; display: grid; gap: 8px; padding: 12px 14px 10px; border-bottom: 1px solid var(--line); }
 .fp .top { display: flex; align-items: center; gap: 6px; }
-.fp h1 { flex: 1; margin: 0; font-size: 14px; font-weight: 600; letter-spacing: 0.01em; }
-.fp button { padding: 4px 10px; border: 1px solid rgb(232 228 208 / 0.14); border-radius: 4px; background: none;
-  color: inherit; font: inherit; cursor: pointer; }
+.fp h1 { flex: 1; margin: 0; font-size: 16px; font-weight: 600; }
+.fp button { padding: 4px 10px; border: 1px solid var(--edge); border-radius: 4px; background: none; color: inherit;
+  font: inherit; cursor: pointer; }
 .fp button:hover { background: rgb(232 228 208 / 0.08); }
 .fp button:active { background: rgb(232 228 208 / 0.14); }
-.fp .close { border-color: transparent; color: #aaa58f; font-size: 16px; line-height: 1; padding: 3px 8px; }
+.fp button.done { border-color: var(--gold); color: var(--gold-ink); }
+.fp .close { border-color: transparent; color: var(--muted); font-size: 18px; line-height: 1; padding: 2px 8px; }
 .fp .scene { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
-.fp .scene span, .fp .find label { color: #aaa58f; }
-.fp select, .fp input[type=search] { min-width: 0; padding: 5px 8px; border: 1px solid rgb(232 228 208 / 0.14);
-  border-radius: 4px; background: #1a1b18; color: inherit; font: inherit; }
-.fp select:hover, .fp input[type=search]:hover { border-color: rgb(232 228 208 / 0.28); }
+.fp .scene span, .fp .find label { color: var(--muted); }
+.fp select, .fp input[type=search] { min-width: 0; padding: 5px 8px; border: 1px solid var(--edge); border-radius: 4px;
+  background: var(--field); color: inherit; font: inherit; }
+.fp select:hover, .fp input[type=search]:hover { border-color: rgb(232 228 208 / 0.3); }
 .fp .find { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
 .fp .find label { display: flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; }
-.fp input::placeholder { color: #8d8975; }
-.fp nav { overflow-y: auto; padding: 8px 6px 16px; border-right: 1px solid rgb(232 228 208 / 0.08); }
-.fp nav button { display: flex; width: 100%; justify-content: space-between; gap: 6px; padding: 5px 8px;
-  border: 0; text-align: left; color: #c9c4ad; }
-.fp nav button[aria-current=true] { background: rgb(226 189 60 / 0.12); color: #f0cf55; }
-.fp nav button[disabled] { opacity: 0.35; cursor: default; background: none; }
-.fp nav b { font-weight: 500; color: #e2bd3c; font-variant-numeric: tabular-nums; }
+.fp .find input[type=checkbox] { accent-color: var(--gold); }
+.fp input::placeholder { color: var(--dim); }
+.fp nav { overflow-y: auto; padding: 8px 6px 16px; border-right: 1px solid var(--line); }
+.fp nav button { display: flex; width: 100%; justify-content: space-between; gap: 6px; padding: 5px 8px; border: 0;
+  text-align: left; color: #c9c4ad; }
+.fp nav button[aria-current=true] { background: rgb(226 189 60 / 0.12); color: var(--gold-ink); }
+.fp nav b { font-weight: 500; color: var(--gold); font-variant-numeric: tabular-nums; }
+.fp nav.hits b { color: var(--muted); }
 .fp main { overflow-y: auto; padding: 4px 14px 24px; }
-.fp section > h2 { margin: 14px 0 4px; font-size: 13px; font-weight: 600; }
+.fp section > h2 { margin: 16px 0 4px; font-size: 14px; font-weight: 600; }
 .fp main:not(.all) section > h2 { display: none; }
-.fp h3 { margin: 12px 0 2px; font-size: 11.5px; font-weight: 600; color: #aaa58f; }
-.fp .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 150px) 68px; align-items: center;
+.fp h3 { margin: 14px 0 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.fp .row { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(120px, 1.3fr) 64px; align-items: center;
   gap: 10px; min-height: 26px; }
-.fp .row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #d6d1ba; cursor: default; }
-.fp .row.mod > span { color: #f0cf55; }
+.fp .row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label); cursor: default; }
+.fp .row.mod { accent-color: var(--gold); }
+.fp .row.mod > span { color: var(--gold-ink); }
 .fp .row.mod > span::before { content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 6px 2px 0;
-  border-radius: 50%; background: #e2bd3c; }
+  border-radius: 50%; background: var(--gold); }
 .fp .row input[type=range] { width: 100%; margin: 0; }
 .fp .row input[type=number] { width: 100%; box-sizing: border-box; padding: 2px 4px; border: 1px solid transparent;
-  border-radius: 3px; background: none; color: inherit; text-align: right;
-  font: 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; }
-.fp .row input[type=number]:hover { border-color: rgb(232 228 208 / 0.18); }
-.fp .row input[type=number]:focus { border-color: #e2bd3c; outline: none; background: #1a1b18; }
+  border-radius: 3px; background: none; color: inherit; text-align: right; font: var(--mono); font-variant-numeric: tabular-nums; }
+.fp .row input[type=number]:hover { border-color: var(--edge); }
+.fp .row input[type=number]:focus { border-color: var(--gold); outline: none; background: var(--field); }
 .fp .row input[type=number]::-webkit-inner-spin-button { display: none; }
-.fp .row.wide { grid-template-columns: minmax(0, 1fr) 218px; }
+.fp .row.wide { grid-template-columns: minmax(0, 1fr) 220px; }
 .fp .row.wide input[type=checkbox] { justify-self: end; width: 15px; height: 15px; margin: 0; }
 .fp .row.act { grid-template-columns: auto; justify-content: start; padding: 2px 0; }
-.fp .empty { margin: 24px 0; color: #aaa58f; }
+.fp .empty { margin: 24px 0; color: var(--muted); }
+.fp .empty button { margin-top: 8px; }
+@media (max-width: 560px) {
+  .fp { grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); }
+  .fp nav { display: flex; overflow-x: auto; padding: 6px; border: 0; border-bottom: 1px solid var(--line); }
+  .fp nav button { width: auto; flex: none; }
+  .fp .row { grid-template-columns: minmax(0, 1fr) 110px 56px; }
+  .fp .row.wide { grid-template-columns: minmax(0, 1fr) auto; }
+}
 `;
 
 const KEY = 'fields:panel';
@@ -420,7 +430,7 @@ export function createPanel(app) {
       <optgroup label="Presets">${ids.filter((id) => GOLDEN[id].preset).map(opt).join('')}</optgroup>
       <optgroup label="Goldens">${ids.filter((id) => !GOLDEN[id].preset).map(opt).join('')}</optgroup>
     </select></label>
-    <div class="find"><input type="search" placeholder="Search ${G.reduce((n, [, l]) => n + l.filter((s) => s.key).length, 0)} settings  ( / )" aria-label="Search settings">
+    <div class="find"><input type="search" placeholder="Search ${G.reduce((n, [, l]) => n + l.filter((s) => s.key).length, 0)} settings (press /)" aria-label="Search settings">
       <label><input type="checkbox" data-act="mod"> Changed only</label></div>
   </header><nav>${G.map(([name], g) => `<button data-tab="${g}">${name}<b></b></button>`).join('')}</nav><main>`;
   G.forEach(([name, specs], g) => {
@@ -437,19 +447,21 @@ export function createPanel(app) {
     }
     html += '</section>';
   });
-  el.innerHTML = `${html}<p class="empty" hidden>No settings match.</p></main>`;
+  el.innerHTML = `${html}<div class="empty" hidden><p></p><button data-act="allrows">Show unchanged too</button></div></main>`;
   const $ = (q) => el.querySelector(q);
   const main = $('main'), search = $('input[type=search]'), scene = $('select[data-act=scene]'), modBox = $('input[data-act=mod]');
-  const tabs = [...el.querySelectorAll('nav button')], sections = [...el.querySelectorAll('section')];
+  const nav = $('nav'), tabs = [...el.querySelectorAll('nav button')], sections = [...el.querySelectorAll('section')];
   for (const row of el.querySelectorAll('[data-i]')) {
     const r = rows[+row.dataset.i];
     Object.assign(r, { el: row, range: row.querySelector('[type=range]'), num: row.querySelector('[type=number]'), box: row.querySelector('[type=checkbox]'), sel: row.querySelector('select') });
-    if (r.spec.key && !r.spec.obj) row.querySelector('span').title = `${r.spec.key} · default ${DEFAULTS[r.spec.key]} · double-click to reset`;
+    if (r.spec.key && !r.spec.obj) row.querySelector('span').title = `${r.spec.key} (default ${DEFAULTS[r.spec.key]}) · double-click: back to the scene's value`;
   }
 
   const obj = (s) => (s.obj ? s.obj() : p);
   const get = (s) => obj(s)?.[s.key];
-  const isMod = (s) => !s.obj && s.key in DEFAULTS && p[s.key] !== DEFAULTS[s.key];
+  // "changed" is against the current scene: the defaults plus the golden's own settings, so edits on a preset stand out
+  const base = (k) => GOLDEN[state.golden]?.set?.[k] ?? DEFAULTS[k];
+  const isMod = (s) => !s.obj && s.key in DEFAULTS && p[s.key] !== base(s.key);
   function write(r, v) {
     const s = r.spec, o = obj(s);
     if (!o) return;
@@ -466,7 +478,7 @@ export function createPanel(app) {
     let any = false;
     for (const r of rows) {
       r.shown = all ? words.every((w) => r.text.includes(w)) && (!ui.mod || isMod(r.spec)) : r.g === ui.tab;
-      r.el.hidden = !r.shown;
+      if (r.el.hidden === r.shown) r.el.hidden = !r.shown;
     }
     sections.forEach((sec, g) => {
       let vis = false;
@@ -479,18 +491,20 @@ export function createPanel(app) {
       any ||= vis;
     });
     $('.empty').hidden = any;
-    tabs.forEach((b, g) => { b.setAttribute('aria-current', String(!all && g === ui.tab)); b.disabled = all; });
+    $('.empty p').textContent = ui.mod ? `Nothing changed${words.length ? ` matches “${search.value.trim()}”` : ' from this scene'}.` : `No settings match “${search.value.trim()}”.`;
+    $('.empty button').hidden = !ui.mod;
+    tabs.forEach((b, g) => b.setAttribute('aria-current', String(!all && g === ui.tab)));
     sync(true);
   }
 
   // inputs follow state (cheap: only visible rows touch the DOM, and only when a value changed)
   function sync(force) {
-    const counts = G.map(() => 0);
+    const counts = G.map(() => 0), hits = main.classList.contains('all'); // the rail counts matches while filtering
     for (const r of rows) {
       const s = r.spec;
       if (!s.key) continue;
       const mod = isMod(s);
-      if (mod) counts[r.g]++;
+      if (hits ? r.shown : mod) counts[r.g]++;
       if (!r.shown && !force) continue;
       if (r.mod !== mod) { r.mod = mod; r.el.classList.toggle('mod', mod); }
       const v = get(s);
@@ -501,6 +515,7 @@ export function createPanel(app) {
       else { r.range.value = v; r.num.value = Number(v).toFixed(decimals(s.step)); }
     }
     tabs.forEach((b, g) => { b.lastChild.textContent = counts[g] || ''; });
+    nav.classList.toggle('hits', hits);
     scene.value = state.golden && GOLDEN[state.golden] ? state.golden : '';
   }
 
@@ -514,6 +529,12 @@ export function createPanel(app) {
   }
 
   const rowOf = (t) => rows[t.closest('[data-i]')?.dataset.i];
+  let undo = null; // Reset all can be taken back for a few seconds
+  function flash(b, text, back, then) {
+    b.textContent = text; b.classList.add('done');
+    clearTimeout(b.timer);
+    b.timer = setTimeout(() => { b.textContent = back; b.classList.remove('done'); then?.(); }, 5000);
+  }
   el.addEventListener('input', (e) => {
     const t = e.target, r = rowOf(t);
     if (t === search) return filter();
@@ -531,16 +552,24 @@ export function createPanel(app) {
   el.addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t) return;
-    if (t.dataset.tab) { ui.tab = +t.dataset.tab; save(); main.scrollTop = 0; return filter(); }
+    if (t.dataset.tab) { ui.tab = +t.dataset.tab; ui.mod = modBox.checked = false; search.value = ''; save(); main.scrollTop = 0; return filter(); }
     const act = t.dataset.act, r = rowOf(t);
     if (r) r.spec.run();
     else if (act === 'close') setOpen(false);
-    else if (act === 'shot') app.bridge.shot(`panel-${++shots}`).then((m) => console.info('[fields] shot', m));
-    else if (act === 'reset') { Object.assign(p, DEFAULTS); app.changed(); }
+    else if (act === 'allrows') { ui.mod = modBox.checked = false; save(); filter(); }
+    else if (act === 'shot') {
+      const name = `panel-${++shots}`;
+      app.bridge.shot(name).then((m) => { console.info('[fields] shot', m); flash(t, `Saved ${name}`, 'Shot'); });
+    } else if (act === 'reset') {
+      if (undo) { Object.assign(p, undo.p); state.golden = undo.golden; undo = null; t.textContent = 'Reset all'; t.classList.remove('done'); return app.changed(); }
+      undo = { p: { ...p }, golden: state.golden };
+      Object.assign(p, DEFAULTS); state.golden = null; app.changed();
+      flash(t, 'Undo reset', 'Reset all', () => { undo = null; });
+    }
   });
   el.addEventListener('dblclick', (e) => {
     const r = e.target.tagName === 'SPAN' && rowOf(e.target);
-    if (r && r.spec.key in DEFAULTS && !r.spec.obj) write(r, DEFAULTS[r.spec.key]);
+    if (r && r.spec.key in DEFAULTS && !r.spec.obj) write(r, base(r.spec.key));
   });
   // a dragged slider gives the keyboard back to the fly camera
   el.addEventListener('pointerup', (e) => { if (e.target.type === 'range' || e.target.type === 'checkbox') e.target.blur(); });
@@ -551,7 +580,7 @@ export function createPanel(app) {
     if (!ui.open) return;
     if (e.key === '/' && !typing(e.target)) { e.preventDefault(); search.focus(); search.select(); }
     else if (e.key === 'Escape' && el.contains(e.target)) {
-      if (e.target === search && search.value) { search.value = ''; filter(); } else e.target.blur();
+      if (e.target === search && search.value) { search.value = ''; filter(); } else setOpen(false);
     }
   };
   addEventListener('keydown', kd);

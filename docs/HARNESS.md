@@ -12,7 +12,7 @@ npm run dev
 Then open <http://localhost:5199>. In the Claude desktop app, `preview_start` with the name `fields` (from
 `.claude/launch.json`) opens it in the built-in browser pane.
 
-Stack, pinned: three.js 0.187.0 (r187, `WebGPURenderer` + TSL), Vite 8.4.1, lil-gui 0.21.0; dev-only pngjs 7.0.0,
+Stack, pinned: three.js 0.187.0 (r187, `WebGPURenderer` + TSL), Vite 8.4.1; dev-only pngjs 7.0.0,
 `@modelcontextprotocol/sdk` 1.32.2 and zod 4.6.7 (the MCP tool). `npm audit`: 0 vulnerabilities on 2026-12-02.
 
 ## Where it runs (2026-12-02)
@@ -476,14 +476,33 @@ bouts), the moon, cloud-day peents, Matt's ear.
 | `src/main.js` | Boot, loop, free camera, HUD. Self-accepts HMR: an edit anywhere under `src/` rebuilds the scene on the same device and state. |
 | `src/world.js` | Placeholder world: GPU heightfield, gold-to-green test material, sky dome. Every param is a uniform. |
 | `src/noise.js`, `src/noise-gpu.js` | The terrain height field, as CPU and GPU twins (same integer hash, bit for bit). Change both together. |
-| `src/cameras.js` | Golden cameras G1-G4. |
+| `src/cameras.js` | Golden cameras and scene presets (`applyGolden`). |
 | `src/metric.js` | The bright-yellow pixel metric and the reference-photo crops. |
 | `src/shot.js` | Offscreen 32:9 capture through the same output transform as the canvas; upload to the dev server. |
 | `src/bridge.js` | `window.fields`, the agent's handle. |
-| `src/panel.js` | lil-gui panel. |
+| `src/panel.js` | The settings drawer (native inputs, no library). |
 | `src/rpc.js` | Listens on Vite's websocket so tools outside the browser can call `window.fields`. Keep it tiny and rarely edited. |
 | `vite.config.js` | Dev server plus `POST /__fields/shot` (writes `.scratch/shots/<name>.png` and `.json`), `GET /__fields/diff`, and `POST /__fields/rpc` (forwards a call to one open page). |
 | `tools/fields-mcp.mjs` | The `fields` MCP server (stdio), registered in `.mcp.json`. |
+
+## Settings drawer and scene presets (2026-12-04)
+
+`` ` `` opens the settings drawer on the right (a small Settings handle shows when it is closed; closed, nothing
+else takes clicks). Every param sits in one of 15 groups by system, one group at a time; `/` searches all of them
+(label, group, subheading or code name, words ANDed), and "Changed only" lists what differs from the current scene
+(the defaults plus the golden's own `set`), with counts on the rail. A changed value is gold; double-click its label
+to put it back. "Reset all" can be undone for 5 s. Esc closes the drawer. Open state, group and filter are
+remembered per browser.
+
+The Scene list holds the presets and then the goldens. A preset is a golden with a `preset` name: applying it (from
+the drawer, `camera('Sunset')` or `shot(name, {golden: 'Sunset'})`) resets every param to its default first, so it
+is the same seed, place, view, fov, time, sun and weather every time. Presets: `Dawn` (-3 deg), `Sunrise` (1.5),
+`Midday` (60), `GoldenHour` (6, behind us), `Sunset` (1, broken cumulus, rays), `StormNight` (storms on, t at a
+flash of the 36 km storm). Shots: `.scratch/shots/preset-<id>.png` at 5120x1440.
+
+Known gap: any extra page on the dev server (a headless Chrome used to screenshot the drawer, say) announces itself
+as focused and can take RPC calls meant for the working page. While one was open on 2026-12-04, another session's
+S2 shot ran in it. Fix when it bites: let `src/rpc.js` skip the hello for a `?norpc` URL.
 
 ## The MCP tool: one call per measured shot
 
@@ -767,7 +786,7 @@ the canola pixel cost (E) is no longer the frame's limit. The lean-sign spike S8
 - Do not `import()` modules from `src/` in the console. It registers an orphan copy with no HMR boundary, and from
   then on every edit to that file is a full page reload until the dev server restarts. Use `fields.*` instead.
 - Editing `DEFAULTS` in `state.js` does not change a running session (its state survives hot reload by design). Use
-  "reset params" in the panel or `fields.set`.
+  "Reset all" in the settings drawer or `fields.set`.
 - CPU and GPU ground heights agree within the 10 m mesh's interpolation error. Cameras at 0.5 m or more never clip;
   0.15 m clipped at 1 of 7 spots at twice the default relief.
 - The browser pane throttles rendering to about 12-40 fps while it is hidden or out of focus. GPU timestamps are
