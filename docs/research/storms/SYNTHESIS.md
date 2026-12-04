@@ -8,6 +8,29 @@ the rendering lane opened no slide decks.
 
 ## Lead review (the decisions)
 
+**Ninth pass (2026-12-04): mammatus at a low sun, and a refresh bounded per frame.** At sunset (+3 deg) every pouch
+showed a bright lower cap under a hard horizontal line: a pouch's far sun taps went from its own height and crossed
+the anvil sheet's soft skin at one height, so the light switched on below it. A pouch's far taps now go from 300 m
+under the anvil (the near three still see the pouches, so each shades itself softly), its sky taps from the anvil's
+underside (from its bottom the taps saw open sky) and its daylight through the anvil from there too. The pouches flow
+out of the underside (smooth union 700 m, a 450 m soft skin) and are shaded by their roundness, bottoms brighter than
+flanks (0.3 to 1.25 of all their light), so by day they show as faint lumps; at 36 km the haze leaves them little to
+work with (even black pouches show only faintly). The refresh is resumable per ray: each ray's march state (t,
+transmittance, light so far; 48 MB) lives in a storage buffer, each frame every 16th row goes on for a budget of one
+lit sample or 8 steps, stores what it has and saves its state, and finished rays are skipped; 64 visits finish every
+ray at S2 (32 leave 2%), the lightning's quarter-size bake follows in the second half, 8 rows apart, and the slots
+swap after 1024 frames (17 s at 60 fps). The lesson: a frame's cost is the latency of its slowest ray, not its number
+of rays (16 rows of whole rays cost 2-7 ms; one row of 2048 rays at 2 steps a visit still ~0.3 ms on an idle GPU), so the per-visit
+budget bounds it and fewer rows barely help. Measured with compute timestamps around the refresh alone, the GPU kept
+busy rendering the live view between frames (measured on an idle GPU the same frames read ~2.4x higher: its clock
+drops): a whole refresh at S2 costs median 0.47 ms a frame, p90 1.19, p99 1.68, max 2.33 (22 of 1024 frames over 1.5
+ms, 3 over 2; was +2-7 ms for 64 frames), 611 ms in all against 140-155 ms for a whole bake of the storm (impostor and
+lightning; the eighth pass's ~100 ms came from frame-time differences). The refreshed impostor equals a whole bake to
+2/255 (`st6-S2-refreshed` vs `st6-S2-full`; a control cut at 8 visits, `st6-S2-trunc`, is off by up to 135/255).
+Steady state +0.64 ms (7 alternating pairs, median; noise about +-2 ms). The floor under the peaks is one lit sample's
+latency (8 sun taps, 3 occlusion taps, 2 sky taps, each a full density evaluation): a light volume shared by the
+samples (Frostbite-style: transmittance toward the sun baked per voxel, in parallel) would cut it and the whole bake.
+
 **Eighth pass (2026-12-04): underside, lightning, rain, shadowed flanks, in the impostor.** Mammatus: pouches
 hanging 0.9 of their radius below a mature anvil's underside from the tower to mid-anvil, one in 70% of 3 km cells
 (hashed place and size), on the detailed surface only (in the envelope they cost 70 ms of bake through the light
@@ -146,11 +169,14 @@ measured the same way). The storms-off baseline is bimodal (44 or 47 ms) run to 
    gentle fade beyond (lane 2).
 4. **Lightning** (lane 3): a hashed flash schedule per storm (0.2 s bins), 3-4 return strokes ~50-90 ms apart with
    fast decay, glowing inside the cloud at a hashed point (in-cloud flashes dominate at 50 N).
-5. **Status: EXPERIMENTAL, off by default** (`storms` 0). 2026-12-04, seventh and eighth passes: a baked volume
+5. **Status: EXPERIMENTAL, off by default** (`storms` 0). 2026-12-04, seventh to ninth passes: a baked volume
    impostor (above) with mammatus, a graded underside, lightning lit through the volume, rain and scud as volumes,
-   occluded billows in shadow; steady cost +0.4 ms at 5120x1440, a full bake ~100 ms per storm on jumps, a refresh
-   +2-7 ms a frame for 64 frames on drifts. Still open: mammatus read as sequins at sunset and barely by day, a fine
-   dotted underside at dusk, faint rain at 36 km, a translucent overhead tip from downwind. Sixth pass and before (billboard, superseded): Earlier notes: By day from the side it reads as a storm; from downwind
+   occluded billows in shadow; steady cost +0.4-0.6 ms at 5120x1440, a whole bake ~140-155 ms per storm on jumps, a
+   refresh resumable per ray on drifts (median 0.47 ms a frame, p99 1.68, max 2.33, over 1024 frames). Still open: at
+   sunset the mammatus are soft round lumps but still bright cream bowls on a dark underside (from the east, with
+   the sun behind the viewer, still bright lower caps), and by day only faint lumps; refresh peaks above 1.5 ms and 17
+   s to finish at 60 fps, one storm at a time; a fine dotted underside at dusk, faint rain at 36 km, a translucent
+   overhead tip from downwind. Not measured on the 5070 Ti. Sixth pass and before (billboard, superseded): Earlier notes: By day from the side it reads as a storm; from downwind
    it reads as a mushroom, and at sunset as a flat salmon panel with hard edges. Needed before it is on by default:
    real shape variety (several turrets, not one cylinder), a much finer march near the skin (or an impostor rendered
    once and reused, since a storm barely changes in seconds), proper sunset lighting of the anvil vs a dark base,
