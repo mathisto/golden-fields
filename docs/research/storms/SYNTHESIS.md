@@ -40,6 +40,17 @@ M1 Max with two storms in view (the ROADMAP's 0.065 ms and the ledger's 95 ms we
 measured below noise). View S2 moved to t 13200, yaw 167: a mature storm 36 km off with a second 97 km behind it (at
 t 600 its storm was a young tower).
 
+**Fifth pass (2026-12-04): shelf anvil and hard turrets.** The anvil read as a contrail off the tower top. Now it is a
+broad shelf: thick near the tower (2.5-4 km, a top of 10-12 km), thinning only far downwind, and across the wind its
+near rim stands closer and higher, so from 30-60 km it shows a lit upper rim over a dark flat underside, ground-lit
+with no sun, the air under it losing its in-scatter. The towers' cauliflower is a union of spheres on jittered 2 km
+and 0.7 km grids weighted to the silhouette, each sphere at its own hashed depth (so the creases between domes curve),
+with sphere normals, a crease darkening and one extra lookup toward the sun for cast shadows in the gaps; the free
+specks are gone. After sunset the Earth's shadow line climbs the towers, so the low flanking line goes dark at -2 deg
+while the anvil rim and upper tower stay orange. A young storm (stage < 0.5) keeps round heads with no anvil. Cost at
+5120x1440 on the M1 Max, S2 with three storms in view, 40-frame medians: off 46.3 / 46.3 / 43.7 ms, on 50.1 / 49.7 /
+49.8 ms, so +3.4 to +6.1 ms (about +4; up from +1-3 before this pass).
+
 1. **What**: one or two cumulonimbus 30-190 km off: a broad tower to 11-13 km, a flanking line of smaller towers
    upwind, a thin flat anvil streaming downwind, an overshooting dome, a rain curtain under the downwind side
    (lane 1). Storm cells live ~90 min (supercells 2-4 h), drift toward the east-northeast (lane 1, UNVERIFIED).
@@ -53,8 +64,9 @@ t 600 its storm was a young tower).
 4. **Lightning** (lane 3): a hashed flash schedule per storm (0.2 s bins), 3-4 return strokes ~50-90 ms apart with
    fast decay, glowing inside the cloud at a hashed point (in-cloud flashes dominate at 50 N).
 5. **Status: EXPERIMENTAL, off by default** (`storms` 0). 2026-12-04: shape variety, flanking bases, sunset light
-   and cost are done (fourth pass above; ledger verdict weak, was bad); still open: crisp turrets, mammatus, the
-   end-on upwind anvil, faint rain at 36 km, lightning not re-checked. Earlier notes: By day from the side it reads as a storm; from downwind
+   and cost are done (fourth and fifth passes above; ledger verdict weak, was bad); still open: the anvil underside is a
+   uniform gray slab with a hashed, see-through far edge; the end-on upwind anvil is a geometric trapezoid; the tower
+   interior is still soft; faint rain at 36 km; no mammatus; lightning not re-checked; the cost grew to about +4 ms. Earlier notes: By day from the side it reads as a storm; from downwind
    it reads as a mushroom, and at sunset as a flat salmon panel with hard edges. Needed before it is on by default:
    real shape variety (several turrets, not one cylinder), a much finer march near the skin (or an impostor rendered
    once and reused, since a storm barely changes in seconds), proper sunset lighting of the anvil vs a dark base,
