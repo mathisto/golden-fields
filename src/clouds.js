@@ -954,6 +954,18 @@ export function createClouds(u) {
     return loss;
   }
 
+  // the sun the storms leave a surface point (1 = full sun): one tap of each storm's sun map, so a storm 40 km off
+  // under a low sun lays its shadow across the fields around us. Not below the horizon, where there is no sun to take
+  function stormSunVis(p) {
+    let vis = float(1);
+    for (let k = 0; k < 2; k++) {
+      const ctr = u.storm.element(k * 4).xy, on = u.stormSun.element(k * 4 + 3).y.greaterThan(0.5);
+      const tau = stormSunTau(k, vec3(p.x.sub(ctr.x), p.y, p.z.sub(ctr.y)));
+      vis = vis.mul(select(on, float(1).sub(float(1).sub(exp(tau.negate())).mul(0.95)), float(1)));
+    }
+    return vis;
+  }
+
   // ---------- rays through the storms (docs/research/storms/04-storm-rays.md, 3.4) ----------
   // The air in a storm's shadow loses its single-scattered in-scatter, as under the slab: per storm, the view ray is
   // clipped to the rectangle its sun map covers, and STORM_RAY_STEPS jittered samples there each take the aerial
@@ -1104,7 +1116,7 @@ export function createClouds(u) {
   }
   return {
     update, dispose, prerender, overSky, quad, stormBench: (...a) => stormBench(...a),
-    shadow: (p) => shadowAt(vec3(p)),
+    shadow: (p) => shadowAt(vec3(p)).mul(stormSunVis(vec3(p))),
     reflect: (p, dir) => reflectAt(vec3(p), dir),
   };
 }
