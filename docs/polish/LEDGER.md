@@ -23,7 +23,8 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
    gable dormer and upper gable windows, foursquare with a hip roof, dormer and porch, ranch with a garage wing,
    single-wide), dark asphalt roofs (albedo 0.065-0.14), shingle courses 14.3 cm along the slope, whole window cells
    only. Research `buildings/01-farm-buildings.md`. Trim (`tr1`, `tr2`, `tr0`, `tr3air2`): white fascia, rake boards, soffits and corner boards; each wall's windows fit its own length (gable ends clipped them). Age (`ruin2c`, `ruin6`): ~15% of yards abandoned and ~30% of the rest keep the old homestead house beside the new, gray or faded boards, black window holes, shingles gone in patches; gable windows whole and centered under the ridge (`hq1d`). Still: no steps, no garage door. Barns (`barn3c`, `barn-300`, `barn2`): a gambrel barn on ~45% of yards, red board (most), white or gray, weathered like the elevators, end doors and a loft door; `status().houses[5]` is the nearest. Gable-end walls no longer take the eave shadow (`eb-barn`, `eb-hq1`). `status().houses` lists the nearest house of each type.
-7. **Shelterbelt poplars near (S1)**: crowns sit as blobs on bare white stalks (lollipops).
+7. ~~**Shelterbelt poplars near (S1)**~~ fixed 2026-12-04 (`s1-before` -> `s1-open`): belt trees grow open: crown base at
+   10-22% of the height (bluff aspen keep 40-55%), crowns a little narrower; flagged by a negative record.
 8. **Power poles near (G1, G2)**: plain brown sticks at 10-40 m; crossarms and insulators only read far. No research.
 9. **Aspen bark near (TG2)**: the diamond and dash marks repeat too evenly.
 10. **Elevators near**: box edges have no bevels, the roofs no overhang shading.
@@ -45,7 +46,7 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 | Ditch flowers | `ditchflowers.js` | `wetlands/02` | - | - | - | off by default; not judged |
 | Highway, grid roads | `road.js`, `roadmesh.js`, `crossings.js` | `roadside/` | ok (T1, X1) | ok | ok | - |
 | Aspen bluffs | `trees.js`, `bluff*.js`, `fartrees.js` | `trees/`, `trees-near/` | weak (TG2 bark) | ok | ok (fixed 2026-12-03) | #9 |
-| Shelterbelts | `shelterbelts.js`, `fartrees.js` | `trees/` | weak (S1) | ok | ok | #7 |
+| Shelterbelts | `shelterbelts.js`, `fartrees.js` | `trees/` | ok (S1, 2026-12-04) | ok | ok | - |
 | Valley, lakes | `valley.js`, `lakes.js` | `valleys/` | ok (V3) | ok (V2) | ok | lake mirrors the trestle, walls, trees (2026-12-04, `tres6`, `v3-mirror6`) |
 | Sloughs, cattails | `slough.js`, `cattails.js`, `swale.js` | `wetlands/`, `wet-lows/` | weak (W2) | weak (W1, W3 ring) | ok (W4) | #2, #4; water mirrors its belt, the crop and far scene from the frame (`w1-m1d`, `w1-low2-m1`), wind ripples with cat's paws and a glassy lee (`w1rip2-*`) |
 | Farmhouses, sheds, quonsets, bins | `farmyards.js` | `buildings/` | weak (trim, age) | ok | ok | #6 |

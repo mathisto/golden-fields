@@ -65,13 +65,17 @@ function treeOf(u, rec, idx = instanceIndex) {
   const t = rec.element(idx);
   const root = t.xyz;
   // w = seed + height / 64 m: bluff edge trees carry their height (the shell's profile at their inset);
-  // a whole number means "pick a height from the seed" (the lab layouts)
-  const seed = uint(floor(t.w));
-  const hFrac = fract(t.w);
+  // a whole number means "pick a height from the seed" (the lab layouts). Negative: an open-grown shelterbelt tree
+  const open = t.w.lessThan(0), tw = abs(t.w);
+  const seed = uint(floor(tw));
+  const hFrac = fract(tw);
   const r = (k) => toUnit(mix32(seed.add(uint((k * 0x632be5ab) >>> 0))));
   const H = select(hFrac.greaterThan(0.001), hFrac.mul(64), mix(u.treeHeightMin, u.treeHeightMax, r(1)));
-  const cb = mix(0.4, 0.55, r(2)); // crown base, fraction of height
-  const crownR = H.mul(mix(0.16, 0.24, r(3))).mul(u.treeCrownWidth);
+  // crown base, fraction of height: a bluff aspen self-prunes in the stand's shade, so its trunk is bare to about half
+  // its height; a shelterbelt poplar or ash grows in the open and keeps branches low, its crown narrower and longer
+  // (it stood as a ball on a bare white stalk: a row of lollipops)
+  const cb = select(open, mix(0.1, 0.22, r(2)), mix(0.4, 0.55, r(2)));
+  const crownR = H.mul(select(open, mix(0.13, 0.19, r(3)), mix(0.16, 0.24, r(3)))).mul(u.treeCrownWidth);
   const yaw = r(4).mul(Math.PI * 2);
   const lean = vec2(r(5).sub(0.5), r(6).sub(0.5)).mul(H.mul(0.04));
   const T0 = vec3(0, 0, 0);
@@ -604,7 +608,7 @@ export function createTrees(u) {
           const H = Math.min(S.H * (0.8 + 0.35 * hash(kk + 2)), 63);
           const seed = ((kk * 2654435761) >>> 0) % 65536;
           a[n * 4] = x; a[n * 4 + 1] = groundYfn ? groundYfn(x, z) : 0; a[n * 4 + 2] = z;
-          a[n * 4 + 3] = seed + Math.max(H / 64, 0.002);
+          a[n * 4 + 3] = -(seed + Math.max(H / 64, 0.002)); // negative: open-grown (treeOf)
           n++;
         }
       }
