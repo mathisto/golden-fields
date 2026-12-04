@@ -132,7 +132,7 @@ export function createFarTufts(u, groundH) {
     const c = mix(cL, cHead, smoothstep(5, 0.5, V.y.mul(57.3)).mul(0.12).mul(float(1).sub(vCer))); // the shell's pale lift toward the horizon (grass only)
     // (a cereal's heads are lit as the shell under them, up: leaning toward the camera, they went paler than it with
     // the sun behind the camera and darker against it)
-    return shade(u, c, normalize(vec3(0, 1, 0).add(vec3(V.x, 0, V.z).mul(float(0.3).mul(float(1).sub(vCer))))), positionWorld, { translucent: 0.3 });
+    return shade(u, c, normalize(vec3(0, 1, 0).add(vec3(V.x, 0, V.z).mul(float(0.3).mul(float(1).sub(vCer))))), positionWorld, { translucent: 0.3, hemi: 0 });
   })();
 
   const geo = new THREE.BufferGeometry();

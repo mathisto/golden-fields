@@ -399,7 +399,7 @@ function createPartSet(u, groundH, cfg, tiles, records) {
     const vN = varying(rb.N);
     const vPos = varying(rb.pos);
     const vLit = varying(P.lit);
-    mat.colorNode = Fn(() => shade(u, cStem, normalize(vN).mul(faceDirection), vPos, { sunMul: vLit }))();
+    mat.colorNode = Fn(() => shade(u, cStem, normalize(vN).mul(faceDirection), vPos, { sunMul: vLit, hemi: 0 }))();
     meshes.push(new THREE.Mesh(templateGeometry(AXES * (cfg.seg + 1) * 2, stripIndex(AXES, cfg.seg)), mat));
   }
 
@@ -460,7 +460,7 @@ function createPartSet(u, groundH, cfg, tiles, records) {
       const rr = length(vUV);
       const dark = float(1).sub(step(0.18, rr)).mul(0.25); // darker flower center
       const c = mix(cGold.mul(float(1).sub(dark)), cBud, vBud);
-      return shade(u, c, normalize(vN).mul(faceDirection), vPos, { translucent: 0.5, sunMul: vLitF });
+      return shade(u, c, normalize(vN).mul(faceDirection), vPos, { translucent: 0.5, sunMul: vLitF, hemi: 0 });
     })();
     mat.opacityNode = Fn(() => {
       const rr = length(vUV);
@@ -507,7 +507,7 @@ function createPartSet(u, groundH, cfg, tiles, records) {
     const vN = varying(rb.N);
     const vPos = varying(rb.pos);
     const vLitP = varying(P.lit);
-    mat.colorNode = Fn(() => shade(u, cPod, normalize(vN).mul(faceDirection), vPos, { sunMul: vLitP }))();
+    mat.colorNode = Fn(() => shade(u, cPod, normalize(vN).mul(faceDirection), vPos, { sunMul: vLitP, hemi: 0 }))();
     meshes.push(new THREE.Mesh(templateGeometry(AXES * PMAX * 4, quadIndex(AXES * PMAX)), mat));
   }
 

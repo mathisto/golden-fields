@@ -111,7 +111,7 @@ export function createLegumes(u, groundH) {
       length(p.sub(vec2(vQ.mul(1.2).sub(0.6), fract(vQ.mul(7.1)).mul(1.2).sub(0.6)))).sub(0.08), // ~2.5 cm (at 0.16, 5-8 cm: confetti)
       select(lt.w.lessThan(0.3), length(lt.xy.sub(vec2(0, -0.9))).sub(0.22), float(1)));
     const isFl = step(flowerD, 0).mul(step(0.55, vQ));
-    return shade(u, mix(c, fl, isFl), Nn, positionWorld, { translucent: 0.4 });
+    return shade(u, mix(c, fl, isFl), Nn, positionWorld, { translucent: 0.4, hemi: 0 });
   })();
   mat.opacityNode = Fn(() => {
     const p = vUV;

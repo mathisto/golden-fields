@@ -117,7 +117,7 @@ export function createCattails(u, groundH, tier = 0) {
     const sedge = mix(sedgeC.mul(0.65), sedgeC.mul(mix(0.95, 1.2, vH)), smoothstep(0, 0.6, tt));
     const spike = select(tt.greaterThan(0.68).and(tt.lessThan(0.88)), headC.mul(mix(0.85, 1.15, vH)), stemC);
     const c = select(k.lessThan(0.5), leaf, select(k.lessThan(1.5), sedge, spike));
-    return shade(u, c, Nn, positionWorld, { translucent: select(k.greaterThan(1.5), float(0.1), float(0.35)) });
+    return shade(u, c, Nn, positionWorld, { translucent: select(k.greaterThan(1.5), float(0.1), float(0.35)), hemi: 0 });
   })();
 
   const geo = new THREE.BufferGeometry();

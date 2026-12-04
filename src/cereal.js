@@ -146,7 +146,7 @@ export function createCereal(u, groundH) {
     const far = vFarP;
     const shellC = mix(stemC, vec3(0.6, 0.64, 0.4), 0.34);
     const Nf = normalize(mix(Nn, vec3(0, 1, 0), far));
-    return shade(u, mix(c, shellC, far.mul(0.95)), Nf, positionWorld, { translucent: 0.3 });
+    return shade(u, mix(c, shellC, far.mul(0.95)), Nf, positionWorld, { translucent: 0.3, hemi: 0 });
   })();
 
   const geo = new THREE.BufferGeometry();

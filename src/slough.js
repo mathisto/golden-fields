@@ -369,7 +369,7 @@ export function createSloughs(u, groundH) {
       const mot0 = gnoiseNode(int(1801), p.xz.div(2.5));
       const sedgeC = mix(color(0x6e7a3c), color(0x8a8450), hc.mul(0.5)).mul(float(1).add(mot0.mul(0.15))).mul(mix(float(1.1), float(0.8), tus0));
       const reedAll = mix(sedgeC, stemC, smoothstep(u.sloughReed.mul(0.3), u.sloughReed.mul(0.55), vDin));
-      const reedC = shade(u, reedAll, normalize(Nr.add(vec3(0, 0.6, 0))), p, { translucent: 0.3 });
+      const reedC = shade(u, reedAll, normalize(Nr.add(vec3(0, 0.6, 0))), p, { translucent: 0.3, hemi: 0 });
       // wet meadow: lush sedge green, darker toward the wet center, mottled; dry basin: a straw foxtail ring, a white
       // salt rim on some, pale cracked mud in the middle (cracks band-limited by the pixel footprint)
       const mot = gnoiseNode(int(1801), p.xz.div(2.5)).mul(0.6).add(gnoiseNode(int(1803), p.xz.div(0.7)).mul(0.4));

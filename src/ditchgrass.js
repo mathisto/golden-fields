@@ -115,7 +115,7 @@ export function createDitchGrass(u, groundH) {
     // dark base, drying tips on the taller (older) blades, greener in the wet ditch bottom
     const tip = mix(green.mul(1.35), straw, vTall.mul(vTall).mul(0.45).mul(float(1).sub(vWet.mul(0.7))));
     const c = mix(green.mul(0.55), tip, smoothstep(0, 0.9, vT));
-    return shade(u, c, N, positionWorld, { translucent: 0.35 });
+    return shade(u, c, N, positionWorld, { translucent: 0.35, hemi: 0 });
   })();
 
   const geo = new THREE.BufferGeometry();

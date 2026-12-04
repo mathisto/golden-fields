@@ -6,7 +6,7 @@ TL;DR. Matt asked for one list of upgrades from the prior-art sweeps, then to st
 in 9e2a3be). Ordered by Matt's standing direction: polish what exists, buildings and grass first, how they read **from a
 distance** first. No new generators. Gains are ESTIMATES until a shot or the photo metric says otherwise.
 
-Where the next session starts: item 1 (it needs Matt's eye on before/after shots), or item 2 if he is away.
+Where the next session starts: item 1 (it needs Matt's eye on before/after shots), or item 6 if he is away.
 
 ## Look: lighting and color (everything, at every range)
 
@@ -61,3 +61,6 @@ Where the next session starts: item 1 (it needs Matt's eye on before/after shots
 ## Done from the sweeps
 
 - iq U10 (cull camera-centered meshes): the perf work of 2026-12-04, `../perf/SYNTHESIS.md`.
+- Item 2, the sky term: `shade()` takes `hemi = 1` by default (1 facing up, 0.7 on a wall, 0.4 facing down); grass and
+  crop blades pass 0. Small on screen: shaded walls and tank-car bellies a little darker, trees within 10/255 (their old
+  top was 1.15).

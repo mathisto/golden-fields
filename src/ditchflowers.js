@@ -265,7 +265,7 @@ export function createDitchFlowers(u, groundH) {
         });
       });
     });
-    return shade(u, c, Nv, p, { translucent: 0.3 });
+    return shade(u, c, Nv, p, { translucent: 0.3, hemi: 0 });
   })();
 
   const geo = new THREE.BufferGeometry();
