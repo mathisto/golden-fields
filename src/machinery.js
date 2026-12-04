@@ -329,7 +329,9 @@ export function createMachinery(u) {
     const yu = q.y.add(0.5);
     const lx = q.x.mul(mix(float(1), float(0.7), isTank.mul(smoothstep(0.6, 1, yu)).mul(abs(q.x).mul(2))));
     const ly = q.y.mul(mix(float(1), float(0.85), isTank.mul(smoothstep(0.3, 0.5, abs(q.x)))));
-    const local = vec3(lx, ly, q.z).mul(sz);
+    // taper (p2.w): the -z end shrinks to this share across and up, the top line kept (a tail boom)
+    const tk = mix(p2.w, float(1), q.z.add(0.5));
+    const local = vec3(lx.mul(tk), float(0.5).sub(float(0.5).sub(ly).mul(tk)), q.z).mul(sz);
     const Rv = p3.xyz, Uv = p4.xyz, Fv = cross(Rv, Uv);
     boxMat.positionNode = p0.xyz.add(Rv.mul(local.x)).add(Uv.mul(local.y)).add(Fv.mul(local.z));
     const vQ = varying(q), vK = varying(kind), vC = varying(p2.xyz), vS = varying(p1.xyz);
@@ -390,14 +392,14 @@ export function createMachinery(u) {
   // ---------- CPU layout ----------
   let np = 0, nw = 0, P0, P1, P2, P3, P4, W0, W1;
   // a part at machine-local (right, up, forward) offset, size (across, up, along), kind, color
-  function part(m, lx, ly, lz, sx, sy, sz, kind, col) {
+  function part(m, lx, ly, lz, sx, sy, sz, kind, col, taper = 1) {
     if (np >= MAXP) return;
     const i = np * 4, { R, U, F } = m.basis;
     P0[i] = m.x + R[0] * lx + U[0] * ly + F[0] * lz; P0[i + 1] = m.y + R[1] * lx + U[1] * ly + F[1] * lz;
     P0[i + 2] = m.z + R[2] * lx + U[2] * ly + F[2] * lz;
     P3[i] = R[0]; P3[i + 1] = R[1]; P3[i + 2] = R[2]; P4[i] = U[0]; P4[i + 1] = U[1]; P4[i + 2] = U[2];
     P1[i] = sx; P1[i + 1] = sy; P1[i + 2] = sz; P1[i + 3] = kind;
-    P2[i] = col[0]; P2[i + 1] = col[1]; P2[i + 2] = col[2];
+    P2[i] = col[0]; P2[i + 1] = col[1]; P2[i + 2] = col[2]; P2[i + 3] = taper;
     np++;
   }
   function wheel(m, lx, lz, R, W) {
@@ -432,16 +434,21 @@ export function createMachinery(u) {
   // the aerial applicator (Air Tractor class: 15.9 m span, 10.2 m long, OPENED), built along +z, low wing
   function plane(m, paint) {
     const dark = [0.12, 0.12, 0.13];
-    part(m, 0, 0, 0.3, 1.25, 1.5, 7.6, 0, paint); // fuselage
+    // the fuselage full depth from the cowl back past the cockpit, then a boom tapering to the tail, its top line
+    // straight and its belly rising (one box to the fin read as a flying crate); the canopy stands up behind the hopper
+    part(m, 0, 0, 2.3, 1.25, 1.5, 3.6, 0, paint); // fuselage: engine, hopper, cockpit
+    part(m, 0, 0, -2.35, 1.25, 1.5, 5.7, 0, paint, 0.32); // tail boom
     part(m, 0, 0.05, 4.4, 1.15, 1.25, 1.2, 0, dark); // cowling
-    part(m, 0, 0.95, 1.0, 0.85, 0.6, 1.5, 1, paint); // canopy glass
-    part(m, 0, -0.1, -4.2, 0.6, 0.8, 2.2, 0, paint); // tail cone
+    part(m, 0, 1.08, 1.0, 0.85, 0.75, 1.5, 1, paint); // canopy glass
     part(m, 0, -0.55, 0.9, 15.85, 0.22, 2.1, 0, paint); // wing
     part(m, 0, -0.75, -0.25, 13.5, 0.06, 0.06, 0, dark); // spray boom under the trailing edge
-    part(m, 0, 0.1, -4.9, 5.4, 0.12, 1.3, 0, paint); // tailplane
-    part(m, 0, 1.0, -4.9, 0.12, 1.9, 1.5, 0, paint); // fin
+    part(m, 0, 0.45, -4.75, 5.4, 0.12, 1.3, 0, paint); // tailplane
+    part(m, 0, 1.45, -4.85, 0.12, 1.4, 1.5, 0, paint); // fin
     part(m, 0, 0.05, 5.05, 2.7, 2.7, 0.03, 4, [0.2, 0.2, 0.2]); // the propeller's blur, a stippled disc
-    for (const sx of [-1.3, 1.3]) part(m, sx, -1.25, 2.4, 0.18, 1.3, 0.35, 0, dark); // landing gear legs
+    for (const sx of [-1.3, 1.3]) {
+      part(m, sx, -1.25, 2.4, 0.18, 1.3, 0.35, 0, dark); // landing gear legs
+      part(m, sx, -1.95, 2.4, 0.24, 0.62, 0.62, 0, dark); // and their tires
+    }
   }
 
   // a row-crop tractor (~175 hp: 2.79 m wheelbase, 3.2 m tall, lane 2 SNIPPET) and a round baler behind it
