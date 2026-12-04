@@ -92,8 +92,8 @@ export function createDitchFlowers(u, groundH) {
   const ht = select(isLeaf, mix(0.25, 0.6, hc(3)), select(isForb, float(1), mix(0.6, 1.0, hc(3))));
   const at = root.add(vec3(cos(ang).mul(rad), H.mul(ht), sin(ang).mul(rad))).add(sway.mul(ht.mul(ht)));
   // card size: spikes are long and thin and stand nearly upright; leaf clusters and heads are round
-  const cw = select(isLeaf, float(0.07), select(isForb, float(0.06), select(isAlf.greaterThan(0.5), float(0.035), float(0.016)))).mul(grow).mul(mix(0.8, 1.2, hc(4)));
-  const ch = select(isLeaf, float(0.06), select(isForb, float(0.06), select(isAlf.greaterThan(0.5), float(0.04), float(0.075)))).mul(grow).mul(mix(0.8, 1.25, hc(5)));
+  const cw = select(isLeaf, float(0.07), select(isForb, float(0.06), select(isAlf.greaterThan(0.5), float(0.035), float(0.24)))).mul(grow).mul(mix(0.8, 1.2, hc(4)));
+  const ch = select(isLeaf, float(0.06), select(isForb, float(0.06), select(isAlf.greaterThan(0.5), float(0.04), float(0.27)))).mul(grow).mul(mix(0.8, 1.25, hc(5)));
   // spikes face the camera about their own (tilted) axis; leaves and heads face it fully
   const tilt = select(isLeaf.or(isForb), float(0), hc(6).sub(0.5).mul(0.6));
   const axisU = normalize(vec3(cos(ang).mul(tilt), 1, sin(ang).mul(tilt)));
@@ -108,7 +108,7 @@ export function createDitchFlowers(u, groundH) {
   const span = tip.sub(base), L = length(span).max(0.02);
   const axS = span.div(L);
   const sideS = normalize(cross(axS, toC));
-  const isSpike = isLeaf.or(isForb).not();
+  const isSpike = isLeaf.or(isForb).not().and(isAlf.greaterThan(0.5)); // clover cards are crown patches (below)
   const spikeP = base.add(axS.mul(cy.mul(0.5).add(0.5).mul(L))).add(sideS.mul(cu.mul(cw).mul(0.5)));
   const headP = select(isSpike, spikeP, at.add(sideV.mul(cu.mul(cw).mul(0.5))).add(upV.mul(cy.mul(ch).mul(0.5))));
   // the cheap tests first (verge, band, species, thinning, card used); the ground, wind and card frame only for the
@@ -148,6 +148,40 @@ export function createDitchFlowers(u, groundH) {
           If(r.greaterThan(float(1).add(fw)), () => { Discard(); });
           const ray = select(sp2.lessThan(4.5), mix(color(0xc8502a), color(0xe8c040), step(0.62, r)), select(sp2.lessThan(5.5), color(0xe0b020), color(0xf0eee6)));
           c.assign(mix(color(0x4a3418), ray, step(0.35, r)));
+        }).ElseIf(sp2.lessThan(2.5), () => {
+          // sweet clover: the card is a patch of its crown, 4 x 3 cells (6 x 9 cm) with a slender raceme in most,
+          // tilted and of its own length, thinning toward the patch's rim (one spike per card read as a bare stick
+          // with a few yellow dashes; a plant carries dozens of racemes and its top half reads as a yellow haze)
+          const g2 = vec2(uv.x.add(1).mul(2), uv.y.add(1).mul(1.5));
+          const id = floor(g2), fc = fract(g2);
+          const hh = (k) => fract(sin(id.x.mul(12.9898).add(id.y.mul(78.233)).add(vSeed.mul(437.1)).add(k)).mul(43758.5453));
+          // a raceme in about half the cells, a sprig of leaflets in a quarter (the crown's green), fewer at the rim
+          const pick = hh(1).add(length(uv).mul(0.35));
+          If(pick.greaterThan(0.95), () => { Discard(); });
+          const isLf = pick.greaterThan(0.6);
+          const y0 = hh(6).mul(0.25), bx = hh(2).mul(0.4).add(0.3), tilt = hh(3).sub(0.5).mul(0.9), len = mix(0.5, 0.75, hh(4));
+          const along = fc.y.sub(y0).div(len);
+          If(along.greaterThan(1), () => { Discard(); });
+          const across = fc.x.sub(bx.add(tilt.mul(fc.y.sub(y0)))).mul(0.67); // in units of the cell's height
+          // below the raceme, its peduncle: a green thread down to the cell's foot (the crown's columns chain into branches)
+          If(along.lessThan(0), () => {
+            If(abs(across).greaterThan(float(0.006).add(fwidth(across).mul(0.6))), () => { Discard(); });
+          });
+          const fwc = fwidth(across).add(fwidth(along).mul(len)).max(1e-3);
+          const halfW = mix(float(0.045), float(0.02), along);
+          const n = along.mul(9).add(hh(5).mul(3));
+          const fl = length(vec2(across.sub(select(fract(floor(n).mul(0.5)).lessThan(0.25), float(-0.6), float(0.6)).mul(halfW)).div(halfW.mul(0.7)), fract(n).sub(0.5).mul(1.4)));
+          const solid = smoothstep(0.02, 0.05, fwc); // florets under ~2 px: one soft taper
+          // a sprig: three leaflets up its stem (narrow ovals off alternate sides)
+          const ln = along.mul(3), lc = fract(ln).sub(0.5), ls = select(fract(floor(ln).mul(0.5)).lessThan(0.25), float(-1), float(1));
+          const leafD = length(vec2(across.sub(ls.mul(0.07)).div(0.06), lc.div(0.4)));
+          const mLf = select(fwc.greaterThan(0.08), step(abs(across), float(0.05)), step(leafD, 1).max(step(abs(across), float(0.008).add(fwc))));
+          const m = select(isLf, mLf, mix(step(fl, 0.95), step(abs(across), halfW.add(fwc.mul(0.5))), solid));
+          If(m.lessThan(0.5).and(along.greaterThanEqual(0)), () => { Discard(); });
+          const fcol = select(sp2.lessThan(1.5), color(0xe8d44d), color(0xf2f0e2));
+          If(along.lessThan(0), () => { c.assign(leaf.mul(0.85)); }).Else(() => {
+          c.assign(select(isLf, leaf.mul(mix(0.8, 1.1, hh(7))), mix(leaf.mul(0.9), fcol.mul(mix(1.0, 0.78, fl.min(1).mul(float(1).sub(solid)))), step(0.08, along))));
+          });
         }).Else(() => {
           // a spike of florets: beads along a slender raceme, tapering to the tip, gaps between them
           // tiny round florets set alternately left and right of the axis, smaller toward the tip; once they are
