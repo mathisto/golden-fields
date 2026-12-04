@@ -176,7 +176,11 @@ export function createFarTrees(u) {
       const tw = tierN.add(sin(cx.mul(4.7).add(sd.mul(31))).mul(0.35)).add(sin(cx.mul(11.3).add(sd.mul(7))).mul(0.2)).add(abs(cx).mul(0.5));
       const tf = fract(tw), ti = floor(tw);
       const br = sin(cx.mul(9.3).add(ti.mul(2.71)).add(sd.mul(40))).mul(0.5).add(sin(cx.mul(17.1).sub(ti.mul(1.37)).add(sd.mul(23))).mul(0.5));
-      const whorl = mix(float(1), mix(float(1.06), float(0.68), smoothstep(0.1, 0.9, tf.add(br.mul(0.25)))).mul(mix(0.8, 1.08, br.mul(0.5).add(0.5))), tierD);
+      // near (a tier tens of px tall): the fronds, drooping sprays ~1/30 of the crown across with dark gaps
+      const fr = sin(cx.mul(37).add(ti.mul(5.3)).add(sd.mul(11)).add(tf.mul(3))).mul(sin(tf.mul(10.5).add(cx.mul(13)).add(ti.mul(1.9))));
+      const frD = float(1).sub(smoothstep(0.03, 0.06, fw));
+      const whorl = mix(float(1), mix(float(1.06), float(0.68), smoothstep(0.1, 0.9, tf.add(br.mul(0.25)))).mul(mix(0.8, 1.08, br.mul(0.5).add(0.5)))
+        .mul(float(1).add(fr.mul(0.3).mul(frD))), tierD);
       const base = mix(leaf.mul(vari).mul(ao).mul(1.2).mul(clump).mul(whorl), bark, isTrunk);
       // coverage goes to alpha to coverage (MSAA): soft, stable edges without TAA
       return vec4(shade(u, base, N, positionWorld, { translucent: float(0.35).mul(float(1).sub(isTrunk)), transmit: u.leafGlow.mul(0.6).mul(float(1).sub(isTrunk)), hemi: 0.7 }), alpha);
