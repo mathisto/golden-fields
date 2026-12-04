@@ -971,8 +971,8 @@ export function createClouds(u) {
   // clipped to the rectangle its sun map covers, and STORM_RAY_STEPS jittered samples there each take the aerial
   // table's increment times the share of sun the storm takes away (one map tap) times the slab's sun (the two layers'
   // transmittances multiply, so the loss adds to shaftLoss without counting twice). Air behind the storm's drawn
-  // surface counts only through its transmittance stA. To 39 km, the aerial table's reach.
-  const STORM_RAY_STEPS = 16;
+  // surface counts only through its transmittance stA. Past the table's 39 km, FAR_STEPS more samples share out the air beyond it.
+  const STORM_RAY_STEPS = 16, FAR_STEPS = 16;
   function stormRayLoss(dir, cam, stA) {
     const loss = vec3(0).toVar();
     // the true sun direction decides, so from just below the horizon (the tops still lit) to 30 deg
@@ -984,17 +984,19 @@ export function createClouds(u) {
         If(e3.y.greaterThan(0.5), () => {
           const ctr = u.storm.element(k * 4).xy;
           const Pc = vec3(cam.x.sub(ctr.x), cam.y, cam.z.sub(ctr.y));
-          // the (flat) view ray in the map's plane, clipped to its rectangle and to the table's 39 km
-          const t0 = float(0).toVar(), t1 = float(39000).toVar();
+          // the (flat) view ray in the map's plane, clipped to its rectangle (and to 150 km)
+          const t0 = float(0).toVar(), t1 = float(150000).toVar();
           for (const [o, d, lo, hi] of [[dot(Pc, e0.xyz), dot(dir, e0.xyz), e0.w, e1.w], [dot(Pc, e1.xyz), dot(dir, e1.xyz), e2.w, e3.x]]) {
             const dd = select(abs(d).lessThan(1e-6), float(1e-6), d);
             const ta = lo.sub(o).div(dd), tb = hi.sub(o).div(dd);
             t0.assign(max(t0, min(ta, tb))); t1.assign(min(t1, max(ta, tb)));
           }
-          If(t1.greaterThan(t0), () => {
-            // the storm's drawn surface: its impostor plane (as stormMarch places it)
-            const toS = normalize(ctr.sub(cam.xz)), dn = dot(dir.xz, toS);
-            const tPl = select(dn.greaterThan(0.05), dot(ctr.sub(cam.xz), toS).div(max(dn, 0.05)), float(1e9));
+          // the storm's drawn surface: its impostor plane (as stormMarch places it)
+          const toS = normalize(ctr.sub(cam.xz)), dn = dot(dir.xz, toS);
+          const tPl = select(dn.greaterThan(0.05), dot(ctr.sub(cam.xz), toS).div(max(dn, 0.05)), float(1e9));
+          const n0 = t0, n1 = min(t1, 39000); // within the aerial table
+          If(n1.greaterThan(n0), () => {
+            const t0 = n0, t1 = n1;
             const ds = t1.sub(t0).div(STORM_RAY_STEPS);
             const lk = vec3(0).toVar();
             Loop(STORM_RAY_STEPS, ({ i }) => {
@@ -1012,6 +1014,26 @@ export function createClouds(u) {
               });
             });
             loss.addAssign(lk);
+          });
+          // beyond the table: the air there holds the sky's radiance less the table's in-scatter to 39 km; each stretch
+          // gets the share of it that its extinction takes out of the transmittance from 39 km (one gray extinction from
+          // the ray's own heights, so the loss keeps that light's hue), times the share of sun the storm takes away
+          const f0 = max(t0, 39000), f1 = t1;
+          If(f1.greaterThan(f0), () => {
+            const sky = u.atmo.skyRadiance(normalize(vec3(dir.x, max(dir.y, 0.003), dir.z)));
+            const beyond = sky.sub(u.atmo.aerial(cam.add(dir.mul(39000)), cam).L).max(0);
+            const ext = (h) => exp(max(h, 0).div(-8000)).mul(17.5e-6).add(exp(max(h, 0).div(-1500)).mul(2.5e-5));
+            const Tto = (t) => exp(ext(heightAt(cam.y, dir.y, t.add(39000).mul(0.5))).mul(t.sub(39000)).negate());
+            const ds = f1.sub(f0).div(FAR_STEPS), lf = float(0).toVar();
+            Loop(FAR_STEPS, ({ i }) => {
+              const t = f0.add(float(i).add(jit).mul(ds));
+              const Pw = cam.add(dir.mul(t));
+              const P = vec3(Pw.x.sub(ctr.x), heightAt(cam.y, dir.y, t), Pw.z.sub(ctr.y));
+              const lost = float(1).sub(exp(stormSunTau(k, P).negate())).mul(0.95);
+              const w = Tto(max(t.sub(ds.mul(0.5)), 39000)).sub(Tto(t.add(ds.mul(0.5)))).max(0);
+              lf.addAssign(w.mul(lost).mul(select(t.greaterThan(tPl), stA, float(1))));
+            });
+            loss.addAssign(beyond.mul(lf));
           });
         });
       }
