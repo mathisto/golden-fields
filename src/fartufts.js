@@ -25,6 +25,7 @@ const VPT = 15; // five triangles
 export function createFarTufts(u, groundH) {
   u.farTufts ??= uniform(1);
   u.tuftFwd ??= uniform(new THREE.Vector2());
+  u.tuftZoom ??= uniform(1); // tan(15 deg) / tan(fov / 2)
   u.forage ??= uniform(1);
   const M = N * N * RINGS.length;
   // per tuft, once a frame (compute): rec0 root (x, the shell's height, z) and height over it (0: no tuft), rec1 color,
@@ -60,7 +61,10 @@ export function createFarTufts(u, groundH) {
         const isHay = native.not().and(hay.greaterThan(0.5));
         const g = groundH(xz);
         const over = select(isHay, mix(0.1, 0.3, hk(8)), select(native, mix(0.15, 0.4, hk(8)), mix(0.1, 0.32, hk(8))))
-          .mul(float(1).sub(smoothstep(240, 300, dist)));
+          .mul(float(1).sub(smoothstep(240, 300, dist)))
+          // ponytail: cells are sized for the 30 deg lens; through a long lens a tuft is 4x the pixels and reads as a comb,
+          // so the tier fades out past 1.6x zoom. Rings by effective distance (d / zoom) with grids centered ahead if needed
+          .mul(float(1).sub(smoothstep(1.6, 2.5, u.tuftZoom)));
         // the shell's color here: the field's kind and tint, and its dead-leaf share (footprint from the distance)
         const kindC = select(native, cNative, select(isHay, cHay, cPasture));
         const knoll = g.sub(groundH(xz.add(vec2(70, 0))).add(groundH(xz.sub(vec2(70, 0)))).add(groundH(xz.add(vec2(0, 70)))).add(groundH(xz.sub(vec2(0, 70)))).mul(0.25));
@@ -120,6 +124,7 @@ export function createFarTufts(u, groundH) {
   const dir = new THREE.Vector3();
   function follow(camera, p, renderer) {
     camera.getWorldDirection(dir);
+    u.tuftZoom.value = Math.tan(Math.PI / 12) / Math.tan((camera.fov * Math.PI) / 360);
     const l = Math.hypot(dir.x, dir.z);
     u.tuftFwd.value.set(l > 0.3 ? dir.x / l : 0, l > 0.3 ? dir.z / l : 0);
     if (p) {
