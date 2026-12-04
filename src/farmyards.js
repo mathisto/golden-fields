@@ -140,7 +140,9 @@ export function createFarmyards(u, groundH) {
     const NAME_ARR = array(NAME_GLYPHS.map((g) => int(g)));
     const yaw = r0.w, c = cos(yaw), s = sin(yaw);
     const rot = (v) => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
-    let lp = positionGeometry.mul(r1.xyz);
+    // a thin box (a leg, post, tie or axle) never under ~0.5 px across, as the tubes: thinner, it broke into dots
+    const legMin = name === 'leg' ? length(r0.xyz.sub(cameraPosition)).mul(1.8e-4) : float(0);
+    let lp = positionGeometry.mul(name === 'leg' ? max(r1.xyz, legMin) : r1.xyz);
     // a bin's roof cone rises with its radius (a fixed pitch), not its wall height (tall bins wore 44 deg roofs)
     const isBin = name === 'bin'; // (the fragment declares its own name further down: test this out here)
     const binRoof = isBin ? positionGeometry.y.sub(1).max(0) : float(0);
