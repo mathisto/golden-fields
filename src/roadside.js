@@ -64,6 +64,7 @@ export function createRoadside(u) {
   const pa = [0, 1].map(() => attributeArray(MAXP, 'vec4'));
   const [p0, p1] = pa.map((a) => storage(a.value, 'vec4', MAXP).toReadOnly().element(instanceIndex));
   const postMat = new THREE.MeshBasicNodeMaterial();
+  postMat.alphaToCoverage = true; // (with no alpha test the MSAA samples take the coverage share, as the cattle's)
   {
     const k = p0.w;
     const brace = step(0.5, k).mul(step(k, 1.5)), elec = step(1.5, k);
@@ -74,6 +75,9 @@ export function createRoadside(u) {
     const yy = q.y.mul(hgt);
     postMat.positionNode = p0.xyz.add(vec3(q.x.mul(r).add(p1.x.mul(yy)), yy, q.z.mul(r).add(p1.y.mul(yy))));
     const vT = varying(p1.z), vE = varying(elec), vQ = varying(q);
+    // widened past its width, a post keeps its real share of the pixel (as the wires do): at full strength a 9 cm post
+    // 400 m off drew 3.6 times its width, a row of white pickets along the far fence
+    postMat.opacityNode = varying(rad.div(r)).mul(1.3).min(1);
     postMat.colorNode = Fn(() => {
       const N = normalize(vec3(vQ.x, 0.15, vQ.z));
       // weathered gray wood; electric posts a darker fiberglass/steel gray; a darker band where it meets the ground
