@@ -79,7 +79,7 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 |---|---|---|---|---|---|---|
 | Canola | `plant/canola.js`, `plant/canopy.js` | `canola-pixels/`, `grass-wind/` | ok (G1, G4) | ok | ok (G2, sheen) | - |
 | Cereal | `cereal.js`, `plant/canopy.js` | `landcover/` | ok | ok | ok (in motion 2026-12-04) | - |
-| Lentils, peas | `legumes.js` | `legumes/` | - | ok (TG1) | ok | - |
+| Lentils, peas | `legumes.js` | `legumes/` | ok (2026-12-04, `jl-down-e`, `jp-eye-b`) | ok (TG1) | ok | lentil quads are clusters of ~6 cm leaves (they were 0.25-0.4 m fronds), the shell under the tufts is the shaded interior (lentils: a leaflet pattern); pea flowers 2.5 cm. Pea and lentil colors still UNVERIFIED (no photo) |
 | Hay, windrows, bales | `hay.js` | `machinery/` | ok (M3) | ok (M4) | ok | windrow feet frayed at two scales, clumps and stalks (`wr-tele-b` -> `c`, 2026-12-04) |
 | Pasture, forage | `forage.js`, `landcover.js` | `landcover/`, `roadside/`, `grass-far/01` | ok (K1, F3) | ok (2026-12-04, `gf-past-e`) | ok (`gf-air-e`) | the dead-leaf share in 1.6-85 m octaves, footprint-faded (lateral CV 4-6% flat -> 4% at 20 m rising to 10% at 150-300 m); near blades take the same share. Far tufts 20-300 m (`fartufts.js`, C2): fine contrast 0.2-1% -> 4-4.6% from 35 m to the horizon (`gf-past-k`, `gf-K1-k`, `gf-F3-k`); the 20-35 m hand-off from the blades is the thinnest band. Not done: shrub lumps (C4), motion check of ring pops; no pasture photo to set contrast against |
 | Ditch grass | `ditchgrass.js`, `roadside.js` | `roadside/` | ok (W1, T1) | ok | ok | - |
@@ -93,11 +93,11 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 | Elevators, towns | `farmyards.js` | `buildings/` | ok (`el-c`) | ok (R3) | ok | - |
 | Wind turbines | `turbines.js` | `turbines/01-look.md` | ok (tb2-hub) | ok (tb2-600) | ok | #11 |
 | Power lines | `powerlines.js` | `powerlines/01-look.md` | ok (2026-12-04) | ok (T1, N1) | ok | grid-road single-phase lines, transformers, guys, H-frame transmission |
-| Rail, trestle, trains | `rail.js`, `trains.js` | `rail/` | - | ok (R1, R2) | ok | - |
-| Cars, semis | `cars.js`, `cars/` | `cars/` | - | ok (T1) | ok | night trailer roof judged right (`nt-e`, 2026-12-04): at -12 deg it has only skylight while the road beside it takes the truck's own headlight spill; at -4 deg roof 46 > road 39; amber side markers show from above |
-| Machinery | `machinery.js` | `machinery/` | - | ok (M1-M4) | ok | sprayer cab glass all round with corner posts (`mc-M1-b`, 2026-12-04) |
+| Rail, trestle, trains | `rail.js`, `trains.js` | `rail/` | ok (2026-12-04, `jr-near-b`, `jr-front`, `jr-hop-b`) | ok (R1, R2) | ok | locomotive: frame, walkways, ~2 m hood, cab, low nose, handrails; hoppers: the cylindrical government car with four pockets. Potash trains share the cylinder (real potash cars are shorter, angular 3-bay); no roof hatches, ladders or end platforms |
+| Cars, semis | `cars.js`, `cars/` | `cars/` | ok (garage `jg-pickup34`, `jg-semi34`, 2026-12-04) | ok (T1) | ok | night trailer roof judged right (`nt-e`, 2026-12-04): at -12 deg it has only skylight while the road beside it takes the truck's own headlight spill; at -4 deg roof 46 > road 39; amber side markers show from above |
+| Machinery | `machinery.js` | `machinery/` | ok (2026-12-04: `jm-bal-b`, `jm-wr-b`, `jm-M2b`) | ok (M1-M4) | ok | glass cabs on the sprayer, tractor and windrower; the spray plane's tail boom tapers; standing hay's cut edge is straight (shell ramp by `cutHayDist`); thin parts keep their pixel share far off; M4 re-aimed at the windrower |
 | Dust | `dust.js` | `dust/` | - | ok (D1, 2026-12-04) | ok | no photo for height and length |
-| Cattle | `cattle.js` | `cattle/` | ok (K1, `ct-K1-e`) | - | - | udder, sheath |
+| Cattle | `cattle.js` | `cattle/` | ok (K1, `ct-K1-e`) | ok (`jk-150`) | ok (`jk-400b`: dark specks behind the fence) | udder, sheath; fence posts far now keep their pixel share (they were white pickets at 400 m) |
 | Waterfowl | `waterfowl.js` | `wetlands/01` | - | ok (W1) | - | - |
 | Birds, boids | `birds.js`, `boids.js` | `birds/`, `boids/` | ok (follow) | ok (B1) | ok | voice offset (sound paused) |
 | Insects | `insects.js` | `insects/` | - | - | - | not judged |
