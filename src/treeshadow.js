@@ -74,7 +74,7 @@ export function createTreeShadow(u, groundH) {
       const bluff = smoothstep(0, 3, t1.sub(t0)).mul(step(0, disc2)).mul(0.9);
       // sky occlusion (G; prior-art 01 U3): a crown as the sphere of its volume, iq's closed form for a sphere over an
       // upward normal (cos to its center times (r / distance)^2). The map keeps the max, so a belt row gets one crown's
-      // worth: x1.6 stands in for the neighbours (ponytail: a second, additive pass if rows read too light). Under a
+      // worth: x1.6 stands in for the neighbors (ponytail: a second, additive pass if rows read too light). Under a
       // bluff's canopy the sky is mostly gone: 0.6, eased out across its outline
       const dc = vec3(0, Hh.mul(cb).add(ry), 0).sub(P), L = length(dc).max(0.5);
       const rS = R.mul(R).mul(ry).pow(1 / 3);
