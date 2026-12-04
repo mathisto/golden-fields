@@ -52,7 +52,7 @@ export const GOLDEN = {
   W4: { label: 'W4 a cropped-through wet low from the air: late, thin, greener canola in the yellow (wet-lows)', cam: { x: 200, z: -2144, h: 45, yaw: 0, pitch: -28 }, t: 2429, set: { plantLayout: 3, road: 1, sunElevation: 30 } },
   W3: { label: 'W3 a wet-meadow slough: a green sedge island in the canola, no water in July (wet-lows)', cam: { x: 1184, z: -101, h: 8, yaw: 0, pitch: -6 }, t: 2429, set: { plantLayout: 3, road: 1, sunElevation: 30 } },
   F4: { label: 'F4 from the driving lane: a sweet-clover band in the median past the mown strip', cam: { x: 18, z: -40, h: 1.6, yaw: 0, pitch: -3 }, t: 30, set: { plantLayout: 3, road: 1, sunElevation: 22, roadFlowers: 1 } }, // (the flowers are off by default since 2026-12-02)
-  S2: { label: 'S2 storms (off by default): a cumulonimbus 60 km south, anvil streaming downwind, flanking turrets', cam: { x: 22, z: 0, h: 1.6, yaw: 180, pitch: 10 }, t: 600, set: { plantLayout: 3, road: 1, storms: 1, sunElevation: 20, sunAzimuth: 250, cloudCover: 0.2 } },
+  S2: { label: 'S2 storms (off by default): a mature cumulonimbus 36 km north-northwest, anvil streaming east-northeast, flanking line upwind, a second storm 97 km behind it', cam: { x: 22, z: 0, h: 1.6, yaw: 167, pitch: 10 }, t: 13200, set: { plantLayout: 3, road: 1, storms: 1, sunElevation: 20, sunAzimuth: 250, cloudCover: 0.2 } },
   S1: { label: 'S1 a poplar shelterbelt across the canola: real trees near, the wall beyond', cam: { x: 1540, z: 250, h: 1.7, yaw: -155, pitch: 3 }, t: 30, set: { plantLayout: 3, road: 1 } },
   F2: { label: 'F2 patch at a grazing angle, car window', cam: { x: 0, z: 14, h: 1.35, yaw: 0, pitch: -2 }, t: 0, set: { plantLayout: 2, road: 0 } },
 };

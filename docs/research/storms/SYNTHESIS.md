@@ -22,6 +22,24 @@ lifted by the twilight adaptation), so at -2 deg the thunderhead glows orange ov
 silhouette among the stars; in-cloud lightning lights the body from inside, ~5 km wide, through the billows (the
 first version was a white disc that read as the moon). Next: mammatus under the anvil, an overshooting dome.
 
+**Fourth pass (2026-12-04, polish ledger "Storms"): shape and air.** The side view was a flat-bottomed box, a plank
+anvil the tower poked through and three identical turrets floating on flat bottoms. Now: the main updraft is 8
+bubbles narrow at the base and swelling upward (leaning downwind), only the lowest a column on the base, crowned at
+the tropopause; the anvil is a fan in plan (0.9 R at the tower, opening downwind) projected exactly at any azimuth, a
+wedge in thickness (Th at the tower, a sheet beyond a third) and a lens across the wind, with a flat top, the
+overshooting dome over the updraft, an undulating underside and fibrous see-through tip, smooth-unioned with the tower
+so it flares into it. The anvil's depth shows: each point scales by t / (t + depth), so a receding anvil narrows and
+sinks toward the horizon and an approaching one spreads overhead; its underside faces down, lit by the ground and the
+horizon only. The flanking line is 4 towers of hashed size and spacing stepping down upwind, each a column plus an
+offset crown on the shared base. Rain: soft streaked shafts under the downwind base, virga edges. Light: the sun at
+2.5 km relative to 9 km reddens and dims the base at sunset; the base and lower tower are dark; creases darken the
+billows (noise gradients as normals shaded leopard spots). Air: beyond the 39 km table, Rayleigh (8 km) and haze
+(1.5 km) along the ray's own heights fade the base into the horizon while the tops stay crisp, toward the sky behind;
+the air in the storm's shadow loses its in-scatter (a small effect in clean air). Cost +1-3 ms at 5120x1440 on the
+M1 Max with two storms in view (the ROADMAP's 0.065 ms and the ledger's 95 ms were both misreadings; the old billboard
+measured below noise). View S2 moved to t 13200, yaw 167: a mature storm 36 km off with a second 97 km behind it (at
+t 600 its storm was a young tower).
+
 1. **What**: one or two cumulonimbus 30-190 km off: a broad tower to 11-13 km, a flanking line of smaller towers
    upwind, a thin flat anvil streaming downwind, an overshooting dome, a rain curtain under the downwind side
    (lane 1). Storm cells live ~90 min (supercells 2-4 h), drift toward the east-northeast (lane 1, UNVERIFIED).
@@ -34,7 +52,9 @@ first version was a white disc that read as the moon). Next: mammatus under the 
    gentle fade beyond (lane 2).
 4. **Lightning** (lane 3): a hashed flash schedule per storm (0.2 s bins), 3-4 return strokes ~50-90 ms apart with
    fast decay, glowing inside the cloud at a hashed point (in-cloud flashes dominate at 50 N).
-5. **Status: EXPERIMENTAL, off by default** (`storms` 0). By day from the side it reads as a storm; from downwind
+5. **Status: EXPERIMENTAL, off by default** (`storms` 0). 2026-12-04: shape variety, flanking bases, sunset light
+   and cost are done (fourth pass above; ledger verdict weak, was bad); still open: crisp turrets, mammatus, the
+   end-on upwind anvil, faint rain at 36 km, lightning not re-checked. Earlier notes: By day from the side it reads as a storm; from downwind
    it reads as a mushroom, and at sunset as a flat salmon panel with hard edges. Needed before it is on by default:
    real shape variety (several turrets, not one cylinder), a much finer march near the skin (or an impostor rendered
    once and reused, since a storm barely changes in seconds), proper sunset lighting of the anvil vs a dark base,
