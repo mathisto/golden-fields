@@ -10,7 +10,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec3, sin, cos, normalize, normalLocal, instanceIndex, varying, attributeArray, storage,
   Fn, positionWorld, cameraPosition, dot, max, pow, reflect, mix, smoothstep, select, int, vec2, positionGeometry, step,
-  abs, floor, hash, uint, dFdx, dFdy, clamp, min, sign, array, faceDirection, length, If, vertexIndex, asin, atan,
+  abs, floor, hash, uint, dFdx, dFdy, clamp, min, sign, array, faceDirection, length, If, vertexIndex, asin, atan, acos, cross,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { poolUniforms, poolLight, headLight, addLamps } from './nightpool.js';
@@ -652,9 +652,9 @@ export function createFarmyards(u, groundH) {
     const top = c1.y.add(c2.x), dy = max(dL0.y, 0.12);
     const S = vec2(dL0.x, dL0.z).negate().div(dy).mul(top);
     const ex = c1.x.add(c2.z), ez = select(c1.w.lessThan(0.5), c1.z.add(c2.z), select(c1.w.lessThan(1.5), c1.x, c1.z));
-    const q = positionGeometry;
-    const lx = mix(min(ex.negate(), S.x.sub(ex)).sub(1.5), max(ex, S.x.add(ex)).add(1.5), q.x.add(0.5));
-    const lz = mix(min(ez.negate(), S.y.sub(ez)).sub(1.5), max(ez, S.y.add(ez)).add(1.5), q.z.add(0.5));
+    const q = positionGeometry, M = top.mul(0.7).clamp(1.5, 12); // the margin: the soft edge, then the occlusion's reach
+    const lx = mix(min(ex.negate(), S.x.sub(ex)).sub(M), max(ex, S.x.add(ex)).add(M), q.x.add(0.5));
+    const lz = mix(min(ez.negate(), S.y.sub(ez)).sub(M), max(ez, S.y.add(ez)).add(M), q.z.add(0.5));
     const wxz = c0.xz.add(toW(vec2(lx, lz)));
     sMat.positionNode = vec3(wxz.x, groundH(wxz).add(0.08), wxz.y);
     const vC0 = varying(c0), vC1 = varying(c1), vC2 = varying(c2);
@@ -703,12 +703,44 @@ export function createFarmyards(u, groundH) {
         });
       });
       const cov = smoothstep(0, 0.5, chord);
+      // ambient occlusion (prior-art 01 U3): the share of the sky the caster hides from this ground point, the exact
+      // form factor of each face it shows the point (a polygon's: over its edges, the angle each subtends times the
+      // vertical of their plane's normal, over 2 pi). A gable counts as its walls raised by half the rise, a quonset as
+      // a box of its section's area, a bin as the rectangle through its axis facing the point (and its floor, seen from
+      // under a hopper). Reaches ~0.7 of the caster's height, faded out at the quad's edge
+      const ff = (a, b, c, e) => {
+        const A = normalize(a), B = normalize(b), C = normalize(c), E = normalize(e);
+        const edge = (v, w) => { const x = cross(v, w); return acos(dot(v, w).clamp(-1, 1)).mul(x.y.div(length(x).max(1e-6))); };
+        return abs(edge(A, B).add(edge(B, C)).add(edge(C, E)).add(edge(E, A))).div(2 * Math.PI);
+      };
+      const ao = float(0).toVar(), lo = max(yb, P.y.add(0.01));
+      const quad = (x0, z0, x1, z1, hi) => ff(vec3(x0, lo, z0).sub(P), vec3(x1, lo, z1).sub(P), vec3(x1, hi, z1).sub(P), vec3(x0, hi, z0).sub(P));
+      If(shape.lessThan(0.5).or(shape.greaterThan(1.5)), () => {
+        const hi = select(shape.lessThan(0.5), h.add(rise.mul(0.5)), hz.mul(0.785)).max(lo);
+        const sx = select(P.x.greaterThan(0), hx, hx.negate()), sz = select(P.z.greaterThan(0), hz, hz.negate());
+        If(abs(P.x).greaterThan(hx), () => { ao.addAssign(quad(sx, hz.negate(), sx, hz, hi)); });
+        If(abs(P.z).greaterThan(hz), () => { ao.addAssign(quad(hx.negate(), sz, hx, sz, hi)); });
+      }).Else(() => {
+        const D = length(P.xz);
+        If(D.greaterThan(hx), () => {
+          const pr = vec2(P.z, P.x.negate()).div(D).mul(hx);
+          ao.assign(quad(pr.x, pr.y, pr.x.negate(), pr.y.negate(), h.add(rise.mul(0.4)).max(lo)));
+        }).ElseIf(P.y.lessThan(yb), () => {
+          const b = hx.mul(0.886);
+          ao.assign(ff(vec3(b.negate(), yb, b.negate()).sub(P), vec3(b, yb, b.negate()).sub(P), vec3(b, yb, b).sub(P), vec3(b.negate(), yb, b).sub(P)));
+        });
+      });
+      const fx = select(shape.lessThan(1.5).and(shape.greaterThan(0.5)), hx, hz);
+      const od = length(max(abs(P.xz).sub(vec2(hx, fx)), 0)), Mf = h.add(rise).mul(0.7).clamp(1.5, 12);
+      const occ = ao.mul(0.7).mul(smoothstep(Mf, Mf.mul(0.5), od)).min(0.6);
       const lum = vec3(0.2126, 0.7152, 0.0722);
       const sunL = max(u.sunDir.y, 0).mul(u.sunGain).mul(u.clouds.shadow(positionWorld)).mul(u.sunTint);
       const amb = u.skyTint.mul(u.ambientGain), nf = vec3(u.nightFade);
       const ratio = dot(mix(nf, amb, u.lighting), lum).div(dot(mix(nf, sunL.add(amb), u.lighting), lum).max(1e-4));
       const T = dot(u.atmo.aerial(positionWorld, cameraPosition).T, lum);
-      return float(1).sub(ratio).clamp(0, 1).mul(cov).mul(T);
+      // the ground keeps its ambient where the sun is blocked, less what the caster hides of the sky
+      const r = ratio.clamp(0, 1);
+      return float(1).sub(r).mul(cov).add(r.mul(occ)).mul(T);
     })();
     const plane = new THREE.PlaneGeometry(1, 1, 6, 6); plane.rotateX(-Math.PI / 2);
     const mesh = new THREE.Mesh(plane, sMat);
