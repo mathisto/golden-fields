@@ -142,10 +142,10 @@ export function createWaterfowl(u) {
     const A0 = arrs[0].value.array, A1 = arrs[1].value.array;
     let n = 0, broods = 0, occ = 0, nd = Infinity;
     stats.near = null;
-    const put = (x, z, scale, heading, tip, kind, turn, yW) => {
+    const put = (x, z, scale, heading, tip, kind, turn) => {
       if (n >= MAXW) return;
       const i = n * 4;
-      A0[i] = x; A0[i + 1] = yW; A0[i + 2] = z; A0[i + 3] = scale;
+      A0[i] = x; A0[i + 1] = groundYcpu(p, x, z) + 0.15; A0[i + 2] = z; A0[i + 3] = scale; // on the water under it (it follows the ground: the slough center's height sank them on a slope)
       A1[i] = heading; A1[i + 1] = tip; A1[i + 2] = kind; A1[i + 3] = turn;
       const d = Math.hypot(x - cx, z - cz);
       if (d < nd) { nd = d; stats.near = [Math.round(x), Math.round(z), kind]; }
@@ -156,7 +156,6 @@ export function createWaterfowl(u) {
       if (!fo) continue;
       const r = fo.r;
       occ++;
-      const yW = groundYcpu(p, b.cx, b.cz) + 0.15;
       const circ = TAU * b.R * Math.sqrt((1 + b.aspect * b.aspect) / 2); // the rim's length, about
       // dabbling ducks near the rim: each circulates (0.05-0.25 m/s), drifting in and out a few meters
       const nDucks = fo.ducks;
@@ -170,7 +169,7 @@ export function createWaterfowl(u) {
         const heading = Math.atan2(x2 - x, z2 - z) + 0.4 * Math.sin(t * 0.05 + a(7) * TAU);
         // tipping up: a few seconds in every half minute or so
         const cyc = (t / (20 + 30 * a(8)) + a(9)) % 1, tip = cyc > 0.86 ? Math.sin(((cyc - 0.86) / 0.14) * Math.PI) : 0;
-        put(x, z, 0.95 + 0.15 * a(10), heading, Math.min(1, tip * 1.4), 0, 0.5 * Math.sin(t * 0.7 + a(11) * TAU), yW);
+        put(x, z, 0.95 + 0.15 * a(10), heading, Math.min(1, tip * 1.4), 0, 0.5 * Math.sin(t * 0.7 + a(11) * TAU));
       }
       // coots out on the open water, diving now and then (gone 10-30 s)
       const nCoots = fo.coots;
@@ -181,7 +180,7 @@ export function createWaterfowl(u) {
         const th = a(4) * TAU + 0.003 * Math.sin(t * 0.02 + a(5) * TAU) * 40;
         const inset = 8 + (b.R - 14) * 0.5 * a(6);
         const [x, z] = onWater(b, p, th, Math.max(8, inset));
-        put(x, z, 0.75, a(7) * TAU + 0.6 * Math.sin(t * 0.04 + a(8) * TAU), 0, 1, 0.4 * Math.sin(t * 0.9 + a(9) * TAU), yW);
+        put(x, z, 0.75, a(7) * TAU + 0.6 * Math.sin(t * 0.04 + a(8) * TAU), 0, 1, 0.4 * Math.sin(t * 0.9 + a(9) * TAU));
       }
       // a brood: the hen along the rim, the ducklings on her path a few seconds behind, one after another
       if (fo.kids) {
@@ -190,13 +189,13 @@ export function createWaterfowl(u) {
         const inset = 4 + 2 * Math.sin(t * 0.013 + r(7) * TAU);
         const at = (tt) => onWater(b, p, th0 + w * tt, inset);
         const [hx, hz] = at(t), [hx2, hz2] = at(t + 1);
-        put(hx, hz, 1, Math.atan2(hx2 - hx, hz2 - hz), 0, 0, 0.4 * Math.sin(t * 0.8), yW);
+        put(hx, hz, 1, Math.atan2(hx2 - hx, hz2 - hz), 0, 0, 0.4 * Math.sin(t * 0.8));
         const nKids = fo.kids;
         for (let k = 0; k < nKids; k++) {
           const lag = (1.0 + 0.9 * k) / v; // ~1 m apart in a line
           const [dx, dz] = at(t - lag), [dx2, dz2] = at(t - lag + 1);
           const j = h01(b.id + k, 9, 11) - 0.5;
-          put(dx + j * 0.5, dz - j * 0.5, 0.42, Math.atan2(dx2 - dx, dz2 - dz), 0, 2, 0.6 * Math.sin(t * 1.3 + k), yW);
+          put(dx + j * 0.5, dz - j * 0.5, 0.42, Math.atan2(dx2 - dx, dz2 - dz), 0, 2, 0.6 * Math.sin(t * 1.3 + k));
         }
       }
     }
