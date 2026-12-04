@@ -10,7 +10,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec3, sin, cos, normalize, normalLocal, instanceIndex, varying, attributeArray, storage,
   Fn, positionWorld, cameraPosition, dot, max, pow, reflect, mix, smoothstep, select, int, vec2, positionGeometry, step,
-  abs, floor, hash, uint, dFdx, dFdy, clamp, min, sign, array, faceDirection, length, If, vertexIndex, asin,
+  abs, floor, hash, uint, dFdx, dFdy, clamp, min, sign, array, faceDirection, length, If, vertexIndex, asin, atan,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { poolUniforms, poolLight, headLight, addLamps } from './nightpool.js';
@@ -134,8 +134,9 @@ export function createFarmyards(u, groundH) {
     const rot = (v) => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
     let lp = positionGeometry.mul(r1.xyz);
     // a bin's roof cone rises with its radius (a fixed pitch), not its wall height (tall bins wore 44 deg roofs)
-    const binRoof = name === 'bin' ? positionGeometry.y.sub(1).max(0) : float(0);
-    if (name === 'bin') lp = vec3(lp.x, positionGeometry.y.min(1).mul(r1.y).add(binRoof.mul(r1.x)), lp.z);
+    const isBin = name === 'bin'; // (the fragment declares its own name further down: test this out here)
+    const binRoof = isBin ? positionGeometry.y.sub(1).max(0) : float(0);
+    if (isBin) lp = vec3(lp.x, positionGeometry.y.min(1).mul(r1.y).add(binRoof.mul(r1.x)), lp.z);
     // roof: rec2.w is the overhang; the soffit spans the walls' length only, so the gable ends show no shelf at the eave
     // height (it stuck out under the rake as a gray band across every gable end)
     if (roof) lp = select(vertexIndex.greaterThanEqual(name === 'gambrel' ? 24 : 8), vec3(positionGeometry.x.mul(r1.x.sub(r2.w.mul(2))), lp.y, lp.z), lp);
@@ -152,7 +153,7 @@ export function createFarmyards(u, groundH) {
     lp = vec3(lp.x, lp.y.mul(taper), lp.z.mul(mix(float(1), taper, lumpsW)));
     const wp = r0.xyz.add(rot(lp));
     mat.positionNode = wp;
-    const vN = varying(normalize(rot(normalLocal.div(name === 'bin' ? select(binRoof.greaterThan(0), vec3(r1.x, r1.x, r1.z), r1.xyz) : r1.xyz))));
+    const vN = varying(normalize(rot(normalLocal.div(isBin ? select(binRoof.greaterThan(0), vec3(r1.x, r1.x, r1.z), r1.xyz) : r1.xyz))));
     const vNL = varying(normalLocal); // the box's own axes: walls are found and measured in these (a yawed shed swapped them)
     const vCol = varying(r2.xyz), vMetal = varying(r1.w), vHedge = varying(lumpsW), vEave = varying(eaveH);
     // dwellings (metal < 0): windows on the walls, dark glass by day, lamplight at dusk (u.lightsOn)
@@ -187,12 +188,32 @@ export function createFarmyards(u, groundH) {
       const rib = sin(ribPh.mul(6.2832)).mul(0.45).mul(float(1).sub(smoothstep(0.25, 0.5, fwR))).mul(wall);
       const Nm = normalize(N0.add(arch ? vAx.mul(rib) : mix(vec3(0, 1, 0), normalize(vec3(N0.z.negate(), 0, N0.x).add(vec3(1e-4, 0, 0))), shedM).mul(rib)));
       const wallV = arch ? float(0) : wall.mul(float(1).sub(shedM)); // the vertical sun streak is for ringed walls (bins)
+      // a bin's roof: ~1 m steel panels lapped on raised radial ribs (a lit and a shaded face each, down the cone),
+      // a dark line under the lip where it overhangs the wall, and the fill cap's collar at the peak. The cone was one
+      // plain gray from the road
+      let NmB = Nm, binDark = float(0);
+      if (isBin) {
+        const roofF = step(1.002, vG.y);
+        const nP = floor(vS.x.mul(6.2832).div(0.95));
+        const ph = atan(vG.z, vG.x).div(6.2832).mul(nP);
+        const fwP = abs(dFdx(ph)).add(abs(dFdy(ph))).min(1); // (atan's wrap: a one-pixel jump, clamped)
+        const dx = ph.add(0.5).fract().sub(0.5);
+        const ribR = float(1).sub(smoothstep(0.02, 0.07, abs(dx))).mul(sign(dx)).mul(float(1).sub(smoothstep(0.06, 0.18, fwP))).mul(roofF);
+        NmB = normalize(Nm.add(normalize(vec3(N0.z.negate(), 0, N0.x).add(vec3(1e-4, 0, 0))).mul(ribR.mul(0.6))));
+        const hM = vG.y.min(1).mul(vS.y); // meters up the wall
+        const fwH = abs(dFdx(hM)).add(abs(dFdy(hM))).max(1e-3);
+        const lip = clamp(vS.y.sub(hM).sub(0.07).div(fwH).negate().add(0.5), 0, 1).mul(float(1).sub(roofF));
+        const cap = step(0.9, vG.y.sub(1).div(0.62)).mul(roofF);
+        binDark = max(lip.mul(0.45), cap.mul(0.3));
+        // (the ribs' faces take the sun too, not only the sky: diffuse is shaded with the smooth normal above)
+        binDark = binDark.sub(max(dot(NmB, u.sunDir), 0).sub(max(dot(N0, u.sunDir), 0)).mul(0.8).mul(roofF));
+      }
       const seamPh = arch ? vG.x.mul(vS.x).div(0.81) : mix(p.y.div(0.81), alongW.div(0.914), shedM);
       const fwS2 = abs(dFdx(seamPh)).add(abs(dFdy(seamPh)));
       const sd = min(seamPh.fract(), float(1).sub(seamPh.fract())); // phase distance to the nearest seam
       const seam = clamp(float(0.02).sub(sd).div(fwS2.max(1e-4)).add(0.5), 0, 1).mul(float(1).sub(smoothstep(0.05, 0.2, fwS2))).mul(wall);
-      col = col.mul(float(1).sub(seam.mul(0.25)));
-      const R = reflect(V.negate(), Nm);
+      col = col.mul(float(1).sub(seam.mul(0.25)).mul(float(1).sub(binDark)));
+      const R = reflect(V.negate(), NmB);
       // what the steel mirrors: the sky, and below the horizon the lit prairie (a wall seen from the road mirrors the
       // horizon, half of it ground; it mirrored sky at ~20 deg everywhere and every far bin was one pale flat tone)
       const groundR = vec3(0.2, 0.22, 0.12).mul(u.sunGain.mul(u.sunTint).mul(max(u.sunDir.y, 0)).add(u.skyTint.mul(u.ambientGain))).mul(u.exposure);
