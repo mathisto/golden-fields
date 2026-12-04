@@ -52,7 +52,8 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
     outline (long branches out, gaps in), the leader a thin spire. Still one flat dark tone per tree. Was: identical smooth cones, all one height and outline, edges
     clean as cut paper; real white spruce rows are ragged, uneven in height, with a drooping, irregular leader. Through a
     30 deg lens they are a few pixels and read fine.
-13. **Grain hopper cars mid (fy-se300, 12 deg lens at ~300 m)**: the trucks are black boxes with wheels painted on, with
+13. ~~**Grain hopper cars mid**~~ fixed 2026-12-04 (`fy-se300` -> `tr-se300c`): a truck is its parts only (0.46 m
+    wheels, the side frame, the bolster and its post up to the floor, which it now meets); the rest is air. Was: the trucks are black boxes with wheels painted on, with
     a visible gap between them and the body; the body's ribs read well.
 14. **Far grass shrub lumps (grass-far/01 C4)**: not built. Research says shrubs are the far cue that lasts longest
     (snowberry, wolf willow, 1-2.5 m lumps on ~1% of pasture). It is a new instanced system, so it waits for Matt's

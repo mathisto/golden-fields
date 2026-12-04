@@ -8,7 +8,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, sin, cos, max, min, abs, mix, clamp, smoothstep, select, step, normalize, cross, dot,
   dFdx, dFdy, Fn, varying, color, attributeArray, storage, instanceIndex, positionGeometry, positionWorld,
-  cameraPosition, exp, uv, length,
+  cameraPosition, exp, uv, length, If, Discard,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { railDeckCpu, TRACK_SEP } from './rail.js';
@@ -140,11 +140,11 @@ export function createTrains(u) {
     const isTank = k.equal(uint(2));
     const off = select(k.equal(uint(0)), tl.mul(0.36), select(k.equal(uint(1)), tl.mul(-0.36), float(0)));
     const q = positionGeometry;
-    // a truck: 2.6 m wide, 1.05 m tall, 4.2 m (three axles) or 2.6 m long; the tank: 2.7 m wide, 9 m long, from
+    // a truck: 2.6 m wide, 1.15 m tall (up to the body's floor), 4.2 m (three axles) or 2.6 m long; the tank: 2.7 m wide, 9 m long, from
     // 0.35 m up to the frame
     const sz = select(isTank, float(9), select(loco, float(4.2), float(2.6)));
     const local = select(isTank, vec3(q.x.mul(2.7), q.y.add(0.5).mul(0.8).add(0.35), q.z.mul(sz)),
-      vec3(q.x.mul(2.6), q.y.add(0.5).mul(1.05), q.z.mul(sz).add(off)));
+      vec3(q.x.mul(2.6), q.y.add(0.5).mul(1.15), q.z.mul(sz).add(off)));
     const yaw = select(t0.w.greaterThan(0), float(0), float(Math.PI));
     const c = cos(yaw), s = sin(yaw);
     const hide = t1.y.lessThan(-0.5).or(isTank.and(loco.not()));
@@ -155,12 +155,20 @@ export function createTrains(u) {
     truckMat.colorNode = Fn(() => {
       // wheels on the truck's sides: one dark disc per axle with a lighter rim and hub, the side frame over them
       const za = vQ.z.add(0.5).mul(vAx); // 0..axles along the truck
-      const wz = za.fract().sub(0.5), wy = vQ.y.add(0.5).sub(0.42);
-      const r = length(vec2(wz.mul(1.4), wy.mul(1.6)));
+      const wz = za.fract().sub(0.5), wy = vQ.y.add(0.5).sub(0.4);
+      const r = length(vec2(wz.mul(1.19), wy.mul(1.05))); // 0.46 m wheels (33 in)
       const side = step(0.45, abs(vQ.x));
       const wheel = step(r, 0.42).mul(side);
       const rim = step(0.34, r).mul(wheel), hub = step(r, 0.1).mul(wheel);
-      const frameBar = step(0.55, vQ.y.add(0.5)).mul(step(vQ.y.add(0.5), 0.8)).mul(side);
+      const bar = step(0.4, vQ.y.add(0.5)).mul(step(vQ.y.add(0.5), 0.72));
+      const frameBar = bar.mul(side);
+      // only the parts are solid: wheels, the side frame, the bolster and springs at the middle, the top under the
+      // body; the rest is air (a solid box read as a black block with wheels painted on, the ballast hidden behind it)
+      const bolster = step(abs(vQ.z), select(vAx.greaterThan(2.5), float(0.06), float(0.1))).mul(step(0.3, vQ.y.add(0.5)));
+      const endF = step(0.45, abs(vQ.z)).mul(float(1).sub(side));
+      const topF = step(0.45, vQ.y).mul(float(1).sub(side)).mul(float(1).sub(endF)).mul(step(abs(vQ.z), 0.12)); // the bolster across
+      const solid = max(max(wheel, frameBar), max(bolster.mul(side), max(endF.mul(bar), topF)));
+      If(solid.add(vTank).lessThan(0.5), () => { Discard(); });
       let col = vec3(0.05, 0.045, 0.04);
       col = mix(col, vec3(0.13, 0.1, 0.08), wheel); // rusty steel
       col = mix(col, vec3(0.2, 0.17, 0.14), rim.add(hub).min(1));
