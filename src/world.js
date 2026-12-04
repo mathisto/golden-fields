@@ -235,11 +235,11 @@ export function createWorld(params, renderer) {
       dry.assign(smoothstep(0.05, 0.55, gnoiseNode(int(u.seed).add(745), xz.div(16)).add(fl.mul(0.15))).mul(0.5));
       // gravel: loose stones (pale and dark pebbles a few centimeters across, faded by the footprint), the lane's two
       // wheel ruts packed darker with a grass strip between them, and weeds where nothing drives (the yard was flat
-      // beige paint, jq-a0). The lane is landcover yardSurface's box at (120, 90), +-50 along a, +-3.5 across
+      // beige paint, jq-a0). The lane is landcover's LANE: from a = -21 to 100 at b = 93, +-3.5 across
       const pb = gnoiseNode(int(u.seed).add(761), xz.div(0.011)), pb2 = gnoiseNode(int(u.seed).add(767), xz.div(0.03));
       const peb = (n, a) => smoothstep(0.25, 0.55, n).mul(a).sub(smoothstep(-0.3, -0.6, n).mul(a));
       grav.assign(vec3(float(1).add(peb(pb, 0.28).mul(smoothstep(0.011, 0.003, fp))).add(peb(pb2, 0.12).mul(smoothstep(0.03, 0.008, fp)))));
-      const db = abs(yardAB.y.sub(90)), lane = step(abs(yardAB.x.sub(120)), 50).mul(step(db, 3.5));
+      const db = abs(yardAB.y.sub(93)), lane = step(abs(yardAB.x.sub(39.5)), 60.5).mul(step(db, 3.5));
       const rut = smoothstep(0.42, 0.18, abs(db.sub(0.95))).mul(lane);
       grav.assign(grav.mul(mix(float(1), float(0.78), rut)).mul(mix(float(1), float(1).add(pb.mul(0.1)), rut)));
       const wn = gnoiseNode(int(u.seed).add(763), xz.div(2.2)).mul(0.65).add(gnoiseNode(int(u.seed).add(765), xz.div(0.6)).mul(0.35));

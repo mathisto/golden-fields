@@ -686,7 +686,7 @@ export function createFarmyards(u, groundH) {
       if (rnd(30) < 0.45) {
         const bw = 10 + 2 * rnd(31), bl = 18 + 8 * rnd(32), over = 0.35;
         const bc = rnd(33) < 0.7 ? [0.43, 0.14, 0.1] : rnd(34) < 0.4 ? [0.8, 0.79, 0.75] : [0.42, 0.4, 0.36];
-        [x, z] = W(27, 88);
+        [x, z] = W(27, 70); // (south of the lane at b = 93)
         nearest(5, x, z);
         // (the end walls fill the roof's whole profile: past the side walls they hide between the soffit and the roof)
         put('box', x, z, 0, bw, 4.8, bl, bc, -2, 2, 0, p);

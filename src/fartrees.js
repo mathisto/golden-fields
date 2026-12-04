@@ -341,6 +341,7 @@ export function createFarTrees(u) {
             // the even, identical cones read as a picket fence from the road
             const end = Math.min(a, YARD - a) / 12;
             if (r2 < 0.08 || r2 < 0.3 * (1 - end)) continue;
+            if (side && Math.abs(a - 93) < 7) continue; // the lane's gap (landcover LANE)
             const la = a + (r - 0.5) * 2.6;
             const x = side ? y.ox + y.sx * d : y.ox + y.sx * la, z = side ? y.oz + y.sz * la : y.oz + y.sz * d;
             const H = h * (0.7 + 0.45 * r) * (0.75 + 0.25 * Math.min(end, 1));

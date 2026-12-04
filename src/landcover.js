@@ -116,12 +116,18 @@ export function fieldsOfQuarterMemo(p, qi, qj) {
 // Farmyards (landcover research lane 2: ~13 farm operations per township in SK, so ~1 quarter in 10 holds a yard):
 // a square lot of YARD m in one corner of the quarter, inset by the road allowance; the golden quarters stay open.
 export const YARD = 170, INSET = 25;
+// the lane: from the grid road's gravel (its centerline 25 m out from the lot's outer corner) in along a at b = 93 to
+// the working yard (a, b: meters in from the corner; [start a, b, half width])
+export const LANE = [-21, 93, 3.5];
 export function yardOfCpu(p, qi, qj) {
   const seed = p.seed + SALT + 101;
   const h = hash2(seed, qi, qj) / U32;
   const hero = qi >= 0 && qi <= 4 && qj >= -3 && qj <= 2;
   if (hero || h >= p.farmDensity) return null;
-  const c = hash2(seed + 3, qi, qj) % 4; // corner: bit 0 east, bit 1 north
+  // corner: bit 0 east, bit 1 north. The outer corner faces the grid roads (a farmstead sits on its road, the lane out to
+  // it): a north-south road runs on one x edge of every quarter (east when qi is even), an east-west one on a z edge of
+  // half of them (north when qj is 1 mod 4, south when 2); the other half pick their z side by hash
+  const c = ((qi & 1) === 0 ? 1 : 0) | ((qj & 3) === 1 ? 2 : (qj & 3) === 2 ? 0 : (hash2(seed + 3, qi, qj) % 4) & 2);
   const sx = c & 1 ? -1 : 1, sz = c & 2 ? -1 : 1; // inward directions
   const ox = qi * Q + (c & 1 ? Q - INSET : INSET), oz = qj * Q + (c & 2 ? Q - INSET : INSET);
   const lcx = ox + (sx * YARD) / 2, lcz = oz + (sz * YARD) / 2;
@@ -133,7 +139,10 @@ export function yardOfCpu(p, qi, qj) {
 // is (x, z) on a farmyard's or a rail town's lot (yardFn's CPU twin, without its margin)
 export function yardAtCpu(p, x, z) {
   const y = yardOfCpu(p, Math.floor(x / Q), Math.floor(z / Q));
-  if (y && (x - y.ox) * y.sx > -8 && (x - y.ox) * y.sx < YARD && (z - y.oz) * y.sz > -8 && (z - y.oz) * y.sz < YARD) return true;
+  if (y) {
+    const a = (x - y.ox) * y.sx, b = (z - y.oz) * y.sz;
+    if ((a > -8 && a < YARD && b > -8 && b < YARD) || (a > LANE[0] && a < 0 && Math.abs(b - LANE[1]) < LANE[2])) return true;
+  }
   if (p.rail < 0.5 || x < p.railX + TOWN_X0 || x > p.railX + TOWN_X1) return false;
   const t = townCpu(p, Math.floor((z - TOWN_Z0) / TOWN_SPACING + 0.5));
   return Math.abs(z - t.zc) < TOWN_HALF;
@@ -192,12 +201,13 @@ const yardFn = Fn(({ xz, seed, dens, vz, vw, von, vd, vf, rx, ron, rp, mg }) => 
   const s = seed.add(SALT + 101);
   const h = float(hash2Node(s, qi, qj)).div(U32);
   const hero = qi.greaterThanEqual(0).and(qi.lessThanEqual(4)).and(qj.greaterThanEqual(-3)).and(qj.lessThanEqual(2));
-  const c = hash2Node(s.add(3), qi, qj).mod(uint(4));
-  const east = c.bitAnd(uint(1)).equal(uint(1)), north = c.bitAnd(uint(2)).equal(uint(2));
+  const c = hash2Node(s.add(3), qi, qj).mod(uint(4)), qm = qj.bitAnd(int(3)); // (as yardOfCpu: the corner faces the roads)
+  const east = qi.bitAnd(int(1)).equal(int(0)), north = qm.equal(int(1)).or(qm.notEqual(int(2)).and(c.bitAnd(uint(2)).equal(uint(2))));
   const lx = xz.x.sub(float(qi).mul(Q)), lz = xz.y.sub(float(qj).mul(Q));
   const ix = select(east, float(Q - INSET).sub(lx), lx.sub(INSET)); // meters into the lot from its outer corner
   const iz = select(north, float(Q - INSET).sub(lz), lz.sub(INSET));
-  const inside = ix.greaterThan(mg.negate().sub(8)).and(ix.lessThan(mg.add(YARD))).and(iz.greaterThan(mg.negate().sub(8))).and(iz.lessThan(mg.add(YARD)));
+  const inside = ix.greaterThan(mg.negate().sub(8)).and(ix.lessThan(mg.add(YARD))).and(iz.greaterThan(mg.negate().sub(8))).and(iz.lessThan(mg.add(YARD)))
+    .or(ix.greaterThan(mg.negate().add(LANE[0])).and(ix.lessThan(0)).and(abs(iz.sub(LANE[1])).lessThan(mg.add(LANE[2])))); // the lane out
   const lotC = vec2(select(east, float(Q - INSET - YARD / 2), float(INSET + YARD / 2)).add(float(qi).mul(Q)),
     select(north, float(Q - INSET - YARD / 2), float(INSET + YARD / 2)).add(float(qj).mul(Q)));
   const vu = { valleyZ: vz, valleyWidth: vw, valley: von, valleyDepth: vd, valleyFloor: vf, roadX: rx, road: ron };
@@ -219,14 +229,14 @@ export function yardLocal(u, xz, mg = 0) { return yardFn({ xz: vec2(xz), seed: i
 export function yardAt(u, xz, mg = 0) { return yardLocal(u, xz, mg).x; }
 // What covers a farm lot where nothing is built, from its coordinates (yardLocal .yz; the layout is farmyards.js):
 // vec2(gravel, mown lawn), each 0..1 with ragged edges; the rest is rank, unmown grass. Gravel is the working yard
-// in front of the machine shed, the bins and the quonset, with the lane in from the lot's open side; the lawn is
+// in front of the machine shed, the bins and the quonset, with the lane in from the grid road; the lawn is
 // round the house. From above the lot was one mown green plane with a crisp rim (a game board).
 export const yardSurface = Fn(([ab]) => {
   const box = (c, h, r) => { const d = abs(ab.sub(vec2(c[0], c[1]))).sub(vec2(h[0], h[1])); return length(max(d, 0)).add(min(max(d.x, d.y), 0)).sub(r); };
   // (a 0.5 m octave and a narrow ramp: the gravel's edge is ragged and crisp, grass tufts biting into it; a 1.6 m ramp
   // over 6 m noise was a smear meters wide at eye height, jq-a0)
   const n = gnoiseNode(int(7301), ab.div(6)).mul(2.5).add(gnoiseNode(int(7303), ab.div(1.8)).mul(0.8)).add(gnoiseNode(int(7305), ab.div(0.5)).mul(0.45));
-  const g = min(min(box([102, 128], [54, 26], 8), box([110, 80], [26, 14], 6)), box([120, 90], [50, 3.5], 1)).add(n);
+  const g = min(min(box([102, 128], [54, 26], 8), box([110, 80], [26, 14], 6)), box([39.5, LANE[1]], [60.5, LANE[2]], 1)).add(n);
   const l = box([62, 62], [22, 22], 10).add(n.mul(1.5));
   return vec2(smoothstep(0.3, -0.3, g), smoothstep(1.5, -1.5, l).mul(smoothstep(-0.3, 0.3, g)));
 });
