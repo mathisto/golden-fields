@@ -48,8 +48,31 @@ and 0.7 km grids weighted to the silhouette, each sphere at its own hashed depth
 with sphere normals, a crease darkening and one extra lookup toward the sun for cast shadows in the gaps; the free
 specks are gone. After sunset the Earth's shadow line climbs the towers, so the low flanking line goes dark at -2 deg
 while the anvil rim and upper tower stay orange. A young storm (stage < 0.5) keeps round heads with no anvil. Cost at
-5120x1440 on the M1 Max, S2 with three storms in view, 40-frame medians: off 46.3 / 46.3 / 43.7 ms, on 50.1 / 49.7 /
+5120x1440 on the M1 Max, S2 with both storms in view, 40-frame medians: off 46.3 / 46.3 / 43.7 ms, on 50.1 / 49.7 /
 49.8 ms, so +3.4 to +6.1 ms (about +4; up from +1-3 before this pass).
+
+**Sixth pass (2026-12-04): the anvil's form, one mass, cost.** The fifth pass's anvil read as a translucent gray box:
+a flat slab, a vertical cut over the tower, a hatched see-through underside. Now the anvil is a slab with rounded
+ends (corner radius half its thickness), and over the updraft it grows out of the tower's top: the tower's domes
+continue into its upwind end, so that end is a billowing mass under the overshooting dome. It is opaque except a
+soft fade in fibers stretched along the wind at the far tip. The line between its lit face and its underside is soft
+km-scale lumps; the underside is ground-lit and graded, darkest under the thick shelf by the tower and lighter where
+the sheet thins, and the air under it loses its in-scatter over a longer stretch (the near rim's distance plus 15 km).
+The circular step in the underside was the 39 km switch between the aerial table and the formula beyond it, which
+did not agree; the shaded stretch is now the table's part plus the part beyond. Seen along the wind (|cph| > 0.6-0.85)
+height picks the downwind distance, and there the fan's sides bow out and its far end rounds off, so from upwind it is
+a rounded fan, not a trapezoid. Domes: a soft maximum (log-sum-exp) of caps whose shape blends from a smooth bump
+(no rim, so overlapping caps draw no circles) inside the towers to a sphere at the silhouette, the sunlit flank and
+the anvil's root, with the crease softness k from a third of the cell to 3%; the tower reads as one billowing mass
+inside with hard turrets at its edges. The 5 km noise's gradient as a normal (2.5x) made the leopard dapples; it is
+0.5x now. Cost: the tower test was |uu| < 5.5 R, wider than the whole frame at 36 km, so every sky pixel below the
+cut ran the bubbles and shading; storms.js now passes the towers' reach across (the lobes' furthest edge plus 2.5 km),
+the expensive part runs only near the anvil's slab or the towers, the domes look up 2x2 cells (radii up to 0.65 cell,
+exact), and the second storm's copy of the shader (two inlined bodies cost 2 ms more than one, though the far storm
+is small on screen) became a loop over both storms with their uniforms in two arrays. At 5120x1440 on the M1 Max, S2,
+12 alternating off/on pairs of 60-frame medians: off 47.0 ms, on 49.1 ms, median difference +2.1 ms (was about +3.5
+measured the same way). The storms-off baseline is bimodal (44 or 47 ms) run to run, so single pairs read +0.3 to
++5.3.
 
 1. **What**: one or two cumulonimbus 30-190 km off: a broad tower to 11-13 km, a flanking line of smaller towers
    upwind, a thin flat anvil streaming downwind, an overshooting dome, a rain curtain under the downwind side
@@ -64,9 +87,10 @@ while the anvil rim and upper tower stay orange. A young storm (stage < 0.5) kee
 4. **Lightning** (lane 3): a hashed flash schedule per storm (0.2 s bins), 3-4 return strokes ~50-90 ms apart with
    fast decay, glowing inside the cloud at a hashed point (in-cloud flashes dominate at 50 N).
 5. **Status: EXPERIMENTAL, off by default** (`storms` 0). 2026-12-04: shape variety, flanking bases, sunset light
-   and cost are done (fourth and fifth passes above; ledger verdict weak, was bad); still open: the anvil underside is a
-   uniform gray slab with a hashed, see-through far edge; the end-on upwind anvil is a geometric trapezoid; the tower
-   interior is still soft; faint rain at 36 km; no mammatus; lightning not re-checked; the cost grew to about +4 ms. Earlier notes: By day from the side it reads as a storm; from downwind
+   and cost are done (fourth to sixth passes above; ledger verdict weak, was bad); still open: the underside is smooth (no
+   mammatus or scud); domes stack as bubbles glued to a smooth body on the flanking towers; a few small dome islands
+   float above the flanking line; from downwind the overhead tip is see-through; faint rain at 36 km; lightning not
+   re-checked; cost about +2.1 ms at 5120x1440 (a cached impostor is the next step if the 5070 Ti needs less). Earlier notes: By day from the side it reads as a storm; from downwind
    it reads as a mushroom, and at sunset as a flat salmon panel with hard edges. Needed before it is on by default:
    real shape variety (several turrets, not one cylinder), a much finer march near the skin (or an impostor rendered
    once and reused, since a storm barely changes in seconds), proper sunset lighting of the anvil vs a dark base,
