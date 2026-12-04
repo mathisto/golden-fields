@@ -5,7 +5,7 @@
 // Every helper here is a real WGSL function (Fn with a layout), emitted once per shader and called. Plain JS
 // helpers get pasted inline at every call site by TSL, which made the terrain vertex shader alone 219 KB of WGSL
 // and hot reloads that touch lighting take ~3 s to compile (2026-12-02).
-import { Fn, uint, int, float, floor, cos, sin, vec2 } from 'three/tsl';
+import { Fn, uint, int, float, floor, cos, sin, vec2, vec3, length, If } from 'three/tsl';
 
 const TAU = Math.PI * 2;
 
@@ -69,4 +69,23 @@ export function hash2Node(seed, ix, iz) {
 }
 export function gnoiseNode(seed, p) {
   return gnoise({ seed: int(seed), p: vec2(p) });
+}
+
+// cellular (Worley) noise: vec3(F2 - F1, the nearest cell's hash in [0, 1), F1). F2 - F1 is ~0 on the borders between
+// cells, so a threshold on it draws a crack network with T-junctions (mud polygons); points jittered within
+// 0.1-0.9 of their cell keep the polygons from slivering
+const worley = Fn(({ seed, p }) => {
+  const i = floor(p), f = p.sub(i);
+  const ix = int(i.x), iz = int(i.y);
+  const d1 = float(8).toVar(), d2 = float(8).toVar(), id = float(0).toVar();
+  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+    const ha = float(hash2({ seed, ix: ix.add(dx), iz: iz.add(dz) })).mul(1 / 4294967296);
+    const hb = float(hash2({ seed: seed.add(1), ix: ix.add(dx), iz: iz.add(dz) })).mul(1 / 4294967296);
+    const d = length(vec2(float(dx).add(ha.mul(0.8)).add(0.1), float(dz).add(hb.mul(0.8)).add(0.1)).sub(f));
+    If(d.lessThan(d1), () => { d2.assign(d1); d1.assign(d); id.assign(ha); }).ElseIf(d.lessThan(d2), () => { d2.assign(d); });
+  }
+  return vec3(d2.sub(d1), id, d1);
+}, { seed: 'int', p: 'vec2', return: 'vec3' });
+export function worleyNode(seed, p) {
+  return worley({ seed: int(seed), p: vec2(p) });
 }

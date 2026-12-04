@@ -16,7 +16,11 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
    Still: the water's edge is one clean line, and past 65 m the belt is a smooth bank.
 3. **Broken cumulus at a low sun (C1)**: a flat gray felt sheet with bright streaks; no depth, no darker bases, no
    gaps sized like real cumulus. Research `sky-clouds/`, `rays/`.
-4. **Dry slough (W2)**: "cracked mud" reads from 6 m as a soft tan-green smear; no cracks, no crust.
+4. ~~**Dry slough (W2)**~~ fixed 2026-12-04 (`dry1` -> `dry1h`, `dry2b`, `dry-top4`): the dry basin's zones never drew (its
+   varyings read positionLocal after positionNode replaced it, so the whole basin was mud with a square-grid crack
+   pattern); now a foxtail ring, pale mud drying toward it, a damp center, weeds creeping in; Worley mud polygons with
+   a second generation and curled rims; no terrain holes (floor 15 cm up), no dark outline (ring starts at shell
+   height). W2 golden re-aimed at the dry basin (-872, 1328): it had drifted onto open pasture.
 5. **Dust plumes (D1, W3)**: a long translucent curtain with vertical streaks and a flat top, reaching the frame edge.
    Research `dust/`.
 6. ~~**Houses**~~ partly fixed 2026-12-04 (`hq0`-`hq4`, `ht3-y90`): five types by era (bungalow, 1.5-storey with a

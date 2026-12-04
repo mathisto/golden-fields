@@ -8,12 +8,12 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, Loop, float, int, uint, vec2, vec3, cos, sin, atan, min, max, abs, mix, pow, select, floor, sqrt, smoothstep, clamp,
-  dot, normalize, reflect, positionLocal, positionWorld, instanceIndex, cameraPosition, varying, color, attributeArray,
+  dot, normalize, reflect, positionGeometry, positionWorld, instanceIndex, cameraPosition, varying, color, attributeArray,
   storage, length, cross, dFdx, dFdy, hash, fwidth, fract, step, vec4, If, Break, Discard, viewportSharedTexture,
   cameraProjectionMatrix, cameraViewMatrix, uniform,
 } from 'three/tsl';
 import { hash2, gnoise } from './noise.js';
-import { hash2Node, gnoiseNode } from './noise-gpu.js';
+import { hash2Node, gnoiseNode, worleyNode } from './noise-gpu.js';
 import { roadClearCpu, roadD } from './road.js';
 import { valleyClearCpu, valleyClear } from './valley.js';
 import { shade } from './light.js';
@@ -183,7 +183,9 @@ export function createSloughs(u, groundH) {
     const mat = new THREE.MeshBasicNodeMaterial();
     const a0 = R0.element(instanceIndex), a1 = R1.element(instanceIndex);
     const center = a0.xy, R = a0.z, id = a0.w, aspect = a1.x, rot = a1.y;
-    const f = positionLocal.x, th = positionLocal.z.mul(Math.PI * 2);
+    // (the geometry's own attribute: positionLocal in a varying is evaluated after positionNode replaces it, so every
+    // varying built on f read the world position: vFrac and vDin saturated, the foxtail ring painted as mud)
+    const f = positionGeometry.x, th = positionGeometry.z.mul(Math.PI * 2);
     const edge = float(1).add(gnoiseNode(int(id).add(SALT), vec2(cos(th).mul(1.6).add(id.mul(0.31)), sin(th).mul(1.6))).mul(0.18));
     const lx = cos(th).mul(edge).mul(f).mul(R.mul(aspect)), lz = sin(th).mul(edge).mul(f).mul(R);
     const c = cos(rot), s = sin(rot);
@@ -202,7 +204,11 @@ export function createSloughs(u, groundH) {
     // (~0.4 m) on its outer 35%, cracked mud at ground level inside
     const frac = float(1).sub(f); // 0 at the outer edge, 1 at the center
     const meadowY = mix(reedTop.mul(0.35), float(0.25), smoothstep(u.sloughReed.mul(0.6), u.sloughReed, din));
-    const dryY = smoothstep(0, 1.5, din).mul(0.4).mul(float(1).sub(smoothstep(0.3, 0.38, frac))).add(0.03);
+    // (the mud stands 15 cm up away from the rim, as the water does: the terrain mesh's flat cells ride above the true
+    // ground in a basin's hollow and covered a 3 cm floor in patches)
+    // (the foxtail ring starts at a grazed pasture's shell height, 0.3 m: rising from the ground it left the dark ground
+    // under the shell's edge showing as a black outline round the basin from across it)
+    const dryY = smoothstep(0, 1.5, din).mul(0.1).add(0.3).mul(float(1).sub(smoothstep(0.3, 0.38, frac))).add(mix(0.03, 0.15, smoothstep(0.5, 2.5, din)));
     const g = groundH(xz);
     // the water follows the ground just above it (terrain slopes of 2-4 % across a pond do not read); the reeds rise
     // from the ground to ~1.6 m at the water's edge
@@ -348,18 +354,31 @@ export function createSloughs(u, groundH) {
         .mul(mix(float(1.12), float(0.72), tus));
       const rimC = mix(reed, reedTip, hc.mul(0.4));
       const meadowAll = mix(rimC, meadowC, smoothstep(u.sloughReed.mul(0.5), u.sloughReed, vDin));
-      const cq = p.xz.div(0.6).add(vec2(gnoiseNode(int(1805), p.xz.div(1.3)), gnoiseNode(int(1807), p.xz.div(1.3))).mul(0.5));
-      const cf = abs(fract(cq).sub(0.5));
+      // desiccation cracks: polygons (Worley cell borders, T-junctions) ~0.5 m across with ~3 cm cracks, a younger
+      // generation splitting some of them (~0.2 m, ~1 cm cracks), each plate its own tone, its rim curled up paler;
+      // band-limited to the cracks' area share (a warped square grid read as tiles)
+      const cq = p.xz.div(0.5).add(vec2(gnoiseNode(int(1805), p.xz.div(1.3)), gnoiseNode(int(1807), p.xz.div(1.3))).mul(0.25));
+      const w1 = worleyNode(1821, cq), w2 = worleyNode(1823, cq.mul(2.6));
       const fwc = fwidth(cq.x).add(fwidth(cq.y));
-      const crack = smoothstep(float(0.04).add(fwc), float(0.04), min(cf.x, cf.y)).mul(float(1).sub(clamp(fwc.mul(2), 0, 1)));
+      const line = (d, wd, fw) => mix(smoothstep(wd.add(fw), wd.sub(fw).max(0), d), wd.mul(1.6), clamp(fw.div(wd.mul(2)), 0, 1));
+      const young = step(0.55, float(hash(w1.y.mul(9973))));
+      const crack = max(line(w1.x, float(0.06), fwc), line(w2.x, float(0.05), fwc.mul(2.6)).mul(young).mul(0.7));
+      const curl = smoothstep(0.22, 0.05, w1.x).mul(float(1).sub(clamp(fwc.mul(3), 0, 1)));
+      const plate = w1.y.sub(0.5).mul(0.14).mul(float(1).sub(clamp(fwc, 0, 1)));
       // mud: damp and darker at the center, paler and dry toward the rim, broad mottling, weeds (kochia, foxtail) creeping
       // in from the edge in patches (a flat pale disc read as a concrete pad)
       const big = gnoiseNode(int(1809), p.xz.div(6)).mul(0.6).add(gnoiseNode(int(1811), p.xz.div(2.2)).mul(0.4));
       const mud0 = mix(color(0x6f6656), color(0x9e9480), smoothstep(0.95, 0.45, vFrac)).mul(float(1).add(big.mul(0.16)));
       const weeds = smoothstep(0.1, 0.45, gnoiseNode(int(1813), p.xz.div(3.2)).add(float(1).sub(smoothstep(0.35, 0.75, vFrac)).mul(0.5)).sub(0.3));
-      const mudC = mix(mud0.mul(float(1).sub(crack.mul(0.3))), color(0x5f6b34).mul(float(1).add(mot.mul(0.2))), weeds.mul(0.85));
+      const mudP = mud0.mul(float(1).add(plate).add(curl.mul(0.1))).mul(float(1).sub(crack.mul(0.55)));
+      const mudC = mix(mudP, color(0x5f6b34).mul(float(1).add(mot.mul(0.2))), weeds.mul(0.85));
       const saltBand = vSalt.mul(smoothstep(0.3, 0.36, vFrac)).mul(float(1).sub(smoothstep(0.42, 0.5, vFrac)));
-      const foxC = mix(color(0x9c9150), color(0xc4b77a), hc.mul(0.6)).mul(float(1).add(mot.mul(0.12)));
+      // foxtail barley's silky heads: a pale, faintly pink silver-tan in July (straw olive matched the pasture around it,
+      // so the ring vanished)
+      // (tussocks from smooth noise, faded by the footprint: the per-cell hash painted it as a checker of 33 cm squares)
+      const fq = p.xz.div(0.8), fwF = clamp(fwidth(fq.x).add(fwidth(fq.y)), 0, 1);
+      const foxT = gnoiseNode(int(1817), fq).mul(0.6).add(gnoiseNode(int(1819), fq.mul(2.7)).mul(0.4)).mul(float(1).sub(fwF));
+      const foxC = mix(color(0x87835e), color(0xaaa27f), foxT.mul(0.5).add(0.5)).mul(float(1).add(mot.mul(0.12)));
       const dryC = mix(mix(foxC, mudC, smoothstep(0.33, 0.39, vFrac)), color(0xe8e4d8), saltBand);
       const N0 = normalize(Nr.add(vec3(0, 1.5, 0)));
       const landC = shade(u, select(vState.lessThan(1.5), meadowAll, dryC), N0, p, { translucent: 0.2 });
