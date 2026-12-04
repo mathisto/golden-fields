@@ -104,5 +104,6 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 | Sky, sun, grade | `sky.js`, `atmosphere.js`, `grade.js` | `sky-clouds/`, `grade/` | - | - | ok | - |
 | Clouds | `clouds.js` | `sky-clouds/` | - | - | ok (2026-12-04, `cl-C1-c`, `cl-sky-b`) | #3 rims; shadows from the un-eroded field |
 | Twilight, night, stars | `stars.js`, `nightlights.js`, `nightpool.js` | `twilight/`, `night/`, `nightlight/` | ok (N4) | ok (T1, N5) | ok (N1) | - |
-| Aurora, storms | `aurora.js`, `storms.js` | `storms/` | - | - | - | off by default; not judged |
+| Aurora | `aurora.js` | `aurora/` | n/a | n/a | ok (2026-12-04, N3: `ja-N3` -> `ja-N3h`) | off by default. The lower border rose over 11 km (1.6 deg at 380 km): a soft edge with dark sky under it read as a hill against lit sky; now a 3 km rise with a bright 6 km band at the border, rays above. Open: naked-eye color is graded to a gray teal (photos show saturated green; the eye sees less, UNVERIFIED which to match) |
+| Storms | `storms.js`, `clouds.js` | `storms/` | n/a | n/a | bad (2026-12-04, S2: `js-S2`) | off by default and stays off: from the side a flat-bottomed rectangular tower, a thin plank of an anvil and three identical round turrets evenly spaced; S2 costs ~95 ms GPU here on Metal. What it needs is in storms/SYNTHESIS item 5 (turret bases stacked to the cloud base, shape variety, a cached impostor, sunset lighting, lightning unchecked) |
 | Terrain, ground | `world.js`, `landcover.js` | `landcover/`, `valleys/` | ok | ok | ok | - |

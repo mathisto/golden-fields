@@ -33,7 +33,8 @@ export function auroraSky(u, dir, trans) {
       const nrm = vec2(fp.negate(), 1).normalize();
       const cosA = abs(nrm.x.mul(dir.x).add(nrm.y.mul(dir.z))).div(max(length(vec2(dir.x, dir.z)), 1e-3));
       const slant = min(float(1).div(max(cosA, 0.06)), 12);
-      const green = smoothstep(95, 106, h).mul(exp(h.sub(108).div(-40)));
+      // the lower border is the sheet's sharpest, brightest line (a 2-3 km rise: it was 11 km, 1.6 deg at 380 km, and read as a soft dark mound under the rays)
+      const green = smoothstep(98, 101, h).mul(exp(h.sub(101).div(-32)).add(exp(h.sub(101).div(-6)).mul(2)));
       const red = smoothstep(150, 230, h).mul(exp(h.sub(240).div(-95))).mul(smoothstep(330, 300, h)).mul(0.34);
       // rays: thin vertical streaks drifting along the sheet, stretched in height
       const rn = gnoiseNode(seed.add(k + 29), vec2(x.div(5).add(T.mul(0.015)), h.div(220))).mul(0.5).add(0.5);
