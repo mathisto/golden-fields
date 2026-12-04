@@ -619,6 +619,15 @@ At 1/16 of the pixels the same view is 2.0 ms, so the frame is now mostly pixel 
 world's apply + follow per frame on the CPU, which the GPU timings cannot see (until 2026-12-02 the canola tile picker
 spent ~6 ms of CPU per frame behind a 5 ms GPU frame, holding the live page at 64 fps). Views: G1 1.8 ms, TG1 1.6, S1
 1.9, K1 1.8. `cam` is an object `{x, z, h, yaw, pitch}` or the URL's array `[x, z, h, yaw, pitch]`.
+
+`fields.stormBench(opts)` times the storm impostor (2026-12-04): a whole bake of storm `k` (default 0, median of 3)
+and a whole refresh frame by frame (`p50`, `p90`, `p99`, `max`, `over15`, the 8 `worst` frames split by pass), from
+the compute timestamps of the storm's own passes only (the pool keeps each pass's duration by node id). `order`:
+`sync` (default) renders the view at `size` (default half) and waits for it before each frame, so the GPU stays warm
+and nothing overlaps; `pre` does not wait (the refresh overlaps the render's tail: its numbers swing up to 6x);
+`idle` renders nothing. Set the live view on the storm first (`camera('S2')`): it leaves the refreshed slot shown, and
+the next live frame re-bakes for its own view. `refresh: false` stops after the bake (a whole bake shown), so a shot
+after each compares the two.
 `fields.status().shaderErrors` lists WGSL compile errors once each, with the source line (gpu.js wraps
 `createShaderModule`). If the console fills with "Invalid ComputePipeline ... due to a previous error" after a hot
 reload, reload the page: a broken pipeline from an earlier edit can survive on the persistent device.

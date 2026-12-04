@@ -8,6 +8,40 @@ the rendering lane opened no slide decks.
 
 ## Lead review (the decisions)
 
+**Tenth pass (2026-12-04): a shared extinction volume, the sunset sun checked.** The floor under the refresh's peaks
+was one lit sample: 13 full density evaluations (8 sun taps, 3 occlusion, 2 sky), each a 16-lobe smooth union plus
+noise. Now, as Frostbite does (Hillaire 2016: the medium voxelized once, every light lookup reads the voxels), each bake
+first voxelizes the storm's big-billow density times extinction (the level the far taps used anyway) into a 192 x 128
+x 48 RGBA16F volume over the storm's box, w along the anvil, c across, from the base to the march's ceiling (~450 x 470
+x 300 m at S2, both storms stacked in one 3D texture, 19 MB): one evaluation per voxel, ~0.7 ms, in a frame of its own
+at the start of a refresh. The 5 far sun taps, the 2 sky taps, the rain's 3 taps and the lightning's 12 read it (zero
+outside the box); the 3 near sun taps and the 3 occlusion taps still see every billow. A lit sample is 6 evaluations.
+We stored density, not the transmittance toward the sun, because one cheap volume serves the sun, the sky, the rain and
+the 4 flash points, does not depend on the sun (a sun drift needs no rebuild of its own) and builds in one evaluation
+per voxel; summing the taps per voxel would save 7 texture reads a sample, which cost little. Measured at S2 with
+`fields.stormBench` (compute timestamps around the storm's own passes; the view rendered and finished before each
+frame, so the GPU is warm and nothing overlaps; the old code measured the same way reproduced the ninth pass's numbers):
+a whole bake 84-99 ms (was 169-183), a refresh median 0.23-0.26 ms a frame, p90 0.54-0.64, p99 0.93-1.0, max 1.16-1.24,
+none over 1.5 ms (was 0.43 / 1.20 / 1.75 / 2.32, 27 frames over 1.5), 289-332 ms in all over 1025 frames. Rendering
+the view without waiting for it lets the refresh overlap the render's tail and its timestamps swing to 3-9 ms on any
+code, so that order is no measure. The refreshed impostor equals a whole bake to 3/255 (`st7-S2-refreshed` vs
+`st7-S2-full`). Look (`st7-*-before` vs `st7-*-vol`): the same storm; cast shadows between towers a little softer;
+the fine dotted underside at dusk is gone (it was the far taps point-sampling the sheet's sharp skin; faint broad
+streaks along the underside remain). Steady state unchanged (7 alternating pairs at 5120x1440: median -0.1 ms, noise
+-1.2 to +5.7). Rain: its weight across a shaft was a Gaussian, so from 36 km it read as a blue haze with no edge; it
+is flat with ~1 km edges now and streaked at ~350 m as well as ~1 km (`st7-S2-rain2`), still blue-gray by day, as 36
+km of air in front carries most of its color. Sunset: the GPU transmittance LUT and the CPU twin the storm's sun tint
+comes from agree to 2-4% per channel at 0-3 deg and 0-9 km, and the rendered mammatus carry the sun's hue at 9 km
+((1, .71, .58) against (1, .65, .48) at +3 deg; (1, .53, .28) against (1, .50, .24) at +1). So the pale peach at +3 deg
+is what the sky model says: the light reaching 8-9 km crosses only the thin air above it; it turns orange by +1 deg
+(`st7-S2-el1`), red at 0 (`st7-S2-el0`) and orange-pink at -2 (`st7-S2-dusk`). No change made. Not done: the
+lightning's single color (cloud droplets scatter neutrally, so the color differences in photos come from the channel
+itself and the air, which a flash point does not model), the translucent tip overhead from downwind (the camera there
+sits under the very tip, 25% density and 0.15-0.3 of the anvil's thickness by design; its bright rim is the sheet's
+rounded edge lit from behind with forward scattering, real as a silver lining but too even and crisp). Next: the
+towers' smooth union in the volume too (a second channel: every evaluation would skip the 16-lobe loop, which could
+shorten the refresh's 17 s or raise its budget); measure on the 5070 Ti.
+
 **Ninth pass (2026-12-04): mammatus at a low sun, and a refresh bounded per frame.** At sunset (+3 deg) every pouch
 showed a bright lower cap under a hard horizontal line: a pouch's far sun taps went from its own height and crossed
 the anvil sheet's soft skin at one height, so the light switched on below it. A pouch's far taps now go from 300 m
@@ -169,14 +203,13 @@ measured the same way). The storms-off baseline is bimodal (44 or 47 ms) run to 
    gentle fade beyond (lane 2).
 4. **Lightning** (lane 3): a hashed flash schedule per storm (0.2 s bins), 3-4 return strokes ~50-90 ms apart with
    fast decay, glowing inside the cloud at a hashed point (in-cloud flashes dominate at 50 N).
-5. **Status: EXPERIMENTAL, off by default** (`storms` 0). 2026-12-04, seventh to ninth passes: a baked volume
+5. **Status: EXPERIMENTAL, off by default** (`storms` 0). 2026-12-04, seventh to tenth passes: a baked volume
    impostor (above) with mammatus, a graded underside, lightning lit through the volume, rain and scud as volumes,
-   occluded billows in shadow; steady cost +0.4-0.6 ms at 5120x1440, a whole bake ~140-155 ms per storm on jumps, a
-   refresh resumable per ray on drifts (median 0.47 ms a frame, p99 1.68, max 2.33, over 1024 frames). Still open: at
-   sunset the mammatus are soft round lumps but still bright cream bowls on a dark underside (from the east, with
-   the sun behind the viewer, still bright lower caps), and by day only faint lumps; refresh peaks above 1.5 ms and 17
-   s to finish at 60 fps, one storm at a time; a fine dotted underside at dusk, faint rain at 36 km, a translucent
-   overhead tip from downwind. Not measured on the 5070 Ti. Sixth pass and before (billboard, superseded): Earlier notes: By day from the side it reads as a storm; from downwind
+   occluded billows in shadow, the light taps read from a shared extinction volume; steady cost below noise at
+   5120x1440, a whole bake 84-99 ms per storm on jumps, a refresh resumable per ray on drifts (median 0.23-0.26 ms a
+   frame, p99 0.93-1.0, max 1.16-1.24, over 1025 frames). Still open: by day the mammatus are only faint lumps; the
+   refresh takes 17 s at 60 fps, one storm at a time; rain at 36 km is a blue-gray curtain; a translucent overhead tip
+   with a bright rim from downwind; a flash lights everything one color; faint broad streaks on the underside at dusk. Not measured on the 5070 Ti. Sixth pass and before (billboard, superseded): Earlier notes: By day from the side it reads as a storm; from downwind
    it reads as a mushroom, and at sunset as a flat salmon panel with hard edges. Needed before it is on by default:
    real shape variety (several turrets, not one cylinder), a much finer march near the skin (or an impostor rendered
    once and reused, since a storm barely changes in seconds), proper sunset lighting of the anvil vs a dark base,
