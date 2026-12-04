@@ -10,7 +10,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec3, sin, cos, normalize, positionLocal, normalLocal, instanceIndex, varying, attributeArray, storage,
   Fn, positionWorld, cameraPosition, dot, max, pow, reflect, mix, smoothstep, select, int, vec2, positionGeometry, step,
-  abs, floor, hash, uint, dFdx, dFdy, clamp, min, sign, array, faceDirection,
+  abs, floor, hash, uint, dFdx, dFdy, clamp, min, sign, array, faceDirection, length,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { poolUniforms, poolLight, headLight, addLamps } from './nightpool.js';
@@ -154,6 +154,7 @@ export function createFarmyards(u) {
       const dwelling = step(vMetal, -0.25).mul(step(-1.5, vMetal)).mul(step(abs(N0.y), 0.5));
       const NL = normalize(vNL);
       const along = select(abs(NL.x).greaterThan(abs(NL.z)), vG.z.mul(vS.z), vG.x.mul(vS.x)); // meters along the wall
+      const halfW = select(abs(NL.x).greaterThan(abs(NL.z)), vS.z, vS.x).mul(0.5); // this wall's half length
       const up = vG.y.mul(vS.y).add(vEave); // meters above the wall's foot (a gable starts at its eave)
       const cellW = floor(along.div(3.2));
       // the ground floor's row, and an upper one (3.9-5.1 m) on two-storey walls and up in a steep gable, wherever the
@@ -162,7 +163,7 @@ export function createFarmyards(u) {
       const row2 = step(3.9, up).mul(step(up, 5.1)).mul(step(0.5, topD));
       const rowM = step(1.0, up).mul(step(up, 2.2)).add(row2);
       // whole cells only: a window (and its frame) stays when its cell's center is 1.4 m in from the corner
-      const cellIn = step(abs(cellW.add(0.5).mul(3.2)), max(vS.x, vS.z).mul(0.5).sub(1.4));
+      const cellIn = step(abs(cellW.add(0.5).mul(3.2)), halfW.sub(1.4));
       const inWin = step(abs(along.div(3.2).fract().sub(0.5)), 0.19).mul(rowM).mul(cellIn);
       const lit = step(0.35, hash(uint(int(cellW).add(1000)).add(uint(int(vS.x.mul(13).add(vS.z.mul(7)))))));
       const glass = mix(vec3(0.05, 0.06, 0.07).add(sky.mul(0.08)), vec3(1.0, 0.72, 0.4).mul(1.6), u.lightsOn.mul(lit));
@@ -183,6 +184,10 @@ export function createFarmyards(u) {
       const mull = step(abs(wx), 0.008).add(step(abs(up.sub(1.6)), 0.03)).add(step(abs(up.sub(4.5)), 0.03)).min(1).mul(inWin);
       col = mix(col, vec3(0.85, 0.85, 0.82), mull.mul(dwelling).mul(float(1).sub(door)).mul(float(1).sub(clamp(fwS.mul(4), 0, 1))));
       col = mix(col, vec3(0.42, 0.41, 0.38), step(up, 0.4).mul(dwelling));
+      // corner boards (~10 cm, white: buildings research 2), the siding's light carried over to the trim's albedo
+      const fwAl = abs(dFdx(along)).add(abs(dFdy(along))).max(1e-4);
+      const cornerB = clamp(abs(along).sub(halfW.sub(0.1)).div(fwAl).add(0.5), 0, 1).mul(step(0.4, up));
+      col = mix(col, col.div(vCol.max(0.02)).mul(0.8), cornerB.mul(dwelling));
       // elevators (metal < -1.5): weathered board siding with rain streaks, and the painted name band near the top of
       // the walls that face the track (lane 3: town names were painted there; we draw the band, not the letters)
       const elev = step(vMetal, -1.5).mul(step(abs(N0.y), 0.5));
@@ -275,6 +280,22 @@ export function createFarmyards(u) {
         const ridge = step(vS.y.sub(0.14), up).mul(float(1).sub(steel)).mul(0.25);
         const mottle = gnoiseNode(int(7161), p.xz.div(2.5)).mul(0.08).add(gnoiseNode(int(7163), p.xz.div(9)).mul(0.1)).add(1);
         col = col.mul(mix(float(1), pat.mul(mottle).mul(float(1).sub(ridge)), slope));
+        // a house's trim (asphalt roofs only): the fascia board along the eaves, 17 cm tall, drawn on the slope's lowest
+        // strip whose rise is those 17 cm (from the road it projects the same); the rake board up a gable's ends; the
+        // soffit and the rake's underside painted. White, lit as an upright board facing out. From 300 m the fascia is
+        // the one light line at the roof/wall seam (buildings research 2)
+        const fwUp = abs(dFdx(up)).add(abs(dFdy(up))).max(1e-4);
+        // (the strip's rise r projects like the board from the view's elevation e: r = 0.17 cos e sin P / sin(P + e);
+        // a fixed 17 cm rise was a 0.6 m white band round a ranch's low roof seen from above)
+        const cosE = length(V.xz), sinE = abs(V.y), cosP = float(1).sub(sinP.mul(sinP)).max(0).sqrt();
+        const rF = float(0.17).mul(cosE).mul(sinP).div(sinP.mul(cosE).add(cosP.mul(sinE)).max(1e-3));
+        const eaveB = clamp(rF.sub(up).div(fwUp).add(0.5), 0, 1);
+        const rk = float(0.5).sub(abs(vG.x)).mul(vS.x), fwRk = abs(dFdx(rk)).add(abs(dFdy(rk))).max(1e-4);
+        const rakeB = name === 'roof' ? clamp(float(0.15).sub(rk).div(fwRk).add(0.5), 0, 1) : float(0);
+        const trimU = max(eaveB, rakeB).mul(slope).add(step(N0.y, -0.1)).min(1).mul(step(abs(vMetal), 0.1));
+        const Nt = normalize(vec3(N0.x, 0, N0.z).add(vec3(0, 0.001, 0)));
+        const trimC = select(N0.y.lessThan(-0.1), col.div(vCol.max(0.02)).mul(0.8), shade(u, vec3(0.8), Nt, p));
+        col = mix(col, trimC, trimU);
       }
       return col;
     })();

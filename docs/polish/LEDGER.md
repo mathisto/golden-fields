@@ -22,7 +22,7 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 6. ~~**Houses**~~ partly fixed 2026-12-04 (`hq0`-`hq4`, `ht3-y90`): five types by era (bungalow, 1.5-storey with a
    gable dormer and upper gable windows, foursquare with a hip roof, dormer and porch, ranch with a garage wing,
    single-wide), dark asphalt roofs (albedo 0.065-0.14), shingle courses 14.3 cm along the slope, whole window cells
-   only. Research `buildings/01-farm-buildings.md`. Still: no fascia or trim boards, no steps, no garage door, all
+   only. Research `buildings/01-farm-buildings.md`. Trim (`tr1`, `tr2`, `tr0`, `tr3air2`): white fascia, rake boards, soffits and corner boards; each wall's windows fit its own length (gable ends clipped them). Still: no steps, no garage door, all
    houses kept up (no age or ruin mix), no red gambrel barn. `status().houses` lists the nearest house of each type.
 7. **Shelterbelt poplars near (S1)**: crowns sit as blobs on bare white stalks (lollipops).
 8. **Power poles near (G1, G2)**: plain brown sticks at 10-40 m; crossarms and insulators only read far. No research.
