@@ -4,6 +4,7 @@
 // (over Vite's websocket), so tools/fields-mcp.mjs can drive the app without a browser tool.
 import { build, defineConfig } from 'vite';
 import { createHash } from 'node:crypto';
+import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { extname, posix, resolve } from 'node:path';
 import { PNG } from 'pngjs';
@@ -49,11 +50,15 @@ function readBody(req) {
 // --- Public site -------------------------------------------------------------------------------------------
 // fields.mattkelly.io reaches this dev server through a Cloudflare tunnel. Cloudflare stamps every request with
 // cf-connecting-ip (clients cannot remove it); those requests get a production build (one minified bundle, about
-// 0.4 MB compressed against about 5 MB of unbundled dev modules), rebuilt within seconds of any change under src/
-// or to index.html, so a reload shows the latest world. They get nothing else: agent endpoints (/__fields/*),
-// reference/ (Matt's private photos), docs and shots stay tailnet- and localhost-only.
+// 0.4 MB compressed against about 5 MB of unbundled dev modules) of the committed tree: master is exported with
+// git archive and built within seconds of each new commit (Matt, 2026-12-04: commits only, so half-finished edits
+// in the working tree never reach visitors; the tailnet door keeps hot-reloading the working tree). They get
+// nothing else: agent endpoints (/__fields/*), reference/ (Matt's private photos), docs and shots stay tailnet- and
+// localhost-only.
 const isPublic = (req) => Boolean(req.headers['cf-connecting-ip']);
 const PUBLIC_DIR = resolve(import.meta.dirname, '.scratch/public');
+const PUBLIC_SRC = resolve(import.meta.dirname, '.scratch/public-src'); // master, exported
+const git = (...a) => new Promise((ok, fail) => execFile('git', a, { cwd: import.meta.dirname, encoding: 'buffer', maxBuffer: 1 << 30 }, (e, out) => (e ? fail(e) : ok(out))));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
 const publicSockets = new WeakSet(); // net sockets of websockets that came through Cloudflare
@@ -63,23 +68,31 @@ function publicSitePlugin() {
     name: 'fields-public-site',
     apply: 'serve',
     configureServer(server) {
-      // build beside the live copy, then swap, so a visitor never meets a half-written directory
-      let building = null, again = false, timer = 0;
-      const rebuild = () => {
-        if (building) { again = true; return building; }
-        const next = `${PUBLIC_DIR}-next`;
-        building = build({ logLevel: 'warn', build: { outDir: next, emptyOutDir: true, chunkSizeWarningLimit: 4096 } })
-          .then(() => { rmSync(PUBLIC_DIR, { recursive: true, force: true }); renameSync(next, PUBLIC_DIR); })
-          .catch((e) => server.config.logger.error(`[fields] public build failed: ${e.message}`))
-          .finally(() => { building = null; if (again) { again = false; rebuild(); } });
+      // export master, build it beside the live copy, then swap, so a visitor never meets a half-written directory
+      let building = null, built = '';
+      const rebuild = async () => {
+        if (building) return building;
+        building = (async () => {
+          const head = String(await git('rev-parse', 'master')).trim();
+          if (head === built) return;
+          rmSync(PUBLIC_SRC, { recursive: true, force: true }); mkdirSync(PUBLIC_SRC, { recursive: true });
+          await new Promise((ok, fail) => { // git archive | tar -x (tracked files only)
+            const tar = execFile('tar', ['-x', '-C', PUBLIC_SRC], (e) => (e ? fail(e) : ok()));
+            const arc = execFile('git', ['archive', head], { cwd: import.meta.dirname, encoding: 'buffer', maxBuffer: 1 << 30 });
+            arc.stdout.pipe(tar.stdin); arc.on('error', fail);
+          });
+          const next = `${PUBLIC_DIR}-next`;
+          await build({ root: PUBLIC_SRC, configFile: false, logLevel: 'warn', build: { outDir: next, emptyOutDir: true, chunkSizeWarningLimit: 4096 } });
+          rmSync(PUBLIC_DIR, { recursive: true, force: true }); renameSync(next, PUBLIC_DIR);
+          built = head;
+          server.config.logger.info(`[fields] public site built from ${head.slice(0, 7)}`);
+        })().catch((e) => server.config.logger.error(`[fields] public build failed: ${e.message}`)).finally(() => { building = null; });
         return building;
       };
       rebuild();
-      const touched = (f) => {
-        if (!f.includes('/src/') && !f.endsWith('/index.html')) return;
-        clearTimeout(timer); timer = setTimeout(rebuild, 1500);
-      };
-      server.watcher.on('change', touched).on('add', touched).on('unlink', touched);
+      // a new commit on master (a poll, not a file watch: git rewrites and packs refs)
+      const poll = setInterval(rebuild, 2000);
+      server.httpServer?.on('close', () => clearInterval(poll));
 
       server.httpServer?.on('upgrade', (req, socket) => { if (isPublic(req)) publicSockets.add(socket); });
       server.middlewares.use(async (req, res, next) => {
@@ -326,7 +339,8 @@ export default defineConfig({
   server: {
     port: 5199, strictPort: true, host: 'localhost', allowedHosts: ['.ts.net', 'fields.mattkelly.io'],
     headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' },
+    // shots, scratch files and the exported tree for the public build must never trigger a reload
+    watch: { ignored: ['**/.scratch/**'] },
   },
-  // Shots and scratch files must never trigger a reload.
   // reference/drive is served in dev only, for the photo pixel metric; it is gitignored and never built.
 });
