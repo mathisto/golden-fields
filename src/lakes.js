@@ -3,11 +3,15 @@
 // dropping below it in the lake stretches (valley.js), so the depth test draws the shorelines and a few marshy
 // dips; no shoreline math here. A camera-following strip of quads along the centerline, vertex-built.
 // Water shading as the sloughs do it: the sky in the mirror direction (Schlick), a dark body, a sun glint, faint
-// ripples that fade with distance, haze from the atmosphere.
+// ripples that fade with distance, haze from the atmosphere. On top, a planar mirror (three's reflector: the scene
+// drawn again from the camera mirrored in the water plane, half resolution, Lengyel's oblique clip): only the
+// things worth seeing in a lake (world.js marks them with layer 1: terrain, trestle, trains, trees, buildings,
+// turbines, poles) are drawn into it, and where it holds nothing the analytic sky and clouds stay (Matt, 2026-12-04:
+// the clouds were in the water under the trestle, the trestle was not).
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, sin, cos, max, pow, dot, normalize, reflect, mix, length, smoothstep, select, color, Fn,
-  instanceIndex, vertexIndex, positionWorld, cameraPosition,
+  instanceIndex, vertexIndex, positionWorld, cameraPosition, reflector, screenUV, screenSize, step, uniform,
 } from 'three/tsl';
 import { gnoiseNode } from './noise-gpu.js';
 import { displayKnee } from './atmosphere.js';
@@ -16,7 +20,17 @@ const TAU = Math.PI * 2;
 const K1 = TAU / 7400, A1 = 260, P1 = 0.9, K2 = TAU / 2300, A2 = 70, P2 = 2.3; // valley.js centerline (keep in step)
 const SEG = 40, N = 300; // 12 km of strip around the camera
 
+export const REFLECT_LAYER = 1;
+
 export function createLakes(u) {
+  u.lakeReflect ??= uniform(1);
+  const refl = reflector({ resolutionScale: 0.5, depth: true, bounces: false });
+  refl.target.rotateX(-Math.PI / 2); // the mirror plane faces up
+  const base = refl.reflector, virt = base.getVirtualCamera.bind(base), upd = base.updateBefore.bind(base);
+  let reflectOn = true;
+  // the mirrored camera is a clone of the main one: it sees layer 1 only; off, the mirror pass is skipped
+  base.getVirtualCamera = (cam) => { const v = virt(cam); v.layers.set(REFLECT_LAYER); return v; };
+  base.updateBefore = (frame) => (reflectOn ? upd(frame) : undefined);
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const i = float(instanceIndex), corner = vertexIndex.toUint();
   const x = u.lakeX0.add(i.add(float(corner.mod(uint(2))))).mul(1).mul(SEG).add(0);
@@ -45,7 +59,25 @@ export function createLakes(u) {
     const body = water.mul(u.skyTint).mul(0.5);
     const lin = mix(body, sky, F).add(glint.mul(F));
     const ap = u.atmo.aerial(p, cameraPosition);
-    return displayKnee(lin.mul(ap.T).add(ap.L.mul(u.skyGain)));
+    const open = displayKnee(lin.mul(ap.T).add(ap.L.mul(u.skyGain)));
+    // the mirror: looked up where the eye ray reflects, nudged by the ripples; it already carries its own haze along
+    // the whole reflected path, so it mixes in after the water's
+    // (at a grazing angle ripples stretch a reflection up and down far more than sideways: a sideways nudge as wide
+    // as the trestle's leg spacing scrambled its legs)
+    const ruv = screenUV.flipX().add(vec2(r1.mul(-0.0015), r2.mul(0.006)).mul(fade));
+    // four taps a mirror texel apart: what the mirror holds there, and its coverage, so a lattice (the trestle at a
+    // grazing angle) blends into the sky instead of a binary hit-or-sky speckle
+    const tx = vec2(1).div(screenSize).mul(2);
+    let hits = float(0), sum = vec3(0);
+    for (const [ox, oy] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) {
+      const q = ruv.add(tx.mul(vec2(ox, oy)));
+      const h = step(refl.getDepthNode().sample(q).r, 0.99999);
+      hits = hits.add(h); sum = sum.add(refl.sample(q).rgb.mul(h));
+    }
+    const hit = hits.mul(0.25).mul(u.lakeReflect);
+    const mirror = sum.div(max(hits, 1e-3));
+    const bodyC = displayKnee(body.mul(ap.T).add(ap.L.mul(u.skyGain)));
+    return mix(open, mix(bodyC, mirror, F).add(displayKnee(glint.mul(F).mul(ap.T))), hit);
   })();
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(4 * 3), 3));
@@ -54,9 +86,26 @@ export function createLakes(u) {
   mesh.name = 'valley-lakes';
   mesh.frustumCulled = false;
   mesh.count = N;
-  function follow(camera) { u.lakeX0.value = Math.floor(camera.position.x / SEG) - N / 2; }
-  function apply(p) { mesh.visible = p.valley > 0.5; }
-  function dispose() { geo.dispose(); mat.dispose(); }
+  mesh.add(refl.target);
+  let on = false;
+  // the mirror pass (~3 ms fixed on hopper's M1 at half size, plus terrain ~4.5, trees and trestle ~1 each) runs only
+  // when the lake's 12 km strip is in the view frustum and the camera is near enough to see down to it
+  const box = new THREE.Box3(), frustum = new THREE.Frustum(), pv = new THREE.Matrix4();
+  function follow(camera, p) {
+    u.lakeX0.value = Math.floor(camera.position.x / SEG) - N / 2;
+    const cx = camera.position.x, zc = p.valleyZ + Math.sin(cx * K1 + P1) * A1 + Math.sin(cx * K2 + P2) * A2;
+    const y = -p.valleyDepth + 0.6, half = p.valleyFloor / 2 + 90;
+    box.min.set(cx - SEG * N / 2, y - 1, p.valleyZ - A1 - A2 - half);
+    box.max.set(cx + SEG * N / 2, y + 1, p.valleyZ + A1 + A2 + half);
+    frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    // from the prairie the floor, 120 m down, hides behind the rim past ~1.5 km from the water; higher up, farther
+    const reach = half + 1500 + Math.max(0, camera.position.y - y - 150) * 10;
+    mesh.visible = on && Math.abs(camera.position.z - zc) < reach;
+    reflectOn = (p.lakeReflect ?? 1) > 0 && mesh.visible && frustum.intersectsBox(box);
+    refl.target.position.y = y;
+  }
+  function apply(p) { on = p.valley > 0.5; mesh.visible = on; }
+  function dispose() { geo.dispose(); mat.dispose(); refl.dispose(); }
   return { mesh, follow, apply, dispose };
 }
 export { cos };

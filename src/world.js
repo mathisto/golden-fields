@@ -28,7 +28,7 @@ import { createLegumes } from './legumes.js';
 import { createForage } from './forage.js';
 import { createCattails } from './cattails.js';
 import { createHay } from './hay.js';
-import { createLakes } from './lakes.js';
+import { createLakes, REFLECT_LAYER } from './lakes.js';
 import { createRail } from './rail.js';
 import { createTrains } from './trains.js';
 import { createBirds } from './birds.js';
@@ -290,6 +290,8 @@ export function createWorld(params, renderer) {
   sky.name = 'sky';
   scene.add(sky);
 
+  const mirrored = [terrain, rail.group, trains.group, farTrees.group, trees.group, bluffs.mesh, yards.group, turbines.group, power.group];
+
   let lastParams = params;
   let lastT = 0;
   const wind = {}; // readout for the bridge
@@ -469,7 +471,10 @@ export function createWorld(params, renderer) {
     forage.follow(camera, lastParams);
     cattails.follow(camera, lastParams);
     hay.follow(camera, lastParams, lastT);
-    lakes.follow(camera);
+    lakes.follow(camera, lastParams);
+    // what the lake mirrors (lakes.js): set and cleared each frame, since hot-reused systems keep their layers and
+    // lazy children arrive late
+    for (const o of scene.children) { const on = mirrored.includes(o); o.traverse((m) => (on ? m.layers.enable(REFLECT_LAYER) : m.layers.disable(REFLECT_LAYER))); }
     rail.follow(camera);
     trains.follow(camera, lastParams, lastT);
     birds.follow(camera, lastParams, lastT);

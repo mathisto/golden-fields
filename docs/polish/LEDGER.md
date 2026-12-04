@@ -41,7 +41,7 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 | Highway, grid roads | `road.js`, `roadmesh.js`, `crossings.js` | `roadside/` | ok (T1, X1) | ok | ok | - |
 | Aspen bluffs | `trees.js`, `bluff*.js`, `fartrees.js` | `trees/`, `trees-near/` | weak (TG2 bark) | ok | ok (fixed 2026-12-03) | #9 |
 | Shelterbelts | `shelterbelts.js`, `fartrees.js` | `trees/` | weak (S1) | ok | ok | #7 |
-| Valley, lakes | `valley.js`, `lakes.js` | `valleys/` | ok (V3) | ok (V2) | ok | - |
+| Valley, lakes | `valley.js`, `lakes.js` | `valleys/` | ok (V3) | ok (V2) | ok | lake mirrors the trestle, walls, trees (2026-12-04, `tres6`, `v3-mirror6`); sloughs still mirror sky only |
 | Sloughs, cattails | `slough.js`, `cattails.js`, `swale.js` | `wetlands/`, `wet-lows/` | weak (W2) | bad (W1, W3 ring) | ok (W4) | #2, #4 |
 | Farmhouses, sheds, quonsets, bins | `farmyards.js` | `buildings/` (in progress) | weak | ok | ok | #6 |
 | Elevators, towns | `farmyards.js` | `buildings/` (in progress) | weak | ok (R3) | ok | #10 |

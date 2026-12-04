@@ -113,6 +113,7 @@ export function createPanel(app) {
   road.add(p, 'valleyDepth', 30, 180, 1).name('valley depth (m)').onChange(on);
   road.add(p, 'valleyWidth', 800, 3000, 10).name('valley width (m)').onChange(on);
   road.add(p, 'valleyFloor', 200, 1600, 10).name('valley floor (m)').onChange(on);
+  road.add(p, 'lakeReflect', { off: 0, on: 1 }).name('lake mirror');
   road.add(p, 'farmyards', { off: 0, on: 1 }).name('farmyards').onChange(on);
   add(road, 'farmDensity', 0, 0.5, 0.01).name('farm density');
   road.add(p, 'sloughs', { off: 0, on: 1 }).name('sloughs').onChange(on);
