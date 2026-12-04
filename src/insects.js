@@ -87,7 +87,26 @@ export function createInsects(u) {
     const vAx = varying(across); // the body's across axis (for its round normal)
     const vS = varying(s), vX = varying(q.x), vC = varying(q.z), vW = varying(isWing), vU = varying(Ut.mul(cos(th)).sub(Rt.mul(sg).mul(sin(th)))), vK = varying(kind), vV = varying(r2.w);
     const vA = varying(min(float(1), px.div(1.5)).mul(smoothstep(R, R - 6, dist)));
+    // a clear wing's veins (darner, bee): the dark costa along the leading edge, a darner's tan pterostigma near the tip,
+    // and a darner's mesh of long and cross veins (~2.5 mm apart), faded once its spacing is under ~3 px. Returns
+    // (vein, stigma) coverage; both the color and the opacity use it (the veins are opaque, the membrane clear)
+    const veinNode = Fn(() => {
+      const dar = step(2.5, vK), fw = (x) => abs(dFdx(x)).add(abs(dFdy(x))).max(1e-5);
+      const ef = length(vec2(vS.sub(0.5).div(0.52), vC.sub(0.18).div(0.16))), eh = length(vec2(vS.sub(0.5).div(0.5), vC.add(0.18).div(0.18)));
+      const fore = step(ef, eh);
+      const cy = select(dar.greaterThan(0.5), mix(float(-0.18), float(0.18), fore), float(0.05));
+      const ry = select(dar.greaterThan(0.5), mix(float(0.18), float(0.16), fore), float(0.38));
+      const rx = select(dar.greaterThan(0.5), mix(float(0.5), float(0.52), fore), float(0.5));
+      const uu = vS.sub(0.5).div(rx), vv = vC.sub(cy).div(ry), r = length(vec2(uu, vv));
+      const costa = smoothstep(0.86, 0.92, r).mul(step(0, vv));
+      const stigma = step(0.8, vS).mul(step(vS, 0.88)).mul(smoothstep(0.45, 0.55, vv)).mul(dar);
+      const line = (x, w) => float(1).sub(smoothstep(w, w.add(fw(x)), abs(fract(x).sub(0.5)))).mul(smoothstep(2, 5, float(1).div(fw(x))));
+      const lx = vv.mul(2.5), cx = vS.mul(22);
+      const mesh = max(line(lx, float(0.04)), line(cx, float(0.05)).mul(0.7)).mul(dar).mul(0.6);
+      return vec2(max(costa, mesh), stigma);
+    })();
     mat.colorNode = Fn(() => {
+      const vein = veinNode.toVar(); // (its derivatives before the discard below)
       const p = positionWorld;
       const nF = normalize(cross(dFdx(p), dFdy(p)));
       const toCam = cameraPosition.sub(p);
@@ -129,7 +148,8 @@ export function createInsects(u) {
       const border = smoothstep(0.82, 0.9, bfly);
       const sulphC = mix(mix(vec3(0.85, 0.8, 0.3).mul(mix(0.92, 1.05, vV)), vec3(0.12, 0.11, 0.08), border.mul(float(1).sub(under))), vec3(0.75, 0.7, 0.3), under.mul(0.6));
       const clearC = vec3(0.82, 0.84, 0.86);
-      const wingC = whiteC.mul(white).add(sulphC.mul(sulph)).add(clearC.mul(bee.add(darner)));
+      const clearV = mix(mix(clearC, vec3(0.08, 0.07, 0.06), vein.x), vec3(0.5, 0.38, 0.2), vein.y);
+      const wingC = whiteC.mul(white).add(sulphC.mul(sulph)).add(clearV.mul(bee.add(darner)));
       // the bee: dark head, a tawny hairy thorax, the abdomen amber with ~5 dark bands; its hair catches the light at
       // the silhouette (the fuzz, a pale rim)
       const beeBody = select(vC.greaterThan(0.36), vec3(0.12, 0.09, 0.06), select(vC.greaterThan(0.09), vec3(0.42, 0.31, 0.16),
@@ -144,7 +164,7 @@ export function createInsects(u) {
       return shade(u, c, select(vW.greaterThan(0.5), N, Nb), p, { translucent: select(vW.greaterThan(0.5), float(0.5), float(0.15)) });
     })();
     const clearWing = step(1.5, vK).mul(vW); // bee and darner wings are see-through
-    mat.opacityNode = vA.mul(mix(float(1), float(0.3), clearWing));
+    mat.opacityNode = vA.mul(mix(float(1), mix(float(0.3), float(0.95), max(veinNode.x, veinNode.y)), clearWing));
   }
   const mesh = new THREE.Mesh(insectGeometry(), mat);
   mesh.name = 'insects';
