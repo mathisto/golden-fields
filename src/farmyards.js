@@ -208,7 +208,17 @@ export function createFarmyards(u) {
       const cellIn = step(abs(cellC), halfW.sub(1.4));
       const inWin = step(abs(aW.div(3.2).fract().sub(0.5)), 0.19).mul(rowM).mul(cellIn).mul(float(1).sub(step(vMetal, -1.1).mul(step(-1.3, vMetal))));
       const lit = step(0.35, hash(uint(int(cellW).add(1000)).add(uint(int(vS.x.mul(13).add(vS.z.mul(7)))))));
-      const glass = mix(vec3(0.05, 0.06, 0.07).add(sky.mul(0.08)), vec3(1.0, 0.72, 0.4).mul(1.6), u.lightsOn.mul(lit));
+      // by day: the dark room behind, curtains drawn back at the sides in most windows (a pale band each side), and the
+      // sky's reflection, brighter toward the pane's top (the panes were one flat slate gray up close)
+      const wxG = aW.div(3.2).fract().sub(0.5);
+      const rowB = select(up.greaterThan(3), float(3.9), float(1.0));
+      const paneY = up.sub(rowB).div(1.2);
+      const hw = hash(uint(int(cellW).add(2000)).add(uint(int(vS.x.mul(17).add(vS.z.mul(5).add(select(up.greaterThan(3), float(50), float(0))))))));
+      const curtain = step(0.115, abs(wxG)).mul(step(0.3, hw)).mul(step(0.08, paneY));
+      const curtainC = mix(vec3(0.6, 0.56, 0.46), vec3(0.5, 0.55, 0.6), step(0.7, hw)).mul(0.22);
+      const room = mix(vec3(0.03, 0.032, 0.035), curtainC, curtain);
+      const day = room.add(sky.mul(mix(0.06, 0.16, smoothstep(0, 1, paneY))));
+      const glass = mix(day, vec3(1.0, 0.72, 0.4).mul(1.6), u.lightsOn.mul(lit));
       // window trim (white frames ~8 cm), lap siding every ~20 cm (faded once sub-pixel), and a door on one long wall
       const frame = step(abs(aW.div(3.2).fract().sub(0.5)), 0.215).mul(step(0.92, up).mul(step(up, 2.28)).add(step(3.82, up).mul(step(up, 5.18)).mul(up2)).min(1))
         .mul(cellIn).mul(float(1).sub(inWin)).mul(float(1).sub(step(vMetal, -1.1).mul(step(-1.3, vMetal))));
@@ -221,7 +231,18 @@ export function createFarmyards(u) {
       const door = step(abs(along.sub(doorAt)), 0.48).mul(step(0.55, up)).mul(step(up, 2.6)).mul(longWall).mul(step(0, NL.x.add(NL.z))).mul(float(1).sub(garage)); // over its steps
       col = mix(col, col.mul(0.9), lap.mul(dwelling).mul(0.6));
       col = mix(col, col.add(0.12).min(1), frame.mul(dwelling));
-      col = mix(col, vec3(0.22, 0.14, 0.09).mul(0.35), door.mul(dwelling));
+      // the door: painted (brown, white, red or green by house), two recessed panels, a brass knob, in a white casing
+      // ~8 cm (it was one flat unlit brown slab)
+      const hd = hash(uint(int(vS.x.mul(13).add(vS.z.mul(7)).add(3001))));
+      const doorC = select(hd.lessThan(0.4), vec3(0.2, 0.12, 0.07), select(hd.lessThan(0.65), vec3(0.75, 0.74, 0.7), select(hd.lessThan(0.85), vec3(0.3, 0.06, 0.05), vec3(0.08, 0.16, 0.1))));
+      const dx = along.sub(doorAt), dy = up.sub(0.55);
+      const fwD = abs(dFdx(dx)).add(abs(dFdy(dx))).max(1e-3);
+      const panel = step(abs(dx), 0.3).mul(step(abs(dy.sub(0.55)), 0.4).add(step(abs(dy.sub(1.45)), 0.4))).mul(float(1).sub(smoothstep(0.02, 0.05, fwD)));
+      const casing = step(abs(dx), 0.56).mul(step(0.5, up)).mul(step(up, 2.68)).mul(longWall).mul(step(0, NL.x.add(NL.z))).mul(float(1).sub(garage)).sub(door).max(0);
+      const knob = step(length(vec2(dx.sub(0.38), dy.sub(1.0))), 0.035);
+      const doorL = shade(u, doorC.mul(float(1).sub(panel.mul(0.25))), N, p);
+      col = mix(col, shade(u, vec3(0.8, 0.79, 0.75), N, p), casing.mul(dwelling));
+      col = mix(col, mix(doorL, shade(u, vec3(0.55, 0.42, 0.15), N, p).add(sky.mul(0.1)), knob), door.mul(dwelling));
       col = mix(col, glass, inWin.mul(dwelling).mul(float(1).sub(door)));
       // the garage door: 4.9 m (a double) by 2.15, white, four panels with shadowed joints, a dark gap round it
       const gdD = max(abs(along).sub(2.45), up.sub(2.15));
@@ -233,11 +254,27 @@ export function createFarmyards(u) {
       const wx = aW.div(3.2).fract().sub(0.5);
       const mull = step(abs(wx), 0.008).add(step(abs(up.sub(1.6)), 0.03)).add(step(abs(up.sub(4.5)), 0.03)).min(1).mul(inWin);
       col = mix(col, vec3(0.85, 0.85, 0.82), mull.mul(dwelling).mul(float(1).sub(door)).mul(float(1).sub(clamp(fwS.mul(4), 0, 1))));
+      // splash grime on the siding's lowest half meter and a faint chalky mottle in world space (no two walls match;
+      // the siding was one clean even color down to the foundation)
+      const mot = gnoiseNode(int(7161), vec2(p.x.add(p.z).div(3), p.y.div(2.2))).mul(0.5).add(0.5);
+      col = col.mul(mix(float(1), mix(0.78, 1, smoothstep(0.4, 1.0, up)).mul(mix(0.95, 1.04, mot)), dwelling.mul(float(1).sub(max(inWin, door)))));
       col = mix(col, vec3(0.42, 0.41, 0.38), step(up, 0.4).mul(dwelling));
       // corner boards (~10 cm, white: buildings research 2), the siding's light carried over to the trim's albedo
       const fwAl = abs(dFdx(along)).add(abs(dFdy(along))).max(1e-4);
       const cornerB = clamp(abs(along).sub(halfW.sub(0.1)).div(fwAl).add(0.5), 0, 1).mul(step(0.4, up));
       col = mix(col, col.div(vCol.max(0.02)).mul(0.8), cornerB.mul(dwelling));
+      // a chimney (metal -0.05): brick courses (7.6 cm, 20 cm bricks offset every other course, pale mortar), a concrete
+      // cap round its top, the flue dark; faded to the mean tone once a course is under ~2 px (it was a salmon prism)
+      const chim = step(vMetal, -0.03).mul(step(-0.07, vMetal));
+      const cUp = vG.y.mul(vS.y), cAl = vG.x.mul(vS.x).add(vG.z.mul(vS.z));
+      const crs = cUp.div(0.076), brk = cAl.div(0.2).add(floor(crs).mul(0.5));
+      const fwC = abs(dFdx(crs)).add(abs(dFdy(crs)));
+      const mortar = max(step(crs.fract(), 0.14), step(brk.fract(), 0.05)).mul(float(1).sub(smoothstep(0.25, 0.5, fwC)));
+      const bv = hash(uint(int(floor(crs).mul(31).add(floor(brk).mul(7)).add(500))));
+      const brickC = mix(vCol.mul(mix(0.85, 1.12, bv)), vec3(0.62, 0.6, 0.56), mortar.add(smoothstep(0.25, 0.5, fwC).mul(0.15)));
+      const cap = step(vS.y.sub(0.1), cUp);
+      const capC = select(N0.y.greaterThan(0.5), select(max(abs(vG.x), abs(vG.z)).lessThan(0.3), vec3(0.03), vec3(0.5, 0.49, 0.46)), vec3(0.5, 0.49, 0.46));
+      col = mix(col, shade(u, mix(brickC, capC, max(cap, step(0.5, N0.y))), N, p), chim);
       // elevators (metal < -1.5): weathered board siding with rain streaks, and the painted name band near the top of
       // the walls that face the track (lane 3: town names were painted there; we draw the band, not the letters)
       const elev = step(vMetal, -1.5).mul(step(abs(N0.y), 0.5));
@@ -425,7 +462,7 @@ export function createFarmyards(u) {
     // concrete steps to the front door (the shader puts it on the +z long wall at doorAt, 0.55 m up): a landing and a step
     const steps = (W, D) => { const dx = Math.floor(W * 0.18 / 3.2 + 0.5) * 3.2, g = [0.56, 0.55, 0.51];
       at('box', dx, D / 2 + 0.45, 0, 1.4, 0.55, 0.9, g, 0, 0, 1); at('box', dx, D / 2 + 1.07, 0, 1.4, 0.28, 0.36, g, 0, 0, 1); };
-    const chimney = (dx, dz, top) => at('box', dx, dz, 0, 0.6, 1.2, 0.6, [0.42, 0.2, 0.15], 0, top - 0.6);
+    const chimney = (dx, dz, top) => at('box', dx, dz, 0, 0.6, 1.2, 0.6, [0.42, 0.2, 0.15], -0.05, top - 0.6); // (metal -0.05: brick in the shader)
     if (type === 1) { // 1.5-storey: 7.3 x 9.5, the walls to 3.4 m, a 45 deg roof, a gable dormer on the front slope
       const W = 9.5 + 1.5 * r(1), D = 7.3, wall = 3.4, rise = D / 2;
       at('box', 0, 0, 0, W, wall, D, wc, wm, 0, 1); steps(W, D);
