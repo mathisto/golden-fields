@@ -146,8 +146,11 @@ export function createFarmyards(u, groundH) {
     if (isBin) lp = vec3(lp.x, positionGeometry.y.min(1).mul(r1.y).add(binRoof.mul(r1.x)), lp.z);
     // an auger: rec1 is (length, angle up from the ground, radius); its tube tilted up by the angle
     const isAuger = name === 'auger', ca = cos(r1.y), sa = sin(r1.y);
-    if (isAuger) lp = vec3(positionGeometry.x.mul(r1.x).mul(ca).sub(positionGeometry.y.mul(r1.z).mul(sa)),
-      positionGeometry.x.mul(r1.x).mul(sa).add(positionGeometry.y.mul(r1.z).mul(ca)), positionGeometry.z.mul(r1.z));
+    // a tube never thinner than ~0.5 px (at 1440 rows, 30 deg): thinner, it fell between MSAA samples and broke into
+    // dots past ~500 m; at that width the samples give it a faint unbroken line
+    const augerR = isAuger ? max(r1.z, length(r0.xyz.add(rot(vec3(positionGeometry.x.mul(r1.x).mul(ca), positionGeometry.x.mul(r1.x).mul(sa), 0))).sub(cameraPosition)).mul(0.9e-4)) : float(0);
+    if (isAuger) lp = vec3(positionGeometry.x.mul(r1.x).mul(ca).sub(positionGeometry.y.mul(augerR).mul(sa)),
+      positionGeometry.x.mul(r1.x).mul(sa).add(positionGeometry.y.mul(augerR).mul(ca)), positionGeometry.z.mul(augerR));
     // roof: rec2.w is the overhang; the soffit spans the walls' length only, so the gable ends show no shelf at the eave
     // height (it stuck out under the rake as a gray band across every gable end)
     if (roof) lp = select(vertexIndex.greaterThanEqual(name === 'gambrel' ? 24 : 8), vec3(positionGeometry.x.mul(r1.x.sub(r2.w.mul(2))), lp.y, lp.z), lp);
@@ -524,7 +527,7 @@ export function createFarmyards(u, groundH) {
   kit('quonset', quon, 256, { arch: true });
   kit('hopper', hopperGeometry(), 1024);
   kit('leg', box, 4096);
-  kit('auger', augerGeometry(), 256);
+  kit('auger', augerGeometry(), 1024); // (augers and the legs' spouts)
   kit('hedge', hedge, 1024);
 
   // Ground shadows of the buildings (the yards had none: every building stood pasted on the ground, jq-a1). Each
@@ -711,6 +714,7 @@ export function createFarmyards(u, groundH) {
     const r0 = Math.floor((cz - R) / Q), r1 = Math.floor((cz + R) / Q);
     let yards = 0;
     const near = stats.houses = [];
+    const legs = stats.legs = []; // the bucket elevators (x, z, head height)
     if (p.farmyards > 0.5) for (let qi = q0; qi <= q1; qi++) for (let qj = r0; qj <= r1; qj++) {
       const y = yardOfCpu(p, qi, qj);
       if (!y) continue;
@@ -771,8 +775,10 @@ export function createFarmyards(u, groundH) {
       // a row of hopper bins and one or two big flat-bottom bins
       const nb = 4 + Math.floor(rnd(7) * 4);
       const dia = [5.5, 7.3, 8.2][Math.floor(rnd(8) * 3)];
+      const caps = []; // each bin's fill cap (x, z, height), for the leg's spouts
       for (let i = 0; i < nb; i++) {
         [x, z] = W(100 + i * (dia + 2.2), 120);
+        caps.push([x, z, groundYcpu(p, x, z) + 1.6 + dia * 0.6 + dia / 2 * 0.62]);
         put('bin', x, z, 0, dia / 2, dia * 0.6, dia / 2, [0.42, 0.43, 0.44], 1, 0, 1.6, p);
         cast(x, z, 0, dia / 2, dia / 2, 1.6 + dia * 0.6 + dia / 2 * 0.31, 1, 0, 0.9, 0, p); // (the hopper's cone as a cylinder from 0.9 m)
         // the hopper: a galvanized cone on four (six on the big ones) steel legs, the spout ~0.3 m up (a dark box stood in for it)
@@ -805,6 +811,35 @@ export function createFarmyards(u, groundH) {
         [x, z] = W(132 + i * 13, 148);
         put('bin', x, z, 0, 5.5, 8.5, 5.5, [0.44, 0.45, 0.46], 1, 0, 0, p);
         cast(x, z, 0, 5.5, 5.5, 8.5 + 5.5 * 0.31, 1, 0, 0, 0, p);
+        caps.push([x, z, groundYcpu(p, x, z) + 8.5 + 5.5 * 0.62]);
+      }
+      // a bucket elevator (leg) on about a third of the yards, between the row and the big bins: the up and down
+      // casings in one steel trunk from a boot at the ground to a head over the bins, in a braced tower of four angle
+      // posts with a platform under the head; round spouts fall from its distributor to each bin's fill cap within
+      // ~26 m at 38 deg or steeper (grain runs down a spout at about 37 deg and up). The head stands as tall as the
+      // farthest spout needs, 18-40 m, the tallest thing in the yard
+      if (rnd(14) < 0.35) {
+        const [lx, lz] = W(125, 134), g = groundYcpu(p, lx, lz);
+        const serve = caps.filter(([cx, cz]) => Math.hypot(cx - lx, cz - lz) < 26);
+        const dist = (c) => Math.hypot(c[0] - lx, c[1] - lz);
+        const Hd = Math.min(Math.max(18, ...serve.map((c) => c[2] - g + dist(c) * Math.tan(0.66))), 40); // the distributor, over the ground
+        const gal = [0.4, 0.41, 0.42], dull = [0.33, 0.34, 0.35];
+        put('leg', lx, lz, 0, 1.1, 1.5, 1.3, gal, 0.6, 0, 0, p); // the boot
+        put('leg', lx, lz, 0, 0.42, Hd + 1.4, 0.84, gal, 0.6, 0, 1.5, p); // the casings
+        put('leg', lx, lz, 0, 1.0, 1.3, 1.5, gal, 0.6, 0, Hd + 2.6, p); // the head
+        put('leg', lx, lz, 0, 0.8, 0.8, 0.8, gal, 0.6, 0, Hd - 0.4, p); // the distributor
+        put('leg', lx, lz, 0, 2.6, 0.12, 2.6, dull, 0.6, 0, Hd + 1.2, p); // the platform
+        for (const [ox, oz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) put('leg', lx + ox * 1.1, lz + oz * 1.1, 0, 0.1, Hd + 1.2, 0.1, dull, 0.6, 0, 0, p);
+        for (let hy = 3; hy < Hd; hy += 3) { // the ties, a ring every 3 m
+          put('leg', lx, lz - 1.1, 0, 2.2, 0.06, 0.06, dull, 0.6, 0, hy, p); put('leg', lx, lz + 1.1, 0, 2.2, 0.06, 0.06, dull, 0.6, 0, hy, p);
+          put('leg', lx - 1.1, lz, 0, 0.06, 0.06, 2.2, dull, 0.6, 0, hy, p); put('leg', lx + 1.1, lz, 0, 0.06, 0.06, 2.2, dull, 0.6, 0, hy, p);
+        }
+        cast(lx, lz, 0, 1.1, 1.1, Hd + 3.9, 0, 0, 0, 0, p);
+        legs.push([Math.round(lx), Math.round(lz), Math.round(Hd)]);
+        for (const c of serve) { // a spout: from the cap up to the distributor (the auger's tube, thinner)
+          const dh = dist(c), dy = g + Hd - c[2], yaw = Math.atan2(-(lz - c[1]), lx - c[0]);
+          put('auger', c[0], c[1], yaw, Math.hypot(dh, dy) - 0.3, Math.atan2(dy, dh), 0.1, gal, 0.6, 0, c[2] - groundYcpu(p, c[0], c[1]), p);
+        }
       }
     }
     // rail towns (docs/research/rail/SYNTHESIS.md, item 7): elevators beside the siding, a grid of houses behind
@@ -878,6 +913,7 @@ export function createFarmyards(u, groundH) {
     for (const a of ca) a.value.needsUpdate = true;
     shadowMesh.count = nC;
     stats.yards = yards; stats.casters = nC;
+    stats.full = Object.entries(kinds).filter(([, kd]) => kd.n >= kd.cap).map(([n]) => n).concat(nC >= CCAP ? ['casts'] : []); // kits that dropped instances
   }
   function dispose() { for (const m of [...Object.values(kinds).map((kd) => kd.mesh), shadowMesh]) { m.geometry.dispose(); m.material.dispose(); } }
   return { group, follow, dispose, stats };
