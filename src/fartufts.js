@@ -1,5 +1,5 @@
 // Far grass tufts, 20-300 m (research grass-far/01, C2): pasture, standing hay and native grass, and the heads of
-// wheat and durum. Past the forage blades
+// wheat, durum and flax. Past the forage blades
 // (forage.js, to 25 m) the shell is the grass, and a ground pattern cannot draw what reads there: a 0.3 m sward is
 // 20 px tall at 50 m and 6.5 px at 150 m, but a 5 m patch painted on the ground is 1.2 px tall at 150 m. Vertical grain
 // (tufts against the gaps between them) only comes from geometry. Four camera-snapped rings of world cells, 0.5, 1, 2
@@ -40,7 +40,8 @@ export function createFarTufts(u, groundH) {
     const cz = int(floor(u.camPos.z.div(cell))).sub(N / 2).add(int(local.div(uint(N))));
     return { ring, pickR, cell, cx, cz };
   };
-  const cWheat = color(palette.cropWheat), cDurum = color(palette.cropDurum);
+  const cWheat = color(palette.cropWheat), cDurum = color(palette.cropDurum), cFlax = color(palette.cropFlax);
+  const cFlaxBloom = color(palette.flaxBloom).mul(vec3(0.82, 0.92, 1.25)); // (as canopy.js: massed, more saturated)
   const cPasture = color(palette.cropPasture), cHay = color(palette.hayStanding), cNative = color(palette.nativeGrass);
   const strawAx = color(STRAW_AXIS[0]).sub(color(STRAW_AXIS[1]));
   const computeK = Fn(() => {
@@ -58,27 +59,28 @@ export function createFarTufts(u, groundH) {
       const native = f.crop.greaterThan(6.5);
       // wheat and durum too: their heads over the leaves past the stems' band (cereal.js, to 20-30 m), which ended
       // against a smooth shell
-      const cereal = f.crop.greaterThan(0.5).and(f.crop.lessThan(2.5));
+      const flax = f.crop.greaterThan(4.5).and(f.crop.lessThan(5.5));
+      const cereal = f.crop.greaterThan(0.5).and(f.crop.lessThan(2.5)).or(flax);
       const grass = f.crop.greaterThan(5.5).and(f.crop.lessThan(7.5)).and(native.or(hay.lessThan(1.5)))
         .and(native.not().or(hk(5).lessThan(0.5))).or(cereal); // native bunchgrass: sparser
       If(grass.and(roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5))).and(gridDist(xz).greaterThan(10.5))
         .and(sloughSD(u, xz).greaterThan(0)).and(bluffSD(u, xz).greaterThan(0)).and(yardAt(u, xz).lessThan(0.5)), () => {
         const isHay = native.not().and(hay.greaterThan(0.5));
         const g = groundH(xz);
-        const over = select(cereal, mix(0.08, 0.22, hk(8)), select(isHay, mix(0.1, 0.3, hk(8)), select(native, mix(0.15, 0.4, hk(8)), mix(0.1, 0.32, hk(8)))))
+        const over = select(flax, mix(0.06, 0.15, hk(8)), select(cereal, mix(0.08, 0.22, hk(8)), select(isHay, mix(0.1, 0.3, hk(8)), select(native, mix(0.15, 0.4, hk(8)), mix(0.1, 0.32, hk(8))))))
           .mul(float(1).sub(smoothstep(240, 300, dist)))
           // ponytail: cells are sized for the 30 deg lens; through a long lens a tuft is 4x the pixels and reads as a comb,
           // so the tier fades out past 1.6x zoom. Rings by effective distance (d / zoom) with grids centered ahead if needed
           .mul(float(1).sub(smoothstep(1.6, 2.5, u.tuftZoom)));
         // the shell's color here: the field's kind and tint, and its dead-leaf share (footprint from the distance)
-        const kindC = select(cereal, select(f.crop.lessThan(1.5), cWheat, cDurum).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3)))),
+        const kindC = select(cereal, select(flax, cFlax, select(f.crop.lessThan(1.5), cWheat, cDurum)).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3)))),
           select(native, cNative, select(isHay, cHay, cPasture))); // (a cereal takes the shell's own two-part field tint)
         const knoll = g.sub(groundH(xz.add(vec2(70, 0))).add(groundH(xz.sub(vec2(70, 0)))).add(groundH(xz.add(vec2(0, 70)))).add(groundH(xz.sub(vec2(0, 70)))).mul(0.25));
         const straw = grassStraw(u, xz, dist.mul(dist).mul(3.06e-4).div(max(u.camPos.y.sub(g), 1)), {}, knoll).mul(select(cereal, float(0), float(1)));
         const wnd = windAt(u, xz, { h: 0.4, bands: 2 });
-        recs[0].element(i).assign(vec4(xz.x, g.add(select(cereal, float(0.85), select(isHay, float(0.55), float(0.3)))), xz.y, over));
+        recs[0].element(i).assign(vec4(xz.x, g.add(select(flax, float(0.6), select(cereal, float(0.85), select(isHay, float(0.55), float(0.3))))), xz.y, over));
         recs[1].element(i).assign(vec4(kindC.mul(mix(0.88, 1.12, f.id)).add(strawAx.mul(straw)).max(0.005).mul(mix(0.92, 1.08, hk(7))), cell.mul(0.75).mul(mix(0.7, 1.3, hk(6)))));
-        recs[2].element(i).assign(vec4(wnd.dir.mul(wnd.speed.mul(wnd.speed).mul(0.004).min(0.5)), select(cereal, float(1), float(0)), 0));
+        recs[2].element(i).assign(vec4(wnd.dir.mul(wnd.speed.mul(wnd.speed).mul(0.004).min(0.5)), select(flax, float(2), select(cereal, float(1), float(0))), 0));
       });
     });
   })().compute(M).setName('farTufts');
@@ -106,7 +108,9 @@ export function createFarTufts(u, groundH) {
     });
     return out;
   })();
-  const vC = varying(r1.xyz), vT = varying(select(tip, float(1), float(0))), vCer = varying(r2.z);
+  const vT = varying(select(tip, float(1), float(0))), vK = varying(r2.z), vCer = vK.min(1);
+  // flax in bloom: green stems, the flowers on top (the whole spike blue read as blue-gray blades near)
+  const vC = varying(r1.xyz), flaxT = u.flaxBloom.mul(0.85).mul(vK.sub(1).max(0));
   const cHead = color(0xc8bd80);
   mat.colorNode = Fn(() => {
     const toCam = cameraPosition.sub(positionWorld);
@@ -116,7 +120,7 @@ export function createFarTufts(u, groundH) {
     // (a cereal's also take the shell's sheen at a grazing view, the heads paling it toward vec3(0.6, 0.64, 0.4) by
     // ~0.2 as canopy.js does: in its plain color the far field went ~25% darker than the shell it stood in)
     const pale = vec3(0.6, 0.64, 0.4);
-    const c0 = mix(mix(vC, mix(vC, pale, 0.15), vCer).mul(mix(0.72, 0.9, vCer)), mix(vC, mix(vC, pale, 0.3), vCer).mul(mix(1.15, 1.06, vCer)), vT);
+    const c0 = mix(mix(vC, mix(vC, pale, 0.15), vCer).mul(mix(0.72, 0.9, vCer)), mix(mix(vC, mix(vC, pale, 0.3), vCer), cFlaxBloom, flaxT).mul(mix(1.15, 1.06, vCer)), vT);
     const c = mix(c0, cHead, smoothstep(5, 0.5, V.y.mul(57.3)).mul(0.12).mul(float(1).sub(vCer))); // the shell's pale lift toward the horizon (grass only)
     // (a cereal's heads are lit as the shell under them, up: leaning toward the camera, they went paler than it with
     // the sun behind the camera and darker against it)
@@ -145,7 +149,7 @@ export function createFarTufts(u, groundH) {
         key = k; near = false;
         for (let i = -5; i <= 5 && !near; i++) for (let j = -5; j <= 5 && !near; j++) {
           const c = fieldAtCpu(p, camera.position.x + i * 50, camera.position.z + j * 50).crop;
-          if ((c > 5.5 && c < 7.5) || (c > 0.5 && c < 2.5)) near = true;
+          if ((c > 5.5 && c < 7.5) || (c > 0.5 && c < 2.5) || (c > 4.5 && c < 5.5)) near = true;
         }
       }
     }
