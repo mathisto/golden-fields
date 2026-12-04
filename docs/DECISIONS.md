@@ -7,6 +7,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision |
 | --- | --- |
+| 2026-12-04 | Keep the brighter canola from the alpha-to-coverage edge fix (9eb6bd7): Midday gold share 0.0889, up from 0.0753, the old value having been tuned with every partly covered floret edge darkened |
 | 2026-12-03 | Sound generation paused: no new sound work until Matt says so (what shipped stays) |
 | 2026-12-03 | No new generators until what we have is polished hard; first targets: buildings and ordinary grass, especially seen from a distance. One exception: boids |
 | 2026-12-03 | Boids: research birds heavily, then build tweakable boids. This reverses the birds plan's "a field, not agents; no boids, no state" for flocks; flocks become a simulation (pillar 3 bends here by Matt's call) |
