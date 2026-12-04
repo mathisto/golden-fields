@@ -791,14 +791,16 @@ export function createFarmyards(u, groundH) {
     const steps = (W, D) => { const dx = Math.floor(W * 0.18 / 3.2 + 0.5) * 3.2, g = [0.28, 0.27, 0.25];
       at('box', dx, D / 2 + 0.45, 0, 1.4, 0.55, 0.9, g, 0, 0, 1); at('box', dx, D / 2 + 1.07, 0, 1.4, 0.28, 0.36, g, 0, 0, 1); };
     const sh = (dx, dz, a, hx, hz, h, rise, over) => { const [wx, wz] = L(dx, dz); cast(wx, wz, yaw + a, hx, hz, h, 0, rise, 0, over, p); };
-    const chimney = (dx, dz, top) => at('chimney', dx, dz, 0, 0.6, 1.2, 0.6, [0.3, 0.12, 0.07], 0, top - 0.6);
+    // a chimney stands from the wall plate (inside the attic) up through the roof, so it meets the slope wherever it
+    // is (1.2 m from its top it had floated over the lower side of every slope)
+    const chimney = (dx, dz, top, base) => at('chimney', dx, dz, 0, 0.6, top - base, 0.6, [0.3, 0.12, 0.07], 0, base);
     if (type === 1) { // 1.5-storey: 7.3 x 9.5, the walls to 3.4 m, a 45 deg roof, a gable dormer on the front slope
       const W = 9.5 + 1.5 * r(1), D = 7.3, wall = 3.4, rise = D / 2;
       at('box', 0, 0, 0, W, wall, D, wc, wm, 0, 1); steps(W, D);
       roof(0, 0, 0, W, rise, D, wall);
       at('box', -W * 0.15, D * 0.18, 0, 2.2, rise * 0.62, 2.4, wc, wm, wall, 2); // the dormer's cheeks and face
       roof(-W * 0.15, D * 0.18, Math.PI / 2, 2.4, 1.0, 2.2, wall + rise * 0.62, 0.15);
-      chimney(W * 0.3, 0, wall + rise + 0.6);
+      chimney(W * 0.3, 0, wall + rise + 0.6, wall);
       sh(0, 0, 0, W / 2, D / 2, wall, rise, 0.3);
     } else if (type === 2) { // foursquare: 8 x 8, walls to 6.6 m, a 30 deg hip, a center dormer, a porch across the front
       const W = 8 + 0.6 * r(1), wall = 6.6, rise = W / 2 * 0.58;
@@ -809,7 +811,7 @@ export function createFarmyards(u, groundH) {
       at('box', 0, W / 2 + 1.2, 0, W, 0.18, 2.4, [0.3, 0.29, 0.27], 0, 2.7); // the porch roof
       at('box', 0, W / 2 + 1.2, 0, W, 0.45, 2.4, [0.28, 0.27, 0.25], 0, 0); // and its deck
       for (const px of [-W / 2 + 0.2, -W / 6, W / 6, W / 2 - 0.2]) at('leg', px, W / 2 + 2.25, 0, 0.14, 2.3, 0.14, [0.85, 0.84, 0.8], 0, 0.45);
-      chimney(W * 0.25, -W * 0.2, wall + rise + 0.3);
+      chimney(W * 0.25, -W * 0.2, wall + rise + 0.3, wall);
       sh(0, 0, 0, W / 2, W / 2, wall, rise, 0.5);
     } else if (type === 3) { // ranch: 15 x 9, low walls and a 17 deg roof, a garage wing set back with its own lower roof
       const W = 14 + 3 * r(1), D = 9, wall = 3.0;
@@ -817,7 +819,7 @@ export function createFarmyards(u, groundH) {
       roof(0, 0, 0, W, D / 2 * 0.3, D, wall, 0.55);
       at('box', W / 2 + 3.4, -1, 0, 6.8, 2.8, 7, wc, -1.2, 0, 2);
       roof(W / 2 + 3.4, -1, Math.PI / 2, 7, 3.4 * 0.3, 6.8, 2.8, 0.45);
-      chimney(-W * 0.2, 0, wall + D / 2 * 0.3 + 0.7);
+      chimney(-W * 0.2, 0, wall + D / 2 * 0.3 + 0.7, wall);
       sh(0, 0, 0, W / 2, D / 2, wall, D / 2 * 0.3, 0.55); sh(W / 2 + 3.4, -1, Math.PI / 2, 3.5, 3.4, 2.8, 3.4 * 0.3, 0.45);
     } else if (type === 4) { // single-wide: 4.9 x 20, a near-flat metal roof, white with a stripe, skirting
       const W = 18 + 4 * r(1), D = 4.9;
@@ -829,7 +831,7 @@ export function createFarmyards(u, groundH) {
       const W = 10 + 2.5 * r(1), D = 7.6 + r(2), wall = 3.1;
       at('box', 0, 0, 0, W, wall, D, wc, wm, 0, 1); steps(W, D);
       roof(0, 0, 0, W, D / 2 * 0.4, D, wall, 0.4);
-      chimney(W * 0.25, D * 0.15, wall + D / 2 * 0.4 + 0.5);
+      chimney(W * 0.25, D * 0.15, wall + D / 2 * 0.4 + 0.5, wall);
       sh(0, 0, 0, W / 2, D / 2, wall, D / 2 * 0.4, 0.4);
     }
   };
