@@ -335,6 +335,10 @@ export function createBridge(app) {
     emit: (spec) => app.audio?.emit(spec),
     photos: photoMetric,
     // per-flock bars from a GPU readback (boids.js); boids('replay') times a full replay of the live flocks
+    // follow(on): the camera chases the nearest flock (F key); board(key): ride that vehicle (double-click one), or the
+    // nearest one with no key; board(null) gets out. Returns what it is riding
+    follow: (on = true) => { state.follow = !!on; state.ride = null; app.changed(); return state.follow; },
+    board: (key) => app.board(key),
     boids: (what, set = {}) => {
       if (what === 'bars') return app.world.boids?.probe(renderer).then((o) => o.median);
       if (what === 'list') return app.world.boids?.probe(renderer).then((o) => o.filter((r) => r.at).map((r) => ({ slot: r.slot, at: r.at, up: r.up, tEp: r.tEp, axes: r.axes, polar: r.polar }))); // per flock

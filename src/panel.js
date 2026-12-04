@@ -165,6 +165,7 @@ export function createPanel(app) {
   add(bo, 'boidTurnInit', 1, 20, 1).name('turn starters');
   add(bo, 'boidEpisode', 30, 300, 5).name('episode (s)');
   bo.add({ reseed: () => { p.boidSeed = (p.boidSeed + 1) % 1000; on(); } }, 'reseed').name('reseed flocks');
+  bo.add({ follow: () => { app.state.follow = !app.state.follow; app.state.ride = null; on(); } }, 'follow').name('follow a flock (F)');
   bo.close();
 
   const tr = gui.addFolder('Trees (aspen)');

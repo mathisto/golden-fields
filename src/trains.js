@@ -54,6 +54,13 @@ export function trainsAround(p, t, cz, range) {
   return out;
 }
 export { SPEED as TRAIN_SPEED, LOCO, GAP as TRAIN_GAP };
+// the lead locomotive's cab for the ride camera (main.js): the engineer's seat on the right, ~3 m behind the nose
+export function trainEyes(p, t, cz, range) {
+  return trainsAround(p, t, cz, range).map((tr) => {
+    const z = tr.hz - tr.d * 3, x = tr.x - tr.d * 0.8; // right of heading (0, d) is (-d, 0)
+    return { key: `t${tr.track}:${tr.j}`, x, y: railDeckCpu(p, z) + 0.27 + 3.4, z, hx: 0, hz: tr.d, len: LOCO.L };
+  });
+}
 
 export function createTrains(u) {
   const group = new THREE.Group();

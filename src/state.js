@@ -297,6 +297,8 @@ function fromURL() {
     t: q.has('t') ? Number(q.get('t')) : 0,
     playing: q.get('play') === '1',
     rate: 1,
+    follow: false, // the camera chases a flock (F, main.js)
+    ride: null, // { key, yaw, pitch }: the camera rides in a vehicle (double-click one, main.js); yaw, pitch: the look
   };
 }
 

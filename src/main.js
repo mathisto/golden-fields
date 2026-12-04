@@ -5,12 +5,14 @@ import * as THREE from 'three/webgpu';
 import { state, syncURL } from './state.js';
 import { getGPU } from './gpu.js';
 import { createWorld } from './world.js';
-import { GOLDEN, applyCamera } from './cameras.js';
+import { GOLDEN, applyCamera, groundY } from './cameras.js';
 import { createPanel } from './panel.js';
 import { createBridge } from './bridge.js';
 import { createStats } from './stats.js';
 import { createAudio } from './audio/engine.js';
 import { render as renderGraded } from './grade.js';
+import { vehicleEyes } from './cars.js';
+import { trainEyes } from './trains.js';
 import './rpc.js';
 
 // The previous app (if this is a hot reload) keeps rendering until the new scene's pipelines are compiled.
@@ -70,6 +72,7 @@ const app = {
     removeEventListener('keydown', kd);
     removeEventListener('keyup', ku);
     renderer.domElement.removeEventListener('pointerdown', pd);
+    renderer.domElement.removeEventListener('dblclick', pick);
     renderer.domElement.removeEventListener('wheel', wheel);
     renderer.domElement.removeEventListener('contextmenu', noMenu);
     panel.dispose();
@@ -109,16 +112,22 @@ function moveBy(v, d) {
 }
 const speedScale = () => Math.max(1.5, state.cam.h);
 const fast = (e) => (e?.shiftKey || keys.has('ShiftLeft') || keys.has('ShiftRight'));
-function touched() { state.golden = null; app.changed(); }
+function touched() { state.golden = null; state.follow = false; state.ride = null; app.changed(); } // manual control ends a follow or a ride
 
 function pd(e) {
   renderer.domElement.focus();
   e.preventDefault();
   const sx = e.clientX, sy = e.clientY, y0 = state.cam.yaw, p0 = state.cam.pitch;
-  const look = e.button === 0;
+  const look = e.button === 0, ry0 = state.ride?.yaw ?? 0, rp0 = state.ride?.pitch ?? 0;
   const k = state.params.fov / renderer.domElement.clientHeight;
   let lx = sx, ly = sy;
   const mv = (ev) => {
+    if (look && state.ride) { // look around inside the cab
+      state.ride.yaw = ry0 + (ev.clientX - sx) * k;
+      state.ride.pitch = Math.max(-60, Math.min(60, rp0 + (ev.clientY - sy) * k));
+      dirty = true;
+      return;
+    }
     if (look) {
       state.cam.yaw = y0 + (ev.clientX - sx) * k;
       state.cam.pitch = Math.max(-89, Math.min(89, p0 + (ev.clientY - sy) * k));
@@ -143,9 +152,15 @@ function wheel(e) {
   touched();
 }
 const noMenu = (e) => e.preventDefault();
-const kd = (e) => { if (e.target === document.body || e.target === renderer.domElement) keys.add(e.code); };
+const kd = (e) => {
+  if (e.target !== document.body && e.target !== renderer.domElement) return;
+  if (e.code === 'KeyF' && !e.repeat) { state.follow = !state.follow; state.ride = null; flockKey = null; app.changed(); return; }
+  if (e.code === 'Escape') { state.follow = false; state.ride = null; app.changed(); return; }
+  keys.add(e.code);
+};
 const ku = (e) => keys.delete(e.code);
 renderer.domElement.addEventListener('pointerdown', pd);
+renderer.domElement.addEventListener('dblclick', pick);
 renderer.domElement.addEventListener('wheel', wheel, { passive: false });
 renderer.domElement.addEventListener('contextmenu', noMenu);
 addEventListener('keydown', kd);
@@ -163,8 +178,79 @@ function moveCamera(dt) {
   if (moved) touched();
 }
 
+// follow a flock (F): the camera chases the flock in the air nearest it, ~25 m behind and ~14 m to one side, a few
+// meters above it, looking at it; it keeps that flock until it drops into the crop, then takes the next nearest
+let flockKey = null;
+function followFlock(dt) {
+  if (!state.follow) return;
+  const C = world.boids?.centers(renderer);
+  if (!C?.list.length) return;
+  const cam = state.cam;
+  let f = C.list.find((x) => x.key === flockKey);
+  if (!f) {
+    f = C.list.reduce((a, b) => (Math.hypot(b.c[0] - cam.x, b.c[2] - cam.z) < Math.hypot(a.c[0] - cam.x, a.c[2] - cam.z) ? b : a));
+    flockKey = f.key;
+  }
+  const c = f.c.map((x, k) => x + f.v[k] * (state.t - C.t)); // the readback is a frame or two old
+  const sp = Math.hypot(f.v[0], f.v[2]) || 1, hx = f.v[0] / sp, hz = f.v[2] / sp;
+  const a = 1 - Math.exp(-dt * 1.5);
+  cam.x += (c[0] - hx * 25 - hz * 14 - cam.x) * a;
+  cam.z += (c[2] - hz * 25 + hx * 14 - cam.z) * a;
+  const gy = groundY(state.params, cam.x, cam.z);
+  cam.h += (Math.max(1.5, c[1] + 4 - gy) - cam.h) * a;
+  const dx = c[0] - cam.x, dy = c[1] - gy - cam.h, dz = c[2] - cam.z;
+  cam.yaw = (Math.atan2(-dx, -dz) * 180) / Math.PI;
+  cam.pitch = (Math.atan2(dy, Math.hypot(dx, dz)) * 180) / Math.PI;
+  state.golden = null;
+  dirty = true;
+}
+
+// ride a vehicle: double-click a car, truck or train and the camera sits in its driver's seat (vehicleEyes, trainEyes:
+// pure functions of seed and time, so riding is exact at any t); drag looks around, Esc or WASD/scroll gets out
+const eyesNear = (x, z, R) => [...vehicleEyes(state.params, state.t, x, z, R), ...trainEyes(state.params, state.t, z, R)];
+function pick(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+  const o = ray.ray.origin, d = ray.ray.direction;
+  let best = null;
+  for (const v of eyesNear(state.cam.x, state.cam.z, 3000)) {
+    // the body's middle: half its length behind the eye, a meter down
+    const c = new THREE.Vector3(v.x - v.hx * v.len * 0.4, v.y - 1, v.z - v.hz * v.len * 0.4).sub(o);
+    const along = c.dot(d);
+    if (along < 1) continue;
+    const off = c.clone().sub(d.clone().multiplyScalar(along)).length();
+    const tol = Math.max(v.len * 0.45, 2.5, along * 0.012); // a vehicle's half length, or ~0.7 deg far off
+    if (off < tol && (!best || along < best.along)) best = { v, along };
+  }
+  if (!best) return;
+  state.ride = { key: best.v.key, yaw: 0, pitch: -2 };
+  state.follow = false;
+  app.changed();
+}
+app.board = (key) => {
+  if (key === null) { state.ride = null; app.changed(); return null; }
+  const list = eyesNear(state.cam.x, state.cam.z, 3000);
+  const v = key ? list.find((e) => e.key === key) : list.sort((a, b) => Math.hypot(a.x - state.cam.x, a.z - state.cam.z) - Math.hypot(b.x - state.cam.x, b.z - state.cam.z))[0];
+  if (!v) return null;
+  state.ride = { key: v.key, yaw: 0, pitch: -2 }; state.follow = false; app.changed();
+  return { key: v.key, at: [Math.round(v.x), Math.round(v.z)] };
+};
+function rideVehicle() {
+  if (!state.ride) return;
+  const v = eyesNear(state.cam.x, state.cam.z, 400).find((e) => e.key === state.ride.key);
+  if (!v) { state.ride = null; app.changed(); return; } // out of its range (a scrub far away): back to the free camera
+  const cam = state.cam;
+  cam.x = v.x; cam.z = v.z;
+  cam.h = v.y - groundY(state.params, v.x, v.z);
+  cam.yaw = (Math.atan2(-v.hx, -v.hz) * 180) / Math.PI + state.ride.yaw;
+  cam.pitch = state.ride.pitch;
+  state.golden = null;
+}
+
 function renderNow() {
   const t0 = performance.now();
+  rideVehicle();
   applyCamera(camera, state.cam, state.params);
   world.apply(state.params, state.t);
   world.follow(camera);
@@ -188,6 +274,7 @@ function loop(ts) {
   if (dt > 0) frame.fps = frame.fps ? frame.fps * 0.9 + (1 / dt) * 0.1 : 1 / dt;
   lastTs = ts;
   moveCamera(dt);
+  followFlock(dt);
   if (state.playing) { state.t += dt * state.rate; dirty = true; }
   renderNow();
   app.audio.tick();
@@ -197,7 +284,8 @@ function loop(ts) {
     `${frame.fps.toFixed(0)} fps  ${renderer.domElement.width}x${renderer.domElement.height}\n` +
     `${state.golden || 'free'}  t=${state.t.toFixed(2)}${state.playing ? ' >' : ' ||'}  seed ${state.params.seed}  ` +
     `x ${c.x.toFixed(1)} z ${c.z.toFixed(1)} h ${c.h.toFixed(2)} yaw ${c.yaw.toFixed(1)} pitch ${c.pitch.toFixed(1)}\n` +
-    `${adapterInfo.description || adapterInfo.architecture || 'adapter?'}   ; world stats   ${app.audio.hud()}`;
+    `${adapterInfo.description || adapterInfo.architecture || 'adapter?'}   ; world stats   ${app.audio.hud()}` +
+    (state.ride ? `\nriding ${state.ride.key}: drag to look, Esc to get out` : state.follow ? '\nfollowing a flock: F or Esc to stop' : '\nF follow a flock   double-click a vehicle to ride it');
   stats.update(ts);
   if (state.playing) syncURL();
   raf = requestAnimationFrame(loop);

@@ -307,6 +307,26 @@ export function gridRearAt(g, t, tb) {
 }
 export const gridDust = (g) => GRID_KINDS[g.kind].dust * (g.v / 22);
 
+// Driver's eyes for the ride camera (main.js, double-click a vehicle): every vehicle within R of (cx, cz), its stable
+// key, the eye (absolute y) in the left seat behind the windshield, and the heading. Pure, like the traffic.
+export function vehicleEyes(p, t, cx, cz, R) {
+  const out = [];
+  for (const v of trafficAt(p, t, cx, cz, R)) {
+    const dir = v.d === 0 ? 1 : -1, a0 = KINDS[v.kind].chain[0], heavy = TRACTORS[a0] !== undefined;
+    const z = v.z - dir * (heavy ? 1.7 : 2.1); // cab-over-axle tractors sit further forward
+    const slope = (p.roadCurve * 2 * Math.PI / p.roadCurveLen) * Math.cos(2 * Math.PI * z / p.roadCurveLen);
+    const n = Math.hypot(slope, 1), hx = (slope * dir) / n, hz = dir / n;
+    const x = roadCenterXcpu(p, z) - dir * (roadOffCpu(p) + (v.lane === 0 ? LANE : -LANE)) + hz * 0.37; // left of heading: (hz, -hx)
+    out.push({ key: `h${v.id}`, x, y: groundYcpu(p, x, z) + (heavy ? 2.45 : PRESET[a0][2] - 0.25), z, hx, hz, len: chainLen(KINDS[v.kind].chain) });
+  }
+  for (const g of gridTrafficAt(p, t, cx, cz, Math.min(R, 4000))) {
+    const a0 = GRID_KINDS[g.kind].chain[0], heavy = TRACTORS[a0] !== undefined, back = heavy ? 1.7 : 2.1;
+    const x = g.x - g.hx * back + g.hz * 0.37, z = g.z - g.hz * back - g.hx * 0.37;
+    out.push({ key: `g${g.id}`, x, y: groundYcpu(p, x, z) + (heavy ? 2.45 : PRESET[a0][2] - 0.25), z, hx: g.hx, hz: g.hz, len: chainLen(GRID_KINDS[g.kind].chain) });
+  }
+  return out;
+}
+
 // ---------- the renderer ----------
 function wheelTemplate(N) {
   // a tire lathed around local x (the axle): width 1 (x in -0.5..0.5), radius 1. Half profile [x, r] from the hub

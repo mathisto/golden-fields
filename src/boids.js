@@ -398,8 +398,32 @@ export function createBoids(u, H) {
     const med = (k) => { const v = out.filter((r) => r[k] !== undefined).map((r) => r[k]).sort((x, y) => x - y); return v.length ? v[v.length >> 1] : null; };
     return { median: { swap: med('swap'), waveMs: med('waveMs'), waveR2: med('waveR2'), crossS: med('crossS'), turns: out.filter((r) => r.waveMs !== undefined).length }, flocks: out };
   }
+  // flock centers for the follow camera (main.js, F): centroid and mean velocity of the birds up, per live flock, from a
+  // readback (at most one in flight, so a frame or two old) with the time it was taken; only while someone asks
+  const ctr = { list: [], t: 0, pending: false };
+  function centers(renderer) {
+    if (!ctr.pending && mesh.visible) {
+      ctr.pending = true;
+      const t = uT.value, live = slots.map((S) => S && { key: S.key, count: S.c.count });
+      Promise.all([Pb, Vb, Sb].map((b) => renderer.getArrayBufferAsync(b.value).then((x) => new Float32Array(x)))).then(([P, V, S]) => {
+        ctr.list = [];
+        live.forEach((L, s) => {
+          if (!L) return;
+          const c = [0, 0, 0], v = [0, 0, 0];
+          let n = 0;
+          for (let b = 0; b < L.count; b++) {
+            const i = (s * N + b) * 4;
+            if (P[i + 3] < 0.5 && P[i + 1] > S[i + 3] + 0.9) { n++; for (let k = 0; k < 3; k++) { c[k] += P[i + k]; v[k] += V[i + k]; } }
+          }
+          if (n >= 5) ctr.list.push({ key: L.key, n, c: c.map((x) => x / n), v: v.map((x) => x / n) });
+        });
+        ctr.t = t; ctr.pending = false;
+      }, () => { ctr.pending = false; });
+    }
+    return ctr;
+  }
   function dispose() { mesh.geometry.dispose(); mesh.material.dispose(); }
-  return { mesh, follow, dispose, stats, probe, replay, track };
+  return { mesh, follow, dispose, stats, probe, replay, track, centers };
 }
 
 // eigenvalues of a symmetric 3x3 (the closed form for real roots), largest first
