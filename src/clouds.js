@@ -785,7 +785,9 @@ export function createClouds(u) {
         // in-cloud lightning: the flash's point's baked light through the volume, scaled by the flash
         const bl = texture(bolt, vec2(uv.x, clamp(uv.y, 0.5 / BH, 1 - 0.5 / BH).add(float(slot)).div(4)), 0);
         const glow = F.w.mul(dot(bl, clamp(float(1).sub(abs(vec4(0, 1, 2, 3).sub(F.x))), 0, 1))).mul(BOLT_GAIN);
-        const Lc = im.rgb.add(vec3(0.75, 0.8, 1.0).mul(glow));
+        // its color by how bright it is (research storms/03): the channel's near field white, the dim wash through the
+        // cloud lavender-gray as the dark-adapted eye sees it at dusk and night (it was one blue-white everywhere)
+        const Lc = im.rgb.add(mix(vec3(0.62, 0.62, 1.0), vec3(0.95, 0.95, 1.0), smoothstep(0.2, 2.5, glow)).mul(glow));
         const T = im.a;
         const cov = float(1).sub(T);
         // the air in front: the aerial table to 39 km
