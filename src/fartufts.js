@@ -14,7 +14,8 @@ import {
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
-import { fieldAt, fieldAtCpu, fieldRect, gridDist, yardAt, cutHay, grassStraw, STRAW_AXIS } from './landcover.js';
+import { fieldAt, fieldAtCpu, fieldRect, gridDist, gridRoad, gridRoadCpu, yardAt, cutHay, grassStraw, STRAW_AXIS } from './landcover.js';
+import { shellHeight } from './plant/canopy.js';
 import { cutDelta, isRipe } from './harvest.js';
 import { roadClear } from './road.js';
 import { sloughSD } from './slough.js';
@@ -50,6 +51,7 @@ export function createFarTufts(u, groundH) {
   const cLentils = color(palette.cropLentils), cPeas = color(palette.cropPeas);
   const cPasture = color(palette.cropPasture), cHay = color(palette.hayStanding), cNative = color(palette.nativeGrass);
   const strawAx = color(STRAW_AXIS[0]).sub(color(STRAW_AXIS[1]));
+  const cDitch = color(palette.ditchGreen), cDitchStraw = color(0xb0a468); // (as forage.js's ditch brome)
   const computeK = Fn(() => {
     const i = instanceIndex;
     const { ring, pickR, cell, cx, cz, zr } = cellOf(i);
@@ -73,8 +75,19 @@ export function createFarTufts(u, groundH) {
       const legume = f.crop.greaterThan(2.5).and(f.crop.lessThan(4.5)), pea = f.crop.greaterThan(3.5);
       const grass = f.crop.greaterThan(5.5).and(f.crop.lessThan(7.5)).and(native.or(hay.lessThan(1.5)))
         .and(native.not().or(hk(5).lessThan(0.5))).or(cereal).or(legume); // native bunchgrass: sparser
-      If(grass.and(roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5))).and(gridDist(xz).greaterThan(10.5))
-        .and(sloughSD(u, xz).greaterThan(0)).and(bluffSD(u, xz).greaterThan(0)).and(yardAt(u, xz).lessThan(0.5)), () => {
+      // a grid road's ditch (canopy.js paints it 4.5-11 m off the center; forage.js's brome stands in it to 25 m): past
+      // the blades it was a flat olive band along every grid road
+      const gd = gridRoad(u, xz), outside = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(yardAt(u, xz).lessThan(0.5));
+      const ditch = gd.greaterThan(4.9).and(gd.lessThan(11)).and(outside);
+      If(ditch, () => {
+        const g = groundH(xz);
+        recs[0].element(i).assign(vec4(xz.x, g.add(shellHeight(u, xz, f, dist).cropHE), xz.y, mix(0.15, 0.45, hk(8)).mul(float(1).sub(smoothstep(240, 300, dist.div(zr))))));
+        recs[1].element(i).assign(vec4(mix(cDitch.mul(1.45), cDitchStraw, hk(9).mul(0.35)).mul(mix(0.88, 1.12, hk(7))), cell.mul(0.75).mul(mix(0.7, 1.3, hk(6)))));
+        const wnd = windAt(u, xz, { h: 0.4, bands: 2 });
+        recs[2].element(i).assign(vec4(wnd.dir.mul(wnd.speed.mul(wnd.speed).mul(0.004).min(0.5)), 0, 0));
+      });
+      If(ditch.not().and(grass).and(outside).and(gridDist(xz).greaterThan(10.5))
+        .and(sloughSD(u, xz).greaterThan(0)).and(bluffSD(u, xz).greaterThan(0)), () => {
         const isHay = native.not().and(hay.greaterThan(0.5));
         const g = groundH(xz);
         const over = select(legume, mix(0.03, select(pea, float(0.12), float(0.08)), hk(8)), select(flax, mix(0.06, 0.15, hk(8)), select(cereal, mix(0.08, 0.22, hk(8)), select(isHay, mix(0.1, 0.3, hk(8)), select(native, mix(0.15, 0.4, hk(8)), mix(0.1, 0.32, hk(8)))))))
@@ -154,7 +167,7 @@ export function createFarTufts(u, groundH) {
     const l = Math.hypot(dir.x, dir.z);
     u.tuftFwd.value.set(l > 0.3 ? dir.x / l : 0, l > 0.3 ? dir.z / l : 0);
     if (p) {
-      const k = [Math.round(camera.position.x / 25), Math.round(camera.position.z / 25), Math.round(u.tuftZoom.value * 4), p.seed, p.cropMix, p.valley, p.rail].join('|');
+      const k = [Math.round(camera.position.x / 25), Math.round(camera.position.z / 25), Math.round(u.tuftZoom.value * 4), p.seed, p.cropMix, p.valley, p.rail, p.gridRoads].join('|');
       if (k !== key) {
         key = k; near = false;
         const st = 50 * Math.max(u.tuftZoom.value, 1); // (the rings reach out with the zoom)
@@ -162,6 +175,7 @@ export function createFarTufts(u, groundH) {
           const c = fieldAtCpu(p, camera.position.x + i * st, camera.position.z + j * st).crop;
           if (c > 0.5 && c < 7.5) near = true;
         }
+        if (gridRoadCpu(p, camera.position.x, camera.position.z) < 300 * Math.max(u.tuftZoom.value, 1)) near = true; // a grid road's ditch
       }
     }
     mesh.visible = on && near;
