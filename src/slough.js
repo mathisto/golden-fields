@@ -225,10 +225,30 @@ export function createSloughs(u, groundH) {
       const p = positionWorld;
       const V = normalize(cameraPosition.sub(p));
       // water: the sky in the mirror direction (Schlick, F0 0.02), a dark body, a sun glint; haze from the atmosphere
-      const Nw = vec3(0, 1, 0);
+      const edgeAt = (a) => float(1).add(gnoiseNode(int(vRid).add(SALT), vec2(cos(a).mul(1.6).add(vRid.mul(0.31)), sin(a).mul(1.6))).mul(0.18));
+      const clumpAt = (a) => gnoiseNode(int(vRid).add(SALT + 7), vec2(cos(a), sin(a)).mul(4).add(vRid.mul(0.37))).mul(0.35).add(0.9);
+      const cr = cos(vRot), sr = sin(vRot);
+      const local = (q) => {
+        const d = q.sub(vC);
+        const lx = d.x.mul(cr).add(d.y.mul(sr)).div(vAsp), lz = d.y.mul(cr).sub(d.x.mul(sr));
+        const a = atan(lz, lx);
+        return [a, edgeAt(a).mul(vRR).sub(length(vec2(lx, lz)))];
+      };
+      // ripples: wind-driven capillary waves, none in a calm, drifting downwind (~5% of the wind's travel), in cat's-paw
+      // patches that sweep across with the air, and glassy in the lee of the upwind belt where the wind has had no
+      // fetch (a calm strip along the upwind shore); faded past ~300 m where they would only shimmer
+      const fade = float(1).sub(smoothstep(40, 300, length(cameraPosition.sub(p))));
+      const drift = u.windVec.mul(u.windTravel);
+      const r1 = gnoiseNode(int(961), p.xz.div(2.3).sub(drift.mul(0.05).div(2.3)));
+      const r2 = gnoiseNode(int(963), p.xz.div(0.9).sub(drift.mul(0.05).div(0.9)));
+      const paw = smoothstep(-0.4, 0.6, gnoiseNode(int(965), p.xz.sub(drift.mul(0.8)).div(22)));
+      const [, dUp4] = local(p.xz.sub(u.windVec.mul(4))), [, dUp12] = local(p.xz.sub(u.windVec.mul(12)));
+      const lee = step(u.sloughReed, dUp4).mul(0.35).add(step(u.sloughReed, dUp12).mul(0.65)).mul(step(vState, 0.5));
+      const amp = clamp(u.windNow.div(5), 0, 1).mul(0.05).mul(paw.mul(0.8).add(0.35)).mul(lee).mul(fade);
+      const Nw = normalize(vec3(r1.mul(amp), 1, r2.mul(amp)));
       const cosV = max(dot(Nw, V), 0);
       const F = float(0.02).add(float(0.98).mul(pow(float(1).sub(cosV), 5)));
-      const Rv = reflect(V.negate(), Nw);
+      const Rv = reflect(V.negate(), Nw), Rv0 = reflect(V.negate(), vec3(0, 1, 0));
       const Rn = normalize(vec3(Rv.x, max(Rv.y, 0.01), Rv.z));
       const cl = u.clouds.reflect(p, Rn); // the clouds in the mirror (a cheap lookup of the weather map)
       const sky = mix(u.atmo.skyRadiance(Rn).mul(u.skyGain), cl.col, cl.cov);
@@ -244,15 +264,6 @@ export function createSloughs(u, groundH) {
       // was drawn there); a ray that clears the shore takes the frame's pixel in its direction (exact for far trees,
       // yards, clouds); off screen the analytic sky stays.
       if (waterPass) If(u.sloughMirror.greaterThan(0.5), () => {
-        const edgeAt = (a) => float(1).add(gnoiseNode(int(vRid).add(SALT), vec2(cos(a).mul(1.6).add(vRid.mul(0.31)), sin(a).mul(1.6))).mul(0.18));
-        const clumpAt = (a) => gnoiseNode(int(vRid).add(SALT + 7), vec2(cos(a), sin(a)).mul(4).add(vRid.mul(0.37))).mul(0.35).add(0.9);
-        const cr = cos(vRot), sr = sin(vRot);
-        const local = (q) => {
-          const d = q.sub(vC);
-          const lx = d.x.mul(cr).add(d.y.mul(sr)).div(vAsp), lz = d.y.mul(cr).sub(d.x.mul(sr));
-          const a = atan(lz, lx);
-          return [a, edgeAt(a).mul(vRR).sub(length(vec2(lx, lz)))];
-        };
         const proxy = (q) => {
           const [a, din] = local(q);
           const reedH = smoothstep(0, 1.5, din).mul(smoothstep(u.sloughReed.add(1), u.sloughReed.mul(0.6), din)).mul(1.6).mul(clumpAt(a));
@@ -264,7 +275,7 @@ export function createSloughs(u, groundH) {
         const tb = float(-1).toVar();
         Loop(24, ({ i }) => {
           const t = float(i).add(1).mul(dc);
-          const [, din] = local(p.xz.add(Rv.xz.mul(t)));
+          const [, din] = local(p.xz.add(Rv0.xz.mul(t)));
           If(din.lessThan(u.sloughReed), () => { tb.assign(t); Break(); });
         });
         const t0 = max(tb.sub(dc), 0), df = dc.add(u.sloughReed).add(7).div(16);
@@ -272,7 +283,7 @@ export function createSloughs(u, groundH) {
         If(tb.greaterThan(0), () => {
           Loop(16, ({ i }) => {
             const t = t0.add(float(i).add(1).mul(df));
-            If(Rv.y.mul(t).lessThan(proxy(p.xz.add(Rv.xz.mul(t)))), () => { hitT.assign(t); Break(); });
+            If(Rv0.y.mul(t).lessThan(proxy(p.xz.add(Rv0.xz.mul(t)))), () => { hitT.assign(t); Break(); });
             lo.assign(t);
           });
         });
@@ -288,14 +299,16 @@ export function createSloughs(u, groundH) {
           const hi = hitT.toVar();
           Loop(4, () => {
             const m = lo.add(hi).mul(0.5);
-            If(Rv.y.mul(m).lessThan(proxy(p.xz.add(Rv.xz.mul(m)))), () => { hi.assign(m); }).Else(() => { lo.assign(m); });
+            If(Rv0.y.mul(m).lessThan(proxy(p.xz.add(Rv0.xz.mul(m)))), () => { hi.assign(m); }).Else(() => { lo.assign(m); });
           });
-          hitP.assign(p.add(Rv.mul(hi)));
+          hitP.assign(p.add(Rv0.mul(hi)));
         }).Else(() => {
-          const tc = float(0.9).div(max(Rv.y, 1e-4));
-          hitP.assign(select(tc.lessThan(400).and(tb.greaterThan(0)).and(tc.greaterThan(t0.add(df.mul(16)))), p.add(Rv.mul(tc)), cameraPosition.add(Rv.mul(5000))));
+          const tc = float(0.9).div(max(Rv0.y, 1e-4));
+          hitP.assign(select(tc.lessThan(400).and(tb.greaterThan(0)).and(tc.greaterThan(t0.add(df.mul(16)))), p.add(Rv0.mul(tc)), cameraPosition.add(Rv0.mul(5000))));
         });
-        const [uv, on] = proj(hitP);
+        // the ripples nudge the lookup, mostly up and down (as on the lake)
+        const [uv0, on] = proj(hitP);
+        const uv = uv0.add(vec2(r1.mul(-0.03), r2.mul(0.12)).mul(amp));
         const scr = viewportSharedTexture(uv).rgb;
         const bodyC = displayKnee(body.mul(ap.T).add(ap.L.mul(u.skyGain)));
         waterC.assign(mix(waterC, mix(bodyC, scr, F).add(displayKnee(glint.mul(F).mul(ap.T))), on));
