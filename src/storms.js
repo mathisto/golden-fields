@@ -1,8 +1,9 @@
 // Distant thunderstorms (docs/research/storms/SYNTHESIS.md): a field of storm cells on a 70 km grid, each with a
 // lifecycle (it builds, matures, decays) and drifting toward the northeast with the upper wind; a pure function of
 // time. The CPU picks the two nearest active storms, lays out their towers as bubbles (a main updraft swelling upward,
-// a flanking line stepping down upwind) and passes them to the cloud pass (clouds.js stormMarch), which draws each
-// storm as a lit billboard: towers, a wedge anvil, the overshooting dome, a dark base and rain shafts.
+// a flanking line stepping down upwind) and passes them to the cloud pass (clouds.js), which ray-marches each storm's
+// volume (the towers swept from these bubbles, the anvil, the overshooting dome, eroded by billow noise) into an
+// impostor, re-baked when the view or the light moves, and draws it with rain shafts, lightning and the air in front.
 // Lightning: a hashed flash schedule per storm (time bins of 0.2 s), each flash 3-4 return strokes ~0.06 s apart
 // decaying fast, glowing inside the cloud at a hashed point.
 import { sunTintCpu } from './atmosphere.js';
