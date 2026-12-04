@@ -70,12 +70,12 @@ function cattleGeometry() {
     return out;
   };
   function loft(rings, ax, N, e, piv, id) {
-    const pts = rings.map(([cx, cy, cz, rx, ru, rd]) => Array.from({ length: N }, (_, k) => {
+    const pts = rings.map(([cx, cy, cz, rx, ru, rd, er = e]) => Array.from({ length: N }, (_, k) => {
       const a = ((k + 0.5) / N) * TAU, c = Math.cos(a), s = Math.sin(a);
       const r1 = rx, r2 = s >= 0 ? ru : rd;
-      const u = Math.sign(c) * Math.abs(c) ** (2 / e), v = Math.sign(s) * Math.abs(s) ** (2 / e);
+      const u = Math.sign(c) * Math.abs(c) ** (2 / er), v = Math.sign(s) * Math.abs(s) ** (2 / er);
       // the superellipse's normal: the gradient of |x/a|^e + |y/b|^e
-      let nu = Math.sign(c) * Math.abs(u) ** (e - 1) / r1, nv = Math.sign(s) * Math.abs(v) ** (e - 1) / r2;
+      let nu = Math.sign(c) * Math.abs(u) ** (er - 1) / r1, nv = Math.sign(s) * Math.abs(v) ** (er - 1) / r2;
       const l = Math.hypot(nu, nv) || 1; nu /= l; nv /= l;
       // ax 'z': the ring lies in x-y; ax 'y': in x-z (v along +z, forward)
       return ax === 'z' ? { p: [cx + u * r1, cy + v * r2, cz], n: [nu, nv, 0] } : { p: [cx + u * r1, cy, cz + v * r2], n: [nu, 0, nv] };
@@ -93,10 +93,11 @@ function cattleGeometry() {
   // body along z, rump to brisket: [x, center y, z, half width, up, down]; the back line rises at the hips and withers,
   // the belly sags in the barrel and tucks up at the flank, the brisket hangs low in front, the thighs fill the rump
   loft(smooth([
-    [0, 1.08, -0.95, 0.1, 0.1, 0.16], [0, 1.02, -0.9, 0.22, 0.2, 0.3], [0, 0.98, -0.8, 0.29, 0.28, 0.34],
-    [0, 1.0, -0.62, 0.33, 0.28, 0.32], [0, 0.97, -0.32, 0.35, 0.27, 0.4], [0, 0.96, 0, 0.37, 0.28, 0.44],
-    [0, 0.98, 0.32, 0.33, 0.29, 0.4], [0, 1.0, 0.56, 0.26, 0.3, 0.42], [0, 0.98, 0.72, 0.19, 0.24, 0.4],
-    [0, 0.95, 0.84, 0.09, 0.12, 0.26],
+    // (a beef rump is square from behind and above: the hind rings are boxier, out to the hooks at the hips)
+    [0, 1.08, -0.95, 0.1, 0.1, 0.16, 2.9], [0, 1.02, -0.9, 0.22, 0.2, 0.3, 2.9], [0, 0.98, -0.8, 0.29, 0.28, 0.34, 2.8],
+    [0, 1.0, -0.62, 0.34, 0.28, 0.32, 2.5], [0, 0.97, -0.32, 0.35, 0.27, 0.4, 2.2], [0, 0.96, 0, 0.37, 0.28, 0.44, 2.15],
+    [0, 0.98, 0.32, 0.33, 0.29, 0.4, 2.15], [0, 1.0, 0.56, 0.26, 0.3, 0.42, 2.15], [0, 0.98, 0.72, 0.19, 0.24, 0.4, 2.15],
+    [0, 0.95, 0.84, 0.09, 0.12, 0.26, 2.15],
   ], 3), 'z', 20, 2.15, [0, 0, 0], PART.BODY);
   // neck and head, pivoting at the withers: the neck slopes forward and a little down with a dewlap under it, the
   // head (poll, jaw, face) narrows to a broad muzzle
