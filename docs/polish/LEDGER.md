@@ -48,7 +48,8 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
     airfoil tube, 3 deg cone, 5 deg tilt, a 12.8 m nacelle with its cooler, an ogive spinner, RAL 7035 paint;
     mid-tower CL-810s flashing with the nacelle. Still: tower flange seams, leading-edge wear, an oil streak on a few.
 
-12. **Spruce belts far (fy-se800, 6 deg lens at ~800 m)**: identical smooth cones, all one height and outline, edges
+12. ~~**Spruce belts far**~~ partly fixed 2026-12-04 (`fy-se800` -> `fy-se800b`): each side of a cone has its own
+    outline (long branches out, gaps in), the leader a thin spire. Still one flat dark tone per tree. Was: identical smooth cones, all one height and outline, edges
     clean as cut paper; real white spruce rows are ragged, uneven in height, with a drooping, irregular leader. Through a
     30 deg lens they are a few pixels and read fine.
 13. **Grain hopper cars mid (fy-se300, 12 deg lens at ~300 m)**: the trucks are black boxes with wheels painted on, with

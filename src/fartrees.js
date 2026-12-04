@@ -120,7 +120,12 @@ export function createFarTrees(u) {
       const tierN = coneT.mul(14);
       const tierFw = fwidth(tierN);
       const tier = mix(float(1).sub(fract(tierN).mul(0.22)), float(0.89), smoothstep(0.25, 0.5, tierFw));
-      const coneR = float(1).sub(coneT).mul(0.95).mul(tier);
+      // each side its own outline: a few long branches out and gaps where some died, the leader a thin spire (a clean
+      // cone, the same on both sides and on every tree, read as cut paper through a long lens)
+      const sideK = select(cx.lessThan(0), float(0), float(2.3));
+      const wob = sin(coneT.mul(7).add(sd.mul(31)).add(sideK)).mul(0.13).add(sin(coneT.mul(16).add(sd.mul(17)).add(sideK.mul(1.7))).mul(0.07)).add(1);
+      const spire = mix(float(1), float(0.55), smoothstep(0.82, 0.97, coneT));
+      const coneR = float(1).sub(coneT).mul(0.95).mul(tier).mul(wob).mul(spire);
       const rag = fract(sin(uv.y.mul(57.0).add(sd.mul(9.1))).mul(4375.5)).mul(0.25);
       const coneCov = smoothstep(coneR.add(fw).add(0.02), coneR.sub(fw), abs(cx).add(rag.mul(coneR))).mul(step(0, coneT)).mul(step(coneT, 1));
       const crownCov = mix(cov, coneCov, isCone);
