@@ -293,7 +293,9 @@ export function createTrees(u) {
       const furrow = step(0.6, fract(vSide.mul(2.3).add(sin(vAlong.mul(1.7).add(vSeed)).mul(0.15)))).mul(detail).mul(0.35);
       const darkC = vec3(0.2, 0.18, 0.15).mul(mix(0.85, 1.1, tintN)).mul(float(1).sub(furrow));
       const c = mix(mix(chalk.mul(float(1).sub(marks)), darkC, vDark), vec3(0.32, 0.31, 0.28), rough.mul(0.65)).mul(mix(0.7, 1.0, vTrunk));
-      return shade(u, c, normalize(vN).mul(faceDirection), vPos, { hemi: 1 });
+      // in the crowns' shadow and under the sky they hide, as the ground there (treeshadow.js): fully lit, a closed
+      // stand's trunks stood as rows of chalk-white poles
+      return shade(u, c, normalize(vN).mul(faceDirection), vPos, { hemi: 1, sunMul: u.treeSun(vPos.xz), ambMul: u.treeAmb(vPos.xz) });
     })();
   }
   const wood = new THREE.Mesh(templateGeometry(AXES * (SEG + 1) * 2, stripIndex(AXES, SEG)), woodMat);

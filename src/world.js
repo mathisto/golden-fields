@@ -325,7 +325,7 @@ export function createWorld(params, renderer) {
   scene.add(farTrees.group);
   const turbines = hot(createTurbines, D, () => createTurbines(u));
   scene.add(turbines.group);
-  const trees = hot(createTrees, D, () => createTrees(u));
+  const trees = hot(createTrees, DT, () => createTrees(u)); // (trunks take u.treeSun)
   scene.add(trees.group);
   const bluffs = hot(createBluffShells, D, () => createBluffShells(u, H));
   scene.add(bluffs.mesh);
