@@ -47,8 +47,9 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
    10-22% of the height (bluff aspen keep 40-55%), crowns a little narrower; flagged by a negative record.
 8. ~~**Power poles near (G1, G2)**~~ fixed 2026-12-04 (`pl-row-a` -> `pl-row-c`, `pl-top-e`, `pl-foot-f`): research `powerlines/01-look.md`. Poles 10.4 or 11.7 m (were 12.5), 0.17 m top and 0.27 m at the ground (were 0.26 / 0.34), new brown / mid / silver-gray by age with checks, grain and a stained foot; a 0.15 m arm with pin insulators (gray, some brown) at 44 in, a pole-top pin, galvanized braces, a neutral on a spool 1.2 m below; spans +-15% with their own sag (0.010 +- 0.002, was 0.016); wires as thin as the real 12.7 mm, at least a pixel wide with the rest as coverage, dark gray. Transformers (`pl-xf-b`): a gray can, lid, primary bushing and
    hanger on the pole nearest each farmyard within 800 m of the line, hung on the yard's side (`status().power`). Still:
-   no jumper or service drop from it, single-phase lines on the grid roads, guys with orange markers, the H-frame
-   transmission line.
+   no jumper or service drop from it; single-phase lines on the grid roads and the H-frame transmission line (new
+   placements: wait on Matt under "no new generators"). Guys: the highway line has no corner, dead end or junction in
+   range (its bends are <= 2.4 deg a pole), so none belong on it; they come with the grid-road lines' corners.
 9. ~~**Aspen bark near (TG2)**~~ fixed 2026-12-04 (`bk-TG2-a` -> `bk-TG2-f`): lenticel rows staggered, each dash slid in
    its cell with its own length, thickness and darkness; branch scars are dark eyes (pointed at the sides), each its own
    size and place, not one tall diamond.
