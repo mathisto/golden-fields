@@ -18,14 +18,16 @@ Stack, pinned: three.js 0.187.0 (r187, `WebGPURenderer` + TSL), Vite 8.4.1; dev-
 ## Where it runs (2026-12-02)
 
 Everything runs on hopper; Lovelace only views. Vite is the Rex session `fields-dev` (localhost:5199). Two doors
-to the same live server, so every edit hot-reloads for everyone:
+to the same server: the tailnet door hot-reloads every edit, the public door serves the latest commit:
 
 - **Tailnet (the agent's view):** <https://hopper.<tailnet>.ts.net:8445/> (`tailscale serve`). Shots, RPC and the
   MCP tools work here.
 - **Public:** <https://fields.mattkelly.io/>, through the Cloudflare tunnel `fields` (Rex session `fields-tunnel`,
   `tools/public-tunnel.sh`). Requests that came through Cloudflare get a production build from `.scratch/public/`
-  (one minified bundle, about 0.4 MB compressed), which the dev server rebuilds about 1.5 s after any change under
-  `src/` or to `index.html`: visitors see the latest world on reload, with no hot reload. Nothing else is served to
+  (one minified bundle, about 0.4 MB compressed) of the committed tree only (Matt, 2026-12-04: commits only): the dev
+  server polls `master` every 2 s, and on a new commit exports it with `git archive` into `.scratch/public-src/` and
+  builds there, live about 2 s after the commit. Uncommitted edits never reach visitors (an edit sat 8 s with the
+  bundle hash unchanged); visitors see the latest commit on reload, with no hot reload. Nothing else is served to
   them (`/__fields/*`, `reference/`, `docs/`, sources and config are 404), and public pages never become RPC targets. So the agent's pane must stay on the tailnet URL. Details: `~/projects/homelab/2026-12-02-fields-public-site.md`.
 
 Shot upload over the tailnet (G1, 2560x720, `file.phases`), 2026-12-02:
