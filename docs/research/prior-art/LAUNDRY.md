@@ -6,7 +6,7 @@ TL;DR. Matt asked for one list of upgrades from the prior-art sweeps, then to st
 in 9e2a3be). Ordered by Matt's standing direction: polish what exists, buildings and grass first, how they read **from a
 distance** first. No new generators. Gains are ESTIMATES until a shot or the photo metric says otherwise.
 
-Where the next session starts: item 8 (galvanized glint by variance).
+Where the next session starts: item 9 (the bump pipeline, chimney first) or item 3 (terrain sun shadows).
 
 ## Look: lighting and color (everything, at every range)
 
@@ -83,4 +83,11 @@ Where the next session starts: item 8 (galvanized glint by variance).
   box-filtered so the mean darkening holds at range (no moire in R3); a tone per board (per course, ~4.2 m boards,
   staggered joints); chalking on walls facing the afternoon sun; drip streaks under the sills. Barn boards, board gaps
   and nail lines are not done.
+- Item 8, galvanized (`farmyards.js`): the sun lobe widens by what the pixel no longer resolves (Toksvig, Kaplanyan's
+  geometric specular AA: the faded ribs' tilt and the curvature across the pixel, m^2 = 2/(s+2) + 2 var, peak lowered
+  to match); the bins' vertical streak widens only round the bin. Near shots unchanged; at 500 m the bins hold the same
+  gray across two camera steps before and after (13 px differ), so no popping was visible to fix in stills; it guards
+  the sheds, roofs and far bins in motion. Rust stains on the bins and quonsets, at the lowest ring and along the ring
+  seams, stretched down the wall, the mirror dulled under them. The three-tap sky mirror stays (no prefiltered sky to
+  sample instead). White rust not done (no measured color).
 

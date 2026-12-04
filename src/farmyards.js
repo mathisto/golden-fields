@@ -261,10 +261,27 @@ export function createFarmyards(u, groundH) {
       const fres = float(0.5).add(float(0.5).mul(pow(float(1).sub(max(dot(N0, V), 0)), 3)));
       // on corrugated walls the ribs spread the reflection up and down: a vertical streak where the sun lines up across
       // the bin, not a round spot
+      // the glint keeps its energy at every range (Toksvig; Kaplanyan's geometric specular AA): what a pixel no longer
+      // resolves becomes roughness. The ribs' tilt (+-24 deg) once they fade, and the curvature the pixel spans (a far
+      // bin's whole round in a few pixels), widen the lobe as m^2 = 2/(s+2) + 2 var, its peak lowered to match. The
+      // sharp lobe on a far shed or bin roof broke into popping dots; the bins' vertical streak widens only round the bin
+      const ddN = max(dot(dFdx(N0), dFdx(N0)), dot(dFdy(N0), dFdy(N0))).mul(0.5).min(0.18);
+      const varRib = smoothstep(0.12, 0.3, fwR).mul(wall).mul(0.45 * 0.45 * 0.5);
+      const m2 = float(2 / 42).add(ddN.add(varRib).mul(2)), sG = float(2).div(m2).sub(2);
+      const glint = pow(max(dot(R, u.sunDir), 0), sG).mul(2).mul(float(2 / 42).div(m2));
+      const m2h = float(2 / 62).add(ddN.mul(2)), sH = float(2).div(m2h).sub(2);
       const hAl = max(dot(normalize(R.xz), normalize(u.sunDir.xz)), 0);
-      const sunStreak = pow(hAl, 60).mul(smoothstep(0.9, 0.15, abs(R.y.sub(u.sunDir.y)))).mul(1.1);
-      const sun = mix(pow(max(dot(R, u.sunDir), 0), 40).mul(2), sunStreak, wallV).mul(u.sunTint).mul(isAuger ? 0.25 : 1); // (a weathered auger tube is dull: its glint, a px wide, broke into dots)
-      col = col.add(sky.mul(fres).mul(0.22).add(sun.mul(0.6)).mul(max(vMetal, 0)));
+      const sunStreak = pow(hAl, sH).mul(float(2 / 62).div(m2h).sqrt()).mul(smoothstep(0.9, 0.15, abs(R.y.sub(u.sunDir.y)))).mul(1.1);
+      const sun = mix(glint, sunStreak, wallV).mul(u.sunTint).mul(isAuger ? 0.25 : 1); // (a weathered auger tube is dull: its glint, a px wide, broke into dots)
+      // rust (buildings 02 rank 4): patches on the lowest ring and along the laps, where water sits; painted cladding
+      // rusts less. The fine octave fades with the footprint
+      const upW = vG.y.min(1).mul(vS.y), rq = vec2(alongW.add(p.y.mul(0.37)).div(0.5), upW.div(1.4)); // stretched down: stains run
+      const fwRq = abs(dFdx(rq.x)).add(abs(dFdy(rq.x)));
+      const rustN = gnoiseNode(int(7201), rq).mul(0.7).add(gnoiseNode(int(7203), rq.mul(3.1)).mul(0.3).mul(float(1).sub(smoothstep(0.3, 0.8, fwRq))));
+      const rust = smoothstep(0.5, 0.85, rustN.add(smoothstep(0.9, 0, upW).mul(0.45)).add(float(1).sub(smoothstep(0, 0.05, sd.mul(0.81))).mul(0.25)))
+        .mul(wall).mul(float(1).sub(shedM.mul(0.7))).mul(isAuger ? 0 : 1).mul(step(0.5, vMetal));
+      col = mix(col, col.mul(vec3(0.12, 0.065, 0.035).div(vCol.max(0.02))), rust.mul(0.6));
+      col = col.add(sky.mul(fres).mul(0.22).add(sun.mul(0.6)).mul(max(vMetal, 0)).mul(float(1).sub(rust.mul(0.85))));
       if (arch) {
         // a quonset, weathered: a grime band along its foot, streaks run down the arch from the rain (thin along the axis,
         // long round the shell), and in each end wall a steel door on a track (two leaves, a center seam, a header and
