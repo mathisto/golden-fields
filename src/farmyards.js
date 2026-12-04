@@ -186,19 +186,22 @@ export function createFarmyards(u) {
       const along = select(abs(NL.x).greaterThan(abs(NL.z)), vG.z.mul(vS.z), vG.x.mul(vS.x)); // meters along the wall
       const halfW = select(abs(NL.x).greaterThan(abs(NL.z)), vS.z, vS.x).mul(0.5); // this wall's half length
       const up = vG.y.mul(vS.y).add(vEave); // meters above the wall's foot (a gable starts at its eave)
-      const cellW = floor(along.div(3.2));
+      // window cells every 3.2 m; on a gable end one is centered under the ridge (two at +-1.6 m never clear a gable)
+      const aW = gable ? along.add(1.6) : along, cellW = floor(aW.div(3.2)), cellC = cellW.add(0.5).mul(3.2).sub(gable ? 1.6 : 0);
       // the ground floor's row, and an upper one (3.9-5.1 m) on two-storey walls and up in a steep gable, wherever the
       // roof line is still 0.5 m above it
-      const topD = gable ? lineY(vG.z).sub(vG.y).mul(vS.y) : vS.y.sub(vG.y.mul(vS.y));
-      const row2 = step(3.9, up).mul(step(up, 5.1)).mul(step(0.5, topD));
+      // (whole windows: the roof line at the cell's outer edge clears the window's top; per pixel it cut them diagonally)
+      const cellTop = gable ? vEave.add(lineY(abs(cellC).add(0.75).div(vS.z)).mul(vS.y)) : vS.y;
+      const up2 = step(5.4, cellTop);
+      const row2 = step(3.9, up).mul(step(up, 5.1)).mul(up2);
       const rowM = step(1.0, up).mul(step(up, 2.2)).add(row2);
       // whole cells only: a window (and its frame) stays when its cell's center is 1.4 m in from the corner
-      const cellIn = step(abs(cellW.add(0.5).mul(3.2)), halfW.sub(1.4));
-      const inWin = step(abs(along.div(3.2).fract().sub(0.5)), 0.19).mul(rowM).mul(cellIn);
+      const cellIn = step(abs(cellC), halfW.sub(1.4));
+      const inWin = step(abs(aW.div(3.2).fract().sub(0.5)), 0.19).mul(rowM).mul(cellIn);
       const lit = step(0.35, hash(uint(int(cellW).add(1000)).add(uint(int(vS.x.mul(13).add(vS.z.mul(7)))))));
       const glass = mix(vec3(0.05, 0.06, 0.07).add(sky.mul(0.08)), vec3(1.0, 0.72, 0.4).mul(1.6), u.lightsOn.mul(lit));
       // window trim (white frames ~8 cm), lap siding every ~20 cm (faded once sub-pixel), and a door on one long wall
-      const frame = step(abs(along.div(3.2).fract().sub(0.5)), 0.215).mul(step(0.92, up).mul(step(up, 2.28)).add(step(3.82, up).mul(step(up, 5.18)).mul(step(0.42, topD))).min(1))
+      const frame = step(abs(aW.div(3.2).fract().sub(0.5)), 0.215).mul(step(0.92, up).mul(step(up, 2.28)).add(step(3.82, up).mul(step(up, 5.18)).mul(up2)).min(1))
         .mul(cellIn).mul(float(1).sub(inWin));
       const fwS = abs(dFdx(up.mul(5))).add(abs(dFdy(up.mul(5))));
       const lap = step(0.85, up.mul(5).fract()).mul(float(1).sub(clamp(fwS, 0, 1)));
@@ -210,7 +213,7 @@ export function createFarmyards(u) {
       col = mix(col, vec3(0.22, 0.14, 0.09).mul(0.35), door.mul(dwelling));
       col = mix(col, glass, inWin.mul(dwelling).mul(float(1).sub(door)));
       // the window's mullions (a white cross ~5 cm), and the concrete foundation showing under the siding (0.4 m)
-      const wx = along.div(3.2).fract().sub(0.5);
+      const wx = aW.div(3.2).fract().sub(0.5);
       const mull = step(abs(wx), 0.008).add(step(abs(up.sub(1.6)), 0.03)).add(step(abs(up.sub(4.5)), 0.03)).min(1).mul(inWin);
       col = mix(col, vec3(0.85, 0.85, 0.82), mull.mul(dwelling).mul(float(1).sub(door)).mul(float(1).sub(clamp(fwS.mul(4), 0, 1))));
       col = mix(col, vec3(0.42, 0.41, 0.38), step(up, 0.4).mul(dwelling));
@@ -265,9 +268,11 @@ export function createFarmyards(u) {
       // the cupola's window (one per face) and the driveway's doors at both ends (trucks drive through along z)
       const cupola = step(vS.y, 6).mul(step(max(vS.x, vS.z), 6));
       const cWin = step(abs(along), 0.6).mul(step(abs(up.sub(2.6)), 0.7)).mul(cupola);
-      const drive = step(vS.y, 6).mul(step(6, max(vS.x, vS.z))).mul(step(0.5, abs(N0.z)));
+      const drive = step(vS.y, 6).mul(step(6, max(vS.x, vS.z))).mul(step(0.5, abs(N0.z))).mul(step(-2.5, vMetal));
       const dDoor2 = step(abs(along), 1.8).mul(step(up, 4.2)).mul(drive);
       col = mix(col, vec3(0.04, 0.04, 0.045), max(cWin, dDoor2).mul(elev));
+      // an abandoned house (metal -3): its boards weathered as above, the window holes and the door black
+      col = mix(col, vec3(0.025, 0.024, 0.022), max(inWin, door).mul(step(vMetal, -2.5)).mul(elev));
       if (gambrel) { // a barn's hay-loft door high in each end, white-framed
         const loft = step(abs(along), 1.0).mul(step(abs(up.sub(7.0)), 0.85));
         const loftF = step(abs(along), 1.15).mul(step(abs(up.sub(7.0)), 1.0)).sub(loft);
@@ -332,6 +337,11 @@ export function createFarmyards(u) {
         const Nt = normalize(vec3(N0.x, 0, N0.z).add(vec3(0, 0.001, 0)));
         const trimC = select(N0.y.lessThan(-0.1), col.div(vCol.max(0.02)).mul(0.8), shade(u, vec3(0.8), Nt, p));
         col = mix(col, trimC, trimU);
+        // an abandoned house's roof (metal 0.12): shingles blown off in patches down to dark boards, a few holes through
+        const ruinR = step(0.1, vMetal).mul(step(vMetal, 0.2)).mul(slope);
+        const loss = gnoiseNode(int(7171), p.xz.div(1.8)).mul(0.7).add(gnoiseNode(int(7173), p.xz.div(0.6)).mul(0.3));
+        col = mix(col, col.mul(1.6).add(vec3(0.03, 0.02, 0.01)), smoothstep(0.25, 0.3, loss).mul(ruinR));
+        col = mix(col, vec3(0.01), smoothstep(0.58, 0.62, loss).mul(ruinR));
       }
       return col;
     })();
@@ -384,24 +394,24 @@ export function createFarmyards(u) {
   // silhouette is the cue that survives to 2 km; every house had been one 12 x 9 m box with a 28 deg gable
   const HOUSE_TYPES = [0.35, 0.25, 0.12, 0.15, 0.13]; // per yard, of yards with a house (our design, research 1.2)
   const houseType = (h) => { let a = 0; for (let k = 0; k < HOUSE_TYPES.length; k++) { a += HOUSE_TYPES[k]; if (h < a) return k; } return 0; };
-  const house = (x, z, yaw, type, wc, rc, r, p) => {
+  const house = (x, z, yaw, type, wc, rc, r, p, wm = -1, rm = 0) => {
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const L = (dx, dz) => [x + dx * c + dz * s, z + dz * c - dx * s]; // house-local (x along the ridge) -> world
     const at = (name, dx, dz, a, sx, sy, sz, rgb, metal, yOff) => { const [wx, wz] = L(dx, dz); put(name, wx, wz, yaw + a, sx, sy, sz, rgb, metal, 0, yOff, p); };
-    const roof = (dx, dz, a, sx, sy, sz, eave, over = 0.3, rgb = rc) => { const [wx, wz] = L(dx, dz); roofOn(wx, wz, yaw + a, sx, sy, sz, rgb, 0, eave, p, wc, -1, over); };
+    const roof = (dx, dz, a, sx, sy, sz, eave, over = 0.3, rgb = rc) => { const [wx, wz] = L(dx, dz); roofOn(wx, wz, yaw + a, sx, sy, sz, rgb, rm, eave, p, wc, wm, over); };
     const chimney = (dx, dz, top) => at('box', dx, dz, 0, 0.6, 1.2, 0.6, [0.42, 0.2, 0.15], 0, top - 0.6);
     if (type === 1) { // 1.5-storey: 7.3 x 9.5, the walls to 3.4 m, a 45 deg roof, a gable dormer on the front slope
       const W = 9.5 + 1.5 * r(1), D = 7.3, wall = 3.4, rise = D / 2;
-      at('box', 0, 0, 0, W, wall, D, wc, -1, 0);
+      at('box', 0, 0, 0, W, wall, D, wc, wm, 0);
       roof(0, 0, 0, W, rise, D, wall);
-      at('box', -W * 0.15, D * 0.18, 0, 2.2, rise * 0.62, 2.4, wc, -1, wall); // the dormer's cheeks and face
+      at('box', -W * 0.15, D * 0.18, 0, 2.2, rise * 0.62, 2.4, wc, wm, wall); // the dormer's cheeks and face
       roof(-W * 0.15, D * 0.18, Math.PI / 2, 2.4, 1.0, 2.2, wall + rise * 0.62, 0.15);
       chimney(W * 0.3, 0, wall + rise + 0.6);
     } else if (type === 2) { // foursquare: 8 x 8, walls to 6.6 m, a 30 deg hip, a center dormer, a porch across the front
       const W = 8 + 0.6 * r(1), wall = 6.6, rise = W / 2 * 0.58;
-      at('box', 0, 0, 0, W, wall, W, wc, -1, 0);
+      at('box', 0, 0, 0, W, wall, W, wc, wm, 0);
       const [hx, hz] = L(0, 0); put('hip', hx, hz, yaw, W + 1.0, rise, W + 1.0, rc, 0, 0, wall, p);
-      at('box', 0, W * 0.22, 0, 2.2, rise * 0.55, 2.0, wc, -1, wall);
+      at('box', 0, W * 0.22, 0, 2.2, rise * 0.55, 2.0, wc, wm, wall);
       roof(0, W * 0.22, Math.PI / 2, 2.0, 0.9, 2.2, wall + rise * 0.55, 0.15);
       at('box', 0, W / 2 + 1.2, 0, W, 0.18, 2.4, [0.3, 0.29, 0.27], 0, 2.7); // the porch roof
       at('box', 0, W / 2 + 1.2, 0, W, 0.45, 2.4, [0.5, 0.48, 0.44], 0, 0); // and its deck
@@ -409,7 +419,7 @@ export function createFarmyards(u) {
       chimney(W * 0.25, -W * 0.2, wall + rise + 0.3);
     } else if (type === 3) { // ranch: 15 x 9, low walls and a 17 deg roof, a garage wing set back with its own lower roof
       const W = 14 + 3 * r(1), D = 9, wall = 3.0;
-      at('box', 0, 0, 0, W, wall, D, wc, -1, 0);
+      at('box', 0, 0, 0, W, wall, D, wc, wm, 0);
       roof(0, 0, 0, W, D / 2 * 0.3, D, wall, 0.55);
       at('box', W / 2 + 3.4, -1, 0, 6.8, 2.8, 7, wc, 0, 0);
       roof(W / 2 + 3.4, -1, Math.PI / 2, 7, 3.4 * 0.3, 6.8, 2.8, 0.45);
@@ -421,7 +431,7 @@ export function createFarmyards(u) {
       at('box', 0, 0, 0, W + 0.02, 0.18, D + 0.02, [0.45, 0.2, 0.15].map((v) => v + 0.2 * r(2)), 0, 2.2); // the stripe
     } else { // bungalow: 8 x 11, walls 3.1 (2.5 m and the foundation), a 22 deg gable
       const W = 10 + 2.5 * r(1), D = 7.6 + r(2), wall = 3.1;
-      at('box', 0, 0, 0, W, wall, D, wc, -1, 0);
+      at('box', 0, 0, 0, W, wall, D, wc, wm, 0);
       roof(0, 0, 0, W, D / 2 * 0.4, D, wall, 0.4);
       chimney(W * 0.25, D * 0.15, wall + D / 2 * 0.4 + 0.5);
     }
@@ -460,17 +470,26 @@ export function createFarmyards(u) {
       }
       // house with a gable roof
       const houseC = [[0.82, 0.8, 0.74], [0.78, 0.74, 0.62], [0.6, 0.66, 0.7], [0.85, 0.85, 0.85]][Math.floor(rnd(3) * 4)];
+      // the yard's age (buildings research 1.2): ~15% abandoned (the house left standing, boards gone gray), and on ~30%
+      // of the lived-in ones the old homestead house still stands beside the new
+      const nearest = (i, x, z) => { const d = Math.hypot(x - cx, z - cz); if (!(d > (near[i]?.[2] ?? Infinity))) near[i] = [Math.round(x), Math.round(z), Math.round(d)]; };
+      const oldC = () => (rnd(42) < 0.6 ? [0.42, 0.4, 0.36] : [0.7, 0.69, 0.65]);
+      const ruin = (x, z) => { nearest(6, x, z); house(x, z, rnd(43) < 0.5 ? 0 : Math.PI / 2, rnd(44) < 0.7 ? 1 : 0, oldC(), [0.12, 0.11, 0.1], (k) => rnd(45 + k), p, -3, 0.12); };
       let [x, z] = W(58, 62);
-      const ht = houseType(rnd(10)), hd = Math.hypot(x - cx, z - cz);
-      if (!(hd > (near[ht]?.[2] ?? Infinity))) near[ht] = [Math.round(x), Math.round(z), Math.round(hd)];
-      house(x, z, rnd(11) < 0.5 ? 0 : Math.PI / 2, ht, houseC, roofOf(rnd(12)), (k) => rnd(20 + k), p);
+      if (rnd(40) < 0.15) ruin(x, z);
+      else {
+        const ht = houseType(rnd(10));
+        nearest(ht, x, z);
+        house(x, z, rnd(11) < 0.5 ? 0 : Math.PI / 2, ht, houseC, roofOf(rnd(12)), (k) => rnd(20 + k), p);
+        if (rnd(41) < 0.3) ruin(...W(30, 42));
+      }
       // an old barn on ~45% of yards (buildings research 4.3): 10-12 m x 18-26 m, eave 5 m, a gambrel roof to ~9.5 m in
       // steel; barn red (most), white, or unpainted gray boards, its long axis along z so the doors are in its ends
       if (rnd(30) < 0.45) {
         const bw = 10 + 2 * rnd(31), bl = 18 + 8 * rnd(32), over = 0.35;
         const bc = rnd(33) < 0.7 ? [0.43, 0.14, 0.1] : rnd(34) < 0.4 ? [0.8, 0.79, 0.75] : [0.42, 0.4, 0.36];
         [x, z] = W(27, 88);
-        if (!(Math.hypot(x - cx, z - cz) > (near[5]?.[2] ?? Infinity))) near[5] = [Math.round(x), Math.round(z), Math.round(Math.hypot(x - cx, z - cz))];
+        nearest(5, x, z);
         // (the end walls fill the roof's whole profile: past the side walls they hide between the soffit and the roof)
         put('box', x, z, 0, bw, 4.8, bl, bc, -2, 0, 0, p);
         put('gambrel', x, z, Math.PI / 2, bl + 2 * over, 4.5, bw + 2 * over, [0.45, 0.45, 0.46], 0.5, 0, 4.8, p);
