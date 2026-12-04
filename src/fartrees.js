@@ -92,6 +92,7 @@ export function createFarTrees(u) {
       const cardTop = float(1.04).sub(midY).div(rh); // the card's top edge, in radii from the crown's middle
       // lobes: 7 spheres at hashed spots inside the crown ellipse; the frontmost one under the pixel shades it
       const fw = fwidth(cx).add(fwidth(cy)).mul(0.5).max(1e-4);
+      const nearDet = float(1).sub(smoothstep(0.01, 0.03, fw)); // features ~1/30 of a radius are over ~2 px
       const best = float(-1).toVar(), nrm = vec3(0, 0, 1).toVar(), cov = float(0).toVar();
       Loop({ start: int(0), end: int(7), type: 'int' }, ({ i }) => {
         const fi = float(i);
@@ -105,7 +106,9 @@ export function createFarTrees(u) {
         const d = vec2(cx.sub(lx), cy.sub(ly));
         // a ragged lobe: its radius wobbles with the angle (leaf clusters sticking out), not a sphere's clean edge
         const ang = atan(d.y, d.x);
-        const wob = sin(ang.mul(5).add(c.mul(20))).mul(0.08).add(sin(ang.mul(9).add(a.mul(30))).mul(0.05)).add(1);
+        // near, finer clusters break the rim too (a smooth arc read as a green hill at ~150 m)
+        const wob = sin(ang.mul(5).add(c.mul(20))).mul(0.08).add(sin(ang.mul(9).add(a.mul(30))).mul(0.05)).add(1)
+          .add(sin(ang.mul(17).add(c.mul(50))).mul(0.05).add(sin(ang.mul(31).add(a.mul(70))).mul(0.035)).mul(nearDet));
         const r = length(d).div(lr.mul(wob));
         // (edges about a pixel wide: at +-1.5 px a lobe on a crown ~5 px in radius was mostly partial coverage, and
         // alpha to coverage dithered whole crowns into a halftone)
@@ -168,7 +171,20 @@ export function createFarTrees(u) {
       const cl = sin(cx.mul(9.1).add(cy.mul(3.3)).add(s1)).mul(sin(cy.mul(8.7).sub(cx.mul(2.9)).add(s2))).mul(0.6)
         .add(sin(cx.mul(19.7).sub(cy.mul(6.1)).add(s2)).mul(sin(cy.mul(18.3).add(cx.mul(5.3)).add(s1))).mul(0.4));
       const detail = float(1).sub(smoothstep(0.03, 0.08, fw)).mul(float(1).sub(isCone)).mul(float(1).sub(isTrunk));
-      const clump = float(1).add(cl.mul(0.28).mul(detail));
+      // and near, a third octave (~40 per radius): single leaf clusters and the dark gaps between them
+      const cl3 = float(0).toVar();
+      If(nearDet.greaterThan(0.001).and(isCone.lessThan(0.5)), () => { // only near deciduous crowns pay for it
+        // (warped: a plain product of sines tiled as an egg crate)
+        const wu = cx.add(sin(cy.mul(11.3).add(s2)).mul(0.09)).add(sin(cy.mul(23.1).add(s1)).mul(0.04));
+        const wv = cy.add(sin(cx.mul(12.7).add(s1)).mul(0.09)).add(sin(cx.mul(25.3).sub(s2)).mul(0.04));
+        // round clusters on a staggered, jittered grid (~13 per radius), lit on top, dark gaps between them
+        const gy = wv.mul(13), gx = wu.mul(13).add(floor(gy).mul(0.5));
+        const gid = vec2(floor(gx), floor(gy)), gf = vec2(fract(gx), fract(gy)).sub(0.5);
+        const gj = vec2(fract(sin(gid.x.mul(12.99).add(gid.y.mul(78.23)).add(s1)).mul(43758.5)), fract(sin(gid.x.mul(39.35).add(gid.y.mul(11.13)).add(s2)).mul(24634.6))).sub(0.5).mul(0.3);
+        const gd = gf.sub(gj);
+        cl3.assign(smoothstep(0.5, 0.12, length(gd)).mul(float(1.6).add(gd.y.mul(1.6))).sub(0.8));
+      });
+      const clump = float(1).add(cl.mul(0.28).mul(detail)).add(cl3.mul(0.2).mul(nearDet).mul(float(1).sub(isCone)).mul(float(1).sub(isTrunk)));
       // a spruce's whorls: each tier's drooping lower lip lit, the gap under the tier above in shade, and along the tier
       // the branch ends in clumps with dark gaps (one flat fill read as a cut-out); gone once a tier is under ~2 px
       const tierD = float(1).sub(smoothstep(0.25, 0.5, tierFw)).mul(isCone);
