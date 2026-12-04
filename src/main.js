@@ -9,6 +9,7 @@ import { GOLDEN, applyCamera, applyGolden, groundY } from './cameras.js';
 import { createPanel } from './panel.js';
 import { createBridge } from './bridge.js';
 import { createStats } from './stats.js';
+import { createExplorer } from './explorer.js';
 import { createAudio } from './audio/engine.js';
 import { render as renderGraded } from './grade.js';
 import { vehicleEyes } from './cars.js';
@@ -74,6 +75,7 @@ const app = {
     renderer.domElement.removeEventListener('contextmenu', noMenu);
     panel.dispose();
     stats.dispose();
+    explorer.dispose();
     app.audio.dispose();
     world.dispose();
   },
@@ -306,8 +308,9 @@ function loop(ts) {
     `${state.golden || 'free'}  t=${state.t.toFixed(2)}${state.playing ? ' >' : ' ||'}  seed ${state.params.seed}  ` +
     `x ${c.x.toFixed(1)} z ${c.z.toFixed(1)} h ${c.h.toFixed(2)} yaw ${c.yaw.toFixed(1)} pitch ${c.pitch.toFixed(1)}\n` +
     `${adapterInfo.description || adapterInfo.architecture || 'adapter?'}   ; world stats   ${app.audio.hud()}` +
-    (state.ride ? `\nriding ${state.ride.key}: drag to look, Esc to get out` : state.follow ? '\nfollowing a flock: scroll to zoom, F or Esc to stop' : '\nF follow a flock   double-click a vehicle to ride it');
+    (state.ride ? `\nriding ${state.ride.key}: drag to look, Esc to get out` : state.follow ? '\nfollowing a flock: scroll to zoom, F or Esc to stop' : '\nF follow a flock   double-click a vehicle to ride it   I explorer');
   stats.update(ts);
+  explorer.tick(ts);
   if (state.playing) syncURL();
   raf = requestAnimationFrame(loop);
 }
@@ -318,6 +321,7 @@ window.__fieldsBooted = true;
 app.audio = createAudio(app); // before the panel, which holds its gain
 panel = createPanel(app);
 const stats = createStats(app);
+const explorer = app.explorer = createExplorer(app, camera);
 app.bridge = createBridge(app);
 window.__fieldsApp = app;
 syncURL();

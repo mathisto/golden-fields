@@ -49,9 +49,9 @@ Done: ride the farm machines (double-click), ripe winter wheat, the combine's cu
    the high-clearance legs, a real cab, the product tank.
 2. Windrowers cut visibly on every standing-hay field, not just the nearest (`u.cutRect` holds one field): port
    `hay.js cutterPlan` to a GPU twin as `harvest.js` did for the combine.
-3. Explorer mode (Matt): a panel setting; when on, a click on any entity (bale, grass, canola, turbine, building,
-   tree, machine) opens a wiki-style HUD: what it is, the code that makes it, the research and real data behind it,
-   the decisions (DECISIONS.md rows). Needs a pick per system and an index from entity kind to files and docs.
+3. Explorer mode, built (`explorer.js`; I or the panel's button). Open: bales and single birds are not picked
+   (a bale reads as its hay field, a flock as sky), the elevators and the power line have no card of their own, and
+   bluff crowns use one mean height for the ray (a pick can land behind a short bluff's top).
 4. Combine polish: round the headland corners (the machine pivots at them), keep it off sloughs (machinery's
    detours), the grain cart and truck unloading on the go, chaff dust behind it (`dust.js`), the cut edge ramp on
    the headland rounds too (lands only now), and a measured cost (the GPU cut test runs per vertex and per pixel on

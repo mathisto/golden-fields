@@ -27,6 +27,7 @@ function groups(app) {
       { ...tog('playing', 'play'), obj: () => state, bool: true },
       { ...r('rate', -4, 4, 0.05, 'play rate'), obj: () => state },
       btn('step +1/60 s', () => app.step(1 / 60)),
+      btn('explorer (I)', () => app.explorer?.toggle()),
     ]],
     ['Sun & light', [
       r('sunElevation', -18, 90, 0.1, 'sun elevation (deg)'),

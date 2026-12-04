@@ -365,6 +365,8 @@ export function createBridge(app) {
     // nearest one with no key; board(null) gets out. Returns what it is riding
     follow: (on = true) => { state.follow = !!on; state.ride = null; app.changed(); return state.follow; },
     board: (key) => app.board(key),
+    // explore(x, y): explorer mode's click at canvas CSS pixels (from the top left); returns what it hit
+    explore: (x, y) => app.explorer.pick(x, y),
     boids: (what, set = {}) => {
       if (what === 'bars') return app.world.boids?.probe(renderer).then((o) => o.median);
       if (what === 'list') return app.world.boids?.probe(renderer).then((o) => o.filter((r) => r.at).map((r) => ({ slot: r.slot, at: r.at, up: r.up, tEp: r.tEp, axes: r.axes, polar: r.polar }))); // per flock
