@@ -14,8 +14,12 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 2. ~~**Slough margins (W1, W3)**~~ partly fixed 2026-12-04 (`w1-belt2`, `w3-belt`): a paler sedge margin outside
    the cattails, stems striped round the rim in ~0.2 m and ~0.9 m clumps, brown heads, the belt's height in clumps.
    Still: the water's edge is one clean line, and past 65 m the belt is a smooth bank.
-3. **Broken cumulus at a low sun (C1)**: a flat gray felt sheet with bright streaks; no depth, no darker bases, no
-   gaps sized like real cumulus. Research `sky-clouds/`, `rays/`.
+3. ~~**Broken cumulus at a low sun (C1)**~~ partly fixed 2026-12-04 (`cl-C1-a` -> `cl-C1-c`, midday `cl-sky-a` ->
+   `cl-sky-b`): the felt was the lighting, which marches only the smooth weather field; the billows now shade
+   themselves (crevices 0.55x, lobes 1.25x), a second erosion octave (85 m) under the 260 m one, and the base lifts in
+   lumps, so clouds break into separate heaps with gaps. Cover reads ~0.1 lower for the same `cloudCover`; ground
+   shadows still come from the un-eroded field (a little larger than their clouds). Still: no photo to judge the
+   low-sun bodies against; the bright rims toward the horizon remain streaky.
 4. ~~**Dry slough (W2)**~~ fixed 2026-12-04 (`dry1` -> `dry1h`, `dry2b`, `dry-top4`): the dry basin's zones never drew (its
    varyings read positionLocal after positionNode replaced it, so the whole basin was mud with a square-grid crack
    pattern); now a foxtail ring, pale mud drying toward it, a damp center, weeds creeping in; Worley mud polygons with
@@ -71,7 +75,7 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 | Birds, boids | `birds.js`, `boids.js` | `birds/`, `boids/` | ok (follow) | ok (B1) | ok | voice offset (sound paused) |
 | Insects | `insects.js` | `insects/` | - | - | - | not judged |
 | Sky, sun, grade | `sky.js`, `atmosphere.js`, `grade.js` | `sky-clouds/`, `grade/` | - | - | ok | - |
-| Clouds | `clouds.js` | `sky-clouds/` | - | - | weak (C1) | #3 |
+| Clouds | `clouds.js` | `sky-clouds/` | - | - | ok (2026-12-04, `cl-C1-c`, `cl-sky-b`) | #3 rims; shadows from the un-eroded field |
 | Twilight, night, stars | `stars.js`, `nightlights.js`, `nightpool.js` | `twilight/`, `night/`, `nightlight/` | ok (N4) | ok (T1, N5) | ok (N1) | - |
 | Aurora, storms | `aurora.js`, `storms.js` | `storms/` | - | - | - | off by default; not judged |
 | Terrain, ground | `world.js`, `landcover.js` | `landcover/`, `valleys/` | ok | ok | ok | - |

@@ -189,9 +189,12 @@ export function createClouds(u) {
             const q = vec3(cloudSpace(P.xz).x, h, cloudSpace(P.xz).y).div(NOISE_TILE);
             // the billows that lift the top are read on a plane at the dome's height: varying with h they grow spires
             const nBig = texture3D(noise, vec3(q.x, w.mul(top.sub(base)).add(base).div(NOISE_TILE), q.z), 0).r;
-            const nFine = texture3D(noise, q.mul(NOISE_TILE / 260).add(0.37), 0).r;
+            // fine billows at 260 m and 85 m: one octave left the bodies airbrushed felt, smooth past their rims
+            const nFine = texture3D(noise, q.mul(NOISE_TILE / 260).add(0.37), 0).r.mul(0.65)
+              .add(texture3D(noise, q.mul(NOISE_TILE / 85).add(0.71), 0).r.mul(0.35));
             const dome = w.mul(mix(float(0.45), float(1.25), nBig));
-            const s = smoothstep(0, 0.07, hf).mul(smoothstep(0, 0.1, dome.sub(hf)));
+            // the base is flat only on average: the fine billows lift it in lumps (a ruler-flat base read as a sheet)
+            const s = smoothstep(0, 0.07, hf.sub(float(1).sub(nFine).mul(0.1))).mul(smoothstep(0, 0.1, dome.sub(hf)));
             const d = clamp(s.sub(u.cloudErosion.mul(float(1).sub(nFine)).mul(0.6)), 0, 1);
             If(d.greaterThan(0.001), () => {
               If(tHit.lessThan(0), () => { tHit.assign(t); });
@@ -205,8 +208,11 @@ export function createClouds(u) {
               }
               const beer = exp(tau.negate());
               const msl = exp(tau.mul(-0.25)).mul(0.25); // multiple scattering lift (Wrenninge-style, one octave)
+              // the light march sees only the smooth weather field, so the billows shade themselves here: crevices
+              // (low noise) darker, lobes brighter; without it a body was airbrushed felt
+              const lobe = mix(float(0.55), float(1.25), nFine);
               const X = sunCol.mul(phase.mul(beer).mul(0.25).add(msl)).mul(u.cloudLight)
-                .add(mix(amb.low.mul(0.3), amb.top, hf).mul(0.85));
+                .add(mix(amb.low.mul(0.3), amb.top, hf).mul(0.85)).mul(lobe);
               const st = d.mul(sigma);
               const Ts = exp(st.mul(dt).negate());
               L.addAssign(X.mul(float(1).sub(Ts)).mul(T)); // Frostbite: (S - S Ts) / sigma with S = sigma X
