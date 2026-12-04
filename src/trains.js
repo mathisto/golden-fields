@@ -8,8 +8,9 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, sin, cos, max, min, abs, mix, clamp, smoothstep, select, step, normalize, cross, dot,
   dFdx, dFdy, Fn, varying, color, attributeArray, storage, instanceIndex, positionGeometry, positionWorld,
-  cameraPosition, exp, uv, length, If, Discard,
+  cameraPosition, exp, uv, length, If, Discard, attribute,
 } from 'three/tsl';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { shade } from './light.js';
 import { railDeckCpu, TRACK_SEP } from './rail.js';
 
@@ -62,6 +63,45 @@ export function trainEyes(p, t, cz, range) {
   });
 }
 
+// The body template: a box (hoppers shape it in the shader) carrying a second position, `lq`, the locomotive's shape in
+// the same normalized space (x across, y 0 frame to 1 roof, z along, front +0.5), and handrail boxes that collapse to a
+// point for a hopper. An ES44AC is a full-width frame with a walkway on top, a long hood about 2 m wide on it, the cab
+// at the front full width and a low short nose ahead of it (as one deformed box with a shallow inward bend it read as a
+// box car with hooked door lines)
+const DECK = 0.17; // walkway over the frame: (1.75 - 1.15) / (4.7 - 1.15)
+// per row along: [z, top (0..1; DECK collapses the row onto the walkway), width (0..1 of W)]
+const LZ = [[-0.5, DECK, 0.68], [-0.47, DECK, 0.68], [-0.47, 0.92, 0.68], ...Array.from({ length: 11 }, (_, i) => [-0.47 + (i + 1) * 0.72 / 12, 0.92, 0.68]),
+  [0.25, 0.92, 0.68], [0.25, 1, 0.97], [0.36, 1, 0.97], [0.4, 1, 0.97], [0.4, 0.62, 0.8], [0.478, 0.6, 0.8], [0.485, DECK, 0.8], [0.5, DECK, 0.8]];
+function bodyTemplate() {
+  const box = new THREE.BoxGeometry(1, 1, 1, 6, 8, LZ.length - 1);
+  const P = box.attributes.position, lq = new Float32Array(P.count * 3);
+  for (let i = 0; i < P.count; i++) {
+    const [z, top, w] = LZ[Math.round((P.getZ(i) + 0.5) * (LZ.length - 1))];
+    const ky = Math.round((P.getY(i) + 0.5) * 8); // rows up: 0 floor, 1 the walkway edge, 2 the hood's foot, 3-8 the hood
+    const y = ky === 0 ? 0 : ky <= 2 ? DECK : DECK + (top - DECK) * (ky - 2) / 6;
+    lq.set([P.getX(i) * (ky <= 1 ? 1 : w), y, z], i * 3);
+  }
+  box.setAttribute('lq', new THREE.BufferAttribute(lq, 3));
+  box.setAttribute('rail', new THREE.BufferAttribute(new Float32Array(P.count), 1));
+  // handrails along both walkways, 1 m over them: a top rail and posts every ~1.6 m (white, UNVERIFIED for CP)
+  const parts = [box], RY = DECK + 1.0 / 3.55;
+  const bar = (x, y, z, sx, sy, sz) => {
+    const g = new THREE.BoxGeometry(sx, sy, sz); g.translate(x, y, z);
+    g.setAttribute('lq', g.attributes.position.clone());
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(0).map((v, i) => i % 3 === 1 ? -0.5 : 0), 3));
+    g.setAttribute('rail', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1));
+    g.deleteAttribute('normal'); g.deleteAttribute('uv');
+    parts.push(g);
+  };
+  box.deleteAttribute('normal'); box.deleteAttribute('uv');
+  for (const sx of [-1, 1]) {
+    const x = sx * 0.48;
+    bar(x, RY, -0.11, 0.016, 0.013, 0.72);
+    for (let k = 0; k <= 10; k++) bar(x, (DECK + RY) / 2, -0.47 + k * 0.072, 0.014, RY - DECK, 0.0019);
+  }
+  return mergeGeometries(parts);
+}
+
 export function createTrains(u) {
   const group = new THREE.Group();
   const a0 = attributeArray(MAXV, 'vec4'), a1 = attributeArray(MAXV, 'vec4');
@@ -78,23 +118,21 @@ export function createTrains(u) {
   {
     const q = positionGeometry; // x across, y up, z along (front +0.5)
     const yu = q.y.add(0.5); // 0 at the frame, 1 at the roof
+    const lq = attribute('lq', 'vec3'), rail = attribute('rail', 'float');
     // hopper: a rounded roof (the top corners pulled in) and sloped bay ends under the frame line
     const roof = smoothstep(0.75, 1, yu);
     const hx = q.x.mul(mix(float(1), float(0.72), roof.mul(abs(q.x).mul(2))));
     const bay = smoothstep(0.32, 0, yu);
     const hz = q.z.mul(float(1).sub(bay.mul(0.22)));
-    // locomotive: the cab at the front (last 18 %) full width; the long hood behind it a little narrower and lower
-    const hood = step(q.z, 0.32);
-    const lx = q.x.mul(mix(float(1), float(0.82), hood.mul(step(0.18, yu))));
-    const ly = yu.mul(mix(float(1), float(0.93), hood));
-    const sx = select(isLoco, lx, hx), sy = select(isLoco, ly, yu), sz = select(isLoco, q.z, hz);
+    const sx = select(isLoco, lq.x, hx), sy = select(isLoco, lq.y, yu), sz = select(isLoco, lq.z, hz);
     const frame = float(1.15); // body floor above the rail head (trucks below)
     const local = vec3(sx.mul(W), frame.add(sy.mul(H.sub(frame))), sz.mul(L));
     const yaw = select(dir.greaterThan(0), float(0), float(Math.PI));
     const c = cos(yaw), s = sin(yaw);
     const wp = r0.xyz.add(vec3(local.x.mul(c).add(local.z.mul(s)), local.y, local.z.mul(c).sub(local.x.mul(s))));
     bodyMat.positionNode = select(r1.y.lessThan(-0.5), vec3(0, -1e5, 0), wp);
-    const vQ = varying(vec3(q.x, yu, q.z)), vLoco = varying(select(isLoco, float(1), float(0))), vPaint = varying(r1.yzw);
+    const vQ = varying(select(isLoco, lq, vec3(q.x, yu, q.z))), vLoco = varying(select(isLoco, float(1), float(0))), vPaint = varying(r1.yzw);
+    const vRail = varying(rail);
     bodyMat.colorNode = Fn(() => {
       const p = positionWorld;
       const nF = normalize(cross(dFdx(p), dFdy(p)));
@@ -103,28 +141,36 @@ export function createTrains(u) {
       const rib = step(0.82, abs(vQ.z.mul(16).fract().sub(0.5)).mul(2)).mul(0.12).mul(float(1).sub(vLoco));
       const grime = smoothstep(0.5, 0.05, vQ.y).mul(0.35);
       let col = vPaint.mul(float(1).sub(rib)).mul(float(1).sub(grime));
-      // locomotives: a white band along the hood, the cab glass, the dark underframe, a yellow/black band at the rear
-      const band = vLoco.mul(step(0.5, vQ.y)).mul(step(vQ.y, 0.62)).mul(step(vQ.z, 0.3)).mul(step(-0.45, vQ.z));
-      const glass = vLoco.mul(step(0.38, vQ.z)).mul(step(0.66, vQ.y)).mul(step(vQ.y, 0.86));
-      const rear = vLoco.mul(step(vQ.z, -0.47)).mul(step(0.2, vQ.y));
+      // locomotives: a white band along the hood, the windshield on the cab's front wall over the nose, a yellow/black
+      // band on the hood's rear wall
+      const band = vLoco.mul(step(0.5, vQ.y)).mul(step(vQ.y, 0.62)).mul(step(vQ.z, 0.24)).mul(step(-0.465, vQ.z));
+      const glass = vLoco.mul(step(0.395, vQ.z)).mul(step(vQ.z, 0.405)).mul(step(0.66, vQ.y)).mul(step(vQ.y, 0.9)).mul(step(abs(vQ.x), 0.44));
+      const rear = vLoco.mul(step(vQ.z, -0.465)).mul(step(0.2, vQ.y));
       const stripes = step(0.5, vQ.x.add(vQ.y).mul(4).fract());
       col = mix(col, vec3(0.85, 0.84, 0.8), band);
       col = mix(col, mix(vec3(0.05), vec3(0.85, 0.7, 0.1), stripes), rear);
       col = mix(col, vec3(0.03, 0.035, 0.04), glass);
       // the long hood's doors (dark seams every ~1.3 m below the band), the cab's side windows, the radiator grille at
       // the rear top (a locomotive read as a red box)
-      const hoodZ = step(vQ.z, 0.3).mul(step(-0.47, vQ.z));
-      const seam = step(0.9, abs(vQ.z.mul(17).fract().sub(0.5)).mul(2)).mul(step(0.08, vQ.y)).mul(step(vQ.y, 0.5)).mul(hoodZ);
-      const sideWin = step(0.3, vQ.z).mul(step(vQ.z, 0.42)).mul(step(0.66, vQ.y)).mul(step(vQ.y, 0.84)).mul(step(0.45, abs(vQ.x)));
+      const hoodZ = step(vQ.z, 0.24).mul(step(-0.46, vQ.z));
+      const seam = step(0.9, abs(vQ.z.mul(17).fract().sub(0.5)).mul(2)).mul(step(DECK + 0.03, vQ.y)).mul(step(vQ.y, 0.5)).mul(hoodZ);
+      const sideWin = step(0.27, vQ.z).mul(step(vQ.z, 0.38)).mul(step(0.66, vQ.y)).mul(step(vQ.y, 0.86)).mul(step(0.45, abs(vQ.x)));
       const grille = step(vQ.z, -0.3).mul(step(-0.46, vQ.z)).mul(step(0.7, vQ.y)).mul(step(abs(vQ.z.mul(60).fract().sub(0.5)), 0.25));
+      // the frame below the walkway dark, its top edge (the walkway's nosing) a light line, the walkway plate dark
+      const sill = vLoco.mul(step(vQ.y, DECK - 0.004)).mul(step(0.06, vQ.y));
+      const plate = vLoco.mul(step(DECK - 0.004, vQ.y)).mul(step(vQ.y, DECK + 0.004)).mul(step(0.35, abs(vQ.x)));
       col = mix(col, col.mul(0.45), seam.mul(vLoco));
       col = mix(col, vec3(0.03, 0.035, 0.04), sideWin.mul(vLoco));
       col = mix(col, vec3(0.08, 0.07, 0.07), grille.mul(vLoco));
+      col = mix(col, vec3(0.07, 0.065, 0.06), sill);
+      col = mix(col, vec3(0.75, 0.72, 0.6), sill.mul(step(DECK - 0.02, vQ.y)));
+      col = mix(col, vec3(0.11, 0.105, 0.1), plate);
       col = mix(col, vec3(0.06), step(vQ.y, 0.06));
+      col = mix(col, vec3(0.8, 0.78, 0.72), vRail);
       return shade(u, col, N, p);
     })();
   }
-  const bodyGeo = new THREE.BoxGeometry(1, 1, 1, 6, 8, 16);
+  const bodyGeo = bodyTemplate();
   const bodies = new THREE.Mesh(bodyGeo, bodyMat);
   bodies.name = 'train-bodies';
 
@@ -190,7 +236,7 @@ export function createTrains(u) {
     const lead = t1.x.lessThan(-0.25).and(t1.x.greaterThan(-0.75)); // kind -0.5 marks a train's lead unit
     const f = vec3(0, 0, t0.w);
     const side = select(k.equal(uint(0)), float(-0.6), float(0.6));
-    const ctr = t0.xyz.add(f.mul(LOCO.L / 2 + 0.05)).add(vec3(side, 3.9, 0));
+    const ctr = t0.xyz.add(f.mul(LOCO.L * 0.48 + 0.05)).add(vec3(side.mul(0.7), 3.0, 0)); // in the nose's face
     const toCam = cameraPosition.sub(ctr);
     const dist = length(toCam);
     const vdir = toCam.div(dist);
