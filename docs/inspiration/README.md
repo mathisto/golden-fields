@@ -11,6 +11,27 @@ When an entry turns into real research or a decision, link it from the topic's f
 
 ---
 
+## 2026-12-04 — "Very fast procedural ocean" (afl_ext, Shadertoy MdXyzX, MIT)
+
+`water` `texture` · code read from Matt's paste and a public MIT gist of its 2023 revision; the Shadertoy page itself
+returned 403 to our fetcher, frames not inspected. Researched in `docs/research/buildings/02-procedural-materials.md`
+(Water).
+
+- **What it does:** a sum of exp(sin) waves, each octave's position dragged by the last one's slope, so crests sharpen
+  and troughs widen; raymarched as a heightfield, normals by finite differences, Schlick Fresnel.
+- **For us:** the wave sum, aimed by our wind and sized by each pond's fetch, in place of the sloughs' and lake's two
+  noise taps; not its raymarch. MIT, so code can be reused with the notice. Not built.
+
+## 2026-12-04 — "Wall and chimney" (Tambako, Shadertoy 4dK3zc, CC BY-NC-SA 3.0)
+
+`structures` `texture` · code read from Matt's paste; the page returned 403, frames not inspected. Researched in
+`docs/research/buildings/02-procedural-materials.md`.
+
+- **What it does:** a raymarched brick wall and a metal flue: running-bond bricks with per-brick depth jitter and tone,
+  texture-driven wear and soot, noisy mortar, soft shadows, SDF ambient occlusion, blurred flue reflections.
+- **For us:** its surface half (per-brick tone, wear, mortar recess, analytic bump) fits our chimney and, more usefully,
+  siding, roofs and gravel; its geometry, shadows and reflections do not. Non-commercial share-alike: learn, do not copy.
+
 ## 2026-12-03 — "What I Did To Optimize My Game's Grass" (Acerola, YouTube PNvlqsXdQic, 8 min, Jan 2022)
 
 `grass` `workflow` · auto-caption transcript read in full, frames not inspected. Already a source in
