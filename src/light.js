@@ -2,7 +2,7 @@
 // its own lights. Placeholder model for M0/M1: Lambert + ambient, optional translucency, aerial perspective.
 // Sun light is tinted by the atmosphere (warm at low sun) and blocked by the cloud field (cloud shadows); the fog
 // haze is the atmosphere's own in-scattering toward that point, so distant ground melts into the actual horizon.
-import { max, abs, dot, mix, cameraPosition, vec3, normalize, float } from 'three/tsl';
+import { max, abs, dot, mix, cameraPosition, vec3, normalize, float, step, smoothstep } from 'three/tsl';
 import { displayKnee } from './atmosphere.js';
 
 export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null, transmit = 0, hemi = 1, spec = null } = {}) {
@@ -21,6 +21,7 @@ export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null, tr
     sun = sun.add(toSun.mul(toSun).mul(toSun.mul(toSun)).mul(transmit).mul(u.sunGain).mul(shadow).mul(u.sunTint));
   }
   if (sunMul) sun = sun.mul(sunMul); // extra direct-sun occlusion a caller knows about (bluff shadows on plants)
+  if (u.tsTex) sun = sun.mul(terrainSun(u, worldPos));
   // moonlight: a second, weak, shadowless light (0 when the moon is new or down)
   const moon = max(dot(N, u.moonDir), 0).add(max(dot(N, u.moonDir).negate(), 0).mul(translucent)).mul(u.moonLight);
   // hemi: the sky lights from above and the ground bounces less from below (iq's three-light rig, Crysis' ambient),
@@ -34,6 +35,16 @@ export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null, tr
   const ap = u.atmo.aerial(worldPos, cameraPosition);
   // spec (opt-in): light the surface reflects (sky, sun glint), hazed like the rest of it before the knee
   return displayKnee((spec ? c.add(spec) : c).mul(ap.T).add(ap.L.mul(u.skyGain)));
+}
+
+// the terrain's shadow (treeshadow.js): lit where this point stands above the height the sun clears the ground over it,
+// softened by the sun disk's width at the caster's distance (+-0.27 deg) and the map's 8 m texels; 1 off the map
+function terrainSun(u, p) {
+  const uv = p.xz.sub(u.tsOrigin).div(u.tsSpan);
+  const s = u.tsTex.sample(uv);
+  const w = s.g.mul(0.0047).add(0.4);
+  const inside = step(0, uv.x).mul(step(uv.x, 1)).mul(step(0, uv.y)).mul(step(uv.y, 1));
+  return mix(float(1), smoothstep(w.negate(), w, p.y.sub(s.r).add(0.3)), inside);
 }
 
 export { abs };

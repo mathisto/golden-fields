@@ -7,13 +7,22 @@
 // too, where the real trees stand on the same rows) as an ellipsoid crown, and each bluff's interior canopy as an
 // elliptic cylinder inside its outline. Ground receivers (terrain, crop shell, pasture blades) take
 // sunMul = u.treeSun(xz) in shade().
+//
+// Terrain shadows (prior-art 01 U1, lighting pick 1) on the same window: a 1024^2 map (8 m texels) where each texel
+// marches toward the sun over the ground (48 steps, 12 m to 3 km, growing 12% a step) and keeps the height a point
+// over it must reach to see the sun: Ylit = ground + max over the march of (ground there - ground here - t tan(sun)).
+// Every material's sun term (light.js shade) compares its own height with it, so the ground in a hill's lee goes
+// dark while a tree's crown or a turbine above it stays lit, softened by the sun disk's width at the caster's distance
+// (G channel). Redrawn when the sun, the window or the terrain changes; the march stops once the ray clears the
+// window's highest ground, so a high sun costs a few steps a texel.
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, vec4, max, min, dot, smoothstep, select, step, Fn, varying, attributeArray, storage,
-  instanceIndex, positionGeometry, uniform, texture, cos, sin,
+  instanceIndex, positionGeometry, uniform, texture, cos, sin, normalize, length, Loop, If, Break,
 } from 'three/tsl';
+import { terrainCpu } from './road.js';
 
-const SIZE = 4096, SPAN = 8192, CAP = 40000, STEP = 512;
+const SIZE = 4096, SPAN = 8192, CAP = 40000, STEP = 512, TS = 1024;
 
 export function createTreeShadow(u, groundH) {
   const rt = new THREE.RenderTarget(SIZE, SIZE, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthBuffer: false });
@@ -80,14 +89,69 @@ export function createTreeShadow(u, groundH) {
     return float(1).sub(tex.sample(uv).r.mul(inside)); // (texture v 0 is the target's top row: -z, the camera's up)
   };
 
+  // terrain: the target and its uniforms live on u, so materials built against them survive this module's hot reload
+  u.tsRT ??= new THREE.RenderTarget(TS, TS, { format: THREE.RGFormat, type: THREE.HalfFloatType, depthBuffer: false });
+  u.tsRT.texture.minFilter = u.tsRT.texture.magFilter = THREE.LinearFilter;
+  u.tsRT.texture.generateMipmaps = false;
+  u.tsTex ??= texture(u.tsRT.texture);
+  u.tsOrigin ??= uniform(new THREE.Vector2(-1e7, -1e7));
+  u.tsSpan = SPAN;
+  const tsMax = uniform(50); // m, the highest ground in the window (+ margin): above it a ray is in the clear
+  const tMat = new THREE.MeshBasicNodeMaterial({ depthTest: false, depthWrite: false });
+  {
+    const q = positionGeometry;
+    const wxz = u.tsOrigin.add(vec2(q.x, q.y).add(0.5).mul(SPAN));
+    tMat.positionNode = vec3(wxz.x, 0, wxz.y);
+    const vW = varying(wxz);
+    tMat.colorNode = Fn(() => {
+      const G0 = groundH(vW);
+      const sd = u.sunDir, hl = length(sd.xz).max(1e-3);
+      const dir = sd.xz.div(hl), tanS = sd.y.div(hl);
+      const best = float(-1e4).toVar(), tb = float(0).toVar(), t = float(12).toVar();
+      If(sd.y.greaterThan(0), () => { // (at night every point is "lit": the sun term is 0 anyway)
+        Loop(48, () => {
+          If(tsMax.sub(G0).sub(t.mul(tanS)).lessThan(best), () => { Break(); }); // nothing further can rise above best
+          const h = groundH(vW.add(dir.mul(t))).sub(G0).sub(t.mul(tanS));
+          If(h.greaterThan(best), () => { best.assign(h); tb.assign(t); });
+          t.mulAssign(1.12);
+        });
+      });
+      return vec4(G0.add(best), tb, 0, 1);
+    })();
+  }
+  const tPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), tMat);
+  tPlane.frustumCulled = false;
+  const tScene = new THREE.Scene(); tScene.add(tPlane);
+  const TP = ['seed', 'hillAmp', 'hillWavelength', 'valley', 'valleyZ', 'valleyDepth', 'valleyWidth', 'valleyFloor', 'road', 'roadX',
+    'roadCurve', 'roadCurveLen', 'ditchDepth', 'roadEmbank', 'roadDivided', 'roadMedian'];
+  let tKey = '';
+  function updateTerrain(renderer, ox, oz, s, p) {
+    const k = [ox, oz, s.x.toFixed(3), s.y.toFixed(3), s.z.toFixed(3), ...TP.map((n) => p[n])].join('|');
+    if (k === tKey) return;
+    tKey = k;
+    const t0 = performance.now();
+    let hi = -1e9; // the window's highest terrain, on a 128 m lattice (~2 ms), + margin for the finer octaves between and
+    // the road's embankment (too high only costs steps)
+    for (let z = oz; z <= oz + SPAN; z += 128) for (let x = ox; x <= ox + SPAN; x += 128) hi = Math.max(hi, terrainCpu(p, x, z));
+    tsMax.value = hi + p.hillAmp * 0.6 + 3;
+    u.tsOrigin.value.set(ox, oz);
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(u.tsRT);
+    renderer.render(tScene, cam);
+    renderer.setRenderTarget(prev);
+    stats.terrainDraws++; stats.terrainCpuMs = +(performance.now() - t0).toFixed(1);
+  }
+
   let key = '';
   const cc = new THREE.Color();
-  const stats = { casters: 0, draws: 0 };
+  const stats = { casters: 0, draws: 0, terrainDraws: 0, terrainCpuMs: 0 };
   // casters: [x, y, z, H, R, cb, opacity] crowns from fartrees, [cx, y, cz, H, R, aspect, rot] bluffs; version bumps on change
   function update(renderer, camera, p, src) {
     if (!renderer || !src) return;
     const ox = Math.round(camera.position.x / STEP) * STEP - SPAN / 2, oz = Math.round(camera.position.z / STEP) * STEP - SPAN / 2;
     const s = u.sunDir.value;
+    cam.position.set(ox + SPAN / 2, 3000, oz + SPAN / 2); cam.lookAt(ox + SPAN / 2, 0, oz + SPAN / 2); cam.updateMatrixWorld();
+    updateTerrain(renderer, ox, oz, s, p);
     const k = [ox, oz, src.version, s.x.toFixed(3), s.y.toFixed(3), s.z.toFixed(3), p.trees, p.farTrees].join('|');
     if (k === key) return;
     key = k;
@@ -119,6 +183,6 @@ export function createTreeShadow(u, groundH) {
     renderer.setClearColor(cc, ca);
     stats.casters = n; stats.draws++;
   }
-  function dispose() { rt.dispose(); plane.dispose(); mat.dispose(); }
+  function dispose() { rt.dispose(); plane.dispose(); mat.dispose(); tPlane.geometry.dispose(); tMat.dispose(); } // (u.tsRT stays: materials sample it)
   return { update, dispose, stats, rt };
 }

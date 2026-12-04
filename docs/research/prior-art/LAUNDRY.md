@@ -6,7 +6,7 @@ TL;DR. Matt asked for one list of upgrades from the prior-art sweeps, then to st
 in 9e2a3be). Ordered by Matt's standing direction: polish what exists, buildings and grass first, how they read **from a
 distance** first. No new generators. Gains are ESTIMATES until a shot or the photo metric says otherwise.
 
-Where the next session starts: item 9 (the bump pipeline, chimney first) or item 3 (terrain sun shadows).
+Where the next session starts: item 9 (the bump pipeline, chimney first), or sky visibility on the terrain map.
 
 ## Look: lighting and color (everything, at every range)
 
@@ -90,4 +90,13 @@ Where the next session starts: item 9 (the bump pipeline, chimney first) or item
   the sheds, roofs and far bins in motion. Rust stains on the bins and quonsets, at the lowest ring and along the ring
   seams, stretched down the wall, the mirror dulled under them. The three-tap sky mirror stays (no prefiltered sky to
   sample instead). White rust not done (no measured color).
+- Item 3, terrain sun shadows (`treeshadow.js`, `light.js`): a 1024^2 map (8 m texels) on the tree map's 8.2 km window
+  stores, per texel, the height a point must reach to see the sun (a 48-step march toward the sun over the ground,
+  12 m to 3 km, stopping once the ray clears the window's highest ground) and the caster's distance. `shade()` compares
+  every material's own height with it, softened by the sun disk's width at that distance, so the ground in a hill's lee
+  goes dark while a crown or a turbine above it stays lit. Rebuild ~4.4 ms (3.5 of it the CPU scan for the window's
+  highest ground) when the sun or the 512 m window moves; the per-pixel tap is within bench noise (Midday, F3, V1).
+  Shown: the coulee floor at a 5 deg morning sun (V1), the valley's north wall at 4 deg (V2), hill and road-embankment
+  shadows at 1 deg. Not done: sky visibility (8 horizon directions for a darker valley floor's ambient), and shadows
+  past the 4 km half-window (the sky's far land is unshadowed).
 
