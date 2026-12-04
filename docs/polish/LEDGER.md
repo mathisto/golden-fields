@@ -98,7 +98,7 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 | Machinery | `machinery.js` | `machinery/` | ok (2026-12-04: `jm-bal-b`, `jm-wr-b`, `jm-M2b`) | ok (M1-M4) | ok | glass cabs on the sprayer, tractor and windrower; the spray plane's tail boom tapers; standing hay's cut edge is straight (shell ramp by `cutHayDist`); thin parts keep their pixel share far off; M4 re-aimed at the windrower |
 | Dust | `dust.js` | `dust/` | - | ok (D1, 2026-12-04) | ok | no photo for height and length |
 | Cattle | `cattle.js` | `cattle/` | ok (K1, `ct-K1-e`) | ok (`jk-150`) | ok (`jk-400b`: dark specks behind the fence) | udder, sheath; fence posts far now keep their pixel share (they were white pickets at 400 m) |
-| Waterfowl | `waterfowl.js` | `wetlands/01` | - | ok (W1) | - | - |
+| Waterfowl | `waterfowl.js` | `wetlands/01` | ok (2026-12-04, `jw-tele-2470b`) | ok (W1, re-aimed: `jw-W1e`) | ok (coverage-faded under a pixel) | birds float on the water under each one (they sank on the upslope side); lofted duck (boat body, upturned tail, low round head, flat bill); coots share the duck's shape scaled, no frontal shield shape. Sloughs keep clear of grid roads now; W3, W4 re-aimed |
 | Birds, boids | `birds.js`, `boids.js` | `birds/`, `boids/` | ok (follow) | ok (B1) | ok | voice offset (sound paused) |
 | Insects | `insects.js` | `insects/` | - | - | - | not judged |
 | Sky, sun, grade | `sky.js`, `atmosphere.js`, `grade.js` | `sky-clouds/`, `grade/` | - | - | ok | - |

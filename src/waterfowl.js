@@ -2,7 +2,7 @@
 // to its birds today: dabbling ducks (in July's brown eclipse plumage) circulating slowly a few meters inside the
 // cattail rim and now and then tipping up to feed, coots further out that dive for half a minute at a time, and on
 // about one slough in six a hen leading a line of ducklings, each duckling where the hen was a few seconds earlier
-// (follow-the-leader in closed form). One small instanced template (body, neck and head, tail), posed in the vertex
+// (follow-the-leader in closed form). One small instanced template (body, neck and head), posed in the vertex
 // shader; below ~1.2 px a bird is drawn at 1.2 px with its coverage as opacity.
 import * as THREE from 'three/webgpu';
 import {
@@ -29,35 +29,40 @@ function h01(a, b, c) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-// a 1.0-scale duck (~0.55 m long; z forward, y up from the waterline); pivot (xyz) and part (w: 0 body, 1 head, 2 tail)
+// a 1.0-scale duck (~0.55 m long; z forward, y up from the waterline); pivot (xyz) and part (w: 0 body, 1 head), and
+// the shape's own normal. Lofted rings: a boat-shaped body, low in the water, its tail drawn to an upturned point and
+// the breast rounded; a tapered neck; an ellipsoid head; a flat bill (a puck with a box on a stick before, 2026-12-04)
 function fowlGeometry() {
-  const P = [], V = [];
-  const push = (q, piv, id) => { P.push(q[0] - piv[0], q[1] - piv[1], q[2] - piv[2]); V.push(...piv, id); };
+  const P = [], V = [], Nn = [];
+  const push = (q, n, piv, id) => { P.push(q[0] - piv[0], q[1] - piv[1], q[2] - piv[2]); V.push(...piv, id); Nn.push(...n); };
   const N = 8;
-  // body: an ellipsoid of rings, riding low in the water
-  const ring = (z, s, y) => Array.from({ length: N }, (_, k) => { const a = (k + 0.5) / N * TAU; return [Math.cos(a) * 0.12 * s, y + Math.sin(a) * 0.08 * s, z]; });
-  const rings = [ring(-0.24, 0.3, 0.07), ring(-0.16, 0.85, 0.06), ring(0, 1, 0.05), ring(0.13, 0.9, 0.05), ring(0.2, 0.45, 0.06)];
-  for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < N; k++) {
-    const a = rings[i][k], b = rings[i][(k + 1) % N], c = rings[i + 1][(k + 1) % N], d = rings[i + 1][k];
-    for (const q of [a, b, c, a, c, d]) push(q, [0, 0, 0], 0);
-  }
-  for (const [r, front] of [[rings[0], false], [rings[rings.length - 1], true]]) for (let k = 1; k < N - 1; k++) {
-    for (const q of (front ? [r[0], r[k], r[k + 1]] : [r[0], r[k + 1], r[k]])) push(q, [0, 0, 0], 0);
-  }
-  // neck and head: a tapered box rising from the breast, the bill forward
-  const piv = [0, 0.1, 0.14];
-  const box = (x0, x1, y0, y1, z0, z1, pv, id) => {
-    const c = [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]];
-    const f = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [3, 7, 6, 2], [0, 4, 7, 3], [1, 2, 6, 5]];
-    for (const [a, b, cc, d] of f) for (const i of [a, b, cc, a, cc, d]) push(c[i], pv, id);
+  // rings: [center x, y, z, radius a, radius b], a section across the axis (z for the body and head, y for the neck)
+  const loft = (rings, axisY, piv, id) => {
+    const pt = (r, k) => {
+      const t = (k + 0.5) / N * TAU, c = Math.cos(t), sn = Math.sin(t);
+      return axisY ? [[r[0] + c * r[3], r[1], r[2] + sn * r[4]], [c / r[3], 0, sn / r[4]]] : [[r[0] + c * r[3], r[1] + sn * r[4], r[2]], [c / r[3], sn / r[4], 0]];
+    };
+    for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < N; k++) {
+      const q = [pt(rings[i], k), pt(rings[i], (k + 1) % N), pt(rings[i + 1], (k + 1) % N), pt(rings[i + 1], k)];
+      for (const j of [0, 1, 2, 0, 2, 3]) push(q[j][0], q[j][1], piv, id);
+    }
+    for (const [r, end] of [[rings[0], -1], [rings[rings.length - 1], 1]]) for (let k = 1; k < N - 1; k++) {
+      const n = axisY ? [0, end, 0] : [0, 0, end];
+      for (const kk of (end > 0 ? [0, k, k + 1] : [0, k + 1, k])) push(pt(r, kk)[0], n, piv, id);
+    }
   };
-  box(-0.035, 0.035, 0.08, 0.2, 0.13, 0.19, piv, 1); // neck
-  box(-0.045, 0.045, 0.17, 0.25, 0.14, 0.24, piv, 1); // head
-  box(-0.02, 0.02, 0.19, 0.215, 0.24, 0.3, piv, 1); // bill
-  box(-0.04, 0.04, 0.06, 0.1, -0.3, -0.22, [0, 0.07, -0.22], 2); // tail
+  loft([[0, 0.115, -0.28, 0.012, 0.01], [0, 0.085, -0.22, 0.06, 0.04], [0, 0.06, -0.13, 0.105, 0.07], [0, 0.05, -0.02, 0.12, 0.08],
+    [0, 0.05, 0.09, 0.115, 0.078], [0, 0.06, 0.17, 0.085, 0.07], [0, 0.075, 0.22, 0.03, 0.035]], false, [0, 0, 0], 0);
+  const piv = [0, 0.1, 0.14];
+  loft([[0, 0.06, 0.14, 0.05, 0.05], [0, 0.12, 0.16, 0.036, 0.036], [0, 0.17, 0.175, 0.032, 0.032]], true, piv, 1); // neck (short: the head rests low)
+  loft([[0, 0.185, 0.13, 0.015, 0.015], [0, 0.19, 0.15, 0.038, 0.045], [0, 0.195, 0.19, 0.045, 0.05], [0, 0.19, 0.23, 0.035, 0.038],
+    [0, 0.185, 0.25, 0.012, 0.012]], false, piv, 1); // head
+  // the bill: flat and broad, tapering a little to the tip
+  loft([[0, 0.18, 0.235, 0.022, 0.009], [0, 0.178, 0.27, 0.021, 0.007], [0, 0.175, 0.3, 0.016, 0.005]], false, piv, 1);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   g.setAttribute('pivot', new THREE.Float32BufferAttribute(V, 4));
+  g.setAttribute('nrm', new THREE.Float32BufferAttribute(Nn, 3));
   return g;
 }
 
@@ -96,7 +101,7 @@ export function createWaterfowl(u) {
     mat.positionNode = r0.xyz.add(w);
     // rounded normals from the rest pose
     const rest = pv.xyz.add(q);
-    const nl = select(part.lessThan(0.5), vec3(rest.x, rest.y.sub(0.05).mul(1.4), rest.z.mul(0.3)), vec3(rest.x, 0.4, 0.2));
+    const nl = attribute('nrm', 'vec3');
     const vN = varying(vec3(nl.x.mul(ch).add(nl.z.mul(sh)), nl.y, nl.z.mul(ch).sub(nl.x.mul(sh))));
     const vK = varying(kind), vPart = varying(part), vL = varying(rest), vA = varying(min(float(1), px.div(1.2)));
     mat.colorNode = Fn(() => {
@@ -105,7 +110,7 @@ export function createWaterfowl(u) {
       const base = select(vK.lessThan(0.5), vec3(...COLORS[0]), select(vK.lessThan(1.5), vec3(...COLORS[1]), vec3(...COLORS[2])));
       // a darker back on ducks, the coot's white bill and shield, a dark bill on ducks
       const back = step(0.09, vL.y).mul(step(vPart, 0.5)).mul(step(vK, 0.5).add(step(1.5, vK)));
-      const bill = step(0.5, vPart).mul(step(vPart, 1.5)).mul(step(0.235, vL.z));
+      const bill = step(0.5, vPart).mul(step(vPart, 1.5)).mul(step(0.25, vL.z));
       const coot = step(0.5, vK).mul(step(vK, 1.5));
       let col = mix(base, base.mul(0.6), back);
       col = mix(col, mix(vec3(0.12, 0.11, 0.08), vec3(0.85, 0.84, 0.8), coot), bill);
