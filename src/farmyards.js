@@ -10,7 +10,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec3, sin, cos, normalize, normalLocal, instanceIndex, varying, attributeArray, storage,
   Fn, positionWorld, cameraPosition, dot, max, pow, reflect, mix, smoothstep, select, int, vec2, positionGeometry, step,
-  abs, floor, hash, uint, dFdx, dFdy, clamp, min, sign, array, faceDirection, length, If,
+  abs, floor, hash, uint, dFdx, dFdy, clamp, min, sign, array, faceDirection, length, If, vertexIndex,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { poolUniforms, poolLight, headLight, addLamps } from './nightpool.js';
@@ -120,7 +120,7 @@ export function createFarmyards(u, groundH) {
     const mat = new THREE.MeshBasicNodeMaterial({ side: roof ? THREE.DoubleSide : THREE.FrontSide });
     // box: rec2.w is the axis its roof's ridge runs along (1: local x, 2: local z, 0: eaves all round), so the walls
     // under the gable ends take no eave shadow
-    const lumpsW = gable || name === 'box' ? float(0) : r2.w, eaveH = gable ? r2.w : float(0);
+    const lumpsW = gable || roof || name === 'box' ? float(0) : r2.w, eaveH = gable ? r2.w : float(0);
     const ridgeAx = varying(name === 'box' ? r2.w : float(0));
     // a gable end's roof line (unit height at unit z): straight to the apex, or the gambrel's knee
     const lineY = (z) => gambrel ? select(abs(z).lessThan(0.33), float(1).sub(abs(z).mul(1.01)), float(0.5).sub(abs(z)).mul(3.92))
@@ -130,6 +130,9 @@ export function createFarmyards(u, groundH) {
     const yaw = r0.w, c = cos(yaw), s = sin(yaw);
     const rot = (v) => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
     let lp = positionGeometry.mul(r1.xyz);
+    // roof: rec2.w is the overhang; the soffit spans the walls' length only, so the gable ends show no shelf at the eave
+    // height (it stuck out under the rake as a gray band across every gable end)
+    if (roof) lp = select(vertexIndex.greaterThanEqual(name === 'gambrel' ? 24 : 8), vec3(positionGeometry.x.mul(r1.x.sub(r2.w.mul(2))), lp.y, lp.z), lp);
     // hedges: lumpy tops (crowns) and ragged sides from noise in world space
     const wpre = r0.xyz.add(rot(lp));
     const lump = gnoiseNode(int(7101), wpre.xz.div(4.5)).mul(0.5).add(gnoiseNode(int(7103), wpre.xz.div(1.6)).mul(0.25));
@@ -561,9 +564,11 @@ export function createFarmyards(u, groundH) {
     A2[i * 4] = rgb[0]; A2[i * 4 + 1] = rgb[1]; A2[i * 4 + 2] = rgb[2]; A2[i * 4 + 3] = lumps;
   };
   // a gable roof on walls sx by sz (in the roof's frame: ridge along its x) whose eave is at yOff: the roof overhangs
-  // by `over` all round, the gable ends are the walls' own paint (wall, wallMetal) carried up under it
+  // by `over` all round, the gable ends are the walls' own paint (wall, wallMetal) carried up under it. The roof sits
+  // low by its rise over the overhang, so its underside meets the wall top at the wall (it floated 7 cm over a shed's
+  // gable ends: a crack showing the roof's underside) and the eaves drop past the top plate as they do
   const roofOn = (x, z, yaw, sx, sy, sz, rgb, metal, yOff, p, wall, wallMetal, over = 0.3) => {
-    put('roof', x, z, yaw, sx + 2 * over, sy, sz + 2 * over, rgb, metal, 0, yOff, p);
+    put('roof', x, z, yaw, sx + 2 * over, sy, sz + 2 * over, rgb, metal, over, yOff - sy * over / (sz / 2 + over), p);
     put('gable', x, z, yaw, sx, sy * sz / (sz + 2 * over), sz, wall, wallMetal, yOff, yOff, p);
   };
 
@@ -685,7 +690,7 @@ export function createFarmyards(u, groundH) {
         nearest(5, x, z);
         // (the end walls fill the roof's whole profile: past the side walls they hide between the soffit and the roof)
         put('box', x, z, 0, bw, 4.8, bl, bc, -2, 2, 0, p);
-        put('gambrel', x, z, Math.PI / 2, bl + 2 * over, 4.5, bw + 2 * over, [0.45, 0.45, 0.46], 0.5, 0, 4.8, p);
+        put('gambrel', x, z, Math.PI / 2, bl + 2 * over, 4.5, bw + 2 * over, [0.45, 0.45, 0.46], 0.5, over, 4.8, p);
         put('gambrelEnd', x, z, Math.PI / 2, bl, 4.5, bw + 2 * over, bc, -2, 4.8, 4.8, p);
         cast(x, z, Math.PI / 2, bl / 2, bw / 2, 4.8, 0, 4.5, 0, over, p);
       }

@@ -50,9 +50,11 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
    `jt-dbg18` the map from above, `jt-e9`/`jt-e10` the yard belt's shadow swinging with the sun); like the buildings'
    they take ~13% off the ground, the most Matt's `lighting` 0.6 mix leaves to the sun. Still: building shadows do not
    fall on other buildings, nor tree shadows on trees or buildings; the shadow passes are unmeasured on the 5070 Ti (within noise on hopper);
-   a hairline crack where a shed's gable sits on its walls shows the roof's underside (`jb-a2`, near only); a thin dark
+   a thin dark
    rim along a lot's edge from above (`jg-a2`); the yard lane runs out to the field side, not to the grid road.
-   Ground shadows, building and tree alike, read faint at eye level (~13%): stronger needs a lower `lighting` flat
+   Fixed 2026-12-04 (`jb-a2` -> `jb-a4`): gable roofs sit low by their rise over the overhang, so the underside meets
+   the wall top (a 7 cm crack under every gable showed the roof's underside), and the soffit spans the walls only (it
+   stuck out under the rake as a gray shelf across every gable end). Ground shadows, building and tree alike, read faint at eye level (~13%): stronger needs a lower `lighting` flat
    share in daylight, Matt's call.
 7. ~~**Shelterbelt poplars near (S1)**~~ fixed 2026-12-04 (`s1-before` -> `s1-open`): belt trees grow open: crown base at
    10-22% of the height (bluff aspen keep 40-55%), crowns a little narrower; flagged by a negative record.
