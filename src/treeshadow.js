@@ -31,14 +31,15 @@ export function createTreeShadow(u, groundH) {
   const origin = uniform(new THREE.Vector2(-1e7, -1e7)); // m, the map's corner (far away until drawn)
   const arr = [0, 1].map(() => attributeArray(CAP, 'vec4'));
   const [c0, c1] = arr.map((a) => storage(a.value, 'vec4', CAP).toReadOnly().element(instanceIndex));
-  // c0 (x, ground y, z, height), c1: crowns (radius, crown base share, opacity, 0); bluff insides (radius, aspect, rot, 1)
+  // c0 (x, ground y, z, height), c1: crowns (radius, crown base share, opacity, 0; 2 in a closed canopy, the valley
+  // woods); bluff insides (radius, aspect, rot, 1)
   const mat = new THREE.MeshBasicNodeMaterial({
     depthTest: false, depthWrite: false, side: THREE.DoubleSide, transparent: true,
     blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
   });
   {
     const sd = u.sunDir, dy = max(sd.y, 0.1);
-    const isBluff = c1.w.greaterThan(0.5);
+    const isBluff = c1.w.greaterThan(0.5).and(c1.w.lessThan(1.5));
     // half extent of the footprint, and the reach of the sky occlusion past it (~2 crown radii; 4 m round a bluff)
     const ext = select(isBluff, c1.x.mul(c1.y), c1.x).add(2).add(select(isBluff, float(4), c1.x));
     const S = vec2(sd.x, sd.z).negate().div(dy).mul(c0.w).clamp(-120, 120); // the top's shadow offset
@@ -60,7 +61,10 @@ export function createTreeShadow(u, groundH) {
       const o = P.sub(vec3(0, Hh.mul(cb).add(ry), 0)).div(rad), v = d.div(rad);
       const A = dot(v, v), B = dot(o, v), C = dot(o, o).sub(1);
       const disc = B.mul(B).sub(A.mul(C)), sq = disc.max(0).sqrt();
-      const crown = smoothstep(0, R.mul(0.8), B.negate().add(sq).div(A).sub(max(B.negate().sub(sq).div(A), 0))).mul(step(0, disc)).mul(vC1.z);
+      // (a closed canopy's crowns are wide and flat, 12 m by ~4.6 m: their chord is measured against the height, or most
+      // of each footprint let half the sun through)
+      const chord = B.negate().add(sq).div(A).sub(max(B.negate().sub(sq).div(A), 0));
+      const crown = smoothstep(0, select(vC1.w.greaterThan(1.5), ry.mul(1.2), R.mul(0.8)), chord).mul(step(0, disc)).mul(vC1.z);
       // a bluff's interior canopy: an elliptic cylinder at 0.78 of the outline, 0.35-0.95 of its height
       const Rb = vC1.x.mul(0.78), a = vC1.y, ro = vC1.z;
       const cr = cos(ro), sr = sin(ro);
@@ -80,7 +84,12 @@ export function createTreeShadow(u, groundH) {
       const rS = R.mul(R).mul(ry).pow(1 / 3);
       const aoCrown = dc.y.div(L).max(0).mul(rS.mul(rS).div(L.mul(L))).mul(1.6).mul(vC1.z).min(0.5);
       const aoBluff = smoothstep(1.25, 0.8, length(lo)).mul(0.6);
-      return vec4(select(vC1.w.lessThan(0.5), crown, bluff), select(vC1.w.lessThan(0.5), aoCrown, aoBluff), 0, 1);
+      // a closed canopy's crown (the valley woods, crowns touching): under it ~15-25% of the sky shows, and the leaves pass some green light (0.72, UNVERIFIED: the
+      // usual canopy-openness range for closed broadleaf stands); one crown's worth (at most 0.5, the map keeps the max)
+      // left the woods' floor and trunks lit by half the sky, a park lawn under white poles
+      const closed = vC1.w.greaterThan(1.5);
+      const aoC = select(closed, max(aoCrown, smoothstep(R.mul(1.3), R.mul(0.7), length(P.xz)).mul(0.72)), aoCrown);
+      return vec4(select(vC1.w.lessThan(0.5).or(closed), crown, bluff), select(vC1.w.lessThan(0.5).or(closed), aoC, aoBluff), 0, 1);
     })();
   }
   const plane = new THREE.PlaneGeometry(1, 1);
@@ -176,8 +185,8 @@ export function createTreeShadow(u, groundH) {
     if (on) {
       const cr = src.crowns;
       for (let i = 0; i < src.nCrowns && n < CAP; i++, n++) {
-        const j = i * 7;
-        A0.set([cr[j], cr[j + 1], cr[j + 2], cr[j + 3]], n * 4); A1.set([cr[j + 4], cr[j + 5], cr[j + 6], 0], n * 4);
+        const j = i * 8;
+        A0.set([cr[j], cr[j + 1], cr[j + 2], cr[j + 3]], n * 4); A1.set([cr[j + 4], cr[j + 5], cr[j + 6], cr[j + 7]], n * 4);
       }
       for (const b of src.bluffs) {
         if (n >= CAP) break;

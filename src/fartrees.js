@@ -64,7 +64,7 @@ export function yardRowTrees(y, fn) {
 }
 
 export function createFarTrees(u) {
-  const casters = { crowns: new Float32Array(SHCAP * 7), nCrowns: 0, bluffs: [], version: 0 };
+  const casters = { crowns: new Float32Array(SHCAP * 8), nCrowns: 0, bluffs: [], version: 0 };
   const group = new THREE.Group();
   const arrs = [0, 1].map(() => attributeArray(MAXT, 'vec4'));
   const [r0, r1] = arrs.map((a) => storage(a.value, 'vec4', MAXT).toReadOnly().element(instanceIndex));
@@ -331,7 +331,8 @@ export function createFarTrees(u) {
     const put = (x, z, H, R, kind, seed, near, y) => {
       const d = Math.hypot(x - camera.position.x, z - camera.position.z);
       // every tree is a shadow caster (treeshadow.js), the near ones too (the real trees stand on the same rows)
-      if (d < 4400 && nc < SHCAP) { const j = nc++ * 7; cr[j] = x; cr[j + 1] = y ?? groundAt(x, z); cr[j + 2] = z; cr[j + 3] = H; cr[j + 4] = R; cr[j + 5] = CB[kind]; cr[j + 6] = OP[kind]; }
+      if (d < 4400 && nc < SHCAP) { const j = nc++ * 8; cr[j] = x; cr[j + 1] = y ?? groundAt(x, z); cr[j + 2] = z; cr[j + 3] = H; cr[j + 4] = kind === 5 ? Math.max(R, 12) : R; cr[j + 5] = CB[kind]; cr[j + 6] = OP[kind]; cr[j + 7] = kind === 5 ? 2 : 0; } // (2: a closed canopy's crown; the woods' clumps stand on a 15 m grid, so their shadows close only at ~12 m (the clumps sit ~19 m apart), where
+      // the real aspens under them (trees.js, a 7 m grid) meet: at the cards' 3-5 m the floor was sunlit between ovals)
       if (n >= MAXT) return;
       if (d > RANGE || d < near - 5) return;
       const i = n * 4;

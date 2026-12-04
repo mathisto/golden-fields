@@ -30,7 +30,9 @@ export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null, am
   // their look is matched to the photos (prior-art LAUNDRY item 2)
   let amb = hemi ? u.skyTint.mul(u.ambientGain).mul(mix(float(1), mix(float(0.4), float(1), N.y.mul(0.5).add(0.5)), hemi)) : u.skyTint.mul(u.ambientGain);
   if (ambMul) amb = amb.mul(ambMul); // the sky a caller knows is hidden (tree crowns over the ground)
-  const lit = mix(vec3(u.nightFade), sun.add(moon).add(amb), u.lighting);
+  // the flat palette share of `lighting` stands for the open sky's fill, so the sky the crowns hide takes it too: under
+  // a closed canopy it kept 40% of every color lit, white aspen trunks over a bright floor in the woods' shade
+  const lit = mix(ambMul ? vec3(u.nightFade).mul(ambMul) : vec3(u.nightFade), sun.add(moon).add(amb), u.lighting);
   const c = base.mul(lit).mul(u.exposure);
   // aerial perspective from the same atmosphere that draws the sky: distant ground melts into the real horizon
   const ap = u.atmo.aerial(worldPos, cameraPosition);

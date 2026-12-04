@@ -134,7 +134,9 @@ export function createCanopy(u, groundH) {
   // and near the camera, where the woods' crowns stand (real aspens to 140 m, the far crowns past it), the shell is
   // the forest floor under them: lifted, its smooth slope showed as a dark green band under the crowns (V1); the
   // crowns, their trunks and the shade between them read as the forest edge
-  const woodsLift = woodsH.mul(float(1).sub(smoothstep(0.02, 0.06, upSlope))).mul(smoothstep(160, 320, rad));
+  // (and as the other floors, never on the ground itself: at 0 the terrain grid came through in dark blotches)
+  const woodsLift = woodsH.mul(float(1).sub(smoothstep(0.02, 0.06, upSlope))).mul(smoothstep(160, 320, rad)).max(rad.mul(0.004).add(0.06));
+  const vFloor = varying(float(1).sub(smoothstep(160, 320, rad))); // 1 where the shell is the woods' floor
   // each field's shell slopes down toward its edge over about two vertex spacings (rings ~3.6% of the radius apart):
   // a step in height between two fields, set per vertex on this polar mesh, rose along the boundary as a row of
   // triangles (canola against cut hay drew a sawtooth from the road)
@@ -153,7 +155,7 @@ export function createCanopy(u, groundH) {
   const cRipeC = color(palette.cropWheatRipe), cStubbleC = color(palette.cropStubble);
   const cPeas = color(palette.cropPeas), cFlax = color(palette.cropFlax), cPasture = color(palette.cropPasture);
   const cWeed = color(palette.ditchGreen);
-  const cNative = color(palette.nativeGrass), cWoods = color(palette.aspenLeaf);
+  const cNative = color(palette.nativeGrass), cWoods = color(palette.aspenLeaf), cFloor = color(0x55702f);
   const cFlaxBloom = color(palette.flaxBloom).mul(vec3(0.82, 0.92, 1.25)); // seen massed, the bloom reads more saturated
   const cHayStanding = color(palette.hayStanding), cStubble = color(palette.hayStubble), cWindrow = color(palette.hayWindrow);
   const cGravel = color(palette.gravel);
@@ -363,7 +365,10 @@ export function createCanopy(u, groundH) {
       const crown = gnoiseNode(int(u.seed).add(711), p.xz.div(4.5)).mul(0.6).add(gnoiseNode(int(u.seed).add(713), p.xz.div(1.7)).mul(0.25));
       const lumpT = gnoiseNode(int(u.seed).add(707), p.xz.div(22));
       const woodsC = cWoods.mul(u.bluffValue).mul(mix(0.55, 1.35, crown.mul(0.5).add(0.5))).mul(mix(0.8, 1.15, lumpT.mul(0.5).add(0.5)));
-      c0.assign(mix(c0, woodsC, wd));
+      // near, the shell is the floor under the real crowns: the understory (rose, snowberry, grass; research trees/05)
+      // in their shade, not the canopy seen from above (that dark leaf color read as a black floor)
+      const floorC = cFloor.mul(mix(0.75, 1.2, crown.mul(0.5).add(0.5))).mul(mix(0.85, 1.1, lumpT.mul(0.5).add(0.5)));
+      c0.assign(mix(c0, mix(woodsC, floorC, vFloor), wd));
     });
     // (the highway verge's floor, a third of the way to ditch green: ditchGreen alone is a blade color, lit through; as a
     // floor it was a near-black plane beside the field, jd-verge)
@@ -371,8 +376,8 @@ export function createCanopy(u, groundH) {
     c0.assign(mix(c0, cGravel.mul(mot), gravelM));
     const nF = normalize(cross(dpx, dpy));
     const nWoods = normalize(mix(select(nF.y.lessThan(0), nF.negate(), nF), vec3(0, 1, 0), 0.35));
-    const Nc = normalize(mix(N, nWoods, wd.mul(0.8)));
-    return addLamps(shade(u, c0, Nc, p, { translucent: wd.mul(0.25), sunMul: u.treeSun(p.xz), ambMul: u.treeAmb(p.xz) }), poolLight(u, p, Nc), c0); // yard-light pools at night
+    const Nc = normalize(mix(N, nWoods, wd.mul(0.8).mul(float(1).sub(vFloor))));
+    return addLamps(shade(u, c0, Nc, p, { translucent: wd.mul(0.25).mul(float(1).sub(vFloor)), sunMul: u.treeSun(p.xz), ambMul: u.treeAmb(p.xz) }), poolLight(u, p, Nc), c0); // yard-light pools at night
   })();
   // no canopy over the road and its ditch
   // canola fields: no shell inside `inner`, where the plants stand (other crops cover the near ground)
