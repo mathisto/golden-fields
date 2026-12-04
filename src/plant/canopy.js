@@ -264,7 +264,21 @@ export function createCanopy(u, groundH) {
     const sheenC = mix(cropC, headC, pow(grazing, 2).mul(0.6));
     // under the near stems (cereal.js, out to 20-30 m) the shell is the shaded lower canopy, not the sunlit heads' sheen:
     // it showed between the stems as pale sand, and the stems ended against a paler band
-    const under = cereal.mul(smoothstep(32, 12, dist)).mul(0.4);
+    // (peas and lentils the same under their leaf tufts, legumes.js to 26 m, with lumps of deeper shade at the leaf
+    // clusters' scale: a flat sheet in the leaves' own color read as cutouts pasted on a carpet)
+    const pulse = pick(3).add(pick(4));
+    const leafy = gnoiseNode(int(u.seed).add(631), p.xz.div(0.22)).mul(smoothstep(0.5, 0.2, fpx.div(0.22)));
+    // and the mass itself as leaflets (~1.5 x 0.6 cm, one turned per 3 cm cell, pale on the shaded interior), gone
+    // once a cell is under ~4 px: between the tufts the near shell was a smooth blur
+    const lc = p.xz.div(0.03), lcell = floor(lc), lf = fract(lc).sub(0.5);
+    const lh = hash(int(lcell.x).mul(73856093).bitXor(int(lcell.y).mul(19349663)).add(int(u.seed).mul(5)));
+    const la = lh.mul(6.283), lca = cos(la), lsa = sin(la);
+    const lj = lf.sub(vec2(fract(lh.mul(13.7)), fract(lh.mul(29.3))).sub(0.5).mul(0.36)); // off the lattice
+    const ld = length(vec2(lj.x.mul(lca).add(lj.y.mul(lsa)), lj.y.mul(lca).sub(lj.x.mul(lsa))).div(vec2(0.42, 0.17))).sub(1);
+    const lpx = fpx.div(0.03 * 0.18);
+    const leaflet = smoothstep(lpx, lpx.negate(), ld).mul(smoothstep(0.3, 0.18, fpx.div(0.03))).mul(pulse);
+    const under = cereal.mul(smoothstep(32, 12, dist)).mul(0.4)
+      .add(pulse.mul(smoothstep(30, 12, dist)).mul(leafy.mul(0.25).add(0.42)).mul(float(1).sub(leaflet.mul(0.6))));
     const patchC = mix(sheenC.mul(float(1).add(patchN.mul(0.08))).mul(mot), grassTone(sheenC, hot), grassy);
     const otherC = mix(patchC.mul(float(1).sub(under)).mul(tint).mul(float(1).add(lean.mul(u.tiltSheen).mul(1.5)).add(gustBend.mul(u.gustSheen).mul(cereal))).mul(float(1).sub(tram)), cWeed, weed.mul(0.6));
     // grid roads: 9 m of gravel, then grassy ditches out to 10 m (band-limited edges)

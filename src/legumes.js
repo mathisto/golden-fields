@@ -11,7 +11,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, int, sin, cos, mix, max, min, abs, normalize, cross, length, smoothstep, select, step,
   sqrt, hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, dot, fract,
-  dFdx, dFdy, clamp, If, varyingProperty,
+  dFdx, dFdy, clamp, If, varyingProperty, vec4,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
@@ -79,14 +79,28 @@ export function createLegumes(u, groundH) {
     const l = vec2(d.x.mul(ca).add(d.y.mul(sa)), d.y.mul(ca).sub(d.x.mul(sa))).div(r);
     return length(l).sub(1).mul(min(r.x, r.y));
   };
+  // a lentil cluster: the quad as LK x LK tiles, a leaf in each (turned up to +-0.5 rad, shifted, shrunk to fit), one in
+  // seven empty; returns the leaf's own coordinates, empty (0/1) and a hash for its flower
+  const LK = 3;
+  const lentilTile = (p) => {
+    const tp = p.mul(LK * 0.5).add(LK * 0.5), cell = floor(tp), f = fract(tp).mul(2).sub(1);
+    const th = (k) => fract(sin(dot(cell.add(vQ.mul(k * 17.3)), vec2(12.9898, 78.233))).mul(43758.5453));
+    const a = th(1).sub(0.5), ca = cos(a), sa = sin(a);
+    const fo = f.sub(vec2(th(2), th(3)).sub(0.5).mul(0.25));
+    const fr = vec2(fo.x.mul(ca).sub(fo.y.mul(sa)), fo.x.mul(sa).add(fo.y.mul(ca))).mul(1.15);
+    return vec4(fr, step(th(4), 0.15), th(5));
+  };
   mat.colorNode = Fn(() => {
     const N0 = normalize(vN);
     const Nn = select(dot(N0, cameraPosition.sub(positionWorld)).lessThan(0), N0.negate(), N0);
     const c = mix(leafC, peaC, vPea).mul(mix(0.8, 1.1, vQ));
-    // flowers: a few white (pea) or pale blue (lentil) dots per cluster
+    // flowers: a few white (pea) or pale blue (lentil) dots per cluster; a lentil's (~6 mm) one per flowering leaf,
+    // at its base
     const fl = mix(vec3(0.72, 0.74, 0.82), vec3(0.85, 0.86, 0.82), vPea);
-    const p = vUV;
-    const flowerD = length(p.sub(vec2(vQ.mul(1.2).sub(0.6), fract(vQ.mul(7.1)).mul(1.2).sub(0.6)))).sub(0.16);
+    const p = vUV, lt = lentilTile(p);
+    const flowerD = select(vPea.greaterThan(0.5),
+      length(p.sub(vec2(vQ.mul(1.2).sub(0.6), fract(vQ.mul(7.1)).mul(1.2).sub(0.6)))).sub(0.16),
+      select(lt.w.lessThan(0.3), length(lt.xy.sub(vec2(0, -0.9))).sub(0.22), float(1)));
     const isFl = step(flowerD, 0).mul(step(0.55, vQ));
     return shade(u, mix(c, fl, isFl), Nn, positionWorld, { translucent: 0.4 });
   })();
@@ -95,16 +109,23 @@ export function createLegumes(u, groundH) {
     // lentil: a pinnate leaf, 5 pairs of small leaflets along a midrib; pea: tendrils (thin arcs) and 2 stipules
     // the leaflets mirror across the midrib and repeat every 0.35 along it without overlapping, so the nearest one
     // is the only one that matters: one ellipse, not ten (shader size and compile time)
-    const yc = clamp(floor(p.y.add(0.75).div(0.35).add(0.5)), 0, 4).mul(0.35).sub(0.75);
-    let dLent = ellipse(vec2(abs(p.x), p.y.sub(yc)), vec2(0.22, 0), vec2(0.2, 0.09), float(-0.4));
-    dLent = min(dLent, max(abs(p.x).sub(0.025), abs(p.y).sub(0.95)));
+    // (a lentil leaf is ~5 cm: each quad is a cluster of up to nine, lentilTile; once its leaflets are under a pixel a
+    // leaf draws as its outline, which they fill)
+    const lt = lentilTile(p), pl = lt.xy;
+    const yc = clamp(floor(pl.y.add(0.75).div(0.35).add(0.5)), 0, 4).mul(0.35).sub(0.75);
+    let dLent = ellipse(vec2(abs(pl.x), pl.y.sub(yc)), vec2(0.22, 0), vec2(0.2, 0.09), float(-0.4));
+    dLent = min(dLent, max(abs(pl.x).sub(0.025), abs(pl.y).sub(0.95)));
+    const fwL = abs(dFdx(p.x)).add(abs(dFdy(p.x))).add(abs(dFdx(p.y))).add(abs(dFdy(p.y))).mul(LK * 0.5 * 1.15 * 0.5);
+    dLent = mix(dLent, ellipse(pl, vec2(0, 0), vec2(0.36, 0.95), float(0)), smoothstep(0.06, 0.16, fwL));
+    dLent = select(lt.z.greaterThan(0.5), float(1), dLent); // a tile left empty
     const r1 = length(p.sub(vec2(-0.35, 0.1))), r2 = length(p.sub(vec2(0.4, -0.3)));
     const tendril = min(abs(r1.sub(0.45)).sub(0.03), abs(r2.sub(0.3)).sub(0.025));
     const stip = min(ellipse(p, vec2(0.0, -0.45), vec2(0.42, 0.22), float(0.3)), ellipse(p, vec2(0.1, 0.45), vec2(0.35, 0.2), float(-0.5)));
     const dPea = min(tendril, stip);
     const sd = mix(dLent, dPea, vPea);
     // analytic coverage from the shape's own footprint (research lane 3: no thin-leaf vanishing)
-    const fw = abs(dFdx(sd)).add(abs(dFdy(sd))).max(1e-4);
+    // (a lentil's from the tile's own scale: across a tile seam the distance jumps)
+    const fw = select(vPea.greaterThan(0.5), abs(dFdx(sd)).add(abs(dFdy(sd))), fwL).max(1e-4);
     return clamp(float(0.5).sub(sd.div(fw)), 0, 1);
   })();
   mat.alphaTest = 0.5;
