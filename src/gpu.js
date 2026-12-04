@@ -82,6 +82,18 @@ export async function getGPU() {
     });
     return mod;
   };
+  // a JS exception while building a node graph (THREE.TSL) never reaches WGSL: three logs it and drops the draws, and a
+  // whole kit vanished with shaderErrors empty. Report those here too
+  const consoleError = console.error.bind(console);
+  console.error = (...a) => {
+    const msg = a.map(String).join(' ');
+    if (msg.startsWith('THREE.TSL:') && !seen.has(msg)) {
+      seen.add(msg);
+      shaderErrors.push({ label: 'TSL', message: msg.slice(0, 300), source: String(a.find((x) => x?.stack)?.stack ?? '').split('\n')[1]?.trim() });
+      if (shaderErrors.length > 20) shaderErrors.shift();
+    }
+    consoleError(...a);
+  };
   const info = adapter.info || {};
   const adapterInfo = {
     vendor: info.vendor, architecture: info.architecture, device: info.device, description: info.description,
