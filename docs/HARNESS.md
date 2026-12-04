@@ -800,6 +800,10 @@ A throw while the world is built (an unimported TSL function in a system's facto
 keeps running on a half-rebuilt hot cache and whole systems can vanish (2026-12-04: a missing `min` import in
 machinery.js took every crop off the screen). `status().worldError` holds that error's message and stack until the
 next good build.
+A module that does not even parse is quieter still: every hot update fails, the old app keeps answering, and edits
+seem to do nothing (2026-12-04: a `//` comment dropped mid-expression by a sed swallowed the rest of a line in
+forage.js, and an hour of edits never reached the page). `status().hmrError` holds Vite's "Failed to reload" line
+until the next good boot; `node --check src/file.js` names the line.
 
 ## Wheel tracks (machinery lane 4, 2026-12-02)
 

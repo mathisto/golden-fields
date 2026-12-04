@@ -28,6 +28,7 @@ renderer.domElement.tabIndex = 0;
 // (a throw here leaves the old app running on a half-rebuilt hot cache: the page looks wrong with no shader error, so
 // status().worldError says why)
 let world;
+window.__fieldsHmrError = null;
 try { world = createWorld(state.params, renderer); window.__fieldsWorldError = null; } catch (e) { window.__fieldsWorldError = String(e?.stack ?? e).slice(0, 400); throw e; }
 const camera = new THREE.PerspectiveCamera(state.params.fov, 32 / 9, 0.1, 20000);
 
@@ -334,5 +335,13 @@ if (import.meta.hot) {
   import.meta.hot.on('vite:beforeUpdate', () => { hmr.pending = 1; hmr.t0 = performance.now(); });
   import.meta.hot.on('vite:afterUpdate', () => { hmr.pending = 0; });
   import.meta.hot.on('vite:error', () => { hmr.pending = 0; });
+  // a module that fails to load (a syntax error) leaves the old app answering with no other sign; Vite's client only
+  // logs it, so the log line is caught for status().hmrError (cleared when a new app boots)
+  window.__fieldsErrHook = (m) => { if (m.includes('Failed to reload')) window.__fieldsHmrError = m.slice(0, 300); };
+  if (!window.__fieldsErrWrap) { // (once per page; the hook above is replaced on every boot)
+    window.__fieldsErrWrap = true;
+    const err = console.error;
+    console.error = (...a) => { window.__fieldsErrHook?.(a.map(String).join(' ')); err(...a); };
+  }
   import.meta.hot.accept();
 }
