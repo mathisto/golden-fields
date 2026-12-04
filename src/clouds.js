@@ -378,11 +378,12 @@ export function createClouds(u) {
       const nS = nt(p3.add(vec3(700, 50, 300)), 2400).mul(0.6).add(n3.mul(0.4));
       scud = clamp(nS.sub(0.68).mul(5), 0, 1).mul(wS).mul(0.5); // thin wisps
       near = select(wS.greaterThan(0.01), float(0), near);
-      // rain: 2-3 soft shafts of differing weight, streaked down, the edges ending above the ground (virga)
+      // rain: 2-3 shafts of differing weight with edges ~1 km wide (a Gaussian left a haze with no edge), streaked down
+      // at two scales (~1 km and ~350 m), the edges ending above the ground (virga)
       const rN = length(q.sub(e.cR)).div(S.R.mul(0.6));
       const bands = clamp(nt(vec3(q.x, 0, q.y).add(vec3(S.ctr.x, 0, S.ctr.y).mul(0.37)), S.R.mul(2)).mul(3).sub(0.9), 0, 1);
-      const streak = clamp(nt(vec3(q.x, h.mul(0.08), q.y), 4000).mul(1.6).sub(0.3), 0, 1);
-      densR = exp(rN.mul(rN).mul(-2.2)).mul(mix(float(0.15), float(1), bands)).mul(mix(float(0.2), float(1), streak))
+      const streak = clamp(nt(vec3(q.x, h.mul(0.08), q.y), 4000).mul(1.6).sub(0.3).add(nt(vec3(q.x, h.mul(0.05), q.y), 1400).sub(0.45).mul(1.5)), 0, 1);
+      densR = smoothstep(1.15, 0.8, rN).mul(mix(float(0.15), float(1), bands)).mul(mix(float(0.2), float(1), streak))
         .mul(smoothstep(S.base.add(100), S.base.sub(300), h)).mul(smoothstep(0, rN.mul(rN).mul(900).add(200), h)).mul(smoothstep(0.4, 0.8, S.stage));
     }
     const dB = e.sd.sub(mix(dT, dF, wF)), wP = smoothstep(-300, 700, dB.sub(pouch)); // wP: a pouch's surface, fading into the underside
