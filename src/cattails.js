@@ -19,6 +19,8 @@ import {
 import { shade } from './light.js';
 import { windAt } from './wind.js';
 import { sloughSD, listSloughs } from './slough.js';
+import { groundYcpu } from './road.js';
+import { frustumOf } from './cull.js';
 
 // tier 0: the near grid (0.38 m cells, ~130 m across, thinned to 65 m); tier 1: a far fringe 60-200 m on 1.2 m cells,
 // one tuft per cell, whose tips stand out of the belt's smooth top (past 65 m the band alone read as a clean bank)
@@ -33,7 +35,8 @@ export function createCattails(u, groundH, tier = 0) {
   u.cattails ??= uniform(1);
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const inst = instanceIndex;
-  const ix = int(inst.mod(uint(N))), iz = int(inst.div(uint(N)));
+  const NX = u[`cattailNX_${tier}`] ??= uniform(N, 'uint'); // columns drawn this frame (follow)
+  const ix = int(inst.mod(NX)), iz = int(inst.div(NX));
   const cx = int(floor(X0.div(CELL).add(0.5))).add(ix), cz = int(floor(Z0.div(CELL).add(0.5))).add(iz);
   const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
   const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
@@ -121,22 +124,42 @@ export function createCattails(u, groundH, tier = 0) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = tier ? 'cattails-far' : 'cattails';
   mesh.frustumCulled = false;
-  mesh.count = N * N;
+  mesh.count = 0;
 
-  // the grid runs only when a slough's rim is within its reach (CPU list of the sloughs around the camera, redone when
-  // the camera crosses a 10 m cell)
-  let on = false, near = false, key = '';
-  const found = [];
+  // the grid covers only the bounding rectangle of the open-water rims in reach and in the frustum (CPU list of the
+  // sloughs around the camera, redone when the camera crosses a 10 m cell). The whole square, both tiers, was 14 M
+  // vertices a frame with any pond within 310 m, nearly all of them dead tufts (M1 Max: 2-8 ms at any size)
+  let on = false, key = '';
+  const found = [], fr = new THREE.Frustum(), box = new THREE.Box3();
   function follow(camera, p) {
-    X0.value = Math.floor(camera.position.x / CELL) * CELL - (N / 2) * CELL;
-    Z0.value = Math.floor(camera.position.z / CELL) * CELL - (N / 2) * CELL;
+    const c = camera.position, gx = Math.floor(c.x / CELL) * CELL - (N / 2) * CELL, gz = Math.floor(c.z / CELL) * CELL - (N / 2) * CELL;
     if (p) {
-      const k = [Math.round(camera.position.x / 10), Math.round(camera.position.z / 10), p.seed, p.sloughs, p.sloughCell, p.sloughDensity, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
-      if (k !== key) { key = k; near = listSloughs(p, camera.position.x, camera.position.z, R1 + 110, found).some((b) => b.state === 0); }
+      const k = [Math.round(c.x / 10), Math.round(c.z / 10), p.seed, p.sloughs, p.sloughCell, p.sloughDensity, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
+      if (k !== key) {
+        key = k;
+        listSloughs(p, c.x, c.z, R1 + 110, found);
+        for (let i = found.length - 1; i >= 0; i--) if (found[i].state !== 0) found.splice(i, 1); else found[i].y = groundYcpu(p, found[i].cx, found[i].cz);
+      }
     }
-    mesh.visible = on && near;
+    frustumOf(camera, fr);
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const b of found) {
+      const r = b.R * Math.max(b.aspect, 1) * 1.25 + 1;
+      box.min.set(Math.max(b.cx - r, c.x - R1 - 5), b.y - 3, Math.max(b.cz - r, c.z - R1 - 5));
+      box.max.set(Math.min(b.cx + r, c.x + R1 + 5), b.y + 4, Math.min(b.cz + r, c.z + R1 + 5));
+      if (box.isEmpty() || !fr.intersectsBox(box)) continue;
+      x0 = Math.min(x0, box.min.x); z0 = Math.min(z0, box.min.z); x1 = Math.max(x1, box.max.x); z1 = Math.max(z1, box.max.z);
+    }
+    if (x0 > x1) { mesh.count = 0; mesh.visible = false; return; }
+    // grid-snapped, inside the camera's square (cells keep their ids: the pattern is world-stable)
+    const i0 = Math.max(0, Math.floor((x0 - gx) / CELL) - 1), i1 = Math.min(N, Math.ceil((x1 - gx) / CELL) + 1);
+    const j0 = Math.max(0, Math.floor((z0 - gz) / CELL) - 1), j1 = Math.min(N, Math.ceil((z1 - gz) / CELL) + 1);
+    X0.value = gx + i0 * CELL; Z0.value = gz + j0 * CELL;
+    NX.value = Math.max(i1 - i0, 1);
+    mesh.count = NX.value * Math.max(j1 - j0, 0);
+    mesh.visible = on && mesh.count > 0;
   }
-  function apply(p) { on = (p.cattails ?? 1) > 0.5 && p.sloughs > 0.5; mesh.visible = on && near; }
+  function apply(p) { on = (p.cattails ?? 1) > 0.5 && p.sloughs > 0.5; mesh.visible = on && mesh.count > 0; }
   function dispose() { geo.dispose(); mat.dispose(); }
   return { mesh, follow, apply, dispose };
 }
