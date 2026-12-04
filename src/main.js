@@ -55,7 +55,7 @@ let panel = null;
 
 const app = {
   state, renderer, world, adapterInfo,
-  changed() { dirty = true; if (state.params.aspect !== sizedFor) resize(); syncURL(); panel?.refresh(); },
+  changed() { dirty = true; if (sizeKey() !== sizedFor) resize(); syncURL(); panel?.refresh(); },
   requestRender() { dirty = true; },
   setGolden(id) { applyGolden(state, id); app.changed(); },
   step(dt) { state.t += dt; app.changed(); return state.t; },
@@ -81,13 +81,14 @@ const app = {
 // --- sizing: the canvas fills the window, or is the largest rect of a fixed shape in it (params.aspect) ---
 const ASPECTS = [0, 32 / 9, 21 / 9, 16 / 9, 4 / 3];
 let sizedFor = null;
+const sizeKey = () => `${state.params.aspect}|${state.params.renderScale}`;
 function resize() {
   const W = stage.clientWidth, H = stage.clientHeight, a = ASPECTS[state.params.aspect] || W / H;
   const w = Math.min(W, Math.floor(H * a)), h = Math.min(H, Math.floor(w / a));
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * (state.params.renderScale || 1));
   renderer.setSize(w, h);
   applyCamera(camera, state.cam, state.params, w / h);
-  sizedFor = state.params.aspect;
+  sizedFor = sizeKey();
   dirty = true;
 }
 addEventListener('resize', resize);

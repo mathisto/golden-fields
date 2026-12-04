@@ -21,6 +21,7 @@ function groups(app) {
       tog('invertLookX', 'invert look left/right'),
       tog('invertLookY', 'invert look up/down'),
       sel('aspect', { 'fill window': 0, '32:9': 1, '21:9': 2, '16:9': 3, '4:3': 4 }, 'aspect'),
+      sel('renderScale', { '100%': 1, '75%': 0.75, '50%': 0.5, '35%': 0.35 }, 'render scale'),
       { ...r('h', 0.3, 30, 0.05, 'eye height (m)'), obj: () => state.cam, after: () => { state.golden = null; } },
       { ...r('t', 0, 120, 0.01, 'time (s)'), obj: () => state },
       { ...tog('playing', 'play'), obj: () => state, bool: true },
@@ -446,7 +447,7 @@ export function createPanel(app) {
   const rows = []; // { spec, el, range, num, box, sel, g, text, shown }
   let html = `<header>
     <div class="top"><h1>Settings</h1><button data-act="shot" title="PNG and JSON to .scratch/shots">Shot</button>
-      <button data-act="reset" title="Every setting back to its default (your mouse and aspect choices stay)">Reset All</button>
+      <button data-act="reset" title="Every setting back to its default (your mouse, aspect and render scale choices stay)">Reset All</button>
       <button class="close" data-act="close" title="Close (\`)" aria-label="Close settings">×</button></div>
     <label class="scene"><span>Scene</span><select data-act="scene">${sceneOpts()}</select></label>
     <div class="save"><span>Save As</span><input type="text" maxlength="40" placeholder="A name for this view and its settings" aria-label="Preset name">

@@ -815,7 +815,7 @@ the canola pixel cost (E) is no longer the frame's limit. The lean-sign spike S8
 **Saved presets (2026-12-04).** The drawer's Save As row stores the camera, the time and every setting that differs
 from the defaults under a name, in that browser's storage; they list as Your Presets in the Scene picker (only when
 there are any) and as goldens `U:<name>`, so the bridge's `goldens` lists them and `shot(name, {golden: 'U:<name>'})`
-shoots one. Scenes, presets and Reset All leave the viewer's own `PREFS` (aspect, mouse swap, look inverts) alone.
+shoots one. Scenes, presets and Reset All leave the viewer's own `PREFS` (aspect, render scale, mouse swap, look inverts) alone.
 Labels are written lowercase in `groups()` and shown in Title Case by `tc()`.
 
 A fly camera. **Right-drag** to look. **Left- or middle-drag** to pan (Matt, 2026-12-04; the panel's `swapMouse` swaps
@@ -826,6 +826,8 @@ leaves the golden camera; the URL then carries the free camera. The canvas fills
 2026-12-04: a 4:3 window showed a 32:9 strip between huge bars); the panel's `aspect` setting picks a fixed 32:9, 21:9,
 16:9 or 4:3 instead. Shots stay 32:9, so on screen matches them only at `aspect: 1` or in a 32:9 window. The fov is
 vertical, but a view narrower than 16:9 keeps 16:9's horizontal span.
+  `renderScale` (a viewer pref, 2026-12-04) draws 100, 75, 50 or 35% of the screen's pixels live and lets the browser
+  scale the canvas up; at 100% a Retina screen draws two pixels per CSS pixel each way. Shots and bench ignore it.
 - **Opaque output and fresh-load baselines (2026-12-02).** The canvas was premultiplied (three's default): petal
   pixels from alpha-to-coverage kept alpha < 1, so the page and any PNG viewer showed white specks through the canola
   (they looked like a lighting bug at night). The renderer is now `alpha: false` and `shot` writes alpha 255; RGB is
