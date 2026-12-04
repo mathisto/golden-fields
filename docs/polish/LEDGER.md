@@ -35,7 +35,8 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
    10-22% of the height (bluff aspen keep 40-55%), crowns a little narrower; flagged by a negative record.
 8. ~~**Power poles near (G1, G2)**~~ fixed 2026-12-04 (`pl-row-a` -> `pl-row-c`, `pl-top-e`, `pl-foot-f`): research `powerlines/01-look.md`. Poles 10.4 or 11.7 m (were 12.5), 0.17 m top and 0.27 m at the ground (were 0.26 / 0.34), new brown / mid / silver-gray by age with checks, grain and a stained foot; a 0.15 m arm with pin insulators (gray, some brown) at 44 in, a pole-top pin, galvanized braces, a neutral on a spool 1.2 m below; spans +-15% with their own sag (0.010 +- 0.002, was 0.016); wires as thin as the real 12.7 mm, at least a pixel wide with the rest as coverage, dark gray. Still: single-phase lines on the grid roads, transformers near yards, guys with orange markers, the H-frame transmission line.
 9. **Aspen bark near (TG2)**: the diamond and dash marks repeat too evenly.
-10. **Elevators near**: box edges have no bevels, the roofs no overhang shading.
+10. ~~**Elevators near**~~ judged ok 2026-12-04 (`el-c`): the corner boards carry the edges and the roofs overhang;
+    company names on the head house by paint (POOL, PIONEER, FEDERAL, SEARLE, UGG).
 11. ~~**Turbines**~~ partly fixed 2026-12-04 (`tb-near` -> `tb2-near`, `tb2-hub`, `tb2-n`, `tb2-s`, `tb-night-0.1`): the IEA
     3.4 MW reference blade (round root, 4.3 m max chord at 26%, near-pointed tip, twist and prebend tables) as an
     airfoil tube, 3 deg cone, 5 deg tilt, a 12.8 m nacelle with its cooler, an ogive spinner, RAL 7035 paint;
@@ -58,7 +59,7 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 | Valley, lakes | `valley.js`, `lakes.js` | `valleys/` | ok (V3) | ok (V2) | ok | lake mirrors the trestle, walls, trees (2026-12-04, `tres6`, `v3-mirror6`) |
 | Sloughs, cattails | `slough.js`, `cattails.js`, `swale.js` | `wetlands/`, `wet-lows/` | weak (W2) | weak (W1, W3 ring) | ok (W4) | #2, #4; water mirrors its belt, the crop and far scene from the frame (`w1-m1d`, `w1-low2-m1`), wind ripples with cat's paws and a glassy lee (`w1rip2-*`) |
 | Farmhouses, sheds, quonsets, bins | `farmyards.js` | `buildings/` | weak (trim, age) | ok | ok | #6 |
-| Elevators, towns | `farmyards.js` | `buildings/` (in progress) | weak | ok (R3) | ok | #10 |
+| Elevators, towns | `farmyards.js` | `buildings/` | ok (`el-c`) | ok (R3) | ok | - |
 | Wind turbines | `turbines.js` | `turbines/01-look.md` | ok (tb2-hub) | ok (tb2-600) | ok | #11 |
 | Power lines | `powerlines.js` | `powerlines/01-look.md` | ok (2026-12-04) | ok (T1, N1) | ok | grid-road single-phase lines, transformers, guys, H-frame transmission |
 | Rail, trestle, trains | `rail.js`, `trains.js` | `rail/` | - | ok (R1, R2) | ok | - |
