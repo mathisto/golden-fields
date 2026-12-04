@@ -496,7 +496,7 @@ export function createMachinery(u) {
   }
 
   const stats = { sprayers: 0, planes: 0, balers: 0, cutters: 0, parts: 0, near: null, nearPlane: null }; // near: the closest machine [x, z, yaw deg], for cameras
-  const PAINTS = [[0.55, 0.12, 0.08], [0.16, 0.34, 0.14], [0.78, 0.62, 0.12], [0.8, 0.8, 0.78]]; // red, green, yellow, white (generic)
+  const PAINTS = [[0.55, 0.12, 0.08], [0.07, 0.17, 0.07], [0.78, 0.62, 0.12], [0.8, 0.8, 0.78]]; // red, green, yellow, white (generic)
   function follow(camera, p, t) {
     group.visible = (p.machinery ?? 1) > 0.5;
     if (!group.visible) return;

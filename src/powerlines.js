@@ -49,7 +49,7 @@ export function createPowerLines(u) {
   const extra = (i) => S1.element(i); // lean x, lean z, height above ground, this span's sag (share of its length)
   const armC = (i) => baseOf(i).add(vec3(0, extra(i).z.sub(TOP), 0));
   // weathering (UNVERIFIED shares and colors, research 2): new dark brown, mid brown-gray, old silver-gray
-  const woodOf = (cls) => select(cls.lessThan(0.5), color(0x5a4636), select(cls.lessThan(1.5), color(0x6e6155), color(0x8a857b)));
+  const woodOf = (cls) => select(cls.lessThan(0.5), color(0x5a4636), select(cls.lessThan(1.5), color(0x6e6155), color(0x656159)));
 
   // poles: a tapered cylinder template (unit height), raised to the pole base and stretched to its height; a slight lean
   const poleMat = new THREE.MeshBasicNodeMaterial();

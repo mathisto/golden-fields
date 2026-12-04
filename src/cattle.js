@@ -27,7 +27,7 @@ const TAU = Math.PI * 2;
 export const COATS = [
   // shares UNVERIFIED (lane 1: black 50-55%, red 15-20, baldy 10-15, Charolais 8-12, other 3-5)
   { share: 0.53, body: [0.03, 0.027, 0.025], face: 0 },
-  { share: 0.17, body: [0.2, 0.07, 0.035], face: 0 },
+  { share: 0.17, body: [0.12, 0.045, 0.025], face: 0 },
   { share: 0.05, body: [0.27, 0.1, 0.05], face: 1 },
   { share: 0.1, body: [0.7, 0.63, 0.5], face: 0 },
   { share: 0.15, body: [0.03, 0.027, 0.025], face: 1 },

@@ -137,7 +137,7 @@ export function createBridge(app) {
   // canvas (drawImage of the WebGPU canvas in the same task). Both must return the exact sRGB bytes.
   async function calibrate() {
     const swatches = [0x000000, 0xffffff, 0x808080, 0x404040, 0xc0c0c0, 0xff0000, 0x00ff00, 0x0000ff,
-      palette.canolaGold, palette.canolaGap, palette.ditchGreen, palette.pasture, palette.asphalt, palette.cloudBase];
+      palette.canolaGold, palette.canolaGap, palette.ditchGreen, palette.pasture, palette.asphalt];
     const scene = new THREE.Scene();
     const n = swatches.length;
     swatches.forEach((hex, i) => {

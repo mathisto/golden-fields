@@ -353,7 +353,7 @@ export function createFarmyards(u, groundH) {
       // the siding was one clean even color down to the foundation)
       const mot = gnoiseNode(int(7161), vec2(p.x.add(p.z).div(3), p.y.div(2.2))).mul(0.5).add(0.5);
       col = col.mul(mix(float(1), mix(0.78, 1, smoothstep(0.4, 1.0, up)).mul(mix(0.95, 1.04, mot)), dwelling.mul(float(1).sub(max(inWin, door)))));
-      col = mix(col, vec3(0.42, 0.41, 0.38), step(up, 0.4).mul(dwelling));
+      col = mix(col, vec3(0.28, 0.27, 0.25), step(up, 0.4).mul(dwelling));
       // corner boards (~10 cm, white: buildings research 2), the siding's light carried over to the trim's albedo
       const fwAl = abs(dFdx(along)).add(abs(dFdy(along))).max(1e-4);
       const cornerB = clamp(abs(along).sub(halfW.sub(0.1)).div(fwAl).add(0.5), 0, 1).mul(step(0.4, up));
@@ -368,7 +368,7 @@ export function createFarmyards(u, groundH) {
       const bv = hash(uint(int(floor(crs).mul(31).add(floor(brk).mul(7)).add(500))));
       const brickC = mix(vCol.mul(mix(0.85, 1.12, bv)), vec3(0.62, 0.6, 0.56), mortar.add(smoothstep(0.25, 0.5, fwC).mul(0.15)));
       const cap = step(vS.y.sub(0.1), cUp);
-      const capC = select(N0.y.greaterThan(0.5), select(max(abs(vG.x), abs(vG.z)).lessThan(0.3), vec3(0.03), vec3(0.5, 0.49, 0.46)), vec3(0.5, 0.49, 0.46));
+      const capC = select(N0.y.greaterThan(0.5), select(max(abs(vG.x), abs(vG.z)).lessThan(0.3), vec3(0.03), vec3(0.28, 0.27, 0.25)), vec3(0.5, 0.49, 0.46));
       col = mix(col, shade(u, mix(brickC, capC, max(cap, step(0.5, N0.y))), N, p), chim);
       // elevators (metal < -1.5): weathered board siding with rain streaks, and the painted name band near the top of
       // the walls that face the track (lane 3: town names were painted there; we draw the band, not the letters)
@@ -666,10 +666,10 @@ export function createFarmyards(u, groundH) {
     const at = (name, dx, dz, a, sx, sy, sz, rgb, metal, yOff, ax = 0) => { const [wx, wz] = L(dx, dz); put(name, wx, wz, yaw + a, sx, sy, sz, rgb, metal, ax, yOff, p); };
     const roof = (dx, dz, a, sx, sy, sz, eave, over = 0.3, rgb = rc) => { const [wx, wz] = L(dx, dz); roofOn(wx, wz, yaw + a, sx, sy, sz, rgb, rm, eave, p, wc, wm, over); };
     // concrete steps to the front door (the shader puts it on the +z long wall at doorAt, 0.55 m up): a landing and a step
-    const steps = (W, D) => { const dx = Math.floor(W * 0.18 / 3.2 + 0.5) * 3.2, g = [0.56, 0.55, 0.51];
+    const steps = (W, D) => { const dx = Math.floor(W * 0.18 / 3.2 + 0.5) * 3.2, g = [0.28, 0.27, 0.25];
       at('box', dx, D / 2 + 0.45, 0, 1.4, 0.55, 0.9, g, 0, 0, 1); at('box', dx, D / 2 + 1.07, 0, 1.4, 0.28, 0.36, g, 0, 0, 1); };
     const sh = (dx, dz, a, hx, hz, h, rise, over) => { const [wx, wz] = L(dx, dz); cast(wx, wz, yaw + a, hx, hz, h, 0, rise, 0, over, p); };
-    const chimney = (dx, dz, top) => at('box', dx, dz, 0, 0.6, 1.2, 0.6, [0.42, 0.2, 0.15], -0.05, top - 0.6); // (metal -0.05: brick in the shader)
+    const chimney = (dx, dz, top) => at('box', dx, dz, 0, 0.6, 1.2, 0.6, [0.3, 0.12, 0.07], -0.05, top - 0.6); // (metal -0.05: brick in the shader)
     if (type === 1) { // 1.5-storey: 7.3 x 9.5, the walls to 3.4 m, a 45 deg roof, a gable dormer on the front slope
       const W = 9.5 + 1.5 * r(1), D = 7.3, wall = 3.4, rise = D / 2;
       at('box', 0, 0, 0, W, wall, D, wc, wm, 0, 1); steps(W, D);
@@ -685,7 +685,7 @@ export function createFarmyards(u, groundH) {
       at('box', 0, W * 0.22, 0, 2.2, rise * 0.55, 2.0, wc, wm, wall, 2);
       roof(0, W * 0.22, Math.PI / 2, 2.0, 0.9, 2.2, wall + rise * 0.55, 0.15);
       at('box', 0, W / 2 + 1.2, 0, W, 0.18, 2.4, [0.3, 0.29, 0.27], 0, 2.7); // the porch roof
-      at('box', 0, W / 2 + 1.2, 0, W, 0.45, 2.4, [0.5, 0.48, 0.44], 0, 0); // and its deck
+      at('box', 0, W / 2 + 1.2, 0, W, 0.45, 2.4, [0.28, 0.27, 0.25], 0, 0); // and its deck
       for (const px of [-W / 2 + 0.2, -W / 6, W / 6, W / 2 - 0.2]) at('leg', px, W / 2 + 2.25, 0, 0.14, 2.3, 0.14, [0.85, 0.84, 0.8], 0, 0.45);
       chimney(W * 0.25, -W * 0.2, wall + rise + 0.3);
       sh(0, 0, 0, W / 2, W / 2, wall, rise, 0.5);
@@ -764,7 +764,7 @@ export function createFarmyards(u, groundH) {
       // steel; barn red (most), white, or unpainted gray boards, its long axis along z so the doors are in its ends
       if (rnd(30) < 0.45) {
         const bw = 10 + 2 * rnd(31), bl = 18 + 8 * rnd(32), over = 0.35;
-        const bc = rnd(33) < 0.7 ? [0.43, 0.14, 0.1] : rnd(34) < 0.4 ? [0.8, 0.79, 0.75] : [0.42, 0.4, 0.36];
+        const bc = rnd(33) < 0.7 ? [0.27, 0.07, 0.05] : rnd(34) < 0.4 ? [0.8, 0.79, 0.75] : [0.42, 0.4, 0.36];
         [x, z] = W(27, 70); // (south of the lane at b = 93)
         nearest(5, x, z);
         // (the end walls fill the roof's whole profile: past the side walls they hide between the soffit and the roof)
@@ -777,7 +777,7 @@ export function createFarmyards(u, groundH) {
       [x, z] = W(110, 55);
       const qw = 14 + 6 * rnd(4);
       const qL = 30 + 20 * rnd(5);
-      put('quonset', x, z, 0, qL, qw * 0.5, qw * 0.5, [0.36, 0.37, 0.37], 0.6, 0, 0, p); // (dull, weathered galvanizing: at 1 the sky made it a glossy white tube)
+      put('quonset', x, z, 0, qL, qw * 0.5, qw * 0.5, [0.25, 0.26, 0.26], 0.6, 0, 0, p); // (dull, weathered galvanizing: at 1 the sky made it a glossy white tube)
       cast(x, z, 0, qL / 2, qw * 0.5, qw * 0.5, 2, 0, 0, 0, p);
       // machine shed: colored steel with a low gable roof
       const shedC = [[0.45, 0.09, 0.07], [0.2, 0.34, 0.2], [0.82, 0.82, 0.8], [0.55, 0.56, 0.57], [0.2, 0.3, 0.45]][Math.floor(rnd(6) * 5)];
@@ -792,10 +792,10 @@ export function createFarmyards(u, groundH) {
       for (let i = 0; i < nb; i++) {
         [x, z] = W(100 + i * (dia + 2.2), 120);
         caps.push([x, z, groundYcpu(p, x, z) + 1.6 + dia * 0.6 + dia / 2 * 0.62]);
-        put('bin', x, z, 0, dia / 2, dia * 0.6, dia / 2, [0.42, 0.43, 0.44], 1, 0, 1.6, p);
+        put('bin', x, z, 0, dia / 2, dia * 0.6, dia / 2, [0.29, 0.3, 0.31], 1, 0, 1.6, p);
         cast(x, z, 0, dia / 2, dia / 2, 1.6 + dia * 0.6 + dia / 2 * 0.31, 1, 0, 0.9, 0, p); // (the hopper's cone as a cylinder from 0.9 m)
         // the hopper: a galvanized cone on four (six on the big ones) steel legs, the spout ~0.3 m up (a dark box stood in for it)
-        put('hopper', x, z, 0, dia / 2, 1.6, dia / 2, [0.4, 0.41, 0.42], 1, 0, 0, p);
+        put('hopper', x, z, 0, dia / 2, 1.6, dia / 2, [0.28, 0.285, 0.29], 1, 0, 0, p);
         const nl = dia > 7 ? 6 : 4;
         for (let l = 0; l < nl; l++) {
           const a = (l / nl) * Math.PI * 2 + 0.4, lr = dia / 2 * 0.86;
@@ -810,7 +810,7 @@ export function createFarmyards(u, groundH) {
         const run0 = (top - groundYcpu(p, bx, bz) - 0.6) / Math.tan(0.52) + dia / 2 * 0.15;
         const fx = bx, fz = bz - y.sz * run0, fy = groundYcpu(p, fx, fz) + 0.6;
         const h = top - fy, run = run0 - dia / 2 * 0.15, ang = Math.atan2(h, run), len = Math.hypot(h, run) + 0.8;
-        const yaw = -y.sz * Math.PI / 2, gal = [0.4, 0.41, 0.42];
+        const yaw = -y.sz * Math.PI / 2, gal = [0.28, 0.285, 0.29];
         put('auger', fx, fz, yaw, len, ang, 0.13, gal, 0.6, 0, 0.6, p);
         const t = 0.33, ax = fx, az = fz + y.sz * run * t, ah = fy + h * t - 0.15;
         const g0 = groundYcpu(p, ax, az), hub = 0.36;
@@ -822,7 +822,7 @@ export function createFarmyards(u, groundH) {
       }
       for (let i = 0; i < 1 + Math.floor(rnd(9) * 2); i++) {
         [x, z] = W(132 + i * 13, 148);
-        put('bin', x, z, 0, 5.5, 8.5, 5.5, [0.44, 0.45, 0.46], 1, 0, 0, p);
+        put('bin', x, z, 0, 5.5, 8.5, 5.5, [0.31, 0.315, 0.32], 1, 0, 0, p);
         cast(x, z, 0, 5.5, 5.5, 8.5 + 5.5 * 0.31, 1, 0, 0, 0, p);
         caps.push([x, z, groundYcpu(p, x, z) + 8.5 + 5.5 * 0.62]);
       }
@@ -836,7 +836,7 @@ export function createFarmyards(u, groundH) {
         const serve = caps.filter(([cx, cz]) => Math.hypot(cx - lx, cz - lz) < 26);
         const dist = (c) => Math.hypot(c[0] - lx, c[1] - lz);
         const Hd = Math.min(Math.max(18, ...serve.map((c) => c[2] - g + dist(c) * Math.tan(0.66))), 40); // the distributor, over the ground
-        const gal = [0.4, 0.41, 0.42], dull = [0.33, 0.34, 0.35];
+        const gal = [0.28, 0.285, 0.29], dull = [0.23, 0.24, 0.245];
         put('leg', lx, lz, 0, 1.1, 1.5, 1.3, gal, 0.6, 0, 0, p); // the boot
         put('leg', lx, lz, 0, 0.42, Hd + 1.4, 0.84, gal, 0.6, 0, 1.5, p); // the casings
         put('leg', lx, lz, 0, 1.0, 1.3, 1.5, gal, 0.6, 0, Hd + 2.6, p); // the head
@@ -867,7 +867,7 @@ export function createFarmyards(u, groundH) {
         const rnd = (n) => hash2(t.id % 1000003, n, 13) / U32;
         // elevators: 9 x 9 m crib to ~22 m, gable roof along the track, cupola, annex on the far side, driveway east
         // paint (lane 3, colors only): old CPR red, white, silver gray, orange; weathered
-        const PAINTS = [[0.43, 0.14, 0.1], [0.82, 0.81, 0.77], [0.6, 0.61, 0.6], [0.72, 0.4, 0.16]];
+        const PAINTS = [[0.27, 0.07, 0.05], [0.82, 0.81, 0.77], [0.6, 0.61, 0.6], [0.72, 0.4, 0.16]];
         const nE = 1 + Math.floor(rnd(1) * 3);
         for (let e = 0; e < nE; e++) {
           const ex = p.railX + 21, ez = t.zc - 40 + e * 34;

@@ -6,7 +6,7 @@ TL;DR. Matt asked for one list of upgrades from the prior-art sweeps, then to st
 in 9e2a3be). Ordered by Matt's standing direction: polish what exists, buildings and grass first, how they read **from a
 distance** first. No new generators. Gains are ESTIMATES until a shot or the photo metric says otherwise.
 
-Where the next session starts: item 1 (it needs Matt's eye on before/after shots), or item 7 if he is away.
+Where the next session starts: item 7 (siding).
 
 ## Look: lighting and color (everything, at every range)
 
@@ -68,3 +68,14 @@ Where the next session starts: item 1 (it needs Matt's eye on before/after shots
   grayer), the opposite one darkens 12-42% with algae streaks down the slope; east and west slopes get a third. Subtle
   on screen because the roofs are near black (0.05 albedo) already; R3 max 28/255 on 0.2% of pixels. Item 1 (the
   albedo recalibration) decides whether it needs more.
+- Item 1, the albedo recalibration (palette, farmyards, machinery, cattle, powerlines): asphalt to aged asphalt
+  (0.14, 0.13, 0.11); gravel to crushed rock (0.23, 0.20, 0.145), no longer orange; ditch grass up to measured grass with
+  a real blue channel; wheat, durum, lentils, peas, flax and standing hay down to measured canopy luminance (Y 0.13-0.19,
+  hues kept); barn and elevator red, chimney brick, concrete, galvanized diffuse (x0.7; the mirror is added on top),
+  machinery green, the old power-pole gray and red cattle down to their measured values; canola gap blue 0 to 0.01.
+  The dead palette entries are gone. No gain retune: `shade()` lights an albedo at ~0.93x (35 deg sun) to ~1.06x
+  (60 deg), so the photo-matched entries (canola, pasture, lawn) were never lit twice by more than ~7%, and they keep
+  their values; G2's gold share is unchanged (0.0782). Left open (no measurement to set them by): aspen bark (3x any
+  measured bark; BOREAS TE-08 data not found), straw tips (Y 0.50), a wet mud band at slough edges, machine-shed
+  paints (green Y 0.29 is the machinery-green case), hopper-car colors.
+
