@@ -318,13 +318,39 @@ export function createFarmyards(u, groundH) {
       const frame = step(abs(aW.div(3.2).fract().sub(0.5)), 0.215).mul(step(0.92, up).mul(step(up, 2.28)).add(step(3.82, up).mul(step(up, 5.18)).mul(up2)).min(1))
         .mul(cellIn).mul(float(1).sub(inWin)).mul(float(1).sub(step(vMetal, -1.1).mul(step(-1.3, vMetal))));
       const fwS = abs(dFdx(up.mul(5))).add(abs(dFdy(up.mul(5))));
-      const lap = step(0.85, up.mul(5).fract()).mul(float(1).sub(clamp(fwS, 0, 1)));
+      // lap siding (buildings 02 rank 1): 20 cm courses, each board's butt standing ~1.2 cm proud of the one below. A sun
+      // that faces the wall draws a shadow line under every butt, t * tan(the sun's angle over the wall) tall, and a thin
+      // crevice stays dark in any light. Box-filtered over the footprint, so past ~100 m the lines become the wall's mean
+      // tone instead of a moire (the old hard band just faded out)
+      const ph = up.mul(5), fwP = fwS.max(1e-4);
+      const Nw = normalize(vec3(N0.x, 0, N0.z).add(vec3(1e-4, 0, 0)));
+      const sIn = dot(Nw.xz, u.sunDir.xz), ndlW = max(dot(Nw, u.sunDir), 0);
+      const shH = select(sIn.greaterThan(0.02), float(0.012).mul(u.sunDir.y.max(0)).div(sIn.max(0.02)), float(0)).add(0.004).min(0.15).div(0.2);
+      const bandI = (x) => floor(x).mul(shH).add(clamp(x.fract().sub(float(1).sub(shH)), 0, shH));
+      const lapBand = bandI(ph.add(fwP.mul(0.5))).sub(bandI(ph.sub(fwP.mul(0.5)))).div(fwP);
+      const sunL = ndlW.mul(u.sunGain).mul(u.clouds.shadow(p)), sunShare = sunL.div(sunL.add(u.ambientGain.mul(0.7)).max(1e-3));
+      const lap = lapBand.mul(sunShare.mul(0.7).add(0.3));
+      // each board its own tone: a hash per course and per ~4.2 m board, the joints staggered course to course
+      const course = floor(ph), boardI = floor(along.div(4.2).add(hash(uint(int(course).add(3000)))));
+      const boardT = hash(uint(int(course).mul(131).add(int(boardI)).add(int(vS.x.mul(13).add(vS.z.mul(7)))).add(4000))).sub(0.5)
+        .mul(0.08).mul(float(1).sub(smoothstep(0.3, 0.8, fwS)));
       const longWall = select(abs(NL.x).greaterThan(abs(NL.z)), step(vS.x, vS.z), step(vS.z, vS.x)); // its along runs the long way
       const doorAt = floor(max(vS.x, vS.z).mul(0.18).div(3.2).add(0.5)).mul(3.2); // on a gap between two window cells
       // a garage wing (metal -1.2): siding, but no windows or house door; a white sectional door on its front instead
       const garage = step(vMetal, -1.1).mul(step(-1.3, vMetal));
       const door = step(abs(along.sub(doorAt)), 0.48).mul(step(0.55, up)).mul(step(up, 2.6)).mul(longWall).mul(step(0, NL.x.add(NL.z))).mul(float(1).sub(garage)); // over its steps
-      col = mix(col, col.mul(0.9), lap.mul(dwelling).mul(0.6));
+      const sid = dwelling.mul(float(1).sub(max(inWin, door)));
+      col = col.mul(float(1).sub(lap.mul(sid))).mul(boardT.mul(sid).add(1));
+      // paint chalks on the walls that face the afternoon sun (south-southwest, as the roofs bleach): paler, grayer
+      const chalk = max(dot(Nw.xz, vec2(-0.33, -0.94)), 0).mul(sid);
+      col = mix(col, vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))).mul(1.08).add(0.01), chalk.mul(0.25));
+      // dirt streaks under each sill, a window's width, ~0.6 m down (the fine lines fade to their mean)
+      const sillY = select(up.greaterThan(2.9), float(3.82), float(0.92));
+      const underW = step(abs(aW.div(3.2).fract().sub(0.5)), 0.17).mul(cellIn).mul(select(up.greaterThan(2.9), up2, float(1)))
+        .mul(step(up, sillY)).mul(smoothstep(sillY.sub(0.7), sillY, up)).mul(float(1).sub(step(vMetal, -1.1).mul(step(-1.3, vMetal))));
+      const sA = aW.div(0.15), fwSA = abs(dFdx(sA)).add(abs(dFdy(sA)));
+      const drip = mix(smoothstep(0, 0.7, gnoiseNode(int(7191), vec2(sA, up.div(1.5)))), float(0.3), smoothstep(0.3, 0.8, fwSA));
+      col = col.mul(float(1).sub(underW.mul(drip).mul(0.14).mul(sid)));
       col = mix(col, col.add(0.12).min(1), frame.mul(dwelling));
       // the door: painted (brown, white, red or green by house), two recessed panels, a brass knob, in a white casing
       // ~8 cm (it was one flat unlit brown slab)
@@ -368,7 +394,7 @@ export function createFarmyards(u, groundH) {
       const bv = hash(uint(int(floor(crs).mul(31).add(floor(brk).mul(7)).add(500))));
       const brickC = mix(vCol.mul(mix(0.85, 1.12, bv)), vec3(0.62, 0.6, 0.56), mortar.add(smoothstep(0.25, 0.5, fwC).mul(0.15)));
       const cap = step(vS.y.sub(0.1), cUp);
-      const capC = select(N0.y.greaterThan(0.5), select(max(abs(vG.x), abs(vG.z)).lessThan(0.3), vec3(0.03), vec3(0.28, 0.27, 0.25)), vec3(0.5, 0.49, 0.46));
+      const capC = select(N0.y.greaterThan(0.5), select(max(abs(vG.x), abs(vG.z)).lessThan(0.3), vec3(0.03), vec3(0.28, 0.27, 0.25)), vec3(0.28, 0.27, 0.25));
       col = mix(col, shade(u, mix(brickC, capC, max(cap, step(0.5, N0.y))), N, p), chim);
       // elevators (metal < -1.5): weathered board siding with rain streaks, and the painted name band near the top of
       // the walls that face the track (lane 3: town names were painted there; we draw the band, not the letters)

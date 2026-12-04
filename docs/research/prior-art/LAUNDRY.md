@@ -6,7 +6,7 @@ TL;DR. Matt asked for one list of upgrades from the prior-art sweeps, then to st
 in 9e2a3be). Ordered by Matt's standing direction: polish what exists, buildings and grass first, how they read **from a
 distance** first. No new generators. Gains are ESTIMATES until a shot or the photo metric says otherwise.
 
-Where the next session starts: item 7 (siding).
+Where the next session starts: item 8 (galvanized glint by variance).
 
 ## Look: lighting and color (everything, at every range)
 
@@ -78,4 +78,9 @@ Where the next session starts: item 7 (siding).
   their values; G2's gold share is unchanged (0.0782). Left open (no measurement to set them by): aspen bark (3x any
   measured bark; BOREAS TE-08 data not found), straw tips (Y 0.50), a wet mud band at slough edges, machine-shed
   paints (green Y 0.29 is the machinery-green case), hopper-car colors.
+- Item 7, siding (`farmyards.js`, dwellings): a sun-cast shadow under every lap's butt (1.2 cm proud; its height
+  follows the sun's angle over the wall, thin at a low sun, none with the sun behind), a 4 mm crevice in any light, both
+  box-filtered so the mean darkening holds at range (no moire in R3); a tone per board (per course, ~4.2 m boards,
+  staggered joints); chalking on walls facing the afternoon sun; drip streaks under the sills. Barn boards, board gaps
+  and nail lines are not done.
 
