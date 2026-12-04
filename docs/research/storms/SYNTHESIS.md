@@ -10,7 +10,7 @@ the rendering lane opened no slide decks.
 
 **Tenth pass (2026-12-04): a shared extinction volume, the sunset sun checked.** The floor under the refresh's peaks
 was one lit sample: 13 full density evaluations (8 sun taps, 3 occlusion, 2 sky), each a 16-lobe smooth union plus
-noise. Now, as Frostbite does (Hillaire 2016: the medium voxelized once, every light lookup reads the voxels), each bake
+noise. Now, as Frostbite does (Hillaire 2015, "Physically Based and Unified Volumetric Rendering": the medium voxelized once, every light lookup reads the voxels), each bake
 first voxelizes the storm's big-billow density times extinction (the level the far taps used anyway) into a 192 x 128
 x 48 RGBA16F volume over the storm's box, w along the anvil, c across, from the base to the march's ceiling (~450 x 470
 x 300 m at S2, both storms stacked in one 3D texture, 19 MB): one evaluation per voxel, ~0.7 ms, in a frame of its own

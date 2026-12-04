@@ -19,7 +19,7 @@ All cost figures are UNVERIFIED estimates until we time them with the harness.
 Source: https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/chapter-13-volumetric-light-scattering-post-process
 
 - SOURCE: Render an occlusion mask (occluders black, sky/sun bright), then blur each pixel toward the sun's screen
-  position with N taps and a decay/weight/exposure falloff. The chapter's reference shader uses 100 samples per pixel.
+  position with N taps and a decay/weight/exposure falloff. The chapter's reference shader was said to use 100 samples per pixel (not confirmed, `storms/04-storm-rays.md` 2.4).
 - SOURCE: Cost is N texture fetches per full-res pixel, plus the occlusion pre-pass. It needs no shadow map.
 - VERIFIED (arithmetic): at 5120x1440 (7.37 Mpx) and N=64, that is 472M fetches per frame. At half-res (1.84 Mpx),
   118M. It is bandwidth-bound and cheap on this GPU (UNVERIFIED: ~0.3-0.6 ms at half-res), but not free.
@@ -41,7 +41,7 @@ Source: https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/
 ### Frostbite and Unreal froxel fog
 
 - SOURCE (Hillaire, "Physically Based and Unified Volumetric Rendering in Frostbite", SIGGRAPH 2015 Advances in Real-Time
-  Rendering): a view-aligned froxel volume (160x90x64 at 1080p, 8x8 pixel tiles, depth slices distributed exponentially).
+  Rendering): a view-aligned froxel volume (8x8 pixel tiles and 64 depth slices, distributed exponentially, timed at 900p on PS4; 240x135x64 at 1080p. Corrected 2026-12-04: 160x90x64 is Wronski's AC4 grid; `storms/04-storm-rays.md` 2.4).
   Per froxel: sample the shadow map, evaluate scattering, then integrate front to back. Per-frame jitter plus temporal
   reprojection hides the low sample count.
   https://www.ea.com/frostbite/news/physically-based-unified-volumetric-rendering-in-frostbite
@@ -67,7 +67,7 @@ Source: https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/
 ### Unreal SkyAtmosphere and volumetric clouds
 
 - SOURCE (Hillaire, "A Scalable and Production Ready Sky and Atmosphere Rendering Technique", EGSR 2020): LUT sizes
-  (transmittance 256x64, multi-scatter 32x32, sky-view 192x108, AP 32x32x32 volume). The sky-view and AP LUTs assume an
+  (transmittance 256x64, multi-scatter 32x32, sky-view 200x100 in the paper's Table 2 (192x108 was from memory), AP 32x32x32 volume). The sky-view and AP LUTs assume an
   unoccluded sun. Planet shadow is handled, cloud shadow is not baked in.
   https://sebh.github.io/publications/egsr2020.pdf and https://github.com/sebh/UnrealEngineSkyAtmosphere
 - SOURCE (Unreal docs, Volumetric Cloud and Directional Light): the directional light carries settings named "Cloud
@@ -109,7 +109,7 @@ Source: https://developer.nvidia.com/gpugems/gpugems3/part-ii-light-and-shadows/
 - SOURCE (Yusov, "Efficient Light Scattering and Aerial Perspective", Intel Outdoor Light Scattering sample, GPU Pro 5,
   2014; code at https://github.com/GameTechDev/OutdoorLightScattering): a production implementation with a
   precomputed 4D scattering table, epipolar sampling, and a min/max shadow-map tree. The sample shows
-  roughly a 3x speedup over naive full-screen marching on its target hardware (UNVERIFIED figure).
+  a speedup over naive full-screen marching (UNVERIFIED: the sample's README gives no numbers; the only measured comparison found is 1.25-1.8x for Baran's tree over epipolar; `storms/04-storm-rays.md` 2.4).
 - Cost and complexity (our judgment, UNVERIFIED): five or more passes (epipolar line setup, sample refinement, 1D
   min/max build, slice marching, interpolation and unwarp), compute-shader heavy, and it needs a sun on screen
   (like Mitchell's method it is parameterized by the sun's screen position; the paper's remedy for an off-screen sun is
