@@ -19,6 +19,7 @@ import { listBluffs, edgeCpu } from './bluff.js';
 import { beltsAt, BELT_SPECIES, beltPoint } from './shelterbelts.js';
 import { yardOfCpu, Q, YARD, townCpu, TOWN_SPACING, TOWN_HALF, TOWN_X1 } from './landcover.js';
 import { hash2 } from './noise.js';
+import { gnoiseNode } from './noise-gpu.js';
 import { valleyCoverSmoothCpu, gridRoadCpu } from './landcover.js';
 import { valleyBandCpu, woodsReach, valleyClearCpu } from './valley.js';
 import { palette } from './palette.js';
@@ -158,7 +159,22 @@ export function createFarTrees(u) {
       const spire = mix(float(1), float(0.55), smoothstep(0.82, 0.97, coneT));
       const coneR = float(1).sub(coneT).mul(0.95).mul(tier).mul(wob).mul(spire);
       const rag = fract(sin(uv.y.mul(57.0).add(sd.mul(9.1))).mul(4375.5)).mul(0.25);
-      const coneCov = smoothstep(coneR.add(fw).add(0.02), coneR.sub(fw), abs(cx).add(rag.mul(coneR))).mul(step(0, coneT)).mul(step(coneT, 1));
+      // near (a tier over ~2 px): the tiers broken into sprays by noise, clumps longer than tall along the branches,
+      // with dark holes between them that open to the sky toward the silhouette (one wandering shade line per tier,
+      // continuous across the tree, read as wavy cloth at 25 m; regular cells as shingles)
+      const tierD = float(1).sub(smoothstep(0.25, 0.5, tierFw)).mul(isCone);
+      const sy = tierN.add(abs(cx).mul(0.8)); // the sprays droop toward their tips
+      const sv = float(0.5).toVar(), clumpS = float(1).toVar(), grain = float(0).toVar();
+      If(tierD.greaterThan(0.001), () => {
+        const so = vec2(sd.mul(97), sd.mul(53));
+        const n1 = gnoiseNode(int(7301), vec2(cx.mul(3), sy.mul(2)).add(so)), n2 = gnoiseNode(int(7303), vec2(cx.mul(8), sy.mul(5)).add(so));
+        sv.assign(fract(sy.add(n1.mul(0.35)))); // 0 at a tier's lip
+        clumpS.assign(smoothstep(-0.3, 0.3, n1.mul(0.6).add(n2.mul(0.4)).sub(sv.sub(0.45).mul(0.9))));
+        // and up close the sprigs: needle tufts ~1/25 of a radius, gone under ~2 px
+        If(fw.lessThan(0.06), () => { grain.assign(gnoiseNode(int(7307), vec2(cx.mul(26), sy.mul(14)).add(so)).mul(float(1).sub(smoothstep(0.03, 0.06, fw)))); });
+      });
+      const hole = smoothstep(0.5, 0.85, abs(cx).div(coneR.max(1e-3))).mul(smoothstep(0.35, 0.1, clumpS)).mul(tierD);
+      const coneCov = smoothstep(coneR.add(fw).add(0.02), coneR.sub(fw), abs(cx).add(rag.mul(coneR).mul(float(1).sub(tierD.mul(0.8))))).mul(step(0, coneT)).mul(step(coneT, 1)).mul(float(1).sub(hole));
       const crownCov = mix(cov, coneCov, isCone);
       // far away the lobes are sub-pixel: one soft ellipse instead
       // (the ellipse grows from the crown's middle as the lobes shrink, crisp-edged: blending it in by a partial
@@ -209,18 +225,11 @@ export function createFarTrees(u) {
         cl3.assign(smoothstep(0.5, 0.12, length(gd)).mul(float(1.6).add(gd.y.mul(1.6))).sub(0.8));
       });
       const clump = float(1).add(cl.mul(0.28).mul(detail)).add(cl3.mul(0.2).mul(nearDet).mul(float(1).sub(isCone)).mul(float(1).sub(isTrunk)));
-      // a spruce's whorls: each tier's drooping lower lip lit, the gap under the tier above in shade, and along the tier
-      // the branch ends in clumps with dark gaps (one flat fill read as a cut-out); gone once a tier is under ~2 px
-      const tierD = float(1).sub(smoothstep(0.25, 0.5, tierFw)).mul(isCone);
-      // (the tier line droops and wanders across the tree: level tiers read as a stack of plates)
-      const tw = tierN.add(sin(cx.mul(4.7).add(sd.mul(31))).mul(0.35)).add(sin(cx.mul(11.3).add(sd.mul(7))).mul(0.2)).add(abs(cx).mul(0.5));
-      const tf = fract(tw), ti = floor(tw);
-      const br = sin(cx.mul(9.3).add(ti.mul(2.71)).add(sd.mul(40))).mul(0.5).add(sin(cx.mul(17.1).sub(ti.mul(1.37)).add(sd.mul(23))).mul(0.5));
-      // near (a tier tens of px tall): the fronds, drooping sprays ~1/30 of the crown across with dark gaps
-      const fr = sin(cx.mul(37).add(ti.mul(5.3)).add(sd.mul(11)).add(tf.mul(3))).mul(sin(tf.mul(10.5).add(cx.mul(13)).add(ti.mul(1.9))));
-      const frD = float(1).sub(smoothstep(0.03, 0.06, fw));
-      const whorl = mix(float(1), mix(float(1.06), float(0.68), smoothstep(0.1, 0.9, tf.add(br.mul(0.25)))).mul(mix(0.8, 1.08, br.mul(0.5).add(0.5)))
-        .mul(float(1).add(fr.mul(0.3).mul(frD))), tierD);
+      // a spruce's sprays: the upper face lit toward the lip, the shade under the tier above, the gaps dark, and near
+      // (a spray tens of px) the needle sprigs
+      const face = mix(float(1.08), float(0.7), smoothstep(0.1, 0.9, sv)).mul(mix(0.42, 1.1, clumpS));
+      const sprig = grain.mul(0.22).mul(clumpS);
+      const whorl = mix(float(1), face.add(sprig), tierD);
       const base = mix(leaf.mul(vari).mul(ao).mul(1.2).mul(clump).mul(whorl), bark, isTrunk);
       // coverage goes to alpha to coverage (MSAA): soft, stable edges without TAA
       return vec4(shade(u, base, N, positionWorld, { translucent: float(0.35).mul(float(1).sub(isTrunk)), transmit: u.leafGlow.mul(0.6).mul(float(1).sub(isTrunk)), hemi: 0.7 }), alpha);
