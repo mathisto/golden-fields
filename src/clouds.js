@@ -912,7 +912,8 @@ export function createClouds(u) {
   })();
   const quad = new THREE.QuadMesh(qMat);
   const blank = new THREE.DataTexture(new Uint16Array([0, 0, 0, 15360]), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
-  blank.needsUpdate = true;
+  blank.minFilter = blank.magFilter = THREE.LinearFilter; // the node keeps its first sampler: a DataTexture's default
+  blank.needsUpdate = true; // (nearest) drew the half-resolution clouds in 2x2 blocks on every fresh page load
   const cloudTexNode = texture(blank); // swapped to the render target's texture once it exists
   let rt = null;
   function prerender(renderer, camera, w, h) {
