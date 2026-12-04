@@ -352,6 +352,12 @@ export function createBridge(app) {
         return app.world.boids?.track(renderer, cam, p, state.t, () => app.world.apply(p, state.t))
           .then((r) => (what === 'track' ? r : r.median)).finally(() => { app.busy = false; app.changed(); });
       }
+      // boids('twitch'): 3 s at 60 Hz, each flock's bank and heading jitter (deg RMS second difference per frame)
+      if (what === 'twitch') {
+        app.busy = true;
+        return app.world.boids?.track(renderer, cam, p, state.t, () => app.world.apply(p, state.t), 3, 60)
+          .then((r) => r.flocks.filter((f) => f.bankJit !== undefined).map((f) => [f.up, f.bankJit, f.headJit])).finally(() => { app.busy = false; app.changed(); });
+      }
       return app.world.boids?.replay(renderer, cam, p, state.t, () => app.world.apply(p, state.t));
     },
     status: () => ({ hmr: app.hmr, isolated: self.crossOriginIsolated, audio: app.audio?.status(), frame: app.frameStats(), golden: state.golden, t: state.t, cam: { ...state.cam }, wind: { ...app.world.wind, rpm: app.world.turbines.stats.rpm, hubWind: app.world.turbines.stats.hubWind }, cars: { ...(app.world.cars?.stats || {}) }, yards: app.world.yards?.stats.yards, hay: { ...(app.world.hay?.stats || {}) }, trains: { ...(app.world.trains?.stats || {}) }, birds: { ...(app.world.birds?.stats || {}) }, boids: { ...(app.world.boids?.stats || {}) }, machines: { ...(app.world.machines?.stats || {}) }, dust: { ...(app.world.dust?.stats || {}) }, nightLights: { ...(app.world.nightLights?.stats || {}) }, roadside: { ...(app.world.roadside?.stats || {}) }, crossings: { ...(app.world.crossings?.stats || {}) }, belts: { ...(app.world.belts?.stats || {}) }, cattle: { ...(app.world.cattle?.stats || {}) }, fowl: { ...(app.world.fowl?.stats || {}) }, farTrees: { ...(app.world.farTrees?.stats || {}) }, storms: (app.world.storms?.() || []).map((s) => [Math.round(s.x), Math.round(s.z), Math.round(s.d / 1000), +s.stage.toFixed(2)]), grid: app.world.cars?.stats.grid, sloughs: (app.world.sloughs?.list || []).slice(0, 3).map((b) => [Math.round(b.cx), Math.round(b.cz), Math.round(b.R)]), shaderErrors: window.__fieldsShaderErrors || [] }),

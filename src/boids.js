@@ -26,7 +26,7 @@ export function createBoids(u, H) {
   // (steps to run, first step, seconds past the last step, hash id)
   const FL = attributeArray(F * 4, 'vec4');
   const recs = [0, 1, 2].map(() => attributeArray(F * N, 'vec4'));
-  const uSteps = uniform(0, 'int'), uT = uniform(0);
+  const uSteps = uniform(0, 'int'), uT = uniform(0), uBlur = uniform(1); // uBlur: the wingbeat's amplitude left after frame blur
 
   // the closed-form leader path (birds.js), absolute time t
   const lead = (a, b, t) => vec3(
@@ -208,13 +208,16 @@ export function createBoids(u, H) {
     const p = Pb.element(gi), v = Vb.element(gi);
     const vis = float(lid).lessThan(fl2.y).and(p.w.lessThan(0.5)).and(p.y.greaterThan(Sb.element(gi).w.add(0.9)));
     const q = (c) => hash(fl3.w.toUint().mul(131).add(lid.toUint().mul(7)).add(c));
-    const gate = smoothstep(-0.35, 0.05, sin(uT.mul(TAU).mul(q(7).mul(0.3).add(1.1)).add(q(8).mul(TAU))));
+    // flap bursts and glides (~1.2 Hz), the glide on spread wings swept back a little, as starlings do (it was a full fold
+    // to a dart, snapping in and out about once a second: the flock convulsed). The 12 Hz beat fades toward its mean
+    // pose when a frame spans too much of a cycle (uBlur): a sharp wing at a random phase each frame twitches
+    const gate = smoothstep(-0.5, 0.2, sin(uT.mul(TAU).mul(q(7).mul(0.3).add(1.1)).add(q(8).mul(TAU)))).mul(uBlur);
     const ph = uT.mul(TAU * 12).add(q(9).mul(TAU));
-    const th1 = gate.mul(0.7).mul(sin(ph)).sub(float(1).sub(gate).mul(0.1));
-    const th2 = gate.mul(0.9).mul(sin(ph.sub(0.5))).sub(float(1).sub(gate).mul(0.15));
+    const th1 = gate.mul(0.7).mul(sin(ph)).add(0.04);
+    const th2 = gate.mul(0.9).mul(sin(ph.sub(0.5))).add(0.02);
     recs[0].element(gi).assign(vec4(p.xyz.add(v.xyz.mul(fl3.z)), select(vis, float(0.37), float(0))));
     recs[1].element(gi).assign(vec4(v.xyz.add(vec3(0, 0, 1e-4)), v.w));
-    recs[2].element(gi).assign(vec4(th1, th2, 2, float(1).sub(gate)));
+    recs[2].element(gi).assign(vec4(th1, th2, 2, float(1).sub(gate).mul(0.18)));
   })().compute(F * N);
 
   const mesh = birdMesh(u, recs.map((r) => r.value), F * N);
@@ -283,6 +286,10 @@ export function createBoids(u, H) {
       maxNeed -= steps; anyReset = false;
     }
     for (let s = 0; s < F; s++) A[s * 16 + 11] = 0;
+    // frame blur: beat cycles per frame (sim time, so play rate counts; a jump keeps the last value). Full beat up to
+    // 1/5 cycle a frame (60 fps), down to 30% by 2/5 (30 fps)
+    const dtf = t - uT.value;
+    if (dtf >= 0 && dtf < 0.1) uBlur.value = Math.min(1, Math.max(0.3, (0.4 - 12 * dtf) / 0.2 + 0.3));
     uT.value = t;
     FL.value.needsUpdate = true;
     renderer.compute(prepK);
@@ -363,6 +370,14 @@ export function createBoids(u, H) {
       const knn = (f, i) => ids.filter((j) => j !== i).sort((a, b) => d2(f, i, a) - d2(f, i, b)).slice(0, 7);
       const f3 = fr[Math.min(3 * hz, fr.length - 1)];
       r.swap = +(ids.reduce((a, i) => { const n3 = new Set(knn(f3, i)); return a + knn(fr[0], i).filter((j) => n3.has(j)).length / 7; }, 0) / ids.length).toFixed(2);
+      // twitch: each bird's bank and heading against their own moving average over +-5 samples (1/6 s at 60 Hz): the
+      // RMS wobble above ~5 Hz, in degrees. A smooth turn is ~0; a bird rocking at the 20 Hz steering refresh is not
+      const jit = (g) => { let q = 0, m = 0; for (const i of ids) { const a = fr.map((f) => g(f, i));
+        for (let n = 1; n < a.length; n++) a[n] -= TAU * Math.round((a[n] - a[n - 1]) / TAU);
+        for (let n = 5; n + 5 < a.length; n++) { let mu = 0; for (let k = -5; k <= 5; k++) mu += a[n + k]; const d = a[n] - mu / 11; q += d * d; m++; } }
+        return +(Math.sqrt(q / Math.max(m, 1)) * 180 / Math.PI).toFixed(2); };
+      r.bankJit = jit((f, i) => f.V[i + 3]);
+      r.headJit = jit((f, i) => Math.atan2(f.V[i + 2], f.V[i]));
       // the flock's heading (unwrapped), and its sharpest 3 s turn
       const hd = (f, i) => Math.atan2(f.V[i + 2], f.V[i]);
       const unwrap = (a) => { for (let n = 1; n < a.length; n++) a[n] -= TAU * Math.round((a[n] - a[n - 1]) / TAU); return a; };
