@@ -450,8 +450,10 @@ export function createMachinery(u) {
     for (const sx of [-0.98, 0.98]) { wheel(m, sx, -1.1, 0.95, 0.55); wheel(m, sx, 1.7, 0.6, 0.38); }
     part(m, 0, 1.15, 0.9, 1.0, 1.05, 2.5, 0, paint); // hood
     part(m, 0, 0.9, -0.4, 1.1, 0.6, 1.6, 0, dark); // transmission
-    part(m, 0, 2.3, -0.95, 1.55, 1.55, 1.6, 0, paint); // cab
-    part(m, 0, 2.45, -0.95, 1.6, 1.05, 1.45, 1, paint); // cab glass
+    // the cab as the sprayer's: a painted lower body to the fenders, glass above it on every side (glass only at the
+    // sides, recessed front and back, read as a yellow box with one window)
+    part(m, 0, 1.75, -0.95, 1.55, 0.5, 1.6, 0, paint); // cab body
+    part(m, 0, 2.51, -0.95, 1.6, 1.12, 1.65, 1, paint); // cab glass, corner posts in paint
     part(m, 0, 3.13, -0.95, 1.75, 0.12, 1.85, 0, [0.85, 0.85, 0.82]); // roof
     for (const sx of [-0.98, 0.98]) part(m, sx, 1.85, -1.1, 0.6, 0.12, 1.5, 0, paint); // rear fenders
     part(m, 0.35, 2.3, 1.6, 0.1, 1.2, 0.1, 0, dark); // exhaust stack
@@ -470,8 +472,8 @@ export function createMachinery(u) {
     const dark = [0.1, 0.1, 0.1];
     for (const sx of [-1.25, 1.25]) { wheel(m, sx, 0.6, 0.85, 0.5); wheel(m, sx * 0.9, -2.6, 0.42, 0.25); }
     part(m, 0, 1.35, -0.8, 1.9, 1.1, 3.4, 0, paint); // the body over the engine
-    part(m, 0, 2.55, 0.5, 1.7, 1.6, 1.7, 0, paint); // cab
-    part(m, 0, 2.7, 0.55, 1.75, 1.0, 1.55, 1, paint); // cab glass
+    part(m, 0, 1.95, 0.5, 1.7, 0.4, 1.7, 0, paint); // cab body
+    part(m, 0, 2.72, 0.5, 1.75, 1.25, 1.75, 1, paint); // cab glass on every side, corner posts in paint
     part(m, 0, 3.4, 0.5, 1.95, 0.1, 1.95, 0, [0.85, 0.85, 0.82]); // roof
     part(m, 0, 0.55, 2.6, 9.1, 0.75, 1.3, 0, paint); // the draper header
     part(m, 0, 0.95, 3.15, 9.0, 0.15, 0.25, 0, dark); // the reel bar
