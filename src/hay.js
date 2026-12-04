@@ -169,8 +169,12 @@ export function createHay(u, groundH) {
     })();
     // ragged feet: loose stalks thin out toward the edges
     wMat.opacityNode = Fn(() => {
-      const rag = gnoiseNode(int(839), vec2(vAlong.mul(2.3), vSeed)).mul(0.5).add(0.5);
-      return step(abs(vAcross).div(vHalf), mix(0.72, 1.02, rag));
+      // two scales: clumps (~0.4 m) and single stalks (~0.1 m), faded to the clumps once a stalk is under a pixel; one
+      // scale read as even teeth through a long lens
+      const sa = vAlong.mul(9.5), fwA = clamp(abs(dFdx(sa)).add(abs(dFdy(sa))), 0, 1);
+      const rag = gnoiseNode(int(839), vec2(vAlong.mul(2.3), vSeed)).mul(0.6)
+        .add(gnoiseNode(int(841), vec2(sa, vSeed.add(0.5))).mul(float(0.4).mul(float(1).sub(fwA)))).mul(0.5).add(0.5);
+      return step(abs(vAcross).div(vHalf), mix(0.68, 1.04, rag));
     })();
     wMat.alphaTest = 0.5;
   }
