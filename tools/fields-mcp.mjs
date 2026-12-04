@@ -51,11 +51,13 @@ const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace('T', '
 const text = (v) => ({ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v, null, 1) });
 const fail = (e) => ({ isError: true, content: [text(String(e?.message || e))] });
 
-// The numbers worth reading first; the full metrics JSON sits next to the PNG.
-function summary(m) {
+// The numbers worth reading first; the full metrics JSON (every param) sits next to the PNG. Params here: the seed
+// and this shot's overrides only (all ~300 of them cost ~4k tokens a shot)
+function summary(m, set = {}) {
   return {
     name: m.name, golden: m.golden, t: m.t, size: m.size, gold: m.gold, frame: m.frame, ms: m.ms,
-    pixelSha256: m.pixelSha256, png: m.file?.png, cam: m.cam, params: m.params,
+    pixelSha256: m.pixelSha256, png: m.file?.png, cam: m.cam, adapter: m.adapter,
+    params: { seed: m.params?.seed, ...set },
   };
 }
 
@@ -84,7 +86,7 @@ server.registerTool('shot', {
 }, async ({ name, image = true, ...o }) => {
   try {
     const m = await rpc('shot', [name || `mcp-${stamp()}`, clean(o)]);
-    const content = [text(summary(m))];
+    const content = [text(summary(m, o.set))];
     if (image) {
       // the dev server writes the preview from the raw pixels it already holds (decoding the full PNG here cost ~65 ms)
       const p = m.file.preview ? { data: readFileSync(m.file.preview).toString('base64'), w: m.file.previewSize[0], h: m.file.previewSize[1] } : previewPNG(m.file.png);
@@ -100,7 +102,7 @@ server.registerTool('metrics', {
   description: 'Like shot, but numbers only: no file, no image. About 35 ms.',
   inputSchema: shotOpts,
 }, async (o) => {
-  try { const m = await rpc('metrics', [clean(o)]); return { content: [text(summary(m))] }; } catch (e) { return fail(e); }
+  try { const m = await rpc('metrics', [clean(o)]); return { content: [text(summary(m, o.set))] }; } catch (e) { return fail(e); }
 });
 
 server.registerTool('diff', {
