@@ -8,6 +8,38 @@ the rendering lane opened no slide decks.
 
 ## Lead review (the decisions)
 
+**Seventh pass (2026-12-04, supersedes the billboard of the third pass): a baked volume impostor.** Three billboard
+passes read as balloon domes and a slab anvil (`st3-S2`). Each storm is now a volume, as Nubis (Schneider, SIGGRAPH
+2015/2017, "Nubis Evolved" 2022, "Nubis Cubed" 2023) and Frostbite (Hillaire 2016) build clouds: an envelope eroded by
+billowy noise, so the cauliflower comes from the noise and not from placed spheres. The envelope is one signed
+distance: the CPU bubbles swept down to the base as columns (smooth union, k 900 m), the overshooting dome, and the
+anvil as a rounded box fanning downwind (0.9 R wide at the tower, opening over its length, its upwind end 0.7 R past
+the tower's axis a half-round of the anvil's thickness, so it grows out of the tower as a mass, never a cut). The
+erosion is the 3D billow fbm at tiles of 12, 5 and 1.8 km (cells ~3 km, 1.2 km, 450 m; amplitudes 2.2, 1.1, 0.3 km);
+the anvil away from its root uses fibers stretched along the wind (8 km tiles) with a little of the middle octave,
+and its far tip thins. A compute pass ray-marches the volume once from the camera into an angular window around the
+storm (2048x1024 RGBA16F, premultiplied light and transmittance; two slots per storm): up to 260 steps of 50-250 m
+that skip empty space by the envelope's distance; 6 doubling taps toward the sun (the near 3 on the full-detail
+surface, since the coarse one alone left dark blotches on the sunlit face); multiple scattering as 3 Wrenninge
+octaves (a = b = c = 1/2) on a two-lobe phase plus a diffuse term for light deep inside; skylight by height, dimmed
+by the cloud over the point (2 taps up) and by depth; ground bounce on the base; the base reddened at sunset and the
+Earth's shadow after it; Frostbite's energy-conserving integration. The draw finds the pixel's azimuth and elevation
+in the window, samples it, and lays the rain shafts, the lightning glow and the air in front (as the billboard did)
+over it, skipping the air where the window shows clear sky. Re-bake: whole and at once when the view jumps (a new
+storm in the slot, azimuth > 3 deg, distance > 6%, stage > 0.05, the sun > 3 deg, the camera's height > 300 m), about
+58 ms at 2048x1024; on small drifts (azimuth > 0.7 deg, distance > 2%, stage > 0.005, the sun > 1 deg, its tint > 3%)
+a refresh bakes the other slot 64 rows a frame and swaps after 16 frames, about +2 ms a frame (worst ~+9 on rows
+through the tower). A storm's own drift (~7 m/s) counts as a view change, not a new storm. Expected cadence while
+driving: a refresh every ~7 s while a storm grows (stage), every ~25 s from the camera's motion at 60 km, otherwise
+rarely; full bakes only on jumps (shots, teleports). Steady state at 5120x1440, S2, 9 alternating off/on pairs of
+60-frame medians: median difference -0.02 ms, on-off medians +0.4 ms (42.9 vs 43.3); within the bench's noise (single
+pairs read -2.9 to +3.4). By eye it beats `st3-S2` in every view: cauliflower towers, a lumpy lit anvil top growing out
+of the tower, proper self-shadowing (`st4-*`). Still CG: the anvil's underside is a smooth pale sheet by day (no
+mammatus or scud, its grading weak); at dusk the underside lit from below shows streaky noise; from downwind
+(`st4-az-downwind`) the overhead tip is translucent with a thin bright rim; the lightning glow is a smooth 5 km blob
+on the plane, not lit through the volume; the towers' shadowed lower flanks are flat blue-gray; the young storm's base
+is a ruler-flat line; rain unchanged.
+
 **Third pass (2026-12-02, supersedes the march in items 2 and 5): storms are lit billboards.** A storm stands 18-190
 km away, where parallax is nil, so each is a vertical plane through its center facing the camera, drawn in the cloud
 pass: a 2D smooth union of the CPU bubbles projected onto the plane, each bubble the top of a column standing on the
@@ -86,11 +118,11 @@ measured the same way). The storms-off baseline is bimodal (44 or 47 ms) run to 
    gentle fade beyond (lane 2).
 4. **Lightning** (lane 3): a hashed flash schedule per storm (0.2 s bins), 3-4 return strokes ~50-90 ms apart with
    fast decay, glowing inside the cloud at a hashed point (in-cloud flashes dominate at 50 N).
-5. **Status: EXPERIMENTAL, off by default** (`storms` 0). 2026-12-04: shape variety, flanking bases, sunset light
-   and cost are done (fourth to sixth passes above; ledger verdict weak, was bad); still open: the underside is smooth (no
-   mammatus or scud); domes stack as bubbles glued to a smooth body on the flanking towers; a few small dome islands
-   float above the flanking line; from downwind the overhead tip is see-through; faint rain at 36 km; lightning not
-   re-checked; cost about +2.1 ms at 5120x1440 (a cached impostor is the next step if the 5070 Ti needs less). Earlier notes: By day from the side it reads as a storm; from downwind
+5. **Status: EXPERIMENTAL, off by default** (`storms` 0). 2026-12-04, seventh pass: a baked volume impostor (above)
+   replaces the billboard; steady cost within bench noise (+0.4 ms on-off medians at 5120x1440), a full bake ~58 ms on
+   jumps, a refresh ~2 ms a frame for 16 frames on drifts. Still open: a smooth pale anvil underside by day (no
+   mammatus or scud), streaky underside at dusk, a translucent overhead tip from downwind, the lightning glow not lit
+   through the volume, faint rain at 36 km. Sixth pass and before (billboard, superseded): Earlier notes: By day from the side it reads as a storm; from downwind
    it reads as a mushroom, and at sunset as a flat salmon panel with hard edges. Needed before it is on by default:
    real shape variety (several turrets, not one cylinder), a much finer march near the skin (or an impostor rendered
    once and reused, since a storm barely changes in seconds), proper sunset lighting of the anvil vs a dark base,
