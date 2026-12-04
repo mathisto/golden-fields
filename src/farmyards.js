@@ -206,21 +206,29 @@ export function createFarmyards(u) {
       const rowM = step(1.0, up).mul(step(up, 2.2)).add(row2);
       // whole cells only: a window (and its frame) stays when its cell's center is 1.4 m in from the corner
       const cellIn = step(abs(cellC), halfW.sub(1.4));
-      const inWin = step(abs(aW.div(3.2).fract().sub(0.5)), 0.19).mul(rowM).mul(cellIn);
+      const inWin = step(abs(aW.div(3.2).fract().sub(0.5)), 0.19).mul(rowM).mul(cellIn).mul(float(1).sub(step(vMetal, -1.1).mul(step(-1.3, vMetal))));
       const lit = step(0.35, hash(uint(int(cellW).add(1000)).add(uint(int(vS.x.mul(13).add(vS.z.mul(7)))))));
       const glass = mix(vec3(0.05, 0.06, 0.07).add(sky.mul(0.08)), vec3(1.0, 0.72, 0.4).mul(1.6), u.lightsOn.mul(lit));
       // window trim (white frames ~8 cm), lap siding every ~20 cm (faded once sub-pixel), and a door on one long wall
       const frame = step(abs(aW.div(3.2).fract().sub(0.5)), 0.215).mul(step(0.92, up).mul(step(up, 2.28)).add(step(3.82, up).mul(step(up, 5.18)).mul(up2)).min(1))
-        .mul(cellIn).mul(float(1).sub(inWin));
+        .mul(cellIn).mul(float(1).sub(inWin)).mul(float(1).sub(step(vMetal, -1.1).mul(step(-1.3, vMetal))));
       const fwS = abs(dFdx(up.mul(5))).add(abs(dFdy(up.mul(5))));
       const lap = step(0.85, up.mul(5).fract()).mul(float(1).sub(clamp(fwS, 0, 1)));
       const longWall = select(abs(NL.x).greaterThan(abs(NL.z)), step(vS.x, vS.z), step(vS.z, vS.x)); // its along runs the long way
       const doorAt = floor(max(vS.x, vS.z).mul(0.18).div(3.2).add(0.5)).mul(3.2); // on a gap between two window cells
-      const door = step(abs(along.sub(doorAt)), 0.48).mul(step(up, 2.05)).mul(longWall).mul(step(0, NL.x.add(NL.z)));
+      // a garage wing (metal -1.2): siding, but no windows or house door; a white sectional door on its front instead
+      const garage = step(vMetal, -1.1).mul(step(-1.3, vMetal));
+      const door = step(abs(along.sub(doorAt)), 0.48).mul(step(0.55, up)).mul(step(up, 2.6)).mul(longWall).mul(step(0, NL.x.add(NL.z))).mul(float(1).sub(garage)); // over its steps
       col = mix(col, col.mul(0.9), lap.mul(dwelling).mul(0.6));
       col = mix(col, col.add(0.12).min(1), frame.mul(dwelling));
       col = mix(col, vec3(0.22, 0.14, 0.09).mul(0.35), door.mul(dwelling));
       col = mix(col, glass, inWin.mul(dwelling).mul(float(1).sub(door)));
+      // the garage door: 4.9 m (a double) by 2.15, white, four panels with shadowed joints, a dark gap round it
+      const gdD = max(abs(along).sub(2.45), up.sub(2.15));
+      const gd = step(gdD, 0).mul(step(0.5, NL.z)).mul(garage);
+      const joint = step(up.div(0.54).fract(), 0.06).mul(float(1).sub(clamp(fwS.mul(2), 0, 1)));
+      col = mix(col, vec3(0.84, 0.84, 0.81).mul(float(1).sub(joint.mul(0.25))), gd.mul(dwelling));
+      col = mix(col, col.mul(0.45), step(gdD.abs(), 0.04).mul(step(0.5, NL.z)).mul(garage).mul(dwelling));
       // the window's mullions (a white cross ~5 cm), and the concrete foundation showing under the siding (0.4 m)
       const wx = aW.div(3.2).fract().sub(0.5);
       const mull = step(abs(wx), 0.008).add(step(abs(up.sub(1.6)), 0.03)).add(step(abs(up.sub(4.5)), 0.03)).min(1).mul(inWin);
@@ -414,10 +422,13 @@ export function createFarmyards(u) {
     const L = (dx, dz) => [x + dx * c + dz * s, z + dz * c - dx * s]; // house-local (x along the ridge) -> world
     const at = (name, dx, dz, a, sx, sy, sz, rgb, metal, yOff, ax = 0) => { const [wx, wz] = L(dx, dz); put(name, wx, wz, yaw + a, sx, sy, sz, rgb, metal, ax, yOff, p); };
     const roof = (dx, dz, a, sx, sy, sz, eave, over = 0.3, rgb = rc) => { const [wx, wz] = L(dx, dz); roofOn(wx, wz, yaw + a, sx, sy, sz, rgb, rm, eave, p, wc, wm, over); };
+    // concrete steps to the front door (the shader puts it on the +z long wall at doorAt, 0.55 m up): a landing and a step
+    const steps = (W, D) => { const dx = Math.floor(W * 0.18 / 3.2 + 0.5) * 3.2, g = [0.56, 0.55, 0.51];
+      at('box', dx, D / 2 + 0.45, 0, 1.4, 0.55, 0.9, g, 0, 0, 1); at('box', dx, D / 2 + 1.07, 0, 1.4, 0.28, 0.36, g, 0, 0, 1); };
     const chimney = (dx, dz, top) => at('box', dx, dz, 0, 0.6, 1.2, 0.6, [0.42, 0.2, 0.15], 0, top - 0.6);
     if (type === 1) { // 1.5-storey: 7.3 x 9.5, the walls to 3.4 m, a 45 deg roof, a gable dormer on the front slope
       const W = 9.5 + 1.5 * r(1), D = 7.3, wall = 3.4, rise = D / 2;
-      at('box', 0, 0, 0, W, wall, D, wc, wm, 0, 1);
+      at('box', 0, 0, 0, W, wall, D, wc, wm, 0, 1); steps(W, D);
       roof(0, 0, 0, W, rise, D, wall);
       at('box', -W * 0.15, D * 0.18, 0, 2.2, rise * 0.62, 2.4, wc, wm, wall, 2); // the dormer's cheeks and face
       roof(-W * 0.15, D * 0.18, Math.PI / 2, 2.4, 1.0, 2.2, wall + rise * 0.62, 0.15);
@@ -434,19 +445,19 @@ export function createFarmyards(u) {
       chimney(W * 0.25, -W * 0.2, wall + rise + 0.3);
     } else if (type === 3) { // ranch: 15 x 9, low walls and a 17 deg roof, a garage wing set back with its own lower roof
       const W = 14 + 3 * r(1), D = 9, wall = 3.0;
-      at('box', 0, 0, 0, W, wall, D, wc, wm, 0, 1);
+      at('box', 0, 0, 0, W, wall, D, wc, wm, 0, 1); steps(W, D);
       roof(0, 0, 0, W, D / 2 * 0.3, D, wall, 0.55);
-      at('box', W / 2 + 3.4, -1, 0, 6.8, 2.8, 7, wc, 0, 0, 2);
+      at('box', W / 2 + 3.4, -1, 0, 6.8, 2.8, 7, wc, -1.2, 0, 2);
       roof(W / 2 + 3.4, -1, Math.PI / 2, 7, 3.4 * 0.3, 6.8, 2.8, 0.45);
       chimney(-W * 0.2, 0, wall + D / 2 * 0.3 + 0.7);
     } else if (type === 4) { // single-wide: 4.9 x 20, a near-flat metal roof, white with a stripe, skirting
       const W = 18 + 4 * r(1), D = 4.9;
-      at('box', 0, 0, 0, W, 2.9, D, [0.86, 0.86, 0.84], -1, 0, 1);
+      at('box', 0, 0, 0, W, 2.9, D, [0.86, 0.86, 0.84], -1, 0, 1); steps(W, D);
       roof(0, 0, 0, W, 0.25, D, 2.9, 0.15, [0.6, 0.6, 0.6]);
       at('box', 0, 0, 0, W + 0.02, 0.18, D + 0.02, [0.45, 0.2, 0.15].map((v) => v + 0.2 * r(2)), 0, 2.2); // the stripe
     } else { // bungalow: 8 x 11, walls 3.1 (2.5 m and the foundation), a 22 deg gable
       const W = 10 + 2.5 * r(1), D = 7.6 + r(2), wall = 3.1;
-      at('box', 0, 0, 0, W, wall, D, wc, wm, 0, 1);
+      at('box', 0, 0, 0, W, wall, D, wc, wm, 0, 1); steps(W, D);
       roof(0, 0, 0, W, D / 2 * 0.4, D, wall, 0.4);
       chimney(W * 0.25, D * 0.15, wall + D / 2 * 0.4 + 0.5);
     }
