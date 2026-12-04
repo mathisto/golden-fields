@@ -52,6 +52,11 @@ export function sloughCellCpu(p, ci, cj) {
   return { cx, cz, R, aspect, rot, id: hash2(seed + 99991, ci, cj) % 65521, state, salt };
 }
 export function edgeCpu(id, th) { return 1 + 0.18 * gnoise(SALT + id, Math.cos(th) * 1.6 + id * 0.31, Math.sin(th) * 1.6); }
+// the reed belt's width round the rim, +-35% in bays and points ~10 m apart (a belt of one width made the water's edge
+// one clean line parallel to the shore): inside a basin, distances are scaled by this so every user of the belt's
+// sloughReed meters (mesh, cattails, mirror, birds) sees the same wavy water line
+export function reedKCpu(id, th) { return 1 / (1 + 0.35 * gnoise(SALT + 11 + id, Math.cos(th) * 3.2 + id * 0.53, Math.sin(th) * 3.2)); }
+const reedK = (id, th) => float(1).div(float(1).add(gnoiseNode(int(id).add(SALT + 11), vec2(cos(th).mul(3.2).add(float(id).mul(0.53)), sin(th).mul(3.2))).mul(0.35)));
 // signed distance to the nearest keep-out basin (every state but cropped-through), the CPU twin of sloughSD
 export function sloughSDCpu(p, x, z) {
   if (p.sloughs < 0.5) return 1e9;
@@ -66,7 +71,8 @@ export function sloughSDCpu(p, x, z) {
 export function basinSD(b, x, z) {
   const dx = x - b.cx, dz = z - b.cz, c = Math.cos(-b.rot), sn = Math.sin(-b.rot);
   const lx = (dx * c - dz * sn) / (b.R * b.aspect), lz = (dx * sn + dz * c) / b.R;
-  return (Math.hypot(lx, lz) - edgeCpu(b.id, Math.atan2(lz, lx))) * b.R;
+  const th = Math.atan2(lz, lx), sd = (Math.hypot(lx, lz) - edgeCpu(b.id, th)) * b.R;
+  return sd < 0 ? sd * reedKCpu(b.id, th) : sd;
 }
 export function listSloughs(p, x, z, range, out) {
   const S = p.sloughCell;
@@ -113,7 +119,8 @@ const cellFn = Fn(({ xz, ci, cj, vz, vw, von, vfar, rp, seed, S, density, hillWl
   const th = atan(lz, lx);
   const idF = float(id);
   const edge = float(1).add(gnoiseNode(int(id).add(SALT), vec2(cos(th).mul(1.6).add(idF.mul(0.31)), sin(th).mul(1.6))).mul(0.18));
-  const sd = sqrt(lx.mul(lx).add(lz.mul(lz))).sub(edge).mul(R);
+  const sd0 = sqrt(lx.mul(lx).add(lz.mul(lz))).sub(edge).mul(R);
+  const sd = select(sd0.lessThan(0), sd0.mul(reedK(id, th)), sd0);
   return select(present, sd, float(1e9));
 }, {
   xz: 'vec2', ci: 'int', cj: 'int', vz: 'float', vw: 'float', von: 'float', vfar: 'float', rp: 'vec2', seed: 'int', S: 'float', density: 'float', hillWl: 'float', road: 'float',
@@ -191,7 +198,7 @@ export function createSloughs(u, groundH) {
     const c = cos(rot), s = sin(rot);
     const xz = center.add(vec2(lx.mul(c).sub(lz.mul(s)), lx.mul(s).add(lz.mul(c))));
     // meters in from the outer edge; the reed band is the outer u.sloughReed meters
-    const din = float(1).sub(f).mul(edge).mul(R);
+    const din = float(1).sub(f).mul(edge).mul(R).mul(reedK(id, th));
     const state = a1.z, salt = a1.w; // 0 open water, 1 wet meadow, 2 dry basin (sloughCellCpu)
     const isMeadow = step(0.5, state).mul(step(state, 1.5)), isDry = step(1.5, state);
     // the belt grows in clumps: its height varies ~+-35% round the rim (~25 clumps a ring, periodic in the angle) so
@@ -238,7 +245,7 @@ export function createSloughs(u, groundH) {
         const d = q.sub(vC);
         const lx = d.x.mul(cr).add(d.y.mul(sr)).div(vAsp), lz = d.y.mul(cr).sub(d.x.mul(sr));
         const a = atan(lz, lx);
-        return [a, edgeAt(a).mul(vRR).sub(length(vec2(lx, lz)))];
+        return [a, edgeAt(a).mul(vRR).sub(length(vec2(lx, lz))).mul(reedK(vRid, a))];
       };
       // ripples: wind-driven capillary waves, none in a calm, drifting downwind (~5% of the wind's travel), in cat's-paw
       // patches that sweep across with the air, and glassy in the lee of the upwind belt where the wind has had no
