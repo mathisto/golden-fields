@@ -113,6 +113,9 @@ export function createCanopy(u, groundH) {
   const dx = H(xz.add(vec2(e, 0))).sub(H(xz.sub(vec2(e, 0))));
   const dz = H(xz.add(vec2(0, e))).sub(H(xz.sub(vec2(0, e))));
   const vN = varying(normalize(vec3(dx.negate(), 2 * e, dz.negate())));
+  // knolls and lows at the yield map's scale (landcover lane 3: within-field variation at 30-150 m, tied to the land):
+  // meters above the ground 70 m round, per vertex (smooth at that scale; the rings are 36 m apart at 1 km)
+  const vKnoll = varying(h0.sub(H(xz.add(vec2(70, 0))).add(H(xz.sub(vec2(70, 0)))).add(H(xz.add(vec2(0, 70)))).add(H(xz.sub(vec2(0, 70)))).mul(0.25)));
 
   const gold = color(palette.canolaGold);
   const cWheat = color(palette.cropWheat), cDurum = color(palette.cropDurum), cLentils = color(palette.cropLentils);
@@ -222,6 +225,11 @@ export function createCanopy(u, groundH) {
     const patchN = gnoiseNode(int(u.seed).add(621), p.xz.div(28)).mul(0.6).add(gnoiseNode(int(u.seed).add(623), p.xz.div(85)).mul(0.4));
     const grassy = pick(6).add(pick(7)).add(pick(8));
     const cereal = step(0.5, f.crop).mul(step(f.crop, 2.5)).add(pick(5));
+    // cereals ripen unevenly: knolls (thin, dry soil) turn first, paler and yellower, lows and wet patches stay green
+    // (landcover lane 3; lane 1: barley turns #8FA64A -> #B6B462). Past the near stems a cereal field was one flat
+    // olive plane to the horizon
+    const ripe = smoothstep(-1, 1, vKnoll.mul(0.45).add(patchN.mul(0.8)));
+    cropC = mix(cropC, mix(cropC.mul(vec3(0.88, 1.02, 0.84)), mix(cropC, vec3(0.66, 0.64, 0.38), 0.35), ripe), cereal);
     const headC = mix(cropC, vec3(0.6, 0.64, 0.4), cereal.mul(0.35));
     const sheenC = mix(cropC, headC, pow(grazing, 2).mul(0.6));
     // under the near stems (cereal.js, out to 20-30 m) the shell is the shaded lower canopy, not the sunlit heads' sheen:
