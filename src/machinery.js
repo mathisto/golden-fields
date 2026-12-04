@@ -315,6 +315,23 @@ export function machinesAround(p, t, cx, cz, put) {
   }
 }
 
+// The driver's eye in each machine (main.js rides them like the cars: double-click one): machine-local (right, up,
+// forward) of the seat, and the body's length for picking. Keys hold the type and field, stable while it works
+const EYE = { sprayer: [[0, 3.45, 2.55], 9], cutter: [[0, 2.95, 0.65], 7], baler: [[0, 2.8, -0.8], 9], plane: [[0, 1.35, 0.9], 10] };
+export function machineEyes(p, t, cx, cz, R) {
+  const out = [];
+  machinesAround(p, t, cx, cz, (type, m, f, x) => {
+    const e = EYE[type];
+    if (!e) return;
+    const at = type === 'baler' ? x.tractor : m; // the baler's driver sits in the tractor
+    if (Math.hypot(at.x - cx, at.z - cz) > R) return;
+    const [[lx, ly, lz], len] = e, { R: r, U, F } = at.basis;
+    out.push({ key: `m${type}${f.id}`, x: at.x + r[0] * lx + U[0] * ly + F[0] * lz, y: at.y + r[1] * lx + U[1] * ly + F[1] * lz,
+      z: at.z + r[2] * lx + U[2] * ly + F[2] * lz, hx: F[0], hz: F[2], len });
+  });
+  return out;
+}
+
 export function createMachinery(u) {
   const group = new THREE.Group();
   // ---------- box parts: (x, y, z, _), (sx, sy, sz, kind), (r, g, b, _), right, up (the part's basis) ----------

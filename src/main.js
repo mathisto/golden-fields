@@ -13,6 +13,7 @@ import { createAudio } from './audio/engine.js';
 import { render as renderGraded } from './grade.js';
 import { vehicleEyes } from './cars.js';
 import { trainEyes } from './trains.js';
+import { machineEyes } from './machinery.js';
 import './rpc.js';
 
 // The previous app (if this is a hot reload) keeps rendering until the new scene's pipelines are compiled.
@@ -208,9 +209,10 @@ function followFlock(dt) {
   dirty = true;
 }
 
-// ride a vehicle: double-click a car, truck or train and the camera sits in its driver's seat (vehicleEyes, trainEyes:
+// ride a vehicle: double-click a car, truck, train or farm machine and the camera sits in its driver's seat (vehicleEyes, trainEyes:
 // pure functions of seed and time, so riding is exact at any t); drag looks around, Esc or WASD/scroll gets out
-const eyesNear = (x, z, R) => [...vehicleEyes(state.params, state.t, x, z, R), ...trainEyes(state.params, state.t, z, R)];
+const eyesNear = (x, z, R) => [...vehicleEyes(state.params, state.t, x, z, R), ...trainEyes(state.params, state.t, z, R),
+  ...machineEyes(state.params, state.t, x, z, R)];
 function pick(e) {
   const r = renderer.domElement.getBoundingClientRect();
   const ray = new THREE.Raycaster();
@@ -227,7 +229,7 @@ function pick(e) {
     if (off < tol && (!best || along < best.along)) best = { v, along };
   }
   if (!best) return;
-  state.ride = { key: best.v.key, yaw: 0, pitch: -2 };
+  state.ride = { key: best.v.key, x: best.v.x, z: best.v.z, yaw: 0, pitch: -2 };
   state.follow = false;
   app.changed();
 }
@@ -236,13 +238,15 @@ app.board = (key) => {
   const list = eyesNear(state.cam.x, state.cam.z, 3000);
   const v = key ? list.find((e) => e.key === key) : list.sort((a, b) => Math.hypot(a.x - state.cam.x, a.z - state.cam.z) - Math.hypot(b.x - state.cam.x, b.z - state.cam.z))[0];
   if (!v) return null;
-  state.ride = { key: v.key, yaw: 0, pitch: -2 }; state.follow = false; app.changed();
+  state.ride = { key: v.key, x: v.x, z: v.z, yaw: 0, pitch: -2 }; state.follow = false; app.changed();
   return { key: v.key, at: [Math.round(v.x), Math.round(v.z)] };
 };
 function rideVehicle() {
   if (!state.ride) return;
-  const v = eyesNear(state.cam.x, state.cam.z, 400).find((e) => e.key === state.ride.key);
+  // looked for round where it was last (boarded from up to 3 km away, it is not near the camera on the first frame)
+  const v = eyesNear(state.ride.x ?? state.cam.x, state.ride.z ?? state.cam.z, 400).find((e) => e.key === state.ride.key);
   if (!v) { state.ride = null; app.changed(); return; } // out of its range (a scrub far away): back to the free camera
+  state.ride.x = v.x; state.ride.z = v.z;
   const cam = state.cam;
   cam.x = v.x; cam.z = v.z;
   cam.h = v.y - groundY(state.params, v.x, v.z);
