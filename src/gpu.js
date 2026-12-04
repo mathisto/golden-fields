@@ -40,7 +40,8 @@ export async function getGPU() {
   for (const k of RAISE) if (k in adapter.limits) requiredLimits[k] = adapter.limits[k];
 
   const renderer = new WebGPURenderer({
-    antialias: true,
+    // no MSAA on the canvas: the scene draws into its own 4x target (grade.js) and only the output quad lands here
+    antialias: false,
     // an opaque canvas: alpha-to-coverage leaves alpha < 1 on partly covered petal pixels, which a premultiplied
     // canvas lets the page (and any PNG viewer) show through as white specks
     alpha: false,
