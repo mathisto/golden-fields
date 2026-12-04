@@ -6,7 +6,8 @@ TL;DR. Matt asked for one list of upgrades from the prior-art sweeps, then to st
 in 9e2a3be). Ordered by Matt's standing direction: polish what exists, buildings and grass first, how they read **from a
 distance** first. No new generators. Gains are ESTIMATES until a shot or the photo metric says otherwise.
 
-Where the next session starts: items 10-14 (ground and grass), sky visibility on the terrain map, or lifting
+Where the next session starts: item 10's default (Matt's call: `hillPlain` 0 is today's terrain), items 11-14 (ground
+and grass), sky visibility on the terrain map, or lifting
 the chimney's box filter into a helper once a second user (barn boards, gravel) needs it.
 
 ## Look: lighting and color (everything, at every range)
@@ -39,8 +40,6 @@ the chimney's box filter into a helper once a second user (barn boards, gravel) 
 
 ## Look: ground and grass
 
-10. **Slope-damped fbm with analytic derivatives** (iq U5 + U6; M). Flat till plain beside hummocky ground; the
-    derivatives also replace 4 extra ground evaluations per terrain vertex.
 11. **Jittered wildflower and fleck lattice** (02 find 1, GPU Gems texture bombing; S). Road wildflowers sit dead
     center in 0.22 m cells: a lattice at grazing angles.
 12. **Gravel in two stone sizes with a per-stone tone** (rank 3; S-M), faded by footprint (the shimmer risk).
@@ -133,3 +132,12 @@ the chimney's box filter into a helper once a second user (barn boards, gravel) 
   visible change), evening fog. Found on the way: the grade pass kept alpha-to-coverage's alpha and darkened every
   partly covered edge by it (9eb6bd7): dark rims round far crowns against fog or sky; Midday's gold share rose
   0.0753 -> 0.0889 with the fix (the canola band ~6% brighter at mid range).
+- Item 10, glacial landforms (`noise.js` / `noise-gpu.js` `unitHeight`, commit 54320f0): a mask, gradient noise on a 5 km
+  lattice wrapped every 80 km and baked into 256x256 bytes, splits lake plain (the fbm's broad octave x0.35, its finer
+  ones x0.12) from moraine (x1.0, x1.6). At `hillPlain` 1, 27% of the ground is flatter than 0.5% (5% today), p99 slope
+  4.4% -> 5.9%. Default 0 until Matt picks it. Tried first and dropped: iq U6 slope damping, which at 6 m relief only
+  flattened everything evenly (p90 slope 3.2% -> 1.5%, 5% -> 9% flat). Not taken: U5's analytic normals (they cover
+  the fbm only; the ground's valley and road prism would still need differences). A gradient-noise mask evaluated per
+  ground sample cost 1.4 ms at 5120x1440, since the canopy samples the ground 9 times per vertex: that sampling
+  (normals, the 70 m knoll) is the next perf lead on the ground. The plain-vs-old cost of the baked version is not
+  measured yet (the machine was loaded: baselines 48-58 ms against 34-41).
