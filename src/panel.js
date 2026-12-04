@@ -1,8 +1,8 @@
 // Settings drawer: every live param, grouped by system, one group at a time, with a search across all of them and a
 // scene picker (presets and goldens, cameras.js). Native inputs; drags write state, uniforms update the same frame.
 // ` toggles it, / searches. Closed, only the small handle takes clicks; the canvas gets the rest.
-import { DEFAULTS } from './state.js';
-import { GOLDEN } from './cameras.js';
+import { DEFAULTS, PREFS } from './state.js';
+import { GOLDEN, userPreset, presetOf } from './cameras.js';
 
 // Row specs. r: slider; tog: on/off (stored 1/0); sel: choice; h: subheading; btn: action. ext rows read another object.
 const r = (key, min, max, step, label) => ({ key, min, max, step, label });
@@ -22,7 +22,7 @@ function groups(app) {
       tog('invertLookY', 'invert look up/down'),
       sel('aspect', { 'fill window': 0, '32:9': 1, '21:9': 2, '16:9': 3, '4:3': 4 }, 'aspect'),
       { ...r('h', 0.3, 30, 0.05, 'eye height (m)'), obj: () => state.cam, after: () => { state.golden = null; } },
-      { ...r('t', 0, 120, 0.01, 'time t (s)'), obj: () => state },
+      { ...r('t', 0, 120, 0.01, 'time (s)'), obj: () => state },
       { ...tog('playing', 'play'), obj: () => state, bool: true },
       { ...r('rate', -4, 4, 0.05, 'play rate'), obj: () => state },
       btn('step +1/60 s', () => app.step(1 / 60)),
@@ -257,7 +257,7 @@ function groups(app) {
       r('farmDir', 0, 360, 1, 'prevailing wind (deg)'),
       r('turbineRange', 1000, 15000, 100, 'placed out to (m)'),
       r('tsr', 3, 12, 0.1, 'tip-speed ratio'),
-      r('maxRpm', 0, 30, 0.5, 'max rpm'),
+      r('maxRpm', 0, 30, 0.5, 'max RPM'),
     ]],
     ['Animals', [
       r('cattle', 0, 2, 0.05, 'cattle herds'),
@@ -355,10 +355,13 @@ const CSS = `
 .fp button.done { border-color: var(--gold); color: var(--gold-ink); }
 .fp .close { border-color: transparent; color: var(--muted); font-size: 18px; line-height: 1; padding: 2px 8px; }
 .fp .scene { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
-.fp .scene span, .fp .find label { color: var(--muted); }
-.fp select, .fp input[type=search] { min-width: 0; padding: 5px 8px; border: 1px solid var(--edge); border-radius: 4px;
+.fp .scene span, .fp .save span, .fp .find label { color: var(--muted); }
+.fp .scene span, .fp .save span { min-width: 52px; }
+.fp .save { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 6px 10px; }
+.fp button:disabled { opacity: 0.45; cursor: default; background: none; }
+.fp select, .fp input[type=search], .fp input[type=text] { min-width: 0; padding: 5px 8px; border: 1px solid var(--edge); border-radius: 4px;
   background: var(--field); color: inherit; font: inherit; }
-.fp select:hover, .fp input[type=search]:hover { border-color: rgb(232 228 208 / 0.3); }
+.fp select:hover, .fp input[type=search]:hover, .fp input[type=text]:hover { border-color: rgb(232 228 208 / 0.3); }
 .fp .find { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
 .fp .find label { display: flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; }
 .fp .find input[type=checkbox] { accent-color: var(--gold); }
@@ -403,6 +406,18 @@ const CSS = `
 const KEY = 'fields:panel';
 const typing = (el) => el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && !/^(range|checkbox|button)$/.test(el.type));
 const decimals = (step) => Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+// labels are written lowercase in groups(); shown in Title Case: short joining words stay lowercase, and so do units,
+// anything in parentheses and anything already carrying a capital or a digit (dB, EV, 1/4)
+const SMALL = new Set('a an the and or nor but of in on at to for by per vs via x as'.split(' '));
+const UNITS = new Set('s m ms km min deg'.split(' '));
+function tc(s) {
+  let par = 0;
+  return String(s).split(' ').map((w, i) => {
+    const keep = par > 0 || w.startsWith('(') || /[A-Z0-9@+°]/.test(w) || UNITS.has(w) || (i > 0 && SMALL.has(w));
+    par += (w.match(/\(/g) || []).length - (w.match(/\)/g) || []).length;
+    return keep ? w : w.replace(/(^|[-/])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+  }).join(' ');
+}
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot' }[c]};`);
 
 export function createPanel(app) {
@@ -420,40 +435,45 @@ export function createPanel(app) {
   const el = document.body.appendChild(Object.assign(document.createElement('aside'), { className: 'fp' }));
   el.setAttribute('aria-label', 'Settings');
 
-  // scene picker: presets first, then the goldens by their labels
-  const ids = Object.keys(GOLDEN);
-  const opt = (id) => `<option value="${id}">${esc(GOLDEN[id].preset || (GOLDEN[id].label.length > 72 ? `${GOLDEN[id].label.slice(0, 70)}…` : GOLDEN[id].label))}</option>`;
+  // scene picker: presets, then the viewer's own saved presets (only when there are any), then the goldens by their labels
+  const opt = (id) => `<option value="${esc(id)}">${esc(GOLDEN[id].preset ? tc(GOLDEN[id].preset) : (GOLDEN[id].label.length > 72 ? `${GOLDEN[id].label.slice(0, 70)}…` : GOLDEN[id].label))}</option>`;
+  const sceneOpts = () => {
+    const ids = Object.keys(GOLDEN), grp = (label, f) => { const l = ids.filter(f); return l.length ? `<optgroup label="${label}">${l.map(opt).join('')}</optgroup>` : ''; };
+    return `<option value="">Free Camera</option>${grp('Presets', (id) => GOLDEN[id].preset && !GOLDEN[id].user)}${grp('Your Presets', (id) => GOLDEN[id].user)}${grp('Goldens', (id) => !GOLDEN[id].preset)}`;
+  };
   const G = groups(app);
   const rows = []; // { spec, el, range, num, box, sel, g, text, shown }
   let html = `<header>
     <div class="top"><h1>Settings</h1><button data-act="shot" title="PNG and JSON to .scratch/shots">Shot</button>
-      <button data-act="reset" title="Every param back to its default">Reset all</button>
+      <button data-act="reset" title="Every setting back to its default (your mouse and aspect choices stay)">Reset All</button>
       <button class="close" data-act="close" title="Close (\`)" aria-label="Close settings">×</button></div>
-    <label class="scene"><span>Scene</span><select data-act="scene">
-      <option value="">Free camera</option>
-      <optgroup label="Presets">${ids.filter((id) => GOLDEN[id].preset).map(opt).join('')}</optgroup>
-      <optgroup label="Goldens">${ids.filter((id) => !GOLDEN[id].preset).map(opt).join('')}</optgroup>
-    </select></label>
+    <label class="scene"><span>Scene</span><select data-act="scene">${sceneOpts()}</select></label>
+    <div class="save"><span>Save As</span><input type="text" maxlength="40" placeholder="A name for this view and its settings" aria-label="Preset name">
+      <button data-act="save" disabled title="Save the camera, time and every changed setting under this name">Save Preset</button>
+      <button data-act="del" hidden title="Delete this saved preset">Delete</button></div>
     <div class="find"><input type="search" placeholder="Search ${G.reduce((n, [, l]) => n + l.filter((s) => s.key).length, 0)} settings (press /)" aria-label="Search settings">
-      <label><input type="checkbox" data-act="mod"> Changed only</label></div>
-  </header><nav>${G.map(([name], g) => `<button data-tab="${g}">${name}<b></b></button>`).join('')}</nav><main>`;
+      <label><input type="checkbox" data-act="mod"> Changed Only</label></div>
+  </header><nav>${G.map(([name], g) => `<button data-tab="${g}">${esc(tc(name))}<b></b></button>`).join('')}</nav><main>`;
   G.forEach(([name, specs], g) => {
-    html += `<section data-g="${g}"><h2>${name}</h2>`;
+    html += `<section data-g="${g}"><h2>${esc(tc(name))}</h2>`;
     let head = '';
     for (const s of specs) {
-      if (s.head) { head = s.head; html += `<h3>${esc(s.head)}</h3>`; continue; }
+      if (s.head) { head = s.head; html += `<h3>${esc(tc(s.head))}</h3>`; continue; }
       const i = rows.length;
       rows.push({ spec: s, g, text: `${name} ${head} ${s.label || s.btn} ${s.key || ''}`.toLowerCase() });
-      if (s.btn) html += `<div class="row act" data-i="${i}"><button>${esc(s.btn)}</button></div>`;
-      else if (s.tog) html += `<label class="row wide" data-i="${i}"><span>${esc(s.label)}</span><input type="checkbox"></label>`;
-      else if (s.opts) html += `<label class="row wide" data-i="${i}"><span>${esc(s.label)}</span><select>${Object.entries(s.opts).map(([k, v]) => `<option value="${v}">${esc(k)}</option>`).join('')}</select></label>`;
-      else html += `<div class="row" data-i="${i}"><span>${esc(s.label)}</span><input type="range" min="${s.min}" max="${s.max}" step="${s.step}" aria-label="${esc(s.label)}"><input type="number" step="${s.step}" aria-label="${esc(s.label)} value"></div>`;
+      const L = esc(tc(s.label || ''));
+      if (s.btn) html += `<div class="row act" data-i="${i}"><button>${esc(tc(s.btn))}</button></div>`;
+      else if (s.tog) html += `<label class="row wide" data-i="${i}"><span>${L}</span><input type="checkbox"></label>`;
+      else if (s.opts) html += `<label class="row wide" data-i="${i}"><span>${L}</span><select>${Object.entries(s.opts).map(([k, v]) => `<option value="${v}">${esc(tc(k))}</option>`).join('')}</select></label>`;
+      else html += `<div class="row" data-i="${i}"><span>${L}</span><input type="range" min="${s.min}" max="${s.max}" step="${s.step}" aria-label="${L}"><input type="number" step="${s.step}" aria-label="${L} value"></div>`;
     }
     html += '</section>';
   });
-  el.innerHTML = `${html}<div class="empty" hidden><p></p><button data-act="allrows">Show unchanged too</button></div></main>`;
+  el.innerHTML = `${html}<div class="empty" hidden><p></p><button data-act="allrows">Show Unchanged Too</button></div></main>`;
   const $ = (q) => el.querySelector(q);
   const main = $('main'), search = $('input[type=search]'), scene = $('select[data-act=scene]'), modBox = $('input[data-act=mod]');
+  const pname = $('.save input'), saveB = $('[data-act=save]'), delB = $('[data-act=del]');
+  let delUndo = null; // a deleted preset can be taken back for a few seconds
   const nav = $('nav'), tabs = [...el.querySelectorAll('nav button')], sections = [...el.querySelectorAll('section')];
   for (const row of el.querySelectorAll('[data-i]')) {
     const r = rows[+row.dataset.i];
@@ -521,6 +541,8 @@ export function createPanel(app) {
     tabs.forEach((b, g) => { b.lastChild.textContent = counts[g] || ''; });
     nav.classList.toggle('hits', hits);
     scene.value = state.golden && GOLDEN[state.golden] ? state.golden : '';
+    saveB.disabled = !pname.value.trim();
+    if (!delUndo) delB.hidden = !GOLDEN[state.golden]?.user;
   }
 
   function setOpen(open) {
@@ -542,6 +564,7 @@ export function createPanel(app) {
   el.addEventListener('input', (e) => {
     const t = e.target, r = rowOf(t);
     if (t === search) return filter();
+    if (t === pname) return sync();
     if (!r) return;
     if (t.type === 'range') { r.num.value = Number(t.value).toFixed(decimals(r.spec.step)); write(r, t.value); }
     else if (t.type === 'checkbox') write(r, t.checked ? 1 : 0);
@@ -549,7 +572,7 @@ export function createPanel(app) {
   });
   el.addEventListener('change', (e) => {
     const t = e.target, r = rowOf(t);
-    if (t === scene) { if (t.value) app.setGolden(t.value); t.blur(); return; }
+    if (t === scene) { if (t.value) { app.setGolden(t.value); pname.value = GOLDEN[t.value].user ? GOLDEN[t.value].preset : ''; sync(); } t.blur(); return; }
     if (t === modBox) { ui.mod = t.checked; save(); return filter(); }
     if (r && t.type === 'number' && t.value !== '') { write(r, t.value); r.v = undefined; sync(); }
   });
@@ -564,11 +587,31 @@ export function createPanel(app) {
     else if (act === 'shot') {
       const name = `panel-${++shots}`;
       app.bridge.shot(name).then((m) => { console.info('[fields] shot', m); flash(t, `Saved ${name}`, 'Shot'); });
+    } else if (act === 'save') {
+      const name = pname.value.trim();
+      if (!name) return;
+      userPreset(name, presetOf(state));
+      state.golden = `U:${name}`;
+      scene.innerHTML = sceneOpts(); app.changed();
+      flash(t, 'Saved', 'Save Preset', sync);
+    } else if (act === 'del') {
+      if (delUndo) { // taken back
+        userPreset(delUndo.name, delUndo.s); state.golden = `U:${delUndo.name}`; pname.value = delUndo.name; delUndo = null;
+        clearTimeout(t.timer); t.textContent = 'Delete'; t.classList.remove('done');
+      } else {
+        const name = GOLDEN[state.golden]?.preset;
+        if (!GOLDEN[state.golden]?.user) return;
+        delUndo = { name, s: userPreset(name, null) };
+        state.golden = null; pname.value = '';
+        flash(t, 'Undo Delete', 'Delete', () => { delUndo = null; sync(); });
+      }
+      scene.innerHTML = sceneOpts(); app.changed();
     } else if (act === 'reset') {
-      if (undo) { Object.assign(p, undo.p); state.golden = undo.golden; undo = null; t.textContent = 'Reset all'; t.classList.remove('done'); return app.changed(); }
+      if (undo) { Object.assign(p, undo.p); state.golden = undo.golden; undo = null; t.textContent = 'Reset All'; t.classList.remove('done'); return app.changed(); }
       undo = { p: { ...p }, golden: state.golden };
-      Object.assign(p, DEFAULTS); state.golden = null; app.changed();
-      flash(t, 'Undo reset', 'Reset all', () => { undo = null; });
+      for (const k in DEFAULTS) if (!PREFS.includes(k)) p[k] = DEFAULTS[k];
+      state.golden = null; app.changed();
+      flash(t, 'Undo Reset', 'Reset All', () => { undo = null; });
     }
   });
   el.addEventListener('dblclick', (e) => {
@@ -583,6 +626,7 @@ export function createPanel(app) {
     if (e.code === 'Backquote' && !e.repeat && !typing(e.target)) { e.preventDefault(); setOpen(!ui.open); return; }
     if (!ui.open) return;
     if (e.key === '/' && !typing(e.target)) { e.preventDefault(); search.focus(); search.select(); }
+    else if (e.key === 'Enter' && e.target === pname) saveB.click();
     else if (e.key === 'Escape' && el.contains(e.target)) {
       if (e.target === search && search.value) { search.value = ''; filter(); } else setOpen(false);
     }
@@ -591,6 +635,7 @@ export function createPanel(app) {
   const tick = setInterval(() => { if (ui.open && state.playing) sync(); }, 250); // t and other live values
 
   modBox.checked = ui.mod;
+  if (GOLDEN[state.golden]?.user) pname.value = GOLDEN[state.golden].preset;
   filter();
   setOpen(ui.open);
 

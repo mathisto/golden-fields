@@ -2,6 +2,9 @@
 // and is mirrored into the URL (survives full reloads). Everything the frame depends on is in here:
 // seed + params + camera + time. Nothing else may feed the render.
 
+// the viewer's own preferences: a scene or preset (or Reset All) leaves them as they are
+export const PREFS = ['aspect', 'swapMouse', 'invertLookX', 'invertLookY'];
+
 export const DEFAULTS = {
   seed: 1,
   // terrain

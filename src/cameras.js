@@ -7,7 +7,7 @@
 // first resets every param to its default, so a preset is the same seed, place, view, time, light and weather every time.
 // P1/P2/F1 are M1 plant views: one plant, the 10-plant contact sheet, and the patch from its edge.
 import { groundYcpu } from './road.js';
-import { DEFAULTS } from './state.js';
+import { DEFAULTS, PREFS } from './state.js';
 
 export const GOLDEN = {
   // Scene presets: times of day and weather from the same stretch of Highway 1 (seed 1)
@@ -72,10 +72,29 @@ export function applyGolden(state, id) {
   const g = GOLDEN[id];
   if (!g) throw new Error(`unknown golden "${id}". Known: ${Object.keys(GOLDEN).join(', ')}`);
   Object.assign(state.cam, g.cam);
-  if (g.preset) Object.assign(state.params, DEFAULTS);
+  if (g.preset) for (const k in DEFAULTS) if (!PREFS.includes(k)) state.params[k] = DEFAULTS[k];
   if (g.set) Object.assign(state.params, g.set);
   state.t = g.t;
   state.golden = id;
+}
+
+// User presets (the settings drawer's Save Preset): a name, the camera, the time and every param that differs from the
+// defaults, kept in this browser's storage and listed as goldens `U:<name>` (so shot(name, {golden: 'U:<name>'}) works)
+const UKEY = 'fields:presets';
+const stored = () => { try { return JSON.parse(localStorage.getItem(UKEY) || '{}'); } catch { return {}; } };
+const asGolden = (name, s) => ({ preset: name, user: true, label: name, ...s });
+for (const [n, s] of Object.entries(stored())) GOLDEN[`U:${n}`] = asGolden(n, s);
+// store s under name (s null deletes it); returns what was there
+export function userPreset(name, s) {
+  const all = stored(), old = all[name] ?? null;
+  if (s) { all[name] = s; GOLDEN[`U:${name}`] = asGolden(name, s); } else { delete all[name]; delete GOLDEN[`U:${name}`]; }
+  try { localStorage.setItem(UKEY, JSON.stringify(all)); } catch { /* storage unavailable */ }
+  return old;
+}
+export function presetOf(state) {
+  const set = {};
+  for (const k in DEFAULTS) if (!PREFS.includes(k) && state.params[k] !== DEFAULTS[k]) set[k] = state.params[k];
+  return { cam: { ...state.cam }, t: state.t, set };
 }
 
 export function groundY(params, x, z) {

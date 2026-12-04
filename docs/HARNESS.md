@@ -807,6 +807,12 @@ the canola pixel cost (E) is no longer the frame's limit. The lean-sign spike S8
 
 ## Controls
 
+**Saved presets (2026-12-04).** The drawer's Save As row stores the camera, the time and every setting that differs
+from the defaults under a name, in that browser's storage; they list as Your Presets in the Scene picker (only when
+there are any) and as goldens `U:<name>`, so the bridge's `goldens` lists them and `shot(name, {golden: 'U:<name>'})`
+shoots one. Scenes, presets and Reset All leave the viewer's own `PREFS` (aspect, mouse swap, look inverts) alone.
+Labels are written lowercase in `groups()` and shown in Title Case by `tc()`.
+
 A fly camera. **Right-drag** to look. **Left- or middle-drag** to pan (Matt, 2026-12-04; the panel's `swapMouse` swaps
 them back, `invertLookX` / `invertLookY` flip the look). **Scroll** to dolly along the view direction.
 **W/S** fly forward/back where you are looking (pitch included), **A/D** strafe, **Q/E** down/up, **Shift** for
