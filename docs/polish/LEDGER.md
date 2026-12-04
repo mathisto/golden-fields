@@ -10,7 +10,10 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 ## Worst first
 
 1. ~~**Cattle (K1)**~~ partly fixed 2026-12-04 (`k1-coat`, `k1-body`): Angus black, not gray (the sheen was 5x the
-   coat's albedo), baldie faces on the front only, a sagging barrel. Still blocky at 5 m: no hair texture.
+   coat's albedo), baldie faces on the front only, a sagging barrel. Coat and form (`ct-K1-a` -> `ct-K1-c`): hair streaks
+   laid tail-ward (faded under a pixel), mud low on legs and belly, a velvet rim edge-on; the body, head and legs are
+   Catmull-Rom splines through their key rings (body 10 -> 28 rings, 14 -> 20 sides), so the barrel is round, not
+   faceted. Still: no hook and pin bones at the rump, straight cylinder legs, no udder or sheath.
 2. ~~**Slough margins (W1, W3)**~~ partly fixed 2026-12-04 (`w1-belt2`, `w3-belt`): a paler sedge margin outside
    the cattails, stems striped round the rim in ~0.2 m and ~0.9 m clumps, brown heads, the belt's height in clumps.
    Water's edge (`sl-W1-a` -> `sl-W1-d`): the belt's width varies +-35% round the rim in bays and points ~10 m apart,
@@ -87,7 +90,7 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 | Cars, semis | `cars.js`, `cars/` | `cars/` | - | ok (T1) | ok | night: trailer is a black box from above (N5) |
 | Machinery | `machinery.js` | `machinery/` | - | ok (M1-M4) | ok | sprayer cab is a white box |
 | Dust | `dust.js` | `dust/` | - | ok (D1, 2026-12-04) | ok | no photo for height and length |
-| Cattle | `cattle.js` | `cattle/` | bad (K1) | - | - | #1 |
+| Cattle | `cattle.js` | `cattle/` | weak (K1, 2026-12-04) | - | - | #1 rump bones, legs |
 | Waterfowl | `waterfowl.js` | `wetlands/01` | - | ok (W1) | - | - |
 | Birds, boids | `birds.js`, `boids.js` | `birds/`, `boids/` | ok (follow) | ok (B1) | ok | voice offset (sound paused) |
 | Insects | `insects.js` | `insects/` | - | - | - | not judged |

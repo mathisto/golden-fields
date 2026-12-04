@@ -10,8 +10,10 @@ import {
   float, vec3, vec4, sin, cos, max, min, abs, mix, select, step, smoothstep, normalize, cross, dot, dFdx, dFdy, Fn,
   varying, attributeArray, storage, instanceIndex, positionGeometry, positionWorld, cameraPosition, length, attribute,
   cameraProjectionMatrix, screenSize,
+  vec2, int, clamp, pow, fwidth,
 } from 'three/tsl';
 import { shade } from './light.js';
+import { gnoiseNode } from './noise-gpu.js';
 import { groundYcpu, roadClearCpu } from './road.js';
 import { fieldsOfQuarterMemo, Q, PASTURE, HAY } from './landcover.js';
 import { hash2 } from './noise.js';
@@ -57,6 +59,16 @@ function cattleGeometry() {
   const push = (q, n, piv, id) => { P.push(q[0] - piv[0], q[1] - piv[1], q[2] - piv[2]); NR.push(...n); V.push(...piv, id); };
   // a loft: rings [cx, cy, cz, rx, ryUp, ryDown] along a path whose axis is `ax` ('z' for body and head, 'y' for
   // legs and tail), each ring a superellipse of exponent e with N sides; both ends closed
+  // the key rings through a Catmull-Rom spline, `sub` rings per span: ten keys straight-lined made a faceted box
+  const smooth = (rings, sub) => {
+    const out = [], n = rings.length, at = (i) => rings[Math.max(0, Math.min(n - 1, i))];
+    for (let i = 0; i < n - 1; i++) for (let k = 0; k < sub; k++) {
+      const t = k / sub, t2 = t * t, t3 = t2 * t, a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2);
+      out.push(b.map((_, j) => 0.5 * (2 * b[j] + (-a[j] + c[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t2 + (-a[j] + 3 * b[j] - 3 * c[j] + d[j]) * t3)));
+    }
+    out.push(rings[n - 1]);
+    return out;
+  };
   function loft(rings, ax, N, e, piv, id) {
     const pts = rings.map(([cx, cy, cz, rx, ru, rd]) => Array.from({ length: N }, (_, k) => {
       const a = ((k + 0.5) / N) * TAU, c = Math.cos(a), s = Math.sin(a);
@@ -80,21 +92,21 @@ function cattleGeometry() {
   }
   // body along z, rump to brisket: [x, center y, z, half width, up, down]; the back line rises at the hips and withers,
   // the belly sags in the barrel and tucks up at the flank, the brisket hangs low in front, the thighs fill the rump
-  loft([
+  loft(smooth([
     [0, 1.08, -0.95, 0.1, 0.1, 0.16], [0, 1.02, -0.9, 0.22, 0.2, 0.3], [0, 0.98, -0.8, 0.29, 0.28, 0.34],
     [0, 1.0, -0.62, 0.33, 0.28, 0.32], [0, 0.97, -0.32, 0.35, 0.27, 0.4], [0, 0.96, 0, 0.37, 0.28, 0.44],
     [0, 0.98, 0.32, 0.33, 0.29, 0.4], [0, 1.0, 0.56, 0.26, 0.3, 0.42], [0, 0.98, 0.72, 0.19, 0.24, 0.4],
     [0, 0.95, 0.84, 0.09, 0.12, 0.26],
-  ], 'z', 14, 2.3, [0, 0, 0], PART.BODY);
+  ], 3), 'z', 20, 2.15, [0, 0, 0], PART.BODY);
   // neck and head, pivoting at the withers: the neck slopes forward and a little down with a dewlap under it, the
   // head (poll, jaw, face) narrows to a broad muzzle
   {
     const piv = [0, 1.12, 0.62];
-    loft([
+    loft(smooth([
       [0, 1.06, 0.5, 0.19, 0.2, 0.3], [0, 1.08, 0.72, 0.17, 0.16, 0.28], [0, 1.09, 0.9, 0.14, 0.14, 0.2],
       [0, 1.08, 1.0, 0.14, 0.13, 0.17], [0, 1.03, 1.12, 0.12, 0.11, 0.15], [0, 0.97, 1.26, 0.1, 0.09, 0.1],
       [0, 0.93, 1.36, 0.09, 0.08, 0.08], [0, 0.92, 1.41, 0.06, 0.05, 0.05],
-    ], 'z', 10, 2.3, piv, PART.HEAD);
+    ], 2), 'z', 12, 2.2, piv, PART.HEAD);
     // ears, out to the sides behind the poll, tipped down a little: flat leaves (two triangles each)
     for (const sx of [-1, 1]) {
       const a = [sx * 0.11, 1.13, 1.0], b = [sx * 0.27, 1.09, 0.98], c = [sx * 0.25, 1.08, 1.06], d = [sx * 0.11, 1.12, 1.07];
@@ -108,8 +120,8 @@ function cattleGeometry() {
   const hind = [[0.9, 0, 0.1, 0.15, 0.17], [0.62, -0.03, 0.075, 0.1, 0.12], [0.44, -0.07, 0.045, 0.05, 0.08],
     [0.32, -0.05, 0.04, 0.045, 0.05], [0.13, -0.01, 0.038, 0.045, 0.045], [0.07, 0.0, 0.045, 0.06, 0.05], [0, 0.005, 0.052, 0.07, 0.055]];
   [[-0.17, 0.5, front], [0.17, 0.5, front], [-0.17, -0.6, hind], [0.17, -0.6, hind]].forEach(([x, z, prof], i) => {
-    loft(prof.map(([y, dz, rx, rf, rb]) => [x, y, z + dz + (rf - rb) / 2, rx, (rf + rb) / 2, (rf + rb) / 2]),
-      'y', 7, 2.2, [x, 0.82, z], PART.LEG + i);
+    loft(smooth(prof.map(([y, dz, rx, rf, rb]) => [x, y, z + dz + (rf - rb) / 2, rx, (rf + rb) / 2, (rf + rb) / 2]), 2),
+      'y', 9, 2.1, [x, 0.82, z], PART.LEG + i);
   });
   // tail from the tailhead, hanging close to the rump, ending in a switch of hair
   loft([[0, 1.14, -0.88, 0.035, 0.035, 0.035], [0, 0.9, -0.93, 0.022, 0.022, 0.022], [0, 0.6, -0.91, 0.018, 0.018, 0.018],
@@ -288,6 +300,17 @@ export function createCattle(u) {
       // the nose: a dark (pinkish on white faces) muzzle at the head's tip, so a white face does not read as a snout
       const nose = step(0.5, vPart).mul(step(vPart, 1.5)).mul(step(1.33, vL.z));
       col = mix(col, mix(vec3(0.06, 0.05, 0.05), vec3(0.32, 0.22, 0.22), whiteFace), nose);
+      // hair: fine streaks along the body (each a few cm, laid tail-ward), mud and dust low on the legs and belly, and a
+      // velvet rim where the coat is seen edge-on (hair tips catch the sky); the streaks fade once under a pixel. Without
+      // them a cow at 5 m was a smooth painted barrel
+      const hq = vec2(vL.z.mul(9), vL.y.mul(55).add(vL.x.mul(55)));
+      const hfw = clamp(fwidth(hq.y).mul(0.6), 0, 1);
+      const hair = gnoiseNode(int(2203), hq).mul(0.6).add(gnoiseNode(int(2207), hq.mul(vec2(2.3, 2.1))).mul(0.4)).mul(float(1).sub(hfw));
+      col = col.mul(hair.mul(0.22).add(1));
+      const mud = smoothstep(0.45, 0.1, vL.y).mul(float(1).sub(hoof)).mul(gnoiseNode(int(2211), p.xz.mul(3).add(vec2(p.y.mul(4), 0))).mul(0.3).add(0.55));
+      col = mix(col, vec3(0.16, 0.12, 0.08), mud.mul(0.45));
+      const Vr = normalize(cameraPosition.sub(p));
+      col = col.add(u.skyTint.mul(0.035).mul(pow(float(1).sub(abs(dot(N, Vr))), 3)).mul(float(1).sub(hoof)));
       // a summer coat's sheen: a highlight along the back toward the sun (what shapes a black cow in sunlight). It was
       // 0.16 at pow 6, five times a black coat's albedo over half the body, so Angus read mid gray (sweep 2026-12-04)
       const V = normalize(cameraPosition.sub(p)), H = normalize(V.add(u.sunDir));
