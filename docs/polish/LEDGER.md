@@ -19,8 +19,11 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 4. **Dry slough (W2)**: "cracked mud" reads from 6 m as a soft tan-green smear; no cracks, no crust.
 5. **Dust plumes (D1, W3)**: a long translucent curtain with vertical streaks and a flat top, reaching the frame edge.
    Research `dust/`.
-6. **Houses**: no fascia or trim boards, no porch or steps, one house shape (from the houses pass). Research
-   `buildings/01-farm-buildings.md` (in progress).
+6. ~~**Houses**~~ partly fixed 2026-12-04 (`hq0`-`hq4`, `ht3-y90`): five types by era (bungalow, 1.5-storey with a
+   gable dormer and upper gable windows, foursquare with a hip roof, dormer and porch, ranch with a garage wing,
+   single-wide), dark asphalt roofs (albedo 0.065-0.14), shingle courses 14.3 cm along the slope, whole window cells
+   only. Research `buildings/01-farm-buildings.md`. Still: no fascia or trim boards, no steps, no garage door, all
+   houses kept up (no age or ruin mix), no red gambrel barn. `status().houses` lists the nearest house of each type.
 7. **Shelterbelt poplars near (S1)**: crowns sit as blobs on bare white stalks (lollipops).
 8. **Power poles near (G1, G2)**: plain brown sticks at 10-40 m; crossarms and insulators only read far. No research.
 9. **Aspen bark near (TG2)**: the diamond and dash marks repeat too evenly.
@@ -43,7 +46,7 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 | Shelterbelts | `shelterbelts.js`, `fartrees.js` | `trees/` | weak (S1) | ok | ok | #7 |
 | Valley, lakes | `valley.js`, `lakes.js` | `valleys/` | ok (V3) | ok (V2) | ok | lake mirrors the trestle, walls, trees (2026-12-04, `tres6`, `v3-mirror6`) |
 | Sloughs, cattails | `slough.js`, `cattails.js`, `swale.js` | `wetlands/`, `wet-lows/` | weak (W2) | weak (W1, W3 ring) | ok (W4) | #2, #4; water mirrors its belt, the crop and far scene from the frame (`w1-m1d`, `w1-low2-m1`), wind ripples with cat's paws and a glassy lee (`w1rip2-*`) |
-| Farmhouses, sheds, quonsets, bins | `farmyards.js` | `buildings/` (in progress) | weak | ok | ok | #6 |
+| Farmhouses, sheds, quonsets, bins | `farmyards.js` | `buildings/` | weak (trim, age) | ok | ok | #6 |
 | Elevators, towns | `farmyards.js` | `buildings/` (in progress) | weak | ok (R3) | ok | #10 |
 | Wind turbines | `turbines.js` | `turbines/` (in progress) | - | - | ok | #11 |
 | Power lines | `powerlines.js` | none | weak | ok (T1, N1) | ok | #8; research it |

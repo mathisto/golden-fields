@@ -44,6 +44,16 @@ function gableGeometry() {
   g.computeVertexNormals();
   return g;
 }
+function hipGeometry() {
+  // a unit pyramid roof (a foursquare's hip on a square plan): base 1 x 1 at y = 0, apex at y = 1, the soffit under it;
+  // flat faces, wound outward like the gable's
+  const A = [0, 1, 0], a = [-0.5, 0, -0.5], b = [0.5, 0, -0.5], c = [0.5, 0, 0.5], d = [-0.5, 0, 0.5];
+  const v = [a, A, b, b, A, c, c, A, d, d, A, a, a, b, c, a, c, d].flat();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  g.computeVertexNormals();
+  return g;
+}
 function gableEndsGeometry() {
   // the two end walls under a gable roof (unit, apex at y = 1), wound outward; the roof's ends are open over them
   const g = new THREE.BufferGeometry();
@@ -146,13 +156,19 @@ export function createFarmyards(u) {
       const along = select(abs(NL.x).greaterThan(abs(NL.z)), vG.z.mul(vS.z), vG.x.mul(vS.x)); // meters along the wall
       const up = vG.y.mul(vS.y).add(vEave); // meters above the wall's foot (a gable starts at its eave)
       const cellW = floor(along.div(3.2));
-      const inWin = step(abs(along.div(3.2).fract().sub(0.5)), 0.19).mul(step(1.0, up)).mul(step(up, 2.2))
-        .mul(step(abs(along), max(vS.x, vS.z).mul(0.5).sub(1)));
+      // the ground floor's row, and an upper one (3.9-5.1 m) on two-storey walls and up in a steep gable, wherever the
+      // roof line is still 0.5 m above it
+      const topD = gable ? float(1).sub(vG.y).sub(abs(vG.z).mul(2)).mul(vS.y) : vS.y.sub(vG.y.mul(vS.y));
+      const row2 = step(3.9, up).mul(step(up, 5.1)).mul(step(0.5, topD));
+      const rowM = step(1.0, up).mul(step(up, 2.2)).add(row2);
+      // whole cells only: a window (and its frame) stays when its cell's center is 1.4 m in from the corner
+      const cellIn = step(abs(cellW.add(0.5).mul(3.2)), max(vS.x, vS.z).mul(0.5).sub(1.4));
+      const inWin = step(abs(along.div(3.2).fract().sub(0.5)), 0.19).mul(rowM).mul(cellIn);
       const lit = step(0.35, hash(uint(int(cellW).add(1000)).add(uint(int(vS.x.mul(13).add(vS.z.mul(7)))))));
       const glass = mix(vec3(0.05, 0.06, 0.07).add(sky.mul(0.08)), vec3(1.0, 0.72, 0.4).mul(1.6), u.lightsOn.mul(lit));
       // window trim (white frames ~8 cm), lap siding every ~20 cm (faded once sub-pixel), and a door on one long wall
-      const frame = step(abs(along.div(3.2).fract().sub(0.5)), 0.215).mul(step(0.92, up)).mul(step(up, 2.28))
-        .mul(step(abs(along), max(vS.x, vS.z).mul(0.5).sub(0.9))).mul(float(1).sub(inWin));
+      const frame = step(abs(along.div(3.2).fract().sub(0.5)), 0.215).mul(step(0.92, up).mul(step(up, 2.28)).add(step(3.82, up).mul(step(up, 5.18)).mul(step(0.42, topD))).min(1))
+        .mul(cellIn).mul(float(1).sub(inWin));
       const fwS = abs(dFdx(up.mul(5))).add(abs(dFdy(up.mul(5))));
       const lap = step(0.85, up.mul(5).fract()).mul(float(1).sub(clamp(fwS, 0, 1)));
       const longWall = select(abs(NL.x).greaterThan(abs(NL.z)), step(vS.x, vS.z), step(vS.z, vS.x)); // its along runs the long way
@@ -164,7 +180,7 @@ export function createFarmyards(u) {
       col = mix(col, glass, inWin.mul(dwelling).mul(float(1).sub(door)));
       // the window's mullions (a white cross ~5 cm), and the concrete foundation showing under the siding (0.4 m)
       const wx = along.div(3.2).fract().sub(0.5);
-      const mull = step(abs(wx), 0.008).add(step(abs(up.sub(1.6)), 0.03)).min(1).mul(inWin);
+      const mull = step(abs(wx), 0.008).add(step(abs(up.sub(1.6)), 0.03)).add(step(abs(up.sub(4.5)), 0.03)).min(1).mul(inWin);
       col = mix(col, vec3(0.85, 0.85, 0.82), mull.mul(dwelling).mul(float(1).sub(door)).mul(float(1).sub(clamp(fwS.mul(4), 0, 1))));
       col = mix(col, vec3(0.42, 0.41, 0.38), step(up, 0.4).mul(dwelling));
       // elevators (metal < -1.5): weathered board siding with rain streaks, and the painted name band near the top of
@@ -235,13 +251,17 @@ export function createFarmyards(u) {
       col = col.mul(float(1).sub(doorEdge.mul(shed).mul(0.5)));
       col = col.mul(mix(float(1), mix(0.72, 1, smoothstep(0, 0.7, up)), shed));
       if (roof) {
-        // asphalt shingles (metal 0): ~6 cm courses up the roof, each butt edge's shadow on the course below, 33 cm tabs
-        // staggered half a tab per course, each tab its own shade; a ridge cap. Steel (shed roofs): standing seams
-        // every 0.9 m down the slope. The fine work fades before it aliases; weathering mottle in world space stays.
-        // The roofs were one flat gray at any distance
+        // asphalt shingles (metal 0): 14.3 cm courses measured along the slope (metric 3-tab exposure; buildings
+        // research 3.1), each butt edge's shadow on the course below, 33 cm tabs staggered half a tab per course, each tab
+        // its own shade; a ridge cap. Steel (shed roofs): standing seams every 0.9 m down the slope. The fine work fades
+        // before it aliases; weathering mottle in world space stays. (The courses were 6 cm of height, so a 45 deg roof
+        // got 8.5 cm ones.) A face sloping toward the roof's x (the hip's ends) runs its tabs along z
         const slope = step(0.15, N0.y).mul(step(N0.y, 0.97)); // the top faces only, not the rake's underside
-        const ax = vG.x.mul(vS.x);
-        const cP = up.div(0.06), fwC = abs(dFdx(cP)).add(abs(dFdy(cP)));
+        const xFace = abs(normalize(vNL).x).greaterThan(abs(normalize(vNL).z));
+        const ax = select(xFace, vG.z.mul(vS.z), vG.x.mul(vS.x));
+        const hs = select(xFace, vS.x, vS.z).mul(0.5);
+        const sinP = vS.y.div(hs.mul(hs).add(vS.y.mul(vS.y)).sqrt());
+        const cP = up.div(sinP.mul(0.143)), fwC = abs(dFdx(cP)).add(abs(dFdy(cP)));
         const course = floor(cP), tP = ax.div(0.33).add(course.mul(0.5)), tab = floor(tP);
         const fine = float(1).sub(smoothstep(0.3, 0.7, fwC));
         const tone = hash(uint(int(tab).add(int(course).mul(977)).add(int(5000)))).sub(0.5).mul(0.22);
@@ -272,6 +292,7 @@ export function createFarmyards(u) {
   kit('box', box, 512);
   kit('roof', gableGeometry(), 512, { roof: true });
   kit('gable', gableEndsGeometry(), 512, { gable: true });
+  kit('hip', hipGeometry(), 256, { roof: true });
   kit('bin', binGeometry(), 1024);
   kit('quonset', quon, 256, { arch: true });
   kit('hopper', hopperGeometry(), 1024);
@@ -294,6 +315,59 @@ export function createFarmyards(u) {
     put('gable', x, z, yaw, sx, sy * sz / (sz + 2 * over), sz, wall, wallMetal, yOff, yOff, p);
   };
 
+  // asphalt roofs, visible albedo (buildings research 3.1, LBNL: dark shingle 0.05-0.10 aged): charcoal (the common one),
+  // brown, weathered gray, dark green. They were 0.16-0.22, twice a dark shingle
+  const ROOFS = [[0.065, 0.065, 0.07], [0.065, 0.065, 0.07], [0.1, 0.085, 0.07], [0.14, 0.135, 0.13], [0.07, 0.085, 0.07]];
+  const roofOf = (h) => ROOFS[Math.floor(h * ROOFS.length)];
+  // a house of one prairie type (buildings research 1.2) at (x, z), turned by yaw (0: ridge along x); r(k) is the
+  // building's own hash. Types: 0 post-war bungalow, 1 homestead 1.5-storey (steep, a dormer), 2 foursquare (2.5
+  // storeys, hip, a center dormer, a full-width porch), 3 ranch with a garage wing, 4 single-wide mobile home. The
+  // silhouette is the cue that survives to 2 km; every house had been one 12 x 9 m box with a 28 deg gable
+  const HOUSE_TYPES = [0.35, 0.25, 0.12, 0.15, 0.13]; // per yard, of yards with a house (our design, research 1.2)
+  const houseType = (h) => { let a = 0; for (let k = 0; k < HOUSE_TYPES.length; k++) { a += HOUSE_TYPES[k]; if (h < a) return k; } return 0; };
+  const house = (x, z, yaw, type, wc, rc, r, p) => {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const L = (dx, dz) => [x + dx * c + dz * s, z + dz * c - dx * s]; // house-local (x along the ridge) -> world
+    const at = (name, dx, dz, a, sx, sy, sz, rgb, metal, yOff) => { const [wx, wz] = L(dx, dz); put(name, wx, wz, yaw + a, sx, sy, sz, rgb, metal, 0, yOff, p); };
+    const roof = (dx, dz, a, sx, sy, sz, eave, over = 0.3, rgb = rc) => { const [wx, wz] = L(dx, dz); roofOn(wx, wz, yaw + a, sx, sy, sz, rgb, 0, eave, p, wc, -1, over); };
+    const chimney = (dx, dz, top) => at('box', dx, dz, 0, 0.6, 1.2, 0.6, [0.42, 0.2, 0.15], 0, top - 0.6);
+    if (type === 1) { // 1.5-storey: 7.3 x 9.5, the walls to 3.4 m, a 45 deg roof, a gable dormer on the front slope
+      const W = 9.5 + 1.5 * r(1), D = 7.3, wall = 3.4, rise = D / 2;
+      at('box', 0, 0, 0, W, wall, D, wc, -1, 0);
+      roof(0, 0, 0, W, rise, D, wall);
+      at('box', -W * 0.15, D * 0.18, 0, 2.2, rise * 0.62, 2.4, wc, -1, wall); // the dormer's cheeks and face
+      roof(-W * 0.15, D * 0.18, Math.PI / 2, 2.4, 1.0, 2.2, wall + rise * 0.62, 0.15);
+      chimney(W * 0.3, 0, wall + rise + 0.6);
+    } else if (type === 2) { // foursquare: 8 x 8, walls to 6.6 m, a 30 deg hip, a center dormer, a porch across the front
+      const W = 8 + 0.6 * r(1), wall = 6.6, rise = W / 2 * 0.58;
+      at('box', 0, 0, 0, W, wall, W, wc, -1, 0);
+      const [hx, hz] = L(0, 0); put('hip', hx, hz, yaw, W + 1.0, rise, W + 1.0, rc, 0, 0, wall, p);
+      at('box', 0, W * 0.22, 0, 2.2, rise * 0.55, 2.0, wc, -1, wall);
+      roof(0, W * 0.22, Math.PI / 2, 2.0, 0.9, 2.2, wall + rise * 0.55, 0.15);
+      at('box', 0, W / 2 + 1.2, 0, W, 0.18, 2.4, [0.3, 0.29, 0.27], 0, 2.7); // the porch roof
+      at('box', 0, W / 2 + 1.2, 0, W, 0.45, 2.4, [0.5, 0.48, 0.44], 0, 0); // and its deck
+      for (const px of [-W / 2 + 0.2, -W / 6, W / 6, W / 2 - 0.2]) at('leg', px, W / 2 + 2.25, 0, 0.14, 2.3, 0.14, [0.85, 0.84, 0.8], 0, 0.45);
+      chimney(W * 0.25, -W * 0.2, wall + rise + 0.3);
+    } else if (type === 3) { // ranch: 15 x 9, low walls and a 17 deg roof, a garage wing set back with its own lower roof
+      const W = 14 + 3 * r(1), D = 9, wall = 3.0;
+      at('box', 0, 0, 0, W, wall, D, wc, -1, 0);
+      roof(0, 0, 0, W, D / 2 * 0.3, D, wall, 0.55);
+      at('box', W / 2 + 3.4, -1, 0, 6.8, 2.8, 7, wc, 0, 0);
+      roof(W / 2 + 3.4, -1, Math.PI / 2, 7, 3.4 * 0.3, 6.8, 2.8, 0.45);
+      chimney(-W * 0.2, 0, wall + D / 2 * 0.3 + 0.7);
+    } else if (type === 4) { // single-wide: 4.9 x 20, a near-flat metal roof, white with a stripe, skirting
+      const W = 18 + 4 * r(1), D = 4.9;
+      at('box', 0, 0, 0, W, 2.9, D, [0.86, 0.86, 0.84], -1, 0);
+      roof(0, 0, 0, W, 0.25, D, 2.9, 0.15, [0.6, 0.6, 0.6]);
+      at('box', 0, 0, 0, W + 0.02, 0.18, D + 0.02, [0.45, 0.2, 0.15].map((v) => v + 0.2 * r(2)), 0, 2.2); // the stripe
+    } else { // bungalow: 8 x 11, walls 3.1 (2.5 m and the foundation), a 22 deg gable
+      const W = 10 + 2.5 * r(1), D = 7.6 + r(2), wall = 3.1;
+      at('box', 0, 0, 0, W, wall, D, wc, -1, 0);
+      roof(0, 0, 0, W, D / 2 * 0.4, D, wall, 0.4);
+      chimney(W * 0.25, D * 0.15, wall + D / 2 * 0.4 + 0.5);
+    }
+  };
+
   let key = '';
   const stats = { yards: 0 };
   function follow(camera, p) {
@@ -307,6 +381,7 @@ export function createFarmyards(u) {
     const q0 = Math.floor((cx - R) / Q), q1 = Math.floor((cx + R) / Q);
     const r0 = Math.floor((cz - R) / Q), r1 = Math.floor((cz + R) / Q);
     let yards = 0;
+    const near = stats.houses = [];
     if (p.farmyards > 0.5) for (let qi = q0; qi <= q1; qi++) for (let qj = r0; qj <= r1; qj++) {
       const y = yardOfCpu(p, qi, qj);
       if (!y) continue;
@@ -327,9 +402,9 @@ export function createFarmyards(u) {
       // house with a gable roof
       const houseC = [[0.82, 0.8, 0.74], [0.78, 0.74, 0.62], [0.6, 0.66, 0.7], [0.85, 0.85, 0.85]][Math.floor(rnd(3) * 4)];
       let [x, z] = W(58, 62);
-      put('box', x, z, 0, 12, 3.2, 9, houseC, -1, 0, 0, p);
-      roofOn(x, z, 0, 12, 2.4, 9, [0.18, 0.16, 0.15], 0, 3.2, p, houseC, -1);
-      put('box', x + 3.2, z + 1.6, 0, 0.7, 3.3, 0.7, [0.42, 0.2, 0.15], 0, 0, 2.6, p); // the brick chimney through the roof
+      const ht = houseType(rnd(10)), hd = Math.hypot(x - cx, z - cz);
+      if (!(hd > (near[ht]?.[2] ?? Infinity))) near[ht] = [Math.round(x), Math.round(z), Math.round(hd)];
+      house(x, z, rnd(11) < 0.5 ? 0 : Math.PI / 2, ht, houseC, roofOf(rnd(12)), (k) => rnd(20 + k), p);
       // quonset: arch shed, galvanized
       [x, z] = W(110, 55);
       const qw = 14 + 6 * rnd(4);
@@ -398,8 +473,9 @@ export function createFarmyards(u) {
           if (rnd(100 + hi++) < 0.35) continue;
           const hx = p.railX + 110 + gx * 45 + (rnd(200 + hi) - 0.5) * 8, hz = t.zc + gz * 40 + (rnd(300 + hi) - 0.5) * 8;
           const hc = HOUSE[Math.floor(rnd(400 + hi) * HOUSE.length)];
-          put('box', hx, hz, 0, 10, 3.6, 8, hc, -1, 0, 0, p);
-          roofOn(hx, hz, 0, 10, 2.6, 8, [0.22, 0.2, 0.2], 0, 3.6, p, hc, -1);
+          // town lots: 1.5-storeys and foursquares from the boom, bungalows after; no ranches or trailers on the grid
+          const ht = [0, 0, 1, 1, 1, 2][Math.floor(rnd(500 + hi) * 6)];
+          house(hx, hz, rnd(600 + hi) < 0.7 ? Math.PI / 2 : 0, ht, hc, roofOf(rnd(700 + hi)), (k) => rnd(800 + hi * 7 + k), p);
         }
         // a church with a steeple at the town's south edge
         const chx = p.railX + 150, chz = t.zc - 190;
