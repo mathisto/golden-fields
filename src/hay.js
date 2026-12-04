@@ -16,7 +16,7 @@ import {
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
-import { fieldAt, fieldsOfQuarterMemo, yardAt, Q, HAY, WINDROW, PASTURE } from './landcover.js';
+import { fieldAt, fieldsOfQuarterMemo, yardAt, yardAtCpu, Q, HAY, WINDROW, PASTURE } from './landcover.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { hash2 } from './noise.js';
 import { groundYcpu } from './road.js';
@@ -88,7 +88,8 @@ export const cutterAt = balerAt; // the same line schedule
 export function baleDrops(p, f, pl, k) {
   const li = pl.lis[k], fwd = k % 2 === 0, rh = (s) => hash2(f.id % 1000003, li, s) / U32, out = [], c = (li + 0.5) * WINDROW;
   for (let along = pl.b0 + rh(1) * 110, s = 2; along < pl.b1; s++) {
-    if (sloughSDCpu(p, pl.alongX ? along : c, pl.alongX ? c : along) > BALE_DRY) out.push(fwd ? along - pl.b0 : pl.b1 - along);
+    const x = pl.alongX ? along : c, z = pl.alongX ? c : along;
+    if (sloughSDCpu(p, x, z) > BALE_DRY && !yardAtCpu(p, x, z)) out.push(fwd ? along - pl.b0 : pl.b1 - along);
     along += 90 + rh(s * 11) * 60;
   }
   return out.sort((a, b) => a - b); // nearest first on return passes too
@@ -341,7 +342,7 @@ export function createHay(u, groundH) {
             let along = b0 + rh(1) * 110;
             for (let s = 2; along < b1 && n < BALE_CAP; s++) {
               const x = alongX ? along : c, z = alongX ? c : along;
-              if (Math.hypot(x - cx, z - cz) < BALE_R && bs.every((b) => basinSD(b, x, z) > BALE_DRY)) { // none in a slough
+              if (Math.hypot(x - cx, z - cz) < BALE_R && bs.every((b) => basinSD(b, x, z) > BALE_DRY) && !yardAtCpu(p, x, z)) { // none in a slough, nor on a lot
                 const R = 0.78 + 0.1 * rh(s * 3);
                 const W = 1.25 + 0.3 * rh(s * 3 + 1);
                 a0[n * 4] = x; a0[n * 4 + 1] = groundYcpu(p, x, z) + R - 0.06; a0[n * 4 + 2] = z;

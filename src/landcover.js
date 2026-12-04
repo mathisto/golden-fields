@@ -127,6 +127,15 @@ export function yardOfCpu(p, qi, qj) {
   return { qi, qj, ox, oz, sx, sz, id: hash2(seed + 9, qi, qj) };
 }
 
+// is (x, z) on a farmyard's or a rail town's lot (yardFn's CPU twin, without its margin)
+export function yardAtCpu(p, x, z) {
+  const y = yardOfCpu(p, Math.floor(x / Q), Math.floor(z / Q));
+  if (y && (x - y.ox) * y.sx > -8 && (x - y.ox) * y.sx < YARD && (z - y.oz) * y.sz > -8 && (z - y.oz) * y.sz < YARD) return true;
+  if (p.rail < 0.5 || x < p.railX + TOWN_X0 || x > p.railX + TOWN_X1) return false;
+  const t = townCpu(p, Math.floor((z - TOWN_Z0) / TOWN_SPACING + 0.5));
+  return Math.abs(z - t.zc) < TOWN_HALF;
+}
+
 // ---------- GPU ----------
 // vec4(crop, edge distance (m), field id hash in 0..1, 0); a WGSL function, uniforms passed in
 function makeFieldFn(withCover) {
