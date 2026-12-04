@@ -54,7 +54,9 @@ export function createInsects(u) {
   const arrs = [0, 1, 2].map(() => attributeArray(MAXI, 'vec4'));
   const [r0, r1, r2] = arrs.map((a) => storage(a.value, 'vec4', MAXI).toReadOnly().element(instanceIndex));
   // r0 (x, y, z, span), r1 (forward xyz, roll), r2 (wing angle, kind, body length, variant 0..1)
-  const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  // blended but writing depth: the body quads come first, so a wing behind the body is rejected and one in front blends
+  // over it (alpha-to-coverage stippled the clear wings)
+  const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, side: THREE.DoubleSide });
   {
     const kind = r2.y;
     const F = normalize(r1.xyz);
@@ -71,14 +73,15 @@ export function createInsects(u) {
     // wings: rotated about the body axis by the wing angle (both up together: a butterfly's stroke)
     const s = abs(q.x), sg = select(q.x.lessThan(0), float(-1), float(1));
     const th = r2.x;
-    const chord = select(kind.greaterThan(2.5), float(0.28), select(kind.greaterThan(1.5), float(0.55), float(0.62)));
+    const chord = select(kind.greaterThan(2.5), float(0.28), select(kind.greaterThan(1.5), float(0.55), float(1.15))); // butterfly: fore + hind wing ~0.58 span deep (Pieris rapae)
     const wl = Rt.mul(sg.mul(s).mul(cos(th)).mul(span).mul(0.5)).add(Ut.mul(s.mul(sin(th)).mul(span).mul(0.5)))
       .add(F.mul(q.z.mul(chord).mul(span).mul(0.5)));
     // body: two crossed slivers along the forward axis
     const bw = select(kind.greaterThan(2.5), float(0.06), float(0.16)).mul(body);
     const bl = Rt.mul(q.x.mul(bw).mul(float(1).sub(upright))).add(Ut.mul(q.x.mul(bw).mul(upright))).add(F.mul(q.z.mul(body)));
     mat.positionNode = r0.xyz.add(mix(bl, wl, isWing));
-    const vS = varying(s), vC = varying(q.z), vW = varying(isWing), vU = varying(Ut), vK = varying(kind), vV = varying(r2.w);
+    // the wing's upper-face normal (the body's up turned with the stroke): which side of a raised wing we see
+    const vS = varying(s), vX = varying(q.x), vC = varying(q.z), vW = varying(isWing), vU = varying(Ut.mul(cos(th)).sub(Rt.mul(sg).mul(sin(th)))), vK = varying(kind), vV = varying(r2.w);
     const vA = varying(min(float(1), px.div(1.5)).mul(smoothstep(R, R - 6, dist)));
     mat.colorNode = Fn(() => {
       const p = positionWorld;
@@ -90,17 +93,25 @@ export function createInsects(u) {
       // wing shapes in (s 0..1 out from the hinge, c -0.5..0.5 along): a butterfly's forewing and hindwing lobes; a
       // darner's two long narrow wings; a bee's small oval (a blur)
       const e = (cx, cy, rx, ry) => length(vec2(vS.sub(cx).div(rx), vC.sub(cy).div(ry)));
-      const bfly = min(e(0.52, 0.12, 0.5, 0.36), e(0.38, -0.22, 0.38, 0.3));
+      // forewing: a lobe swept 20 deg forward from the hinge to the apex; hindwing: rounder, behind it (the notch
+      // between them on the outer edge is what reads as a butterfly and not an oval)
+      const fx = vS.sub(0.48).mul(0.94).add(vC.sub(0.16).mul(0.34)), fy = vC.sub(0.16).mul(0.94).sub(vS.sub(0.48).mul(0.34));
+      const fore = length(vec2(fx.div(0.5), fy.div(0.27))), hind = e(0.34, -0.2, 0.34, 0.3);
+      const bfly = min(fore, hind);
       const drag = min(e(0.5, 0.18, 0.52, 0.16), e(0.5, -0.18, 0.5, 0.18));
       const beeW = e(0.5, 0.05, 0.5, 0.38);
       const shp = select(darner.greaterThan(0.5), drag, select(bee.greaterThan(0.5), beeW, bfly));
-      const bodyShape = length(vec2(vS.mul(3), vC.mul(2.05)));
+      // signed across (abs per vertex put both body edges at 1: every body fragment was discarded); ~3.5 mm at the thorax
+      const bodyShape = length(vec2(vX.mul(1.6), vC.mul(2.05)));
       const m = select(vW.greaterThan(0.5), shp, bodyShape);
       If(m.greaterThan(1), () => { Discard(); });
       // colors (research lane 1, sRGB guesses): whites with a dark forewing tip and a creamy underside; sulphurs
       // yellow with a black border; bee wings clear; darner wings clear, its body green and blue
-      const tip = step(0.72, vS).mul(step(0.05, vC));
-      const whiteC = mix(mix(vec3(0.9, 0.89, 0.82), vec3(0.12, 0.12, 0.11), tip.mul(0.9)), vec3(0.8, 0.78, 0.55), under);
+      // the forewing's dark apex (upperside) and its spot (both sides)
+      const onFore = step(fore, hind);
+      const tip = smoothstep(0.3, 0.36, fx).mul(onFore).mul(float(1).sub(under));
+      const spot = smoothstep(0.075, 0.055, length(vec2(fx.sub(0.1), fy.add(0.02)))).mul(onFore);
+      const whiteC = mix(mix(vec3(0.9, 0.89, 0.82), vec3(0.8, 0.78, 0.55), under), vec3(0.12, 0.12, 0.11), tip.add(spot).min(1).mul(0.9));
       const border = smoothstep(0.82, 0.9, bfly);
       const sulphC = mix(mix(vec3(0.85, 0.8, 0.3).mul(mix(0.92, 1.05, vV)), vec3(0.12, 0.11, 0.08), border.mul(float(1).sub(under))), vec3(0.75, 0.7, 0.3), under.mul(0.6));
       const clearC = vec3(0.82, 0.84, 0.86);
@@ -168,7 +179,7 @@ export function createInsects(u) {
     const dens = (p.insects ?? 1) * day;
     const gB = dens * sm(6.5, 4, U), gBee = dens * sm(11, 8, U), gD = dens * sm(13, 9, U);
     let nb = 0, nbee = 0, nd = 0;
-    let nearD = Infinity;
+    let nearD = Infinity, nearBee = Infinity, nearDar = Infinity;
     const i0 = Math.floor((cx - R) / CELL), i1 = Math.floor((cx + R) / CELL);
     const j0 = Math.floor((cz - R) / CELL), j1 = Math.floor((cz + R) / CELL);
     for (let ci = i0; ci <= i1; ci++) for (let cj = j0; cj <= j1; cj++) {
@@ -211,7 +222,7 @@ export function createInsects(u) {
         put(x, y, z, k, fx, fy * (1 - perchW), fz, 0.25 * Math.sin(2.3 * t + r(21) * TAU) * (1 - perchW), wing, r(22));
         nb++;
         const d = Math.hypot(x - cx, z - cz);
-        if (d < nearD) { nearD = d; stats.near = [Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(z * 10) / 10]; }
+        if (d < nearD) { nearD = d; stats.near = [+x.toFixed(3), +y.toFixed(3), +z.toFixed(3)]; }
       }
       // ---------- honey bees: ~3 per 100 m2 in canola within 24 m (lane 1: 0-3 inside, more near hives) ----------
       if (Math.hypot(ax0 + CELL / 2 - cx, az0 + CELL / 2 - cz) < BEE_R + CELL) for (let s = 0; s < 3; s++) {
@@ -231,6 +242,7 @@ export function createInsects(u) {
         const fx = (b[0] - a[0]) || 0.01, fz = (b[1] - a[1]) || 0.01;
         put(x, y, z, 2, fx, 0, fz, 0, 0.5 + 0.12 * Math.sin(TAU * 31 * t + r(7) * 9), r(8));
         nbee++;
+        { const d = Math.hypot(x - cx, z - cz); if (d < nearBee) { nearBee = d; stats.nearBee = [+x.toFixed(3), +y.toFixed(3), +z.toFixed(3)]; } }
       }
     }
     // ---------- green darners: over open sloughs within ~80 m, hold then dart along the shore ring ----------
@@ -258,6 +270,7 @@ export function createInsects(u) {
         const hx = c2[0] - a[0], hz = c2[1] - a[1];
         put(x, y, z, 3, hx || 0.01, 0, hz || 0.01, 0, 0.05 * Math.sin(TAU * 29 * t), r(5));
         nd++;
+        { const d = Math.hypot(x - cx, z - cz); if (d < nearDar) { nearDar = d; stats.nearDarner = [+x.toFixed(3), +y.toFixed(3), +z.toFixed(3)]; } }
       }
     }
     for (const a of arrs) a.value.needsUpdate = true;
