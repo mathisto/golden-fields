@@ -8,7 +8,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, sin, cos, max, min, abs, mix, clamp, smoothstep, select, step, normalize, cross, dot,
   dFdx, dFdy, Fn, varying, color, attributeArray, storage, instanceIndex, positionGeometry, positionWorld,
-  cameraPosition, exp, uv, length, If, Discard, attribute,
+  cameraPosition, exp, uv, length, If, Discard, attribute, fwidth,
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { shade } from './light.js';
@@ -63,11 +63,11 @@ export function trainEyes(p, t, cz, range) {
   });
 }
 
-// The body template: a box (hoppers shape it in the shader) carrying a second position, `lq`, the locomotive's shape in
-// the same normalized space (x across, y 0 frame to 1 roof, z along, front +0.5), and handrail boxes that collapse to a
-// point for a hopper. An ES44AC is a full-width frame with a walkway on top, a long hood about 2 m wide on it, the cab
-// at the front full width and a low short nose ahead of it (as one deformed box with a shallow inward bend it read as a
-// box car with hooked door lines)
+// The body template, in a normalized space (x across, y 0 at the frame to 1 at the roof, z along, front +0.5): a
+// locomotive box, its handrails and a hopper box, each carrying its shape in `lq` and its `part` (0 locomotive, 1
+// hopper, 2 handrail); a part that is not the instance's kind collapses to a point. An ES44AC is a full-width frame with
+// a walkway on top, a long hood about 2 m wide on it, the cab at the front full width and a low short nose ahead of it
+// (as one deformed box with a shallow inward bend it read as a box car with hooked door lines)
 const DECK = 0.17; // walkway over the frame: (1.75 - 1.15) / (4.7 - 1.15)
 // per row along: [z, top (0..1; DECK collapses the row onto the walkway), width (0..1 of W)]
 const LZ = [[-0.5, DECK, 0.68], [-0.47, DECK, 0.68], [-0.47, 0.92, 0.68], ...Array.from({ length: 11 }, (_, i) => [-0.47 + (i + 1) * 0.72 / 12, 0.92, 0.68]),
@@ -81,24 +81,40 @@ function bodyTemplate() {
     const y = ky === 0 ? 0 : ky <= 2 ? DECK : DECK + (top - DECK) * (ky - 2) / 6;
     lq.set([P.getX(i) * (ky <= 1 ? 1 : w), y, z], i * 3);
   }
-  box.setAttribute('lq', new THREE.BufferAttribute(lq, 3));
-  box.setAttribute('rail', new THREE.BufferAttribute(new Float32Array(P.count), 1));
-  // handrails along both walkways, 1 m over them: a top rail and posts every ~1.6 m (white, UNVERIFIED for CP)
-  const parts = [box], RY = DECK + 1.0 / 3.55;
-  const bar = (x, y, z, sx, sy, sz) => {
-    const g = new THREE.BoxGeometry(sx, sy, sz); g.translate(x, y, z);
-    g.setAttribute('lq', g.attributes.position.clone());
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(0).map((v, i) => i % 3 === 1 ? -0.5 : 0), 3));
-    g.setAttribute('rail', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1));
+  const parts = [];
+  const part = (g, lqArr, k) => {
+    g.setAttribute('lq', new THREE.BufferAttribute(lqArr, 3));
+    g.setAttribute('part', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(k), 1));
     g.deleteAttribute('normal'); g.deleteAttribute('uv');
     parts.push(g);
   };
-  box.deleteAttribute('normal'); box.deleteAttribute('uv');
+  part(box, lq, 0);
+  // handrails along both walkways, 1 m over them: a top rail and posts every ~1.6 m (white, UNVERIFIED for CP)
+  const RY = DECK + 1.0 / 3.55;
+  const bar = (x, y, z, sx, sy, sz) => {
+    const g = new THREE.BoxGeometry(sx, sy, sz); g.translate(x, y, z);
+    part(g, g.attributes.position.array.slice(), 2);
+  };
   for (const sx of [-1, 1]) {
     const x = sx * 0.48;
     bar(x, RY, -0.11, 0.016, 0.013, 0.72);
     for (let k = 0; k <= 10; k++) bar(x, (DECK + RY) / 2, -0.47 + k * 0.072, 0.014, RY - DECK, 0.0019);
   }
+  // the old cylindrical government hopper (lane 2: cylindrical steel, four bottom hoppers, 59 ft): the box's cross
+  // section mapped onto a circle 3.3 m across from the frame line to the roof, four trapezoid pockets between the trucks
+  // pulled down to ~0.55 m over the rail and narrowed toward their gates (a box with a rounded roof and sloped ends read
+  // as a slab on a post, its ribs bent along the slopes)
+  const hb = new THREE.BoxGeometry(1, 1, 1, 8, 8, 40), HP = hb.attributes.position, hq = new Float32Array(HP.count * 3);
+  for (let i = 0; i < HP.count; i++) {
+    const x = HP.getX(i), y = HP.getY(i), z = HP.getZ(i), l = Math.hypot(x, y);
+    const k = l > 1e-6 ? Math.max(Math.abs(x), Math.abs(y)) / l : 1;
+    const X = x * k, Y = y * k; // on the circle of radius 0.5 (the end faces: the disk)
+    const zc = Math.min(Math.max(Math.round((z + 0.225) / 0.15), 0), 3) * 0.15 - 0.225; // the nearest pocket center
+    const tri = Math.abs(z) < 0.3 ? Math.min(Math.max((1 - Math.abs(z - zc) / 0.075) * 1.6, 0), 1) : 0;
+    const t = Math.min(Math.max((-Y - 0.1) / 0.35, 0), 1), w = tri * t * t * (3 - 2 * t);
+    hq.set([X * (1 - 0.55 * w), 0.52 + Y * 0.96 - 0.21 * w, z], i * 3);
+  }
+  part(hb, hq, 1);
   return mergeGeometries(parts);
 }
 
@@ -113,34 +129,31 @@ export function createTrains(u) {
   const H = select(isLoco, float(LOCO.H), float(HOPPER.H));
   const dir = r0.w;
 
-  // ---------- bodies: a box template [-0.5, 0.5]^3, shaped per kind ----------
+  // ---------- bodies: the template (bodyTemplate), the instance's own part of it ----------
   const bodyMat = new THREE.MeshBasicNodeMaterial();
   {
-    const q = positionGeometry; // x across, y up, z along (front +0.5)
-    const yu = q.y.add(0.5); // 0 at the frame, 1 at the roof
-    const lq = attribute('lq', 'vec3'), rail = attribute('rail', 'float');
-    // hopper: a rounded roof (the top corners pulled in) and sloped bay ends under the frame line
-    const roof = smoothstep(0.75, 1, yu);
-    const hx = q.x.mul(mix(float(1), float(0.72), roof.mul(abs(q.x).mul(2))));
-    const bay = smoothstep(0.32, 0, yu);
-    const hz = q.z.mul(float(1).sub(bay.mul(0.22)));
-    const sx = select(isLoco, lq.x, hx), sy = select(isLoco, lq.y, yu), sz = select(isLoco, lq.z, hz);
+    const lq = attribute('lq', 'vec3'), part = attribute('part', 'float');
+    const mine = select(isLoco, part.notEqual(1), part.equal(1));
     const frame = float(1.15); // body floor above the rail head (trucks below)
-    const local = vec3(sx.mul(W), frame.add(sy.mul(H.sub(frame))), sz.mul(L));
+    const local = vec3(lq.x.mul(W), frame.add(lq.y.mul(H.sub(frame))), lq.z.mul(L));
     const yaw = select(dir.greaterThan(0), float(0), float(Math.PI));
     const c = cos(yaw), s = sin(yaw);
     const wp = r0.xyz.add(vec3(local.x.mul(c).add(local.z.mul(s)), local.y, local.z.mul(c).sub(local.x.mul(s))));
-    bodyMat.positionNode = select(r1.y.lessThan(-0.5), vec3(0, -1e5, 0), wp);
-    const vQ = varying(select(isLoco, lq, vec3(q.x, yu, q.z))), vLoco = varying(select(isLoco, float(1), float(0))), vPaint = varying(r1.yzw);
-    const vRail = varying(rail);
+    bodyMat.positionNode = select(r1.y.lessThan(-0.5).or(mine.not()), vec3(0, -1e5, 0), wp);
+    const vQ = varying(lq), vLoco = varying(select(isLoco, float(1), float(0))), vPaint = varying(r1.yzw);
+    const vRail = varying(select(part.equal(2), float(1), float(0)));
     bodyMat.colorNode = Fn(() => {
       const p = positionWorld;
       const nF = normalize(cross(dFdx(p), dFdy(p)));
       const N = select(dot(nF, cameraPosition.sub(p)).lessThan(0), nF.negate(), nF);
       // hoppers: ribs along the side, grime toward the bottom and the bays
-      const rib = step(0.82, abs(vQ.z.mul(16).fract().sub(0.5)).mul(2)).mul(0.12).mul(float(1).sub(vLoco));
+      // (hoops, faded out once a rib is under a pixel: at 100 m they beat into moire)
+      const rib = step(0.82, abs(vQ.z.mul(16).fract().sub(0.5)).mul(2)).mul(0.12).mul(float(1).sub(vLoco))
+        .mul(float(1).sub(smoothstep(0.15, 0.4, fwidth(vQ.z.mul(16)))));
       const grime = smoothstep(0.5, 0.05, vQ.y).mul(0.35);
       let col = vPaint.mul(float(1).sub(rib)).mul(float(1).sub(grime));
+      // the hopper's roof: a dark running board along the top over the hatches (without it a cylinder read as a tank car)
+      col = mix(col, vec3(0.16, 0.15, 0.14), float(1).sub(vLoco).mul(step(abs(vQ.x), 0.09)).mul(step(0.93, vQ.y)));
       // locomotives: a white band along the hood, the windshield on the cab's front wall over the nose, a yellow/black
       // band on the hood's rear wall
       const band = vLoco.mul(step(0.5, vQ.y)).mul(step(vQ.y, 0.62)).mul(step(vQ.z, 0.24)).mul(step(-0.465, vQ.z));
