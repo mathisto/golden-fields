@@ -641,6 +641,11 @@ world's apply + follow per frame on the CPU, which the GPU timings cannot see (u
 spent ~6 ms of CPU per frame behind a 5 ms GPU frame, holding the live page at 64 fps). Views: G1 1.8 ms, TG1 1.6, S1
 1.9, K1 1.8. `cam` is an object `{x, z, h, yaw, pitch}` or the URL's array `[x, z, h, yaw, pitch]`.
 
+`wallMs` (2026-12-04) is the honest frame time on Apple: 8 frames back to back, then the queue drained, divided by 8.
+On the M1 Max the timestamp sum (`gpuMsMedian`, and the HUD's GPU figure) reads over it, because a tiled GPU overlaps
+passes and each pass's span counts the overlap: Sunset 68 ms by timestamps, 55 by wall; V1 91 vs 38 (its lake reflector
+renders a second pass). Rank costs on Apple by `wallMs`; the HUD's fps is wall time too.
+
 `fields.stormBench(opts)` times the storm impostor (2026-12-04): a whole bake of storm `k` (default 0, median of 3)
 and a whole refresh frame by frame (`p50`, `p90`, `p99`, `max`, `over15`, the 8 `worst` frames split by pass), from
 the compute timestamps of the storm's own passes only (the pool keeps each pass's duration by node id). `order`:

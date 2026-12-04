@@ -221,6 +221,13 @@ export function createBridge(app) {
           const d = await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER);
           if (i >= 2 && d !== undefined) ms.push(d); // skip warm-up frames (pipeline compile)
         }
+        // wall clock: frames back to back until the queue drains. Apple GPUs overlap passes, and the timestamp sum
+        // can read over the true frame time (Matt's HUD: GPU 99 ms at 51 fps)
+        const dev = renderer.backend.device, t0 = performance.now();
+        for (let i = 0; i < 8; i++) renderOnly(renderer, app.world.scene, cam, w, h);
+        await dev.queue.onSubmittedWorkDone();
+        var wallMs = (performance.now() - t0) / 8;
+        await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER);
       } finally { for (const m of hidden) m.visible = true; }
       ms.sort((a, b) => a - b);
       const cn = app.world.canola;
@@ -230,7 +237,7 @@ export function createBridge(app) {
       const drawn = await cn.readDrawn(renderer);
       ringsOut.forEach((r, i) => { r.drawn = drawn[i]; });
       return {
-        size: [w, h], frames: ms.length, gpuMsMedian: +ms[ms.length >> 1].toFixed(3),
+        size: [w, h], frames: ms.length, gpuMsMedian: +ms[ms.length >> 1].toFixed(3), wallMs: +wallMs.toFixed(3),
         computeMs: computeMs != null ? +computeMs.toFixed(3) : null, cpuMsMedian: +cpu[cpu.length >> 1].toFixed(3),
         gpuMsMin: +ms[0].toFixed(3), gpuMsMax: +ms[ms.length - 1].toFixed(3),
         plants, drawn: drawn.reduce((a, b) => a + b, 0), mVerts: +(verts / 1e6).toFixed(2),
