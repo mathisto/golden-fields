@@ -1,0 +1,61 @@
+# Polish ledger (started 2026-12-04)
+
+TL;DR: one row per thing in the world: its research, how it has been judged near (< 30 m), mid (30-300 m) and far
+(> 300 m), and what still breaks. Built from a sweep of 31 goldens (`.scratch/shots/sw-<G>.png`, hopper M1 Max,
+pinned seed 1, hillAmp 6, hillWavelength 420). Fix worst first; strike a defect when a shot proves it.
+Next session starts at the first unstruck item under "Worst first".
+
+Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-** not judged.
+
+## Worst first
+
+1. **Cattle (K1)**: tube bodies with stick legs, mid gray instead of Angus black, the baldies' white faces read as
+   caps; from 20 m they look like toy hippos. Research `cattle/` exists.
+2. **Slough margins (W1, W3)**: the wet ring round every slough is one flat dark-green band of constant width with
+   hard edges on both sides. Research `wetlands/`, `wet-lows/`.
+3. **Broken cumulus at a low sun (C1)**: a flat gray felt sheet with bright streaks; no depth, no darker bases, no
+   gaps sized like real cumulus. Research `sky-clouds/`, `rays/`.
+4. **Dry slough (W2)**: "cracked mud" reads from 6 m as a soft tan-green smear; no cracks, no crust.
+5. **Dust plumes (D1, W3)**: a long translucent curtain with vertical streaks and a flat top, reaching the frame edge.
+   Research `dust/`.
+6. **Houses**: no fascia or trim boards, no porch or steps, one house shape (from the houses pass). Research
+   `buildings/01-farm-buildings.md` (in progress).
+7. **Shelterbelt poplars near (S1)**: crowns sit as blobs on bare white stalks (lollipops).
+8. **Power poles near (G1, G2)**: plain brown sticks at 10-40 m; crossarms and insulators only read far. No research.
+9. **Aspen bark near (TG2)**: the diamond and dash marks repeat too evenly.
+10. **Elevators near**: box edges have no bevels, the roofs no overhang shading.
+11. **Turbines**: never judged closer than ~2 km. Research `turbines/01-look.md` (in progress).
+
+## Entities
+
+| Entity | Module | Research | Near | Mid | Far | Open |
+|---|---|---|---|---|---|---|
+| Canola | `plant/canola.js`, `plant/canopy.js` | `canola-pixels/`, `grass-wind/` | ok (G1, G4) | ok | ok (G2, sheen) | - |
+| Cereal | `cereal.js`, `plant/canopy.js` | `landcover/` | ok | ok | ok (in motion 2026-12-04) | - |
+| Lentils, peas | `legumes.js` | `legumes/` | - | ok (TG1) | ok | - |
+| Hay, windrows, bales | `hay.js` | `machinery/` | ok (M3) | ok (M4) | ok | windrow feet are small teeth through a long lens |
+| Pasture, forage | `forage.js`, `landcover.js` | `landcover/`, `roadside/` | ok (K1, F3) | ok | ok | - |
+| Ditch grass | `ditchgrass.js`, `roadside.js` | `roadside/` | ok (W1, T1) | ok | ok | - |
+| Ditch flowers | `ditchflowers.js` | `wetlands/02` | - | - | - | off by default; not judged |
+| Highway, grid roads | `road.js`, `roadmesh.js`, `crossings.js` | `roadside/` | ok (T1, X1) | ok | ok | - |
+| Aspen bluffs | `trees.js`, `bluff*.js`, `fartrees.js` | `trees/`, `trees-near/` | weak (TG2 bark) | ok | ok (fixed 2026-12-03) | #9 |
+| Shelterbelts | `shelterbelts.js`, `fartrees.js` | `trees/` | weak (S1) | ok | ok | #7 |
+| Valley, lakes | `valley.js`, `lakes.js` | `valleys/` | ok (V3) | ok (V2) | ok | - |
+| Sloughs, cattails | `slough.js`, `cattails.js`, `swale.js` | `wetlands/`, `wet-lows/` | weak (W2) | bad (W1, W3 ring) | ok (W4) | #2, #4 |
+| Farmhouses, sheds, quonsets, bins | `farmyards.js` | `buildings/` (in progress) | weak | ok | ok | #6 |
+| Elevators, towns | `farmyards.js` | `buildings/` (in progress) | weak | ok (R3) | ok | #10 |
+| Wind turbines | `turbines.js` | `turbines/` (in progress) | - | - | ok | #11 |
+| Power lines | `powerlines.js` | none | weak | ok (T1, N1) | ok | #8; research it |
+| Rail, trestle, trains | `rail.js`, `trains.js` | `rail/` | - | ok (R1, R2) | ok | - |
+| Cars, semis | `cars.js`, `cars/` | `cars/` | - | ok (T1) | ok | night: trailer is a black box from above (N5) |
+| Machinery | `machinery.js` | `machinery/` | - | ok (M1-M4) | ok | sprayer cab is a white box |
+| Dust | `dust.js` | `dust/` | - | weak (D1, W3) | ok | #5 |
+| Cattle | `cattle.js` | `cattle/` | bad (K1) | - | - | #1 |
+| Waterfowl | `waterfowl.js` | `wetlands/01` | - | ok (W1) | - | - |
+| Birds, boids | `birds.js`, `boids.js` | `birds/`, `boids/` | ok (follow) | ok (B1) | ok | voice offset (sound paused) |
+| Insects | `insects.js` | `insects/` | - | - | - | not judged |
+| Sky, sun, grade | `sky.js`, `atmosphere.js`, `grade.js` | `sky-clouds/`, `grade/` | - | - | ok | - |
+| Clouds | `clouds.js` | `sky-clouds/` | - | - | weak (C1) | #3 |
+| Twilight, night, stars | `stars.js`, `nightlights.js`, `nightpool.js` | `twilight/`, `night/`, `nightlight/` | ok (N4) | ok (T1, N5) | ok (N1) | - |
+| Aurora, storms | `aurora.js`, `storms.js` | `storms/` | - | - | - | off by default; not judged |
+| Terrain, ground | `world.js`, `landcover.js` | `landcover/`, `valleys/` | ok | ok | ok | - |
