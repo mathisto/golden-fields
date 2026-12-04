@@ -24,8 +24,8 @@ ground) lit by 2 long sun taps (the storm's shadow) and the dark base above; the
 km by day the haze still limits it to a gray-blue curtain a little darker than the air beside it. Thin scud wisps hang
 100-900 m under the base upwind of the updraft (the inflow side); the base is ragged. Shadowed flanks: ambient occlusion
 from 3 taps (300 m either way across the view, and up; down on the anvil's underside so the gaps between pouches
-darken), and 8 sun taps (25 km) so the anvil and the main tower shade the lower towers; powder was not added (the
-visible skin is ~100 m deep, so it only darkened everything evenly). Rings of equal depth on sunlit faces (where a ray
+darken), and 8 sun taps (25 km) so the anvil and the main tower shade the lower towers; the powder term was not
+tried (untested reasoning: the visible skin is ~100 m deep, so it would mostly darken everything evenly). Rings of equal depth on sunlit faces (where a ray
 first enters the skin) became grain: each texel's ray starts a hashed fraction of a step in and moves in whole steps;
 jittering every step instead split the GPU's lanes and cost +65%. Cost at 5120x1440 on Metal, S2: steady state 9
 alternating pairs, median +0.43 ms (on-off medians 44.3 vs 43.6); a full bake ~100 ms per storm (230-260 ms a frame
