@@ -276,7 +276,7 @@ export function createCanopy(u, groundH) {
     const lj = lf.sub(vec2(fract(lh.mul(13.7)), fract(lh.mul(29.3))).sub(0.5).mul(0.36)); // off the lattice
     const ld = length(vec2(lj.x.mul(lca).add(lj.y.mul(lsa)), lj.y.mul(lca).sub(lj.x.mul(lsa))).div(vec2(0.42, 0.17))).sub(1);
     const lpx = fpx.div(0.03 * 0.18);
-    const leaflet = smoothstep(lpx, lpx.negate(), ld).mul(smoothstep(0.3, 0.18, fpx.div(0.03))).mul(pulse);
+    const leaflet = smoothstep(lpx, lpx.negate(), ld).mul(smoothstep(0.3, 0.18, fpx.div(0.03))).mul(pick(3)); // (peas are semi-leafless)
     const under = cereal.mul(smoothstep(32, 12, dist)).mul(0.4)
       .add(pulse.mul(smoothstep(30, 12, dist)).mul(leafy.mul(0.25).add(0.42)).mul(float(1).sub(leaflet.mul(0.6))));
     const patchC = mix(sheenC.mul(float(1).add(patchN.mul(0.08))).mul(mot), grassTone(sheenC, hot), grassy);
