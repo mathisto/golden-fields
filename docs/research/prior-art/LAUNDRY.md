@@ -6,7 +6,7 @@ TL;DR. Matt asked for one list of upgrades from the prior-art sweeps, then to st
 in 9e2a3be). Ordered by Matt's standing direction: polish what exists, buildings and grass first, how they read **from a
 distance** first. No new generators. Gains are ESTIMATES until a shot or the photo metric says otherwise.
 
-Where the next session starts: item 4 (occlusion stamps) or 5 (height fog), sky visibility on the terrain map, or lifting
+Where the next session starts: item 5 (height fog), sky visibility on the terrain map, or lifting
 the chimney's box filter into a helper once a second user (barn boards, gravel) needs it.
 
 ## Look: lighting and color (everything, at every range)
@@ -110,3 +110,14 @@ the chimney's box filter into a helper once a second user (barn boards, gravel) 
   bump) stay inside `chimneyColor` until a second user exists. Not benched (one more draw of ~30 instances). Found on
   the way: a TSL build exception (here `name` read in its temporal dead zone) drops every draw in the pass without a
   WGSL error; `shaderErrors` now reports those too (`gpu.js`).
+- Item 4, occlusion stamps (`farmyards.js`, `treeshadow.js`, `light.js`): the yard buildings' ground quads (their sun
+  shadows) also take the exact form factor of the faces each caster shows a ground point (iq's polygon occlusion; a
+  gable as its walls raised by half the rise, a quonset as a box of its section, a bin as the rectangle through its
+  axis, a hopper's floor from under it), times 0.7 for what the walls give back, out to ~0.7 of the caster's height:
+  the ground loses that share of its sky light. Tree crowns write their sky occlusion into the tree map's G channel
+  (iq's sphere form factor, the crown as the sphere of its volume; 0.6 under a bluff's canopy), read by the terrain,
+  crop shell and pasture through `shade(..., { ambMul: u.treeAmb(xz) })`. Subtle in sun (at 35 deg the ground's
+  ambient share is ~0.3; diffs up to 42/255 at a wall's foot), stronger under cloud. Bench within noise (R3, Midday,
+  F3). Known ceiling: the tree map keeps the max, so a belt row gets one crown's worth (x1.6 stands in); a second,
+  additive pass if rows read too light. Not done: occlusion on grass and crop blades (they take no `ambMul`), on the
+  yard lawn's blades, and of walls by other walls.
