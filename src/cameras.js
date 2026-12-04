@@ -35,7 +35,7 @@ export const GOLDEN = {
   M1: { label: 'M1 machinery: a sprayer on the canola tramlines, boom out', cam: { x: 1199, z: 103, h: 2.2, yaw: -113, pitch: -3 }, t: 0, set: { plantLayout: 3, road: 1 } },
   M2: { label: 'M2 machinery: an aerial applicator low over the canola on a spray pass', cam: { x: 1995, z: 40, h: 1.7, yaw: 140, pitch: 6 }, t: 669.7, set: { plantLayout: 3, road: 1 } },
   M3: { label: 'M3 machinery: a tractor and round baler down the windrows, bales dropped behind', cam: { x: 13372, z: 5745, h: 3, yaw: 175, pitch: -6 }, t: 1650, set: { plantLayout: 3, road: 1 } },
-  M4: { label: 'M4 machinery: a windrower cutting standing hay, stubble and windrows behind it', cam: { x: 11673, z: 7000, h: 25, yaw: 180, pitch: -12 }, t: 1650, set: { sunElevation: 30 } },
+  M4: { label: 'M4 machinery: a windrower cutting standing hay, stubble and windrows behind it', cam: { x: 11872, z: 7343, h: 25, yaw: 218, pitch: -18 }, t: 1650, set: { sunElevation: 30 } },
   D1: { label: 'D1 dust: a pickup on a gravel grid road trailing its plume', cam: { x: -770, z: 1420, h: 1.7, yaw: 12, pitch: 1 }, t: 1100, set: { plantLayout: 3, road: 1 } },
   N1: { label: 'N1 night: the Milky Way rising in the south over Highway 1', cam: { x: 22, z: 0, h: 1.35, yaw: 0, pitch: 12 }, t: 0.1, set: { plantLayout: 3, road: 1, sunElevation: -18, cloudCover: 0, cirrus: 0, starGain: 6, milkyWayGain: 0.035 } },
   X1: { label: 'X1 a grid road meets Highway 1: stop sign and crossroad delineators', cam: { x: 75, z: -1622, h: 1.6, yaw: 92, pitch: -1 }, t: 0, set: { plantLayout: 3, road: 1 } },
