@@ -6,7 +6,8 @@ TL;DR. Matt asked for one list of upgrades from the prior-art sweeps, then to st
 in 9e2a3be). Ordered by Matt's standing direction: polish what exists, buildings and grass first, how they read **from a
 distance** first. No new generators. Gains are ESTIMATES until a shot or the photo metric says otherwise.
 
-Where the next session starts: item 9 (the bump pipeline, chimney first), or sky visibility on the terrain map.
+Where the next session starts: item 4 (occlusion stamps) or 5 (height fog), sky visibility on the terrain map, or lifting
+the chimney's box filter into a helper once a second user (barn boards, gravel) needs it.
 
 ## Look: lighting and color (everything, at every range)
 
@@ -99,4 +100,13 @@ Where the next session starts: item 9 (the bump pipeline, chimney first), or sky
   Shown: the coulee floor at a 5 deg morning sun (V1), the valley's north wall at 4 deg (V2), hill and road-embankment
   shadows at 1 deg. Not done: sky visibility (8 horizon directions for a darker valley floor's ambient), and shadows
   past the 4 km half-window (the sky's far land is unshadowed).
-
+- Item 9, the brick chimney (`farmyards.js`, its own kit `chimney`, so only chimney pixels pay): US modular running
+  bond, joints raked 6 mm. Every term is an exact box filter over the pixel footprint, so there is no far fade: the
+  joints per axis, and the sun's shadow in each joint under the brick above and beside the brick on the sun side (its
+  width follows the sun's angle over the wall, as the siding's laps). Each brick's rounded arris bends the normal (an
+  analytic height gradient, Mikkelsen's surface-gradient form), gone under a pixel; the per-brick tone fades to its mean
+  once a course is under ~2 px. The bond now holds to ~30 m (it went flat there before) and the mean tone beyond. The
+  recess shadow carries the look; the arris bump is barely visible at 5 m. The helpers (`band`, the surface-gradient
+  bump) stay inside `chimneyColor` until a second user exists. Not benched (one more draw of ~30 instances). Found on
+  the way: a TSL build exception (here `name` read in its temporal dead zone) drops every draw in the pass without a
+  WGSL error; `shaderErrors` now reports those too (`gpu.js`).
