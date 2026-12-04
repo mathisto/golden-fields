@@ -80,7 +80,9 @@ export function createDitchFlowers(u, groundH) {
   const row = float(vid.div(uint(2))).div(3), sw = float(vid.mod(uint(2))).mul(2).sub(1);
   const toCam = normalize(cameraPosition.sub(root));
   const perpS = normalize(vec3(toCam.z.negate(), 0, toCam.x));
-  const stemP = root.add(vec3(0, H.mul(0.9).mul(row), 0)).add(sway.mul(row.mul(row))).add(perpS.mul(sw.mul(max(0.003, dist.mul(0.0006)))));
+  // clover's main stem stops inside its crown (a full-height stem read from the road as a bare pole under a few dashes)
+  const stemTop = select(isClover.greaterThan(0.5), float(0.62), float(0.9));
+  const stemP = root.add(vec3(0, H.mul(stemTop).mul(row), 0)).add(sway.mul(row.mul(row))).add(perpS.mul(sw.mul(max(0.003, dist.mul(0.0006)))));
   const card = vid.sub(uint(8)).div(uint(4)), cv = vid.mod(uint(4));
   const hc = (salt) => hash(uint(cz).mul(2654435761).bitXor(uint(ix).mul(40503)).bitXor(card.mul(97)).add(uint(salt)));
   const isLeaf = card.lessThan(uint(4));
@@ -89,11 +91,14 @@ export function createDitchFlowers(u, groundH) {
   const used = select(isLeaf, float(1), select(isForb, step(float(card), 4.5), select(isAlf.greaterThan(0.5), step(float(card), 11.5), float(1))));
   const ang = hc(1).mul(6.283);
   const rad = select(isLeaf, mix(0.04, 0.16, hc(2)), mix(0.05, 0.28, hc(2)).mul(select(isForb, float(0), float(1)))).mul(grow);
-  const ht = select(isLeaf, mix(0.25, 0.6, hc(3)), select(isForb, float(1), mix(0.6, 1.0, hc(3))));
+  // clover branches from low on the stem: its crown and leaves run from 0.35 H up (on the top 0.4 alone, far plants
+  // read as a bare pole under a few dashes)
+  const clo = isClover.greaterThan(0.5);
+  const ht = select(isLeaf, select(clo, mix(0.3, 0.7, hc(3)), mix(0.25, 0.6, hc(3))), select(isForb, float(1), select(clo, mix(0.42, 1.0, hc(3).sqrt()), mix(0.6, 1.0, hc(3)))));
   const at = root.add(vec3(cos(ang).mul(rad), H.mul(ht), sin(ang).mul(rad))).add(sway.mul(ht.mul(ht)));
   // card size: spikes are long and thin and stand nearly upright; leaf clusters and heads are round
-  const cw = select(isLeaf, float(0.07), select(isForb, float(0.06), select(isAlf.greaterThan(0.5), float(0.035), float(0.24)))).mul(grow).mul(mix(0.8, 1.2, hc(4)));
-  const ch = select(isLeaf, float(0.06), select(isForb, float(0.06), select(isAlf.greaterThan(0.5), float(0.04), float(0.27)))).mul(grow).mul(mix(0.8, 1.25, hc(5)));
+  const cw = select(isLeaf, select(clo, float(0.085), float(0.07)), select(isForb, float(0.06), select(isAlf.greaterThan(0.5), float(0.035), float(0.24)))).mul(grow).mul(mix(0.8, 1.2, hc(4)));
+  const ch = select(isLeaf, select(clo, float(0.08), float(0.06)), select(isForb, float(0.06), select(isAlf.greaterThan(0.5), float(0.04), float(0.27)))).mul(grow).mul(mix(0.8, 1.25, hc(5)));
   // spikes face the camera about their own (tilted) axis; leaves and heads face it fully
   const tilt = select(isLeaf.or(isForb), float(0), hc(6).sub(0.5).mul(0.6));
   const axisU = normalize(vec3(cos(ang).mul(tilt), 1, sin(ang).mul(tilt)));
@@ -212,7 +217,7 @@ export function createDitchFlowers(u, groundH) {
           const leafD = length(vec2(across.sub(ls.mul(0.07)).div(0.06), lc.div(0.4)));
           const mLf = select(fwc.greaterThan(0.08), step(abs(across), float(0.05)), step(leafD, 1).max(step(abs(across), float(0.008).add(fwc))));
           // seen small, a spindle: rounded at the foot, drawn to a point at the bud tip (a straight bar read as a wedge)
-          const taper = step(abs(across), halfW.mul(1.1).mul(smoothstep(-0.04, 0.12, along)).mul(float(1).sub(smoothstep(0.75, 1.0, along).mul(0.6))).add(fwc.mul(0.35)));
+          const taper = step(abs(across), halfW.mul(1.1).mul(smoothstep(-0.04, 0.12, along)).mul(float(1).sub(smoothstep(0.75, 1.0, along).mul(0.6))).add(fwc.mul(0.6)));
           const m = select(isLf, mLf, mix(max(inF, core), taper, solid));
           If(m.lessThan(0.5).and(along.greaterThanEqual(0)), () => { Discard(); });
           // shape normals: each floret a small dome, the raceme a cylinder, each sprig's leaflets tilted their own way
