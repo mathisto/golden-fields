@@ -47,10 +47,11 @@ in their crowns' shade and fade by their width on screen (pale pickets under eve
 ditches keep far tufts to 300 m (a flat olive band past 25 m); real trunks take `u.treeSun`/`u.treeAmb`.
 Checked and fine: yards and bins at 600 m, 1 km and 2 km (also through a 2-3 deg lens, midday and golden hour);
 the highway verge past the ditch grass. Open, in order:
-1. The valley woods from the highway (z ~1500, the road coulee): chalk-white trunks in an open stand over a
-   near-black floor, no understory. The woods' sky occlusion is one crown's worth (`treeshadow.js` aoCrown, max 0.5);
-   a closed canopy wants the bluff interior's ~0.6 eased over the woods mask. Then an understory (shrubs, suckers;
-   SYNTHESIS "understory ring", deferred) and a floor that is green in dappled light, not black.
+1. The valley woods from the highway: done (dcdc224): the floor off the terrain and understory green, a closed
+   canopy's shadow and sky occlusion, and the flat share of `lighting` hidden with the sky under trees. Open: an
+   understory you can see (shrubs and suckers 0.5-2 m: SYNTHESIS "understory ring", deferred), so the floor is not
+   a smooth dark sheet; the real aspens (7 m grid) and the shadow clumps (15 m) are still separate lists, so a few
+   trunks stand in sunlit gaps the crowns over them would close.
 2. Spruce cards from inside a yard row (~5 m) still show flat; a real spruce (trunk and whorls of branch cards)
    in `trees.js` is the fix if the camera goes there.
 3. Pasture blotches at 20 m are the grazing patches (`canopy.js` patchNoise), left as is; durum's pale mint, as is.
