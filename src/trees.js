@@ -20,7 +20,8 @@ import { shade } from './light.js';
 import { windAt } from './wind.js';
 import { edgeCpu } from './bluff.js';
 import { valleyBandCpu, woodsReach } from './valley.js';
-import { valleyCoverSmoothCpu, gridRoadCpu } from './landcover.js';
+import { valleyCoverSmoothCpu, gridRoadCpu, yardOfCpu, Q } from './landcover.js';
+import { yardRowTrees } from './fartrees.js';
 import { roadClearCpu } from './road.js';
 import { beltsAt, BELT_SPECIES } from './shelterbelts.js';
 
@@ -139,7 +140,10 @@ function treeOf(u, rec, idx = instanceIndex) {
   }
   const crownC = vec3(lean.x.mul(0.8), H.mul(cb.add(1).mul(0.5)), lean.y.mul(0.8));
   const crownRy = H.mul(float(1).sub(cb)).mul(0.55);
-  return { root, seed, r, H, cb, crownR, crownC, crownRy, axis, bend, theta, wdir, w, T0, T1, T2 };
+  // dark bark: an open-grown tree whose seed is in the upper half (elm, ash, maple in belts and yard rows; poplar and
+  // the bluff aspens keep the chalky white)
+  const darkBark = open.and(seed.greaterThanEqual(uint(32768)));
+  return { root, seed, r, H, cb, crownR, crownC, crownRy, axis, bend, theta, wdir, w, T0, T1, T2, darkBark };
 }
 
 
@@ -253,6 +257,7 @@ export function createTrees(u) {
     const vSide = varying(side);
     const vTrunk = varying(select(ax.isTrunk, float(1), float(0)));
     const vSeedV = varying(float(T.seed.mod(uint(9973))));
+    const vDark = varying(select(T.darkBark, float(1), float(0)));
     woodMat.colorNode = Fn(() => {
       // (rounded: an interpolated varying is off by a few ULP pixel to pixel, which the hashes below blow up into noise)
       const vSeed = floor(vSeedV.add(0.5));
@@ -284,7 +289,10 @@ export function createTrees(u) {
       const tintN = fract(sin(dot(floor(vec2(vAlong.div(0.6), vSeed)), vec2(7.1, 3.3))).mul(9137.13));
       const chalk = mix(cBark, cBark.mul(vec3(0.9, 1.0, 0.86)), tintN.mul(0.6));
       const rough = smoothstep(1.6, 0.0, vAlong).mul(vTrunk);
-      const c = mix(chalk.mul(float(1).sub(marks)), vec3(0.32, 0.31, 0.28), rough.mul(0.65)).mul(mix(0.7, 1.0, vTrunk));
+      // elm and ash: gray-brown furrowed bark, no lenticels (the furrows: dark stripes along the trunk, faded by footprint)
+      const furrow = step(0.6, fract(vSide.mul(2.3).add(sin(vAlong.mul(1.7).add(vSeed)).mul(0.15)))).mul(detail).mul(0.35);
+      const darkC = vec3(0.2, 0.18, 0.15).mul(mix(0.85, 1.1, tintN)).mul(float(1).sub(furrow));
+      const c = mix(mix(chalk.mul(float(1).sub(marks)), darkC, vDark), vec3(0.32, 0.31, 0.28), rough.mul(0.65)).mul(mix(0.7, 1.0, vTrunk));
       return shade(u, c, normalize(vN).mul(faceDirection), vPos, { hemi: 1 });
     })();
   }
@@ -566,7 +574,7 @@ export function createTrees(u) {
     const R = p.treeRange;
     const cx = Math.round(camera.position.x / 25) * 25, cz = Math.round(camera.position.z / 25) * 25;
     const key = ['edge', cx, cz, R, p.seed, bluffList.length, bluffList[0]?.id, p.bluffEdgeHeight, p.treeSpacing,
-      p.hillAmp, p.hillWavelength, p.valley, p.valleyZ, p.valleyDepth, p.valleyWidth, p.valleyFloor].join('|');
+      p.hillAmp, p.hillWavelength, p.valley, p.valleyZ, p.valleyDepth, p.valleyWidth, p.valleyFloor, p.farmyards, p.farmDensity].join('|');
     if (key === layoutKey) return;
     layoutKey = key;
     const a = recAttr.value.array;
@@ -616,11 +624,27 @@ export function createTrees(u) {
           const x = b.ew ? along : off, z = b.ew ? off : along;
           if (Math.hypot(x - camera.position.x, z - camera.position.z) > R) continue;
           const H = Math.min(S.H * (0.8 + 0.35 * hash(kk + 2)), 63);
-          const seed = ((kk * 2654435761) >>> 0) % 65536;
+          const seed = (((kk * 2654435761) >>> 0) % 32768) + (b.sp === 1 ? 32768 : 0); // ash, elm: dark bark (treeOf)
           a[n * 4] = x; a[n * 4 + 1] = groundYfn ? groundYfn(x, z) : 0; a[n * 4 + 2] = z;
           a[n * 4 + 3] = -(seed + Math.max(H / 64, 0.002)); // negative: open-grown (treeOf)
           n++;
         }
+      }
+    }
+    // farmyard shelterbelts: the deciduous row (elm, ash) as open-grown real trees near the camera, at the crowns'
+    // places (fartrees.js yardRowTrees; its cards hand over at the same range). Spruce and caragana keep their cards
+    if (p.farmyards > 0.5) {
+      const RY = R + 170;
+      for (let qi = Math.floor((cx - RY) / Q); qi <= Math.floor((cx + RY) / Q); qi++) for (let qj = Math.floor((cz - RY) / Q); qj <= Math.floor((cz + RY) / Q); qj++) {
+        const y = yardOfCpu(p, qi, qj);
+        if (!y || Math.hypot(y.ox + y.sx * 85 - cx, y.oz + y.sz * 85 - cz) > RY) continue;
+        yardRowTrees(y, (x, z, H, w, kind, r) => {
+          if (kind !== 1 || n >= MAX_TREES || Math.hypot(x - camera.position.x, z - camera.position.z) > R) return;
+          const seed = ((Math.round(x * 7) * 73856093) ^ (Math.round(z * 7) * 19349663)) >>> 0;
+          a[n * 4] = x; a[n * 4 + 1] = groundYfn ? groundYfn(x, z) : 0; a[n * 4 + 2] = z;
+          a[n * 4 + 3] = -((seed % 32768) + 32768 + Math.max(Math.min(H, 63) / 64, 0.002)); // open-grown, dark bark
+          n++;
+        });
       }
     }
     // the valley woods (docs/research/valleys/SYNTHESIS.md): real aspens near the camera where the woods mask is high;
