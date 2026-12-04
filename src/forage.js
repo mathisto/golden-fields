@@ -20,7 +20,8 @@ import { palette } from './palette.js';
 import { windAt } from './wind.js';
 import { fieldAt, fieldAtCpu, yardLocal, yardSurface, gridDist, gridRoad, gridRoadCpu, yardOfCpu, Q, YARD, cutHay, grassStraw, STRAW_AXIS } from './landcover.js';
 import { swaleSW, swaleCpu } from './swale.js';
-import { roadClear } from './road.js';
+import { roadClear, groundYcpu } from './road.js';
+import { frustumOf, gridInView } from './cull.js';
 import { shellHeight } from './plant/canopy.js';
 import { sloughSD } from './slough.js';
 
@@ -35,7 +36,8 @@ export function createForage(u, groundH) {
   u.forage ??= uniform(1);
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const inst = instanceIndex;
-  const ix = int(inst.mod(uint(N))), iz = int(inst.div(uint(N)));
+  const NX = u.forageNX ??= uniform(N, 'uint'); // columns drawn this frame (follow: the part in view)
+  const ix = int(inst.mod(NX)), iz = int(inst.div(NX));
   const cx = int(floor(u.forageX0.div(CELL).add(0.5))).add(ix), cz = int(floor(u.forageZ0.div(CELL).add(0.5))).add(iz);
   const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
   const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
@@ -148,14 +150,18 @@ export function createForage(u, groundH) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'forage-grass';
   mesh.frustumCulled = false;
-  mesh.count = N * N;
+  mesh.count = 0;
+  let P = null;
+  const fr = new THREE.Frustum();
 
   // the grid runs only when a forage field (or the right-of-way) is within its reach: a 7x7 CPU probe of the field
   // map, redone when the camera crosses a 4 m cell (otherwise its 40k empty tufts cost ~0.13 ms in canola, M1)
   let on = false, near = false, key = '';
   function follow(camera, p) {
-    u.forageX0.value = Math.floor(camera.position.x / CELL) * CELL - (N / 2) * CELL;
-    u.forageZ0.value = Math.floor(camera.position.z / CELL) * CELL - (N / 2) * CELL;
+    const c = camera.position, gx = Math.floor(c.x / CELL) * CELL - (N / 2) * CELL, gz = Math.floor(c.z / CELL) * CELL - (N / 2) * CELL;
+    const g = P ? gridInView(frustumOf(camera, fr), c, gx, gz, CELL, N, 26, (x, z) => groundYcpu(P, x, z)) : { i0: 0, j0: 0, ni: N, nj: N };
+    u.forageX0.value = gx + g.i0 * CELL; u.forageZ0.value = gz + g.j0 * CELL;
+    NX.value = Math.max(g.ni, 1); mesh.count = g.ni * g.nj;
     if (p) {
       const k = [Math.round(camera.position.x / 4), Math.round(camera.position.z / 4), p.seed, p.cropMix, p.valley, p.rail, p.road, p.farmDensity, p.swaleShare, p.swaleWidth, p.gridRoads].join('|');
       if (k !== key) {
@@ -171,7 +177,7 @@ export function createForage(u, groundH) {
     }
     mesh.visible = on && near;
   }
-  function apply(p) { on = (p.forage ?? 1) > 0.5 && p.plants > 0.5 && p.cropMix > 0; mesh.visible = on && near; }
+  function apply(p) { P = p; on = (p.forage ?? 1) > 0.5 && p.plants > 0.5 && p.cropMix > 0; mesh.visible = on && near; }
   function dispose() { geo.dispose(); mat.dispose(); }
   return { mesh, follow, apply, dispose };
 }

@@ -11,13 +11,14 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, int, sin, cos, mix, max, min, abs, normalize, cross, length, smoothstep, select, step,
   sqrt, hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, dot, fract,
-  dFdx, dFdy, clamp, If, varyingProperty, vec4,
+  dFdx, dFdy, clamp, If, varyingProperty, vec4, uniform,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
 import { fieldAt, yardAt, gridDist } from './landcover.js';
-import { roadClear } from './road.js';
+import { roadClear, groundYcpu } from './road.js';
+import { frustumOf, gridInView } from './cull.js';
 import { sloughSD } from './slough.js';
 
 const CELL = 0.3;
@@ -27,7 +28,8 @@ const QUADS = 6;
 export function createLegumes(u, groundH) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const inst = instanceIndex;
-  const ix = int(inst.mod(uint(N))), iz = int(inst.div(uint(N)));
+  const NX = u.legumeNX ??= uniform(N, 'uint'); // columns drawn this frame (follow: the part in view)
+  const ix = int(inst.mod(NX)), iz = int(inst.div(NX));
   const cx = int(floor(u.legumeX0.div(CELL).add(0.5))).add(ix), cz = int(floor(u.legumeZ0.div(CELL).add(0.5))).add(iz);
   const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
   const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
@@ -139,13 +141,17 @@ export function createLegumes(u, groundH) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'legume-tops';
   mesh.frustumCulled = false;
-  mesh.count = N * N;
+  mesh.count = 0;
 
+  let P = null;
+  const fr = new THREE.Frustum();
   function follow(camera) {
-    u.legumeX0.value = Math.floor(camera.position.x / CELL) * CELL - (N / 2) * CELL;
-    u.legumeZ0.value = Math.floor(camera.position.z / CELL) * CELL - (N / 2) * CELL;
+    const c = camera.position, gx = Math.floor(c.x / CELL) * CELL - (N / 2) * CELL, gz = Math.floor(c.z / CELL) * CELL - (N / 2) * CELL;
+    const g = P ? gridInView(frustumOf(camera, fr), c, gx, gz, CELL, N, 27, (x, z) => groundYcpu(P, x, z)) : { i0: 0, j0: 0, ni: N, nj: N };
+    u.legumeX0.value = gx + g.i0 * CELL; u.legumeZ0.value = gz + g.j0 * CELL;
+    NX.value = Math.max(g.ni, 1); mesh.count = g.ni * g.nj;
   }
-  function apply(p) { mesh.visible = p.legumes > 0.5 && p.plants > 0.5 && p.cropMix > 0; }
+  function apply(p) { P = p; mesh.visible = p.legumes > 0.5 && p.plants > 0.5 && p.cropMix > 0; }
   function dispose() { geo.dispose(); mat.dispose(); }
   return { mesh, follow, apply, dispose };
 }

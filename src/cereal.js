@@ -7,7 +7,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, int, sin, cos, mix, max, min, normalize, cross, length, smoothstep, select, step, sqrt,
   hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, dot, If, varyingProperty,
-  fract, fwidth, atan, Discard,
+  fract, fwidth, atan, Discard, uniform,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
@@ -15,6 +15,8 @@ import { windAt } from './wind.js';
 import { fieldAt, yardAt, gridDist } from './landcover.js';
 import { roadClear } from './road.js';
 import { sloughSD } from './slough.js';
+import { groundYcpu } from './road.js';
+import { frustumOf, gridInView } from './cull.js';
 
 const CELL = 0.15;
 const N = 400; // cells per side (60 m)
@@ -25,7 +27,8 @@ const VPS = (SEG + 1) * 2;
 export function createCereal(u, groundH) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const inst = instanceIndex;
-  const ix = int(inst.mod(uint(N))), iz = int(inst.div(uint(N)));
+  const NX = u.cerealNX ??= uniform(N, 'uint'); // columns drawn this frame (follow: the part in view)
+  const ix = int(inst.mod(NX)), iz = int(inst.div(NX));
   const cx = int(floor(u.cerealX0.div(CELL).add(0.5))).add(ix), cz = int(floor(u.cerealZ0.div(CELL).add(0.5))).add(iz);
   const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
   const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
@@ -150,13 +153,17 @@ export function createCereal(u, groundH) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'cereal-heads';
   mesh.frustumCulled = false;
-  mesh.count = N * N;
+  mesh.count = 0;
 
+  let P = null;
+  const fr = new THREE.Frustum();
   function follow(camera) {
-    u.cerealX0.value = Math.floor(camera.position.x / CELL) * CELL - (N / 2) * CELL;
-    u.cerealZ0.value = Math.floor(camera.position.z / CELL) * CELL - (N / 2) * CELL;
+    const c = camera.position, gx = Math.floor(c.x / CELL) * CELL - (N / 2) * CELL, gz = Math.floor(c.z / CELL) * CELL - (N / 2) * CELL;
+    const g = P ? gridInView(frustumOf(camera, fr), c, gx, gz, CELL, N, 31, (x, z) => groundYcpu(P, x, z)) : { i0: 0, j0: 0, ni: N, nj: N };
+    u.cerealX0.value = gx + g.i0 * CELL; u.cerealZ0.value = gz + g.j0 * CELL;
+    NX.value = Math.max(g.ni, 1); mesh.count = g.ni * g.nj;
   }
-  function apply(p) { mesh.visible = p.cereal > 0.5 && p.plants > 0.5 && p.cropMix > 0; }
+  function apply(p) { P = p; mesh.visible = p.cereal > 0.5 && p.plants > 0.5 && p.cropMix > 0; }
   function dispose() { geo.dispose(); mat.dispose(); }
   return { mesh, follow, apply, dispose };
 }
