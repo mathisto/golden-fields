@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import {
   uniform, positionLocal, positionWorld, cameraPosition, vec2, vec3, float, int, mix, clamp, dot, varying,
-  normalize, sin, exp, max, abs, pow, smoothstep, floor, length, hash, color, Fn, select, If,
+  normalize, sin, exp, max, abs, pow, smoothstep, floor, length, hash, color, Fn, select, If, step,
 } from 'three/tsl';
 import { unitHeightNode } from './noise-gpu.js';
 import { palette } from './palette.js';
@@ -196,7 +196,14 @@ export function createWorld(params, renderer) {
       yard.assign(ylp.x); yardAB.assign(ylp.yz);
     });
     // a rail town's track side is gravel, not lawn: the elevator row, bins and siding (40-55 m in from the rail, ragged)
-    const townGravel = smoothstep(4, -4, xz.x.sub(u.railX).sub(55).add(fl.mul(8)));
+    const tx = xz.x.sub(u.railX);
+    // and its gravel streets, 8 m wide, round the blocks of houses (farmyards.js: houses at 110 + 45 i, 40 j from the
+    // center; fartrees.js: trees on the verges): from above the houses stood on one unbroken lawn
+    const tz = yardAB.y;
+    const blocks = step(80, tx).mul(step(tx, 275)).mul(step(abs(tz), 165));
+    const street = (d, P) => smoothstep(4.5, 3.5, abs(d.div(P).add(0.5).fract().sub(0.5).mul(P)));
+    const ave = max(street(tx.sub(87.5), 45), street(tz.sub(20), 40)).mul(blocks);
+    const townGravel = max(smoothstep(4, -4, tx.sub(55).add(fl.mul(8))), ave);
     const ys = select(yardAB.x.greaterThan(-500), yardSurface(yardAB), vec2(townGravel, float(1).sub(townGravel)));
     const fl1 = fl.mul(0.5).add(0.5);
     const lotC = mix(mix(mix(lawn, nativeG, 0.55).mul(mix(0.8, 1.15, fl1)), lawn.mul(mix(0.85, 1.1, fl1)), ys.y), gravelC.mul(mix(0.8, 1.05, fl1)), ys.x);

@@ -215,8 +215,9 @@ const yardFn = Fn(({ xz, seed, dens, vz, vw, von, vd, vf, rx, ron, rp, mg }) => 
   const town = rp.y.greaterThan(0.5).and(xz.x.greaterThan(rp.x.add(TOWN_X0).sub(mg))).and(xz.x.lessThan(rp.x.add(TOWN_X1).add(mg)))
     .and(abs(xz.y.sub(tzc)).lessThan(mg.add(TOWN_HALF)));
   const farm = hero.not().and(h.lessThan(dens)).and(inside).and(clear);
-  // vec3(1 inside a lot, then the farm lot's own coordinates: meters in from its outer corner; -999 in a town)
-  return vec3(select(farm.or(town), float(1), float(0)), select(farm, ix, float(-999)), select(farm, iz, float(-999)));
+  // vec3(1 inside a lot, then the farm lot's own coordinates: meters in from its outer corner; in a town -999 and
+  // meters north of its center (its streets, world.js))
+  return vec3(select(farm.or(town), float(1), float(0)), select(farm, ix, float(-999)), select(farm, iz, select(town, xz.y.sub(tzc), float(-999))));
 }, { xz: 'vec2', seed: 'int', dens: 'float', vz: 'float', vw: 'float', von: 'float', vd: 'float', vf: 'float', rx: 'float', ron: 'float', rp: 'vec2', mg: 'float', return: 'vec3' });
 // (mg grows every lot by that many meters: the terrain's per-vertex test for 'a lot edge crosses this quad')
 export function yardLocal(u, xz, mg = 0) { return yardFn({ xz: vec2(xz), seed: int(u.seed), dens: u.farmDensity, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, vd: u.valleyDepth, vf: u.valleyFloor, rx: u.roadX, ron: u.road, rp: vec2(u.railX, u.rail), mg: float(mg) }); }

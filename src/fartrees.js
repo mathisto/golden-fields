@@ -357,10 +357,11 @@ export function createFarTrees(u) {
         // the belts on the north and east sides (where farmyards.js's hedges stand), with a few trees lost
         for (let a = 4; a < 280; a += 5.5) if (h01(id, Math.round(a), 3) > 0.12) tree(p.railX + 50 + a, t.zc + TOWN_HALF - 6, 14, 1, Math.round(a));
         for (let a = 4; a < 2 * TOWN_HALF; a += 5.5) if (h01(id, Math.round(a), 4) > 0.12) tree(p.railX + TOWN_X1 - 6, t.zc - TOWN_HALF + a, 13, 2, Math.round(a));
-        // street trees between the house columns (houses at railX + 110 + 45 gx), every ~11 m, about two in three
-        for (let gx = 0; gx < 5; gx++) for (let b = -150; b <= 150; b += 11) {
+        // street trees on the verges of the avenues between the house columns (houses at railX + 110 + 45 gx), every ~11 m,
+        // about two in three
+        for (let gx = 0; gx < 5; gx++) for (let b = -160; b <= 160; b += 11) {
           if (h01(id + 3 + gx, b + 200, 6) < 0.35) continue;
-          tree(p.railX + 87.5 + gx * 45, t.zc + b, 15, 4 + gx, b + 200);
+          tree(p.railX + 87.5 + gx * 45 + (h01(id + 9 + gx, b + 200, 7) < 0.5 ? -7.5 : 7.5), t.zc + b, 15, 4 + gx, b + 200); // on a verge of the avenue
         }
       }
     }
