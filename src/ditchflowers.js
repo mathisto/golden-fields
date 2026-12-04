@@ -9,7 +9,7 @@
 // so they never alias). The shared wind sways the heads. A new material, not a branch in the grass (lane 3).
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, uint, int, sin, cos, mix, max, min, normalize, cross, dot, length, smoothstep, select, step, hash,
+  float, vec2, vec3, vec4, uint, int, sin, cos, mix, max, min, normalize, cross, dot, length, smoothstep, select, step, hash,
   vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, fract, abs, Discard, If, uniform, fwidth, varyingProperty,
 } from 'three/tsl';
 import { shade } from './light.js';
@@ -80,7 +80,7 @@ export function createDitchFlowers(u, groundH) {
   const row = float(vid.div(uint(2))).div(3), sw = float(vid.mod(uint(2))).mul(2).sub(1);
   const toCam = normalize(cameraPosition.sub(root));
   const perpS = normalize(vec3(toCam.z.negate(), 0, toCam.x));
-  const stemP = root.add(vec3(0, H.mul(0.9).mul(row), 0)).add(sway.mul(row.mul(row))).add(perpS.mul(sw.mul(max(0.005, dist.mul(0.0006)))));
+  const stemP = root.add(vec3(0, H.mul(0.9).mul(row), 0)).add(sway.mul(row.mul(row))).add(perpS.mul(sw.mul(max(0.003, dist.mul(0.0006)))));
   const card = vid.sub(uint(8)).div(uint(4)), cv = vid.mod(uint(4));
   const hc = (salt) => hash(uint(cz).mul(2654435761).bitXor(uint(ix).mul(40503)).bitXor(card.mul(97)).add(uint(salt)));
   const isLeaf = card.lessThan(uint(4));
@@ -115,12 +115,15 @@ export function createDitchFlowers(u, groundH) {
   // vertices that pass them (as in ditchgrass.js and cereal.js); varyings that need them are set inside
   const vStalk = varyingProperty('float', 'vFlowerStalk'); // share of the card that is stalk
   const vN = varyingProperty('vec3', 'vFlowerN');
+  const vSide = varyingProperty('vec3', 'vFlowerSide'), vUpC = varyingProperty('vec3', 'vFlowerUp');
+  const vHt = varyingProperty('float', 'vFlowerHt');
   mat.positionNode = Fn(() => {
     const out = vec3(0, -10000, 0).toVar();
     If(alive.and(isStem.or(used.greaterThan(0.5))), () => {
       out.assign(select(isStem, stemP, headP));
       vStalk.assign(select(isSpike, float(1).sub(ch.div(L)).max(0), float(0)));
       vN.assign(normalize(toC.add(vec3(0, 0.5, 0))));
+      vSide.assign(sideV); vUpC.assign(upV); vHt.assign(ht.add(rad.div(H).mul(0.6)));
     });
     return out;
   })();
@@ -131,17 +134,27 @@ export function createDitchFlowers(u, groundH) {
   mat.colorNode = Fn(() => {
     const p = positionWorld;
     const N = normalize(vN);
+    const Nv = N.toVar();
     const uv = vUV;
+    // pixel footprints first, in uniform control flow: taken inside the branches below (after discards), they
+    // came out wrong at some pixels and drew bright hairlines through the clover
+    const fwx = fwidth(uv.x).toVar(), fwy = fwidth(uv.y).toVar();
     const c = vec3(0).toVar();
     If(uv.y.lessThan(-1.5), () => { c.assign(leaf.mul(0.8)); }).Else(() => {
       const sp2 = vSp;
-      const fw = fwidth(uv.x).add(fwidth(uv.y)).max(1e-3);
+      const fw = fwx.add(fwy).max(1e-3);
       If(vLeaf.greaterThan(0.5), () => {
-        // a trifoliate leaf cluster: three small ovals
-        const l1 = length(vec2(uv.x.add(0.45), uv.y.mul(1.4))), l2 = length(vec2(uv.x.sub(0.45), uv.y.mul(1.4))), l3 = length(vec2(uv.x, uv.y.sub(0.4).mul(1.4)));
+        // a trifoliate leaf: three narrow oblong leaflets fanned from one point, the middle one longest (round ovals
+        // read as white clover's lily pads; sweet clover's leaflets are ~2.5 x 0.8 cm)
+        const q = uv.add(vec2(0, 0.55));
+        const lf = (dx, dy, Lm) => length(vec2(q.x.mul(dy).sub(q.y.mul(dx)).div(0.2), q.x.mul(dx).add(q.y.mul(dy)).sub(Lm).div(Lm))).mul(0.55);
+        const l1 = lf(-0.7, 0.71, 0.5), l2 = lf(0.7, 0.71, 0.5), l3 = lf(0, 1, 0.68);
         const d = min(min(l1, l2), l3);
         If(d.greaterThan(float(0.55).add(fw)), () => { Discard(); });
-        c.assign(leaf.mul(mix(0.75, 1.15, vSeed)));
+        // each leaflet tilted its own way (one flat card lit as a dark blob); clover's own bluish green
+        const tx = select(l1.equal(d), float(-0.6), select(l2.equal(d), float(0.6), float(0))), ty = select(l3.equal(d), float(0.5), float(-0.2));
+        Nv.assign(normalize(N.add(vSide.mul(tx.add(vSeed.sub(0.5)))).add(vUpC.mul(ty))));
+        c.assign(select(sp2.lessThan(2.5), cloverLeaf, leaf).mul(mix(0.75, 1.15, vSeed)));
       }).Else(() => {
         If(sp2.greaterThan(3.5), () => {
           // a forb head: a round flower, ray color outside, a darker disc in the middle
@@ -164,28 +177,62 @@ export function createDitchFlowers(u, groundH) {
           const along = fc.y.sub(y0).div(len);
           If(along.greaterThan(1), () => { Discard(); });
           const across = fc.x.sub(bx.add(tilt.mul(fc.y.sub(y0)))).mul(0.67); // in units of the cell's height
+          // pixel footprints from the card's smooth uv (fwidth of a fract jumps at every cell edge)
+          const fwU = fwx.mul(1.34);
           // below the raceme, its peduncle: a green thread down to the cell's foot (the crown's columns chain into branches)
           If(along.lessThan(0), () => {
-            If(abs(across).greaterThan(float(0.006).add(fwidth(across).mul(0.6))), () => { Discard(); });
+            If(abs(across).greaterThan(float(0.006).add(fwU.mul(0.6))), () => { Discard(); });
           });
-          const fwc = fwidth(across).add(fwidth(along).mul(len)).max(1e-3);
-          const halfW = mix(float(0.045), float(0.02), along);
-          const n = along.mul(9).add(hh(5).mul(3));
-          const fl = length(vec2(across.sub(select(fract(floor(n).mul(0.5)).lessThan(0.25), float(-0.6), float(0.6)).mul(halfW)).div(halfW.mul(0.7)), fract(n).sub(0.5).mul(1.4)));
-          const solid = smoothstep(0.02, 0.05, fwc); // florets under ~2 px: one soft taper
+          const fwc = fwU.add(fwy.mul(1.5)).max(1e-3);
+          const halfW = mix(float(0.045), float(0.022), along);
+          const solid = smoothstep(0.02, 0.05, fwc); // florets under ~2 px: one soft spindle
+          // florets: small pea flowers on short pedicels, two to a step on opposite sides (staggered half a step), each
+          // a bell hanging down and out from the axis (sweet clover's florets are deflexed), so the raceme reads as a
+          // fuzzy drooping spike with depth; it read as a flat wedge with dots on one edge
+          const pitch = len.div(9);
+          const dir = normalize(vec2(halfW.mul(1.1), pitch.mul(-0.85))), perp = vec2(dir.y.negate(), dir.x);
+          const Lf = length(vec2(halfW.mul(1.1), pitch.mul(0.85))).mul(1.2);
+          const flo = (off, flip) => {
+            const n = along.mul(9).add(hh(5).mul(3)).add(off);
+            const sg = select(fract(floor(n).mul(0.5)).lessThan(0.25), float(-1), float(1)).mul(flip);
+            const r = vec2(across.mul(sg), fract(n).sub(0.92).mul(pitch)); // from the pedicel's foot near the step's top
+            const t = dot(r, dir).div(Lf);
+            const w = dot(r, perp).div(halfW.mul(0.55).mul(mix(0.35, 1, t.clamp(0, 1)))); // the bell widens to its mouth
+            return vec4(max(abs(t.sub(0.5)).mul(2), abs(w)), w, t, sg);
+          };
+          const f = vec4(2, 0, 0.5, 1).toVar(); // (shape distance, across the bell, along it, side)
+          If(solid.lessThan(0.99).and(isLf.not()), () => { // florets only where they are drawn (most racemes are spindles)
+            const fA = flo(0, 1), fB = flo(0.5, -1);
+            f.assign(select(fA.x.lessThan(fB.x), fA, fB));
+          });
+          const inF = step(f.x, 1);
+          const core = step(abs(across), halfW.mul(0.22));
           // a sprig: three leaflets up its stem (narrow ovals off alternate sides)
           const ln = along.mul(3), lc = fract(ln).sub(0.5), ls = select(fract(floor(ln).mul(0.5)).lessThan(0.25), float(-1), float(1));
           const leafD = length(vec2(across.sub(ls.mul(0.07)).div(0.06), lc.div(0.4)));
           const mLf = select(fwc.greaterThan(0.08), step(abs(across), float(0.05)), step(leafD, 1).max(step(abs(across), float(0.008).add(fwc))));
-          // florets crowd the raceme (drooping, overlapping): a scalloped spike on a solid core, not a checker of dots
-          const spike = max(step(fl, 1.15), step(abs(across), halfW.mul(0.4)));
-          const m = select(isLf, mLf, mix(spike, step(abs(across), halfW.add(fwc.mul(0.5))), solid));
+          // seen small, a spindle: rounded at the foot, drawn to a point at the bud tip (a straight bar read as a wedge)
+          const taper = step(abs(across), halfW.mul(1.1).mul(smoothstep(-0.04, 0.12, along)).mul(float(1).sub(smoothstep(0.75, 1.0, along).mul(0.6))).add(fwc.mul(0.35)));
+          const m = select(isLf, mLf, mix(max(inF, core), taper, solid));
           If(m.lessThan(0.5).and(along.greaterThanEqual(0)), () => { Discard(); });
+          // shape normals: each floret a small dome, the raceme a cylinder, each sprig's leaflets tilted their own way
+          // (all faced the camera flat, so a bush lit as one sheet); the bush darkens inward and downward
+          const e = vec2(f.y.clamp(-1, 1), f.z.sub(0.5).mul(2));
+          const v2 = perp.mul(e.x).add(dir.mul(e.y.mul(0.5)));
+          const nF = normalize(vSide.mul(v2.x.mul(f.w)).add(vUpC.mul(v2.y)).add(N.mul(float(1).sub(dot(e, e).mul(0.8)).max(0.05).sqrt())));
+          const xc = across.div(halfW.mul(1.2)).clamp(-1, 1);
+          const nC = normalize(vSide.mul(xc).add(N.mul(float(1).sub(xc.mul(xc)).max(0.02).sqrt())));
+          const nL = normalize(N.add(vSide.mul(hh(9).sub(0.5).mul(1.4).add(ls.mul(0.35)))).add(vUpC.mul(hh(10).sub(0.5).mul(0.8))));
+          Nv.assign(select(isLf, nL, select(inF.mul(float(1).sub(solid)).greaterThan(0.5), nF, nC)));
+          const ao = mix(float(0.55), float(1.05), smoothstep(0.5, 1.1, vHt)).mul(mix(0.82, 1, id.y.mul(0.5)));
           const fcol = select(sp2.lessThan(1.5), color(0xe8d44d), color(0xf2f0e2));
-          If(along.lessThan(0), () => { c.assign(leaf.mul(0.85)); }).Else(() => {
-          // open florets low on the raceme, green buds at its tip; each raceme its own shade
-          const flc = mix(fcol.mul(mix(1.0, 0.8, fl.min(1).mul(float(1).sub(solid)))), mix(fcol, leaf, 0.55), smoothstep(0.7, 1, along)).mul(mix(0.85, 1.08, hh(8)));
-          c.assign(select(isLf, cloverLeaf.mul(mix(0.8, 1.1, hh(7))), mix(leaf.mul(0.9), flc, step(0.08, along))));
+          If(along.lessThan(0), () => { c.assign(leaf.mul(0.85).mul(ao)); }).Else(() => {
+          // open florets low on the raceme, green buds at its tip, a green calyx at each floret's foot, the axis in
+          // the florets' shade; each raceme its own shade
+          const petal = mix(mix(fcol, leaf, 0.45), fcol.mul(mix(0.92, 1.04, f.z)), smoothstep(0.12, 0.3, f.z));
+          const body = mix(mix(fcol, leaf, 0.5).mul(0.75), petal, max(inF, solid));
+          const flc = mix(body, mix(fcol, leaf, 0.55), smoothstep(0.7, 1, along)).mul(mix(0.85, 1.08, hh(8)));
+          c.assign(select(isLf, cloverLeaf.mul(mix(0.8, 1.1, hh(7))), mix(leaf.mul(0.9), flc, step(0.08, along))).mul(ao));
           });
         }).Else(() => {
           // a spike of florets: beads along a slender raceme, tapering to the tip, gaps between them
@@ -213,7 +260,7 @@ export function createDitchFlowers(u, groundH) {
         });
       });
     });
-    return shade(u, c, N, p, { translucent: 0.3 });
+    return shade(u, c, Nv, p, { translucent: 0.3 });
   })();
 
   const geo = new THREE.BufferGeometry();
