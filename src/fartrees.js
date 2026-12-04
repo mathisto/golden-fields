@@ -17,10 +17,10 @@ import { shade } from './light.js';
 import { groundYcpu, roadClearCpu } from './road.js';
 import { listBluffs, edgeCpu } from './bluff.js';
 import { beltsAt, BELT_SPECIES, beltPoint } from './shelterbelts.js';
-import { yardOfCpu, Q, YARD } from './landcover.js';
+import { yardOfCpu, Q, YARD, townCpu, TOWN_SPACING, TOWN_HALF, TOWN_X1 } from './landcover.js';
 import { hash2 } from './noise.js';
 import { valleyCoverSmoothCpu, gridRoadCpu } from './landcover.js';
-import { valleyBandCpu, woodsReach } from './valley.js';
+import { valleyBandCpu, woodsReach, valleyClearCpu } from './valley.js';
 import { palette } from './palette.js';
 
 const MAXT = 32768;
@@ -236,7 +236,7 @@ export function createFarTrees(u) {
     if (!group.visible) return;
     const cx = Math.round(camera.position.x / 150) * 150, cz = Math.round(camera.position.z / 150) * 150;
     const kk = [cx, cz, p.seed, p.bluffs, p.bluffCell, p.bluffDensity, p.bluffRMin, p.bluffRMax, p.bluffElong, p.treeHeightMin,
-      p.treeHeightMax, p.shelterbelts, p.farmyards, p.farmDensity, p.road, p.roadX, p.valley, p.rail, p.treeRange, p.hillAmp].join('|');
+      p.treeHeightMax, p.shelterbelts, p.farmyards, p.farmDensity, p.road, p.roadX, p.valley, p.rail, p.railX, p.treeRange, p.hillAmp].join('|');
     if (kk === key) return;
     key = kk;
     const gk = kk.slice(kk.indexOf('|', kk.indexOf('|') + 1) + 1) + '|' + [p.hillWavelength, p.valleyZ, p.valleyWidth, p.valleyDepth, p.valleyFloor, p.roadCurve, p.roadCurveLen, p.roadDivided].join('|');
@@ -338,6 +338,30 @@ export function createFarTrees(u) {
         }
       }
       stats.yards = yards;
+    }
+    // rail towns (farmyards.js lays out the houses): a prairie town from the road is a clump of old elms, ash and
+    // poplars with the elevators standing over it; its two shelterbelts were 9-10 m walls with nothing above them
+    if (p.rail > 0.5) {
+      const k0 = Math.floor((cz - RANGE - TOWN_HALF) / TOWN_SPACING) - 1, k1 = Math.ceil((cz + RANGE + TOWN_HALF) / TOWN_SPACING) + 1;
+      for (let k = k0; k <= k1; k++) {
+        const t = townCpu(p, k);
+        if (Math.abs(t.zc - cz) > RANGE + TOWN_HALF || Math.abs(p.railX - cx) > RANGE) continue;
+        if (!valleyClearCpu(p, p.railX + 150, t.zc, 400)) continue; // no town on the trestle (as farmyards.js)
+        const id = t.id % 1000003;
+        const tree = (x, z, h, i, j) => {
+          const r = h01(id + i, j, 5), r2 = h01(id + i, j, 11);
+          const H = h * (0.75 + 0.45 * r);
+          put(x + (r2 - 0.5) * 3, z + (r - 0.5) * 3, H, H * (0.34 + 0.14 * r2), r2 < 0.25 ? 2 : 1, r, 0); // no real trees in towns
+        };
+        // the belts on the north and east sides (where farmyards.js's hedges stand), with a few trees lost
+        for (let a = 4; a < 280; a += 5.5) if (h01(id, Math.round(a), 3) > 0.12) tree(p.railX + 50 + a, t.zc + TOWN_HALF - 6, 14, 1, Math.round(a));
+        for (let a = 4; a < 2 * TOWN_HALF; a += 5.5) if (h01(id, Math.round(a), 4) > 0.12) tree(p.railX + TOWN_X1 - 6, t.zc - TOWN_HALF + a, 13, 2, Math.round(a));
+        // street trees between the house columns (houses at railX + 110 + 45 gx), every ~11 m, about two in three
+        for (let gx = 0; gx < 5; gx++) for (let b = -150; b <= 150; b += 11) {
+          if (h01(id + 3 + gx, b + 200, 6) < 0.35) continue;
+          tree(p.railX + 87.5 + gx * 45, t.zc + b, 15, 4 + gx, b + 200);
+        }
+      }
     }
     // valley woods: clumps of a few aspens each (a wider, lumpier crown), from beyond the real woods' 140 m
     sampleWoods(p, camera.position.x, camera.position.z);

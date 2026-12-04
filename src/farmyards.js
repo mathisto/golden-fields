@@ -314,8 +314,10 @@ export function createFarmyards(u) {
         put('box', chx, chz + 9, 0, 3.5, 13, 3.5, [0.88, 0.87, 0.83], 0, 0, 0, p);
         put('roof', chx, chz + 9, 0, 3.7, 6, 3.7, [0.25, 0.22, 0.2], 0, 0, 13, p);
         // shelterbelts on the north and west of the houses
-        put('hedge', p.railX + 190, t.zc + TOWN_HALF - 6, 0, 280, 10, 6, [0.06, 0.09, 0.05], 0, 1, 0, p);
-        put('hedge', p.railX + TOWN_X1 - 6, t.zc, Math.PI / 2, 2 * TOWN_HALF, 9, 6, [0.07, 0.1, 0.05], 0, 1, 0, p);
+        // (under the crowns of fartrees.js the hedges are fill, as the yards' rows)
+        const hs = (p.farTrees ?? 1) > 0 ? 0.4 : 1;
+        put('hedge', p.railX + 190, t.zc + TOWN_HALF - 6, 0, 280, 10 * hs, 6, [0.06, 0.09, 0.05], 0, 1, 0, p);
+        put('hedge', p.railX + TOWN_X1 - 6, t.zc, Math.PI / 2, 2 * TOWN_HALF, 9 * hs, 6, [0.07, 0.1, 0.05], 0, 1, 0, p);
       }
     }
     stats.towns = towns;
