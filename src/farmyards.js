@@ -190,6 +190,26 @@ export function createFarmyards(u) {
       const sunStreak = pow(hAl, 60).mul(smoothstep(0.9, 0.15, abs(R.y.sub(u.sunDir.y)))).mul(1.1);
       const sun = mix(pow(max(dot(R, u.sunDir), 0), 40).mul(2), sunStreak, wallV).mul(u.sunTint);
       col = col.add(sky.mul(fres).mul(0.22).add(sun.mul(0.6)).mul(max(vMetal, 0)));
+      if (arch) {
+        // a quonset, weathered: a grime band along its foot, streaks run down the arch from the rain (thin along the axis,
+        // long round the shell), and in each end wall a steel door on a track (two leaves, a center seam, a header and
+        // its edges in shadow) with a man door beside it. It was a clean pale tube with blank ends (jq-a0)
+        const capW = step(0.5, abs(normalize(vNL).x));
+        const zc = vG.z.mul(vS.z), yc = vG.y.mul(vS.y), xc = vG.x.mul(vS.x);
+        const fw = (a) => abs(dFdx(a)).add(abs(dFdy(a))).max(1e-3);
+        const box = (dz, dy) => clamp(float(0.5).sub(max(dz.div(fw(zc)), dy.div(fw(yc)))), 0, 1);
+        const hw = vS.z.mul(0.4), hh = vS.y.mul(0.6);
+        const inD = box(abs(zc).sub(hw), yc.sub(hh)).mul(capW);
+        const rim = box(abs(zc).sub(hw.add(0.18)), yc.sub(hh.add(0.35))).mul(capW).sub(inD);
+        const seamD = box(abs(zc).sub(0.03), yc.sub(hh)).mul(capW);
+        const manZ = hw.add(1.1);
+        const man = box(abs(abs(zc).sub(manZ)).sub(0.45), yc.sub(2.1)).mul(capW).mul(step(zc, 0));
+        col = col.mul(float(1).sub(rim.mul(0.45))).mul(float(1).sub(inD.mul(0.18))).mul(float(1).sub(seamD.mul(0.5)));
+        col = mix(col, col.mul(0.55).add(vec3(0.03, 0.035, 0.04)), man);
+        const streak = gnoiseNode(int(7181), vec2(xc.div(0.45), yc.div(5))).mul(0.6).add(gnoiseNode(int(7183), vec2(xc.div(2.2), yc.div(9))).mul(0.4));
+        col = col.mul(float(1).sub(smoothstep(0.1, 0.6, streak).mul(0.16).mul(float(1).sub(capW))));
+        col = col.mul(mix(0.68, 1, smoothstep(0, 0.9, yc)));
+      }
       const dwelling = step(vMetal, -0.25).mul(step(-1.5, vMetal)).mul(step(abs(N0.y), 0.5));
       const NL = normalize(vNL);
       const along = select(abs(NL.x).greaterThan(abs(NL.z)), vG.z.mul(vS.z), vG.x.mul(vS.x)); // meters along the wall
@@ -561,7 +581,7 @@ export function createFarmyards(u) {
       // quonset: arch shed, galvanized
       [x, z] = W(110, 55);
       const qw = 14 + 6 * rnd(4);
-      put('quonset', x, z, 0, 30 + 20 * rnd(5), qw * 0.5, qw * 0.5, [0.4, 0.41, 0.42], 1, 0, 0, p);
+      put('quonset', x, z, 0, 30 + 20 * rnd(5), qw * 0.5, qw * 0.5, [0.36, 0.37, 0.37], 0.6, 0, 0, p); // (dull, weathered galvanizing: at 1 the sky made it a glossy white tube)
       // machine shed: colored steel with a low gable roof
       const shedC = [[0.45, 0.09, 0.07], [0.2, 0.34, 0.2], [0.82, 0.82, 0.8], [0.55, 0.56, 0.57], [0.2, 0.3, 0.45]][Math.floor(rnd(6) * 5)];
       [x, z] = W(60, 118);
