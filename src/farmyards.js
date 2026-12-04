@@ -10,7 +10,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec3, sin, cos, normalize, normalLocal, instanceIndex, varying, attributeArray, storage,
   Fn, positionWorld, cameraPosition, dot, max, pow, reflect, mix, smoothstep, select, int, vec2, positionGeometry, step,
-  abs, floor, hash, uint, dFdx, dFdy, clamp, min, sign, array, faceDirection, length,
+  abs, floor, hash, uint, dFdx, dFdy, clamp, min, sign, array, faceDirection, length, If,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { poolUniforms, poolLight, headLight, addLamps } from './nightpool.js';
@@ -105,7 +105,7 @@ function binGeometry() {
   return new THREE.LatheGeometry(pts, 20);
 }
 
-export function createFarmyards(u) {
+export function createFarmyards(u, groundH) {
   poolUniforms(u);
   const group = new THREE.Group();
   const kinds = {};
@@ -448,6 +448,95 @@ export function createFarmyards(u) {
   kit('leg', box, 4096);
   kit('hedge', hedge, 1024);
 
+  // Ground shadows of the buildings (the yards had none: every building stood pasted on the ground, jq-a1). Each
+  // caster is a simple solid in its own frame: 0 a box (half extents hx, hz, from yb up to h) under a gable prism
+  // (ridge along x, rise, overhang), 1 an upright cylinder (radius hx, yb..h: a hopper bin shows daylight under it),
+  // 2 a quonset's arch (half length hx, radius hz). A quad draped on the ground covers the caster's footprint swept
+  // along the sun; each pixel casts a ray toward the sun and takes the chord it cuts through the solid, so the edges
+  // soften where the chord thins. Opacity is the share of the ground's light the sun gives (shade(): the ground keeps
+  // its ambient), under the clouds' own shadow
+  const CCAP = 4096;
+  const ca = [0, 1, 2].map(() => attributeArray(CCAP, 'vec4'));
+  let nC = 0, shadowMesh;
+  {
+    const [c0, c1, c2] = ca.map((a) => storage(a.value, 'vec4', CCAP).toReadOnly().element(instanceIndex));
+    const sMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+    const cs = cos(c0.w), sn = sin(c0.w);
+    const toW = (v) => vec2(v.x.mul(cs).add(v.y.mul(sn)), v.y.mul(cs).sub(v.x.mul(sn))); // local xz -> world xz
+    const dL0 = vec3(u.sunDir.x.mul(cs).sub(u.sunDir.z.mul(sn)), u.sunDir.y, u.sunDir.z.mul(cs).add(u.sunDir.x.mul(sn)));
+    const top = c1.y.add(c2.x), dy = max(dL0.y, 0.12);
+    const S = vec2(dL0.x, dL0.z).negate().div(dy).mul(top);
+    const ex = c1.x.add(c2.z), ez = select(c1.w.lessThan(0.5), c1.z.add(c2.z), select(c1.w.lessThan(1.5), c1.x, c1.z));
+    const q = positionGeometry;
+    const lx = mix(min(ex.negate(), S.x.sub(ex)).sub(1.5), max(ex, S.x.add(ex)).add(1.5), q.x.add(0.5));
+    const lz = mix(min(ez.negate(), S.y.sub(ez)).sub(1.5), max(ez, S.y.add(ez)).add(1.5), q.z.add(0.5));
+    const wxz = c0.xz.add(toW(vec2(lx, lz)));
+    sMat.positionNode = vec3(wxz.x, groundH(wxz).add(0.08), wxz.y);
+    const vC0 = varying(c0), vC1 = varying(c1), vC2 = varying(c2);
+    sMat.colorNode = vec3(0);
+    sMat.opacityNode = Fn(() => {
+      const cw = cos(vC0.w), sw = sin(vC0.w);
+      const toL = (v) => vec3(v.x.mul(cw).sub(v.z.mul(sw)), v.y, v.z.mul(cw).add(v.x.mul(sw)));
+      const P = toL(positionWorld.sub(vec3(0, 0.08, 0)).sub(vC0.xyz));
+      const d = toL(u.sunDir);
+      const hx = vC1.x, h = vC1.y, hz = vC1.z, shape = vC1.w, rise = vC2.x, yb = vC2.y, ov = vC2.z;
+      const t0 = float(0).toVar(), t1 = float(1e4).toVar();
+      const clip = (a, b) => { // keep a + b t <= 0
+        const bb = select(abs(b).lessThan(1e-5), float(1e-5), b), r = a.negate().div(bb);
+        t1.assign(select(bb.greaterThan(0), min(t1, r), t1)); t0.assign(select(bb.lessThan(0), max(t0, r), t0));
+      };
+      const slab = (pp, dd, lo, hi) => { clip(pp.sub(hi), dd); clip(lo.sub(pp), dd.negate()); };
+      const chord = float(0).toVar();
+      If(shape.lessThan(0.5), () => {
+        slab(P.x, d.x, hx.negate(), hx); slab(P.z, d.z, hz.negate(), hz); slab(P.y, d.y, yb, h);
+        chord.assign(max(t1.sub(t0), 0));
+        If(rise.greaterThan(0.01), () => { // the gable prism on top
+          t0.assign(0); t1.assign(1e4);
+          const rx = hx.add(ov), rz = hz.add(ov);
+          slab(P.x, d.x, rx.negate(), rx); clip(h.sub(P.y), d.y.negate());
+          const ay = P.y.sub(h).div(rise).sub(1), by = d.y.div(rise);
+          clip(P.z.div(rz).add(ay), d.z.div(rz).add(by)); clip(P.z.div(rz).negate().add(ay), d.z.div(rz).negate().add(by));
+          chord.assign(max(chord, t1.sub(t0)));
+        });
+      }).ElseIf(shape.lessThan(1.5), () => { // upright cylinder
+        const o = P.xz, v = d.xz, A = dot(v, v).max(1e-6), B = dot(o, v), C = dot(o, o).sub(hx.mul(hx));
+        const disc = B.mul(B).sub(A.mul(C));
+        If(disc.greaterThan(0), () => {
+          const sq = disc.sqrt();
+          t0.assign(max(t0, B.negate().sub(sq).div(A))); t1.assign(min(t1, B.negate().add(sq).div(A)));
+          slab(P.y, d.y, yb, h);
+          chord.assign(max(t1.sub(t0), 0));
+        });
+      }).Else(() => { // a quonset: a horizontal half cylinder along x
+        const o = vec2(P.y, P.z), v = vec2(d.y, d.z), A = dot(v, v).max(1e-6), B = dot(o, v), C = dot(o, o).sub(hz.mul(hz));
+        const disc = B.mul(B).sub(A.mul(C));
+        If(disc.greaterThan(0), () => {
+          const sq = disc.sqrt();
+          t0.assign(max(t0, B.negate().sub(sq).div(A))); t1.assign(min(t1, B.negate().add(sq).div(A)));
+          slab(P.x, d.x, hx.negate(), hx);
+          chord.assign(max(t1.sub(t0), 0));
+        });
+      });
+      const cov = smoothstep(0, 0.5, chord);
+      const lum = vec3(0.2126, 0.7152, 0.0722);
+      const sunL = max(u.sunDir.y, 0).mul(u.sunGain).mul(u.clouds.shadow(positionWorld)).mul(u.sunTint);
+      const amb = u.skyTint.mul(u.ambientGain), nf = vec3(u.nightFade);
+      const ratio = dot(mix(nf, amb, u.lighting), lum).div(dot(mix(nf, sunL.add(amb), u.lighting), lum).max(1e-4));
+      const T = dot(u.atmo.aerial(positionWorld, cameraPosition).T, lum);
+      return float(1).sub(ratio).clamp(0, 1).mul(cov).mul(T);
+    })();
+    const plane = new THREE.PlaneGeometry(1, 1, 6, 6); plane.rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(plane, sMat);
+    mesh.name = 'yard-shadows'; mesh.frustumCulled = false; mesh.count = 0; mesh.renderOrder = 1;
+    group.add(mesh);
+    shadowMesh = mesh;
+  }
+  const cast = (x, z, yaw, hx, hz, h, shape, rise, yb, over, p) => {
+    if (nC >= CCAP) return;
+    const i = nC++, [A0, A1, A2] = ca.map((a) => a.value.array);
+    A0.set([x, groundYcpu(p, x, z), z, yaw], i * 4); A1.set([hx, h, hz, shape], i * 4); A2.set([rise, yb, over, 0], i * 4);
+  };
+
   const put = (name, x, z, yaw, sx, sy, sz, rgb, metal = 0, lumps = 0, yOff = 0, p) => {
     const k = kinds[name];
     if (k.n >= k.cap) return;
@@ -482,6 +571,7 @@ export function createFarmyards(u) {
     // concrete steps to the front door (the shader puts it on the +z long wall at doorAt, 0.55 m up): a landing and a step
     const steps = (W, D) => { const dx = Math.floor(W * 0.18 / 3.2 + 0.5) * 3.2, g = [0.56, 0.55, 0.51];
       at('box', dx, D / 2 + 0.45, 0, 1.4, 0.55, 0.9, g, 0, 0, 1); at('box', dx, D / 2 + 1.07, 0, 1.4, 0.28, 0.36, g, 0, 0, 1); };
+    const sh = (dx, dz, a, hx, hz, h, rise, over) => { const [wx, wz] = L(dx, dz); cast(wx, wz, yaw + a, hx, hz, h, 0, rise, 0, over, p); };
     const chimney = (dx, dz, top) => at('box', dx, dz, 0, 0.6, 1.2, 0.6, [0.42, 0.2, 0.15], -0.05, top - 0.6); // (metal -0.05: brick in the shader)
     if (type === 1) { // 1.5-storey: 7.3 x 9.5, the walls to 3.4 m, a 45 deg roof, a gable dormer on the front slope
       const W = 9.5 + 1.5 * r(1), D = 7.3, wall = 3.4, rise = D / 2;
@@ -490,6 +580,7 @@ export function createFarmyards(u) {
       at('box', -W * 0.15, D * 0.18, 0, 2.2, rise * 0.62, 2.4, wc, wm, wall, 2); // the dormer's cheeks and face
       roof(-W * 0.15, D * 0.18, Math.PI / 2, 2.4, 1.0, 2.2, wall + rise * 0.62, 0.15);
       chimney(W * 0.3, 0, wall + rise + 0.6);
+      sh(0, 0, 0, W / 2, D / 2, wall, rise, 0.3);
     } else if (type === 2) { // foursquare: 8 x 8, walls to 6.6 m, a 30 deg hip, a center dormer, a porch across the front
       const W = 8 + 0.6 * r(1), wall = 6.6, rise = W / 2 * 0.58;
       at('box', 0, 0, 0, W, wall, W, wc, wm, 0);
@@ -500,6 +591,7 @@ export function createFarmyards(u) {
       at('box', 0, W / 2 + 1.2, 0, W, 0.45, 2.4, [0.5, 0.48, 0.44], 0, 0); // and its deck
       for (const px of [-W / 2 + 0.2, -W / 6, W / 6, W / 2 - 0.2]) at('leg', px, W / 2 + 2.25, 0, 0.14, 2.3, 0.14, [0.85, 0.84, 0.8], 0, 0.45);
       chimney(W * 0.25, -W * 0.2, wall + rise + 0.3);
+      sh(0, 0, 0, W / 2, W / 2, wall, rise, 0.5);
     } else if (type === 3) { // ranch: 15 x 9, low walls and a 17 deg roof, a garage wing set back with its own lower roof
       const W = 14 + 3 * r(1), D = 9, wall = 3.0;
       at('box', 0, 0, 0, W, wall, D, wc, wm, 0, 1); steps(W, D);
@@ -507,16 +599,19 @@ export function createFarmyards(u) {
       at('box', W / 2 + 3.4, -1, 0, 6.8, 2.8, 7, wc, -1.2, 0, 2);
       roof(W / 2 + 3.4, -1, Math.PI / 2, 7, 3.4 * 0.3, 6.8, 2.8, 0.45);
       chimney(-W * 0.2, 0, wall + D / 2 * 0.3 + 0.7);
+      sh(0, 0, 0, W / 2, D / 2, wall, D / 2 * 0.3, 0.55); sh(W / 2 + 3.4, -1, Math.PI / 2, 3.5, 3.4, 2.8, 3.4 * 0.3, 0.45);
     } else if (type === 4) { // single-wide: 4.9 x 20, a near-flat metal roof, white with a stripe, skirting
       const W = 18 + 4 * r(1), D = 4.9;
       at('box', 0, 0, 0, W, 2.9, D, [0.86, 0.86, 0.84], -1, 0, 1); steps(W, D);
       roof(0, 0, 0, W, 0.25, D, 2.9, 0.15, [0.6, 0.6, 0.6]);
       at('box', 0, 0, 0, W + 0.02, 0.18, D + 0.02, [0.45, 0.2, 0.15].map((v) => v + 0.2 * r(2)), 0, 2.2); // the stripe
+      sh(0, 0, 0, W / 2, D / 2, 2.9, 0.25, 0.15);
     } else { // bungalow: 8 x 11, walls 3.1 (2.5 m and the foundation), a 22 deg gable
       const W = 10 + 2.5 * r(1), D = 7.6 + r(2), wall = 3.1;
       at('box', 0, 0, 0, W, wall, D, wc, wm, 0, 1); steps(W, D);
       roof(0, 0, 0, W, D / 2 * 0.4, D, wall, 0.4);
       chimney(W * 0.25, D * 0.15, wall + D / 2 * 0.4 + 0.5);
+      sh(0, 0, 0, W / 2, D / 2, wall, D / 2 * 0.4, 0.4);
     }
   };
 
@@ -529,6 +624,7 @@ export function createFarmyards(u) {
     if (k === key) return;
     key = k;
     for (const kd of Object.values(kinds)) kd.n = 0;
+    nC = 0;
     const R = 6000;
     const q0 = Math.floor((cx - R) / Q), q1 = Math.floor((cx + R) / Q);
     const r0 = Math.floor((cz - R) / Q), r1 = Math.floor((cz + R) / Q);
@@ -577,22 +673,27 @@ export function createFarmyards(u) {
         put('box', x, z, 0, bw, 4.8, bl, bc, -2, 2, 0, p);
         put('gambrel', x, z, Math.PI / 2, bl + 2 * over, 4.5, bw + 2 * over, [0.45, 0.45, 0.46], 0.5, 0, 4.8, p);
         put('gambrelEnd', x, z, Math.PI / 2, bl, 4.5, bw + 2 * over, bc, -2, 4.8, 4.8, p);
+        cast(x, z, Math.PI / 2, bl / 2, bw / 2, 4.8, 0, 4.5, 0, over, p);
       }
       // quonset: arch shed, galvanized
       [x, z] = W(110, 55);
       const qw = 14 + 6 * rnd(4);
-      put('quonset', x, z, 0, 30 + 20 * rnd(5), qw * 0.5, qw * 0.5, [0.36, 0.37, 0.37], 0.6, 0, 0, p); // (dull, weathered galvanizing: at 1 the sky made it a glossy white tube)
+      const qL = 30 + 20 * rnd(5);
+      put('quonset', x, z, 0, qL, qw * 0.5, qw * 0.5, [0.36, 0.37, 0.37], 0.6, 0, 0, p); // (dull, weathered galvanizing: at 1 the sky made it a glossy white tube)
+      cast(x, z, 0, qL / 2, qw * 0.5, qw * 0.5, 2, 0, 0, 0, p);
       // machine shed: colored steel with a low gable roof
       const shedC = [[0.45, 0.09, 0.07], [0.2, 0.34, 0.2], [0.82, 0.82, 0.8], [0.55, 0.56, 0.57], [0.2, 0.3, 0.45]][Math.floor(rnd(6) * 5)];
       [x, z] = W(60, 118);
       put('box', x, z, Math.PI / 2, 30, 5.5, 18, shedC, 0.3, 1, 0, p);
       roofOn(x, z, Math.PI / 2, 30, 2.2, 18, [0.5, 0.5, 0.5], 0.5, 5.5, p, shedC, 0.3);
+      cast(x, z, Math.PI / 2, 15, 9, 5.5, 0, 2.2, 0, 0.3, p);
       // a row of hopper bins and one or two big flat-bottom bins
       const nb = 4 + Math.floor(rnd(7) * 4);
       const dia = [5.5, 7.3, 8.2][Math.floor(rnd(8) * 3)];
       for (let i = 0; i < nb; i++) {
         [x, z] = W(100 + i * (dia + 2.2), 120);
         put('bin', x, z, 0, dia / 2, dia * 0.6, dia / 2, [0.42, 0.43, 0.44], 1, 0, 1.6, p);
+        cast(x, z, 0, dia / 2, dia / 2, 1.6 + dia * 0.6 * 1.3, 1, 0, 0.9, 0, p); // (the hopper's cone as a cylinder from 0.9 m)
         // the hopper: a galvanized cone on four (six on the big ones) steel legs, the spout ~0.3 m up (a dark box stood in for it)
         put('hopper', x, z, 0, dia / 2, 1.6, dia / 2, [0.4, 0.41, 0.42], 1, 0, 0, p);
         const nl = dia > 7 ? 6 : 4;
@@ -604,6 +705,7 @@ export function createFarmyards(u) {
       for (let i = 0; i < 1 + Math.floor(rnd(9) * 2); i++) {
         [x, z] = W(132 + i * 13, 148);
         put('bin', x, z, 0, 5.5, 8.5, 5.5, [0.44, 0.45, 0.46], 1, 0, 0, p);
+        cast(x, z, 0, 5.5, 5.5, 8.5 * 1.3, 1, 0, 0, 0, p);
       }
     }
     // rail towns (docs/research/rail/SYNTHESIS.md, item 7): elevators beside the siding, a grid of houses behind
@@ -628,17 +730,20 @@ export function createFarmyards(u) {
           const eave = 20.5 + 2.5 * rnd(30 + e);
           put('box', ex, ez, 0, 9, eave, 9, col, -2, 2, 0, p);
           roofOn(ex, ez, Math.PI / 2, 9, 3.4, 9, roofC, 0, eave, p, col, -2, 0.2);
+          cast(ex, ez, Math.PI / 2, 4.5, 4.5, eave, 0, 3.4, 0, 0.2, p);
           put('box', ex, ez, 0, 4, 5, 5, col, -2, 2, eave + 1.6, p); // cupola
           roofOn(ex, ez, Math.PI / 2, 5, 1.6, 4, roofC, 0, eave + 6.6, p, col, -2, 0.2);
           put('box', ex + 4.5 + 2.5, ez, 0, 5, 5, 8, col, -2, 1, 0, p); // driveway
           roofOn(ex + 4.5 + 2.5, ez, 0, 5, 1.8, 8, roofC, 0, 5, p, col, -2, 0.2);
+          cast(ex + 7, ez, 0, 2.5, 4, 5, 0, 1.8, 0, 0.2, p);
           if (rnd(40 + e) < 0.6) { // a crib annex along the track
             put('box', ex, ez + 4.5 + 6, 0, 8, 9, 12, col.map((c) => c * 0.95), -2, 2, 0, p);
             roofOn(ex, ez + 4.5 + 6, Math.PI / 2, 12, 2.2, 8, roofC, 0, 9, p, col.map((c) => c * 0.95), -2, 0.2);
+            cast(ex, ez + 10.5, Math.PI / 2, 6, 4, 9, 0, 2.2, 0, 0.2, p);
           }
         }
         // a few steel bins by the elevators
-        for (let b = 0; b < 3; b++) put('bin', p.railX + 42, t.zc - 60 - b * 9, 0, 3.6, 5, 3.6, [0.45, 0.46, 0.47], 1, 0, 0.5, p);
+        for (let b = 0; b < 3; b++) { put('bin', p.railX + 42, t.zc - 60 - b * 9, 0, 3.6, 5, 3.6, [0.45, 0.46, 0.47], 1, 0, 0.5, p); cast(p.railX + 42, t.zc - 60 - b * 9, 0, 3.6, 3.6, 0.5 + 5 * 1.3, 1, 0, 0, 0, p); }
         // houses on a grid east of the tracks: 10 x 8 m, gabled, in varied paint
         const HOUSE = [[0.86, 0.84, 0.78], [0.82, 0.78, 0.66], [0.6, 0.66, 0.72], [0.55, 0.42, 0.3], [0.74, 0.76, 0.7], [0.68, 0.3, 0.24]];
         let hi = 0;
@@ -656,6 +761,7 @@ export function createFarmyards(u) {
         roofOn(chx, chz, Math.PI / 2, 16, 5, 9, [0.25, 0.22, 0.2], 0, 6, p, [0.88, 0.87, 0.83], -1);
         put('box', chx, chz + 9, 0, 3.5, 13, 3.5, [0.88, 0.87, 0.83], 0, 1, 0, p);
         roofOn(chx, chz + 9, 0, 3.5, 6, 3.5, [0.25, 0.22, 0.2], 0, 13, p, [0.88, 0.87, 0.83], 0, 0.1);
+        cast(chx, chz, Math.PI / 2, 8, 4.5, 6, 0, 5, 0, 0.3, p); cast(chx, chz + 9, 0, 1.75, 1.75, 13, 0, 6, 0, 0.1, p);
         // shelterbelts on the north and west of the houses
         // (with the crowns of fartrees.js the belts are those trees, as the yards' rows)
         if ((p.farTrees ?? 1) <= 0) {
@@ -670,8 +776,10 @@ export function createFarmyards(u) {
       kd.mesh.count = kd.n;
       kd.mesh.visible = kd.n > 0;
     }
-    stats.yards = yards;
+    for (const a of ca) a.value.needsUpdate = true;
+    shadowMesh.count = nC;
+    stats.yards = yards; stats.casters = nC;
   }
-  function dispose() { for (const kd of Object.values(kinds)) { kd.mesh.geometry.dispose(); kd.mesh.material.dispose(); } }
+  function dispose() { for (const m of [...Object.values(kinds).map((kd) => kd.mesh), shadowMesh]) { m.geometry.dispose(); m.material.dispose(); } }
   return { group, follow, dispose, stats };
 }
