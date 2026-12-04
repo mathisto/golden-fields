@@ -480,9 +480,10 @@ export function createFarmyards(u, groundH) {
       const run = gnoiseNode(int(7153), vec2(wa.mul(1.4), up.mul(0.06))).mul(0.5).add(0.5);
       const runoff = smoothstep(0.45, 0.85, run).mul(smoothstep(vS.y.sub(9), vS.y.sub(0.5), up)).mul(float(1).sub(smoothstep(0.3, 1, fwW)));
       col = col.mul(float(1).sub(runoff.mul(0.3).mul(elev)));
-      const pn = gnoiseNode(int(7155), vec2(wa.div(2.6), p.y.div(2))).mul(0.7).add(gnoiseNode(int(7157), vec2(wa.div(0.5), p.y.div(0.35))).mul(0.3));
+      // (stretched up the boards: paint lets go along the grain and the board edges, in runs, not round blots)
+      const pn = gnoiseNode(int(7155), vec2(wa.div(1.4), p.y.div(4.5))).mul(0.7).add(gnoiseNode(int(7157), vec2(wa.div(0.3), p.y.div(0.9))).mul(0.3));
       const peel = smoothstep(0.5, 0.56, pn.add(smoothstep(vS.y.mul(0.6), 0, up).mul(0.25))).mul(float(1).sub(smoothstep(0.15, 0.5, fwW)));
-      col = mix(col, shade(u, vec3(0.42, 0.4, 0.36), N, p).mul(weather), peel.mul(elev).mul(float(1).sub(nameBand)));
+      col = mix(col, shade(u, vec3(0.3, 0.28, 0.25), N, p).mul(weather), peel.mul(elev).mul(float(1).sub(nameBand))); // silvered, weathered board
       // trim: corner boards (~35 cm) at the vertical edges, white on the dark paints, darker on the pale ones
       const NLe = normalize(vNL);
       const halfA = select(abs(NLe.x).greaterThan(abs(NLe.z)), vS.z, vS.x).mul(0.5);
