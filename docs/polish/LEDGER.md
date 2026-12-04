@@ -23,7 +23,7 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
    gable dormer and upper gable windows, foursquare with a hip roof, dormer and porch, ranch with a garage wing,
    single-wide), dark asphalt roofs (albedo 0.065-0.14), shingle courses 14.3 cm along the slope, whole window cells
    only. Research `buildings/01-farm-buildings.md`. Trim (`tr1`, `tr2`, `tr0`, `tr3air2`): white fascia, rake boards, soffits and corner boards; each wall's windows fit its own length (gable ends clipped them). Still: no steps, no garage door, all
-   houses kept up (no age or ruin mix), no red gambrel barn. `status().houses` lists the nearest house of each type.
+   houses kept up (no age or ruin mix). Barns (`barn3c`, `barn-300`, `barn2`): a gambrel barn on ~45% of yards, red board (most), white or gray, weathered like the elevators, end doors and a loft door; `status().houses[5]` is the nearest. Gable-end walls still carry the eave shadow band at the wall top (houses and barns). `status().houses` lists the nearest house of each type.
 7. **Shelterbelt poplars near (S1)**: crowns sit as blobs on bare white stalks (lollipops).
 8. **Power poles near (G1, G2)**: plain brown sticks at 10-40 m; crossarms and insulators only read far. No research.
 9. **Aspen bark near (TG2)**: the diamond and dash marks repeat too evenly.

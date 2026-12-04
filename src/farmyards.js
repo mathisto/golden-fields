@@ -54,6 +54,33 @@ function hipGeometry() {
   g.computeVertexNormals();
   return g;
 }
+// a gambrel (barn) profile across z, unit: steep ~60 deg lower slopes to a knee at 2/3 of the rise, ~25 deg above
+// (buildings research 4.3: lower slope ~3.7 m of a ~4.5 m rise on a 10-12 m barn)
+const GAMBREL = [[-0.5, 0], [-0.33, 0.667], [0, 1], [0.33, 0.667], [0.5, 0]];
+function gambrelGeometry() {
+  // four slopes along x (wound outward like the gable's, flat-shaded), the soffit under them
+  const v = [];
+  for (let i = 0; i < 4; i++) {
+    const [z0, y0] = GAMBREL[i], [z1, y1] = GAMBREL[i + 1];
+    const a = [-0.5, y0, z0], b = [0.5, y0, z0], c = [0.5, y1, z1], d = [-0.5, y1, z1];
+    v.push(a, c, b, a, d, c);
+  }
+  v.push([-0.5, 0, -0.5], [0.5, 0, -0.5], [0.5, 0, 0.5], [-0.5, 0, -0.5], [0.5, 0, 0.5], [-0.5, 0, 0.5]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v.flat(), 3));
+  g.computeVertexNormals();
+  return g;
+}
+function gambrelEndsGeometry() {
+  // the two pentagon end walls under it (x = -0.5 faces -x, x = +0.5 faces +x), fanned from a foot corner
+  const P = GAMBREL, v = [];
+  for (let i = 1; i < 4; i++) v.push([-0.5, 0, 0.5], [-0.5, P[i][1], P[i][0]], [-0.5, P[i - 1][1], P[i - 1][0]]);
+  for (let i = 1; i < 4; i++) v.push([0.5, 0, -0.5], [0.5, P[4 - i][1], P[4 - i][0]], [0.5, P[5 - i][1], P[5 - i][0]]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v.flat(), 3));
+  g.computeVertexNormals();
+  return g;
+}
 function gableEndsGeometry() {
   // the two end walls under a gable roof (unit, apex at y = 1), wound outward; the roof's ends are open over them
   const g = new THREE.BufferGeometry();
@@ -78,7 +105,7 @@ export function createFarmyards(u) {
   const group = new THREE.Group();
   const kinds = {};
   // instanced kit: rec0 (x, y, z, yaw), rec1 (sx, sy, sz, metal), rec2 (r, g, b, lumps)
-  function kit(name, geo, cap, { arch = false, roof = false, gable = false } = {}) {
+  function kit(name, geo, cap, { arch = false, roof = false, gable = false, gambrel = false } = {}) {
     // roof: double-sided (under the rake overhang its underside shows), shingles or seams. gable: rec2.w is the eave
     // height under it (not hedge lumps), so wall-height cues (siding phase, windows, foundation, grime) carry on up
     const a0 = attributeArray(cap, 'vec4'), a1 = attributeArray(cap, 'vec4'), a2 = attributeArray(cap, 'vec4');
@@ -87,6 +114,9 @@ export function createFarmyards(u) {
     const r0 = R0.element(instanceIndex), r1 = R1.element(instanceIndex), r2 = R2.element(instanceIndex);
     const mat = new THREE.MeshBasicNodeMaterial({ side: roof ? THREE.DoubleSide : THREE.FrontSide });
     const lumpsW = gable ? float(0) : r2.w, eaveH = gable ? r2.w : float(0);
+    // a gable end's roof line (unit height at unit z): straight to the apex, or the gambrel's knee
+    const lineY = (z) => gambrel ? select(abs(z).lessThan(0.33), float(1).sub(abs(z).mul(1.01)), float(0.5).sub(abs(z)).mul(3.92))
+      : float(1).sub(abs(z).mul(2));
     const GLYPH_ARR = array(GLYPHS.map((g) => uint(g)));
     const yaw = r0.w, c = cos(yaw), s = sin(yaw);
     const rot = (v) => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
@@ -159,7 +189,7 @@ export function createFarmyards(u) {
       const cellW = floor(along.div(3.2));
       // the ground floor's row, and an upper one (3.9-5.1 m) on two-storey walls and up in a steep gable, wherever the
       // roof line is still 0.5 m above it
-      const topD = gable ? float(1).sub(vG.y).sub(abs(vG.z).mul(2)).mul(vS.y) : vS.y.sub(vG.y.mul(vS.y));
+      const topD = gable ? lineY(vG.z).sub(vG.y).mul(vS.y) : vS.y.sub(vG.y.mul(vS.y));
       const row2 = step(3.9, up).mul(step(up, 5.1)).mul(step(0.5, topD));
       const rowM = step(1.0, up).mul(step(up, 2.2)).add(row2);
       // whole cells only: a window (and its frame) stays when its cell's center is 1.4 m in from the corner
@@ -238,12 +268,18 @@ export function createFarmyards(u) {
       const drive = step(vS.y, 6).mul(step(6, max(vS.x, vS.z))).mul(step(0.5, abs(N0.z)));
       const dDoor2 = step(abs(along), 1.8).mul(step(up, 4.2)).mul(drive);
       col = mix(col, vec3(0.04, 0.04, 0.045), max(cWin, dDoor2).mul(elev));
+      if (gambrel) { // a barn's hay-loft door high in each end, white-framed
+        const loft = step(abs(along), 1.0).mul(step(abs(up.sub(7.0)), 0.85));
+        const loftF = step(abs(along), 1.15).mul(step(abs(up.sub(7.0)), 1.0)).sub(loft);
+        col = mix(col, shade(u, vec3(0.8, 0.79, 0.75), N, p), loftF.mul(elev));
+        col = mix(col, vec3(0.05, 0.045, 0.04), loft.mul(elev));
+      }
       // the cues that make a building read from the road at 300 m: the eave's shadow along the top of every wall (houses
       // and sheds), and on a machine shed (metal 0.3) a big sliding door on each long wall, its edges in shadow, with a
       // grimy splash band along the foot. The shed was a featureless box, both walls the same flat value
       const anyWall = step(abs(N0.y), 0.5).mul(step(vMetal, 0.5)).mul(float(1).sub(vHedge)); // (elevators too: a crisp box without it)
       const fwU = abs(dFdx(up)).add(abs(dFdy(up))).max(1e-3);
-      const topDist = gable ? float(1).sub(vG.y).sub(abs(vG.z).mul(2)).mul(vS.y) : vS.y.sub(vG.y.mul(vS.y)); // to the roof line
+      const topDist = gable ? lineY(vG.z).sub(vG.y).mul(vS.y) : vS.y.sub(vG.y.mul(vS.y)); // to the roof line
       const eave = clamp(float(0.45).sub(topDist).div(fwU).add(0.5), 0, 1);
       col = col.mul(float(1).sub(eave.mul(anyWall).mul(0.35)));
       const shed = step(0.2, vMetal).mul(step(vMetal, 0.4)).mul(step(abs(N0.y), 0.5));
@@ -314,6 +350,8 @@ export function createFarmyards(u) {
   kit('roof', gableGeometry(), 512, { roof: true });
   kit('gable', gableEndsGeometry(), 512, { gable: true });
   kit('hip', hipGeometry(), 256, { roof: true });
+  kit('gambrel', gambrelGeometry(), 128, { roof: true });
+  kit('gambrelEnd', gambrelEndsGeometry(), 128, { gable: true, gambrel: true });
   kit('bin', binGeometry(), 1024);
   kit('quonset', quon, 256, { arch: true });
   kit('hopper', hopperGeometry(), 1024);
@@ -426,6 +464,18 @@ export function createFarmyards(u) {
       const ht = houseType(rnd(10)), hd = Math.hypot(x - cx, z - cz);
       if (!(hd > (near[ht]?.[2] ?? Infinity))) near[ht] = [Math.round(x), Math.round(z), Math.round(hd)];
       house(x, z, rnd(11) < 0.5 ? 0 : Math.PI / 2, ht, houseC, roofOf(rnd(12)), (k) => rnd(20 + k), p);
+      // an old barn on ~45% of yards (buildings research 4.3): 10-12 m x 18-26 m, eave 5 m, a gambrel roof to ~9.5 m in
+      // steel; barn red (most), white, or unpainted gray boards, its long axis along z so the doors are in its ends
+      if (rnd(30) < 0.45) {
+        const bw = 10 + 2 * rnd(31), bl = 18 + 8 * rnd(32), over = 0.35;
+        const bc = rnd(33) < 0.7 ? [0.43, 0.14, 0.1] : rnd(34) < 0.4 ? [0.8, 0.79, 0.75] : [0.42, 0.4, 0.36];
+        [x, z] = W(27, 88);
+        if (!(Math.hypot(x - cx, z - cz) > (near[5]?.[2] ?? Infinity))) near[5] = [Math.round(x), Math.round(z), Math.round(Math.hypot(x - cx, z - cz))];
+        // (the end walls fill the roof's whole profile: past the side walls they hide between the soffit and the roof)
+        put('box', x, z, 0, bw, 4.8, bl, bc, -2, 0, 0, p);
+        put('gambrel', x, z, Math.PI / 2, bl + 2 * over, 4.5, bw + 2 * over, [0.45, 0.45, 0.46], 0.5, 0, 4.8, p);
+        put('gambrelEnd', x, z, Math.PI / 2, bl, 4.5, bw + 2 * over, bc, -2, 4.8, 4.8, p);
+      }
       // quonset: arch shed, galvanized
       [x, z] = W(110, 55);
       const qw = 14 + 6 * rnd(4);
