@@ -62,7 +62,7 @@ export const DEFAULTS = {
   swapMouse: 0, // fly camera: 0 = right-drag looks and left-drag pans (Matt, 2026-12-04), 1 = the reverse
   invertLookX: 0, // 1 flips the look drag left/right
   invertLookY: 0, // 1 flips the look drag up/down
-  renderScale: 1, // the live view's resolution per axis (0.75 draws 56% of the pixels), upscaled to the screen by FSR 1 (grade.js); shots and bench ignore it
+  renderScale: 1, // the live view's resolution per axis (0.75 draws 56% of the pixels), upscaled to the screen by FSR 1 (grade.js); 0 = Auto, 50-100% to hold 60 fps (main.js autoScale); shots and bench ignore it
   aspect: 0, // the canvas's shape: 0 = fill the window, 1 = 32:9 (the target display, letterboxed), 2 = 21:9, 3 = 16:9, 4 = 4:3
   groundPattern: 0, // 1 = the M0 gold/green test pattern, 0 = plain ground under the crop
   // canola (M1). Botany: 06-real-prairie.md 2.1. Branch numbers are UNVERIFIED starting points.

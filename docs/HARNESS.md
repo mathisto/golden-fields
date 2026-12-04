@@ -829,7 +829,8 @@ vertical, but a view narrower than 16:9 keeps 16:9's horizontal span.
   `renderScale` (a viewer pref, 2026-12-04) renders the live scene at 100, 75, 50 or 35% per axis and upscales it to
   the full-resolution canvas with AMD FSR 1 (three's `FSR1Node`: edge-adaptive upsampling, then sharpening; spatial, no
   history). At 100% a Retina screen draws two pixels per CSS pixel each way. Shots and bench render native and never
-  take that path.
+  take that path. `Auto (60 fps)` (`renderScale: 0`) steps the scale 5% every half second between 50 and 100% to hold
+  frames under 18 ms; the HUD shows the scale in use (`@ 65%`). The scene targets keep the 3 most recent sizes.
 - **Opaque output and fresh-load baselines (2026-12-02).** The canvas was premultiplied (three's default): petal
   pixels from alpha-to-coverage kept alpha < 1, so the page and any PNG viewer showed white specks through the canola
   (they looked like a lighting bug at night). The renderer is now `alpha: false` and `shot` writes alpha 255; RGB is

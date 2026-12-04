@@ -51,7 +51,10 @@ function upscaler(w, h) {
 function get(w, h, samples = 4) {
   const key = `${w}x${h}x${samples}`;
   let t = targets.get(key);
-  if (!t) {
+  if (t) { targets.delete(key); targets.set(key, t); } // most recent last
+  else {
+    // keep the 3 most recent sizes: the Auto render scale walks through sizes, and each is ~300 MB at 6.5 Mpx
+    for (const [k, o] of targets) { if (targets.size < 3) break; o.lin.dispose(); o.quad.material.dispose(); targets.delete(k); }
     const lin = new THREE.RenderTarget(w, h, { type: THREE.HalfFloatType, samples });
     const mat = new THREE.NodeMaterial();
     mat.fragmentNode = renderOutput(graded(texture(lin.texture)), THREE.NoToneMapping, THREE.SRGBColorSpace);

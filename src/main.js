@@ -48,7 +48,7 @@ const camera = new THREE.PerspectiveCamera(state.params.fov, 32 / 9, 0.1, 20000)
 prevApp?.dispose();
 
 let raf = 0, lastTs = 0, dirty = true, disposed = false;
-const frame = { gpuMs: null, cpuMs: 0, fps: 0, source: adapterInfo.timestampQuery ? 'gpu-timestamp-query' : 'cpu' };
+const frame = { gpuMs: null, cpuMs: 0, fps: 0, scale: 1, source: adapterInfo.timestampQuery ? 'gpu-timestamp-query' : 'cpu' };
 let gpuPending = false;
 const keys = new Set();
 let panel = null;
@@ -257,7 +257,7 @@ function renderNow() {
   applyCamera(camera, state.cam, state.params);
   world.apply(state.params, state.t);
   world.follow(camera);
-  const s = state.params.renderScale || 1, cv = renderer.domElement; // the scene at the render scale; FSR 1 fills the canvas (grade.js)
+  const s = state.params.renderScale || frame.scale, cv = renderer.domElement; // the scene at the render scale; FSR 1 fills the canvas (grade.js)
   renderGraded(renderer, world.scene, camera, Math.round(cv.width * s), Math.round(cv.height * s));
   frame.cpuMs = performance.now() - t0;
   if (frame.source !== 'cpu' && !gpuPending) {
@@ -270,12 +270,25 @@ function renderNow() {
   dirty = false;
 }
 
+// renderScale 0 (Auto): every half second, step the scale 5% down while frames take over 18 ms, 5% up under 14 ms
+// (60 fps with room), between 50% and 100%
+let autoT = 0, autoN = 0;
+function autoScale(dt) {
+  if (state.params.renderScale > 0 || dt <= 0) return;
+  autoT += dt; autoN++;
+  if (autoT < 0.5) return;
+  const ms = (autoT / autoN) * 1000, s = frame.scale;
+  frame.scale = Math.round(Math.min(1, Math.max(0.5, ms > 18 ? s - 0.05 : ms < 14 ? s + 0.05 : s)) * 20) / 20;
+  autoT = autoN = 0;
+}
+
 // Rendering continuously keeps the frame-time readout live; the scene itself only depends on state.
 function loop(ts) {
   if (disposed) return;
   if (app.busy) { lastTs = ts; raf = requestAnimationFrame(loop); return; } // a shot owns the state right now
   const dt = lastTs ? Math.min((ts - lastTs) / 1000, 0.1) : 0;
   if (dt > 0) frame.fps = frame.fps ? frame.fps * 0.9 + (1 / dt) * 0.1 : 1 / dt;
+  autoScale(dt);
   lastTs = ts;
   moveCamera(dt);
   followFlock(dt);
@@ -285,7 +298,7 @@ function loop(ts) {
   const c = state.cam;
   hud.textContent =
     `${frame.gpuMs != null ? `GPU ${frame.gpuMs.toFixed(2)} ms` : 'GPU n/a'}  CPU ${frame.cpuMs.toFixed(2)} ms  ` +
-    `${frame.fps.toFixed(0)} fps  ${renderer.domElement.width}x${renderer.domElement.height}\n` +
+    `${frame.fps.toFixed(0)} fps  ${renderer.domElement.width}x${renderer.domElement.height}${(state.params.renderScale || frame.scale) < 1 ? ` @ ${Math.round((state.params.renderScale || frame.scale) * 100)}%` : ''}\n` +
     `${state.golden || 'free'}  t=${state.t.toFixed(2)}${state.playing ? ' >' : ' ||'}  seed ${state.params.seed}  ` +
     `x ${c.x.toFixed(1)} z ${c.z.toFixed(1)} h ${c.h.toFixed(2)} yaw ${c.yaw.toFixed(1)} pitch ${c.pitch.toFixed(1)}\n` +
     `${adapterInfo.description || adapterInfo.architecture || 'adapter?'}   ; world stats   ${app.audio.hud()}` +

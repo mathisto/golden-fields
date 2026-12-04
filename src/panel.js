@@ -21,7 +21,7 @@ function groups(app) {
       tog('invertLookX', 'invert look left/right'),
       tog('invertLookY', 'invert look up/down'),
       sel('aspect', { 'fill window': 0, '32:9': 1, '21:9': 2, '16:9': 3, '4:3': 4 }, 'aspect'),
-      sel('renderScale', { '100%': 1, '75%': 0.75, '50%': 0.5, '35%': 0.35 }, 'render scale'),
+      sel('renderScale', { 'auto (60 fps)': 0, '100%': 1, '75%': 0.75, '50%': 0.5, '35%': 0.35 }, 'render scale'),
       { ...r('h', 0.3, 30, 0.05, 'eye height (m)'), obj: () => state.cam, after: () => { state.golden = null; } },
       { ...r('t', 0, 120, 0.01, 'time (s)'), obj: () => state },
       { ...tog('playing', 'play'), obj: () => state, bool: true },
