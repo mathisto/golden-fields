@@ -258,19 +258,29 @@ export function createTrees(u) {
       const vSeed = floor(vSeedV.add(0.5));
       // T4 bark, for the walk-up: chalky white with a green cast, thin dark horizontal lenticel dashes, the odd dark
       // diamond scar where a branch fell, a rough gray base; detail fades with the pixel footprint (no shimmer)
-      const la = vAlong.div(0.07), lc = vSide.mul(3).add(vSeed);
-      const cell = floor(vec2(la, lc));
+      // lenticels: one per 7 cm row x third of the girth, rows staggered, each slid within its cell and given its own
+      // length (0.15-0.8 of the cell), thickness and darkness (a fixed grid of equal dashes read as print)
+      const la = vAlong.div(0.07);
+      const row = floor(la);
+      const h1 = (k) => fract(sin(dot(vec2(row, floor(vSide.mul(3).add(vSeed).add(fract(sin(row.mul(3.17).add(vSeed)).mul(917.3))))), vec2(12.9898 + k, 78.233 - k))).mul(43758.5453));
+      const lc = vSide.mul(3).add(vSeed).add(fract(sin(row.mul(3.17).add(vSeed)).mul(917.3)));
       const loc = vec2(fract(la), fract(lc));
-      const hv = fract(sin(dot(cell, vec2(12.9898, 78.233))).mul(43758.5453));
-      const dash = step(0.62, hv).mul(step(abs(loc.x.sub(0.5)), 0.13)).mul(step(abs(loc.y.sub(0.5)), 0.38));
+      const dash = step(0.55, h1(0))
+        .mul(step(abs(loc.x.sub(mix(0.35, 0.65, h1(1)))), mix(0.05, 0.11, h1(2))))
+        .mul(step(abs(loc.y.sub(0.5)), mix(0.15, 0.45, h1(3)))).mul(mix(0.35, 0.75, h1(4)));
+      // branch scars: dark eyes (pointed at the sides, round above and below), each its own size, slid within a 0.9 m cell
       const sa = vAlong.div(0.9), sc = vSide.add(vSeed.mul(0.37));
       const scell = floor(vec2(sa, sc));
       const sl = vec2(fract(sa), fract(sc));
-      const hv2 = fract(sin(dot(scell, vec2(39.346, 11.135))).mul(24634.6345));
-      const scar = step(0.8, hv2).mul(step(abs(sl.x.sub(0.5)).mul(2.6).add(abs(sl.y.sub(0.5)).mul(1.4)), 0.32));
+      const h2 = (k) => fract(sin(dot(scell, vec2(39.346 + k, 11.135 - k))).mul(24634.6345));
+      const sz = mix(0.5, 1.1, h2(1));
+      const so = sl.sub(vec2(mix(0.3, 0.7, h2(2)), mix(0.35, 0.65, h2(3))));
+      const ew = clamp(abs(so.y).mul(mix(0.5, 0.7, h2(4))).div(sz.mul(0.32)), 0, 1); // 0 at the middle, 1 at the pointed corners
+      const scar = step(0.8, h2(0)).mul(step(abs(so.x).mul(6).div(sz.mul(0.32)), pow(float(1).sub(ew), 0.6)))
+        .mul(step(ew, 0.999)).mul(mix(0.7, 1, h2(5)));
       const fw = abs(dFdx(la)).add(abs(dFdy(la)));
       const detail = clamp(float(1).sub(fw.mul(1.5)), 0, 1).mul(vTrunk);
-      const marks = max(dash.mul(0.6), scar.mul(0.85)).mul(detail);
+      const marks = max(dash, scar.mul(0.85)).mul(detail);
       const tintN = fract(sin(dot(floor(vec2(vAlong.div(0.6), vSeed)), vec2(7.1, 3.3))).mul(9137.13));
       const chalk = mix(cBark, cBark.mul(vec3(0.9, 1.0, 0.86)), tintN.mul(0.6));
       const rough = smoothstep(1.6, 0.0, vAlong).mul(vTrunk);

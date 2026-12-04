@@ -38,7 +38,9 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 7. ~~**Shelterbelt poplars near (S1)**~~ fixed 2026-12-04 (`s1-before` -> `s1-open`): belt trees grow open: crown base at
    10-22% of the height (bluff aspen keep 40-55%), crowns a little narrower; flagged by a negative record.
 8. ~~**Power poles near (G1, G2)**~~ fixed 2026-12-04 (`pl-row-a` -> `pl-row-c`, `pl-top-e`, `pl-foot-f`): research `powerlines/01-look.md`. Poles 10.4 or 11.7 m (were 12.5), 0.17 m top and 0.27 m at the ground (were 0.26 / 0.34), new brown / mid / silver-gray by age with checks, grain and a stained foot; a 0.15 m arm with pin insulators (gray, some brown) at 44 in, a pole-top pin, galvanized braces, a neutral on a spool 1.2 m below; spans +-15% with their own sag (0.010 +- 0.002, was 0.016); wires as thin as the real 12.7 mm, at least a pixel wide with the rest as coverage, dark gray. Still: single-phase lines on the grid roads, transformers near yards, guys with orange markers, the H-frame transmission line.
-9. **Aspen bark near (TG2)**: the diamond and dash marks repeat too evenly.
+9. ~~**Aspen bark near (TG2)**~~ fixed 2026-12-04 (`bk-TG2-a` -> `bk-TG2-f`): lenticel rows staggered, each dash slid in
+   its cell with its own length, thickness and darkness; branch scars are dark eyes (pointed at the sides), each its own
+   size and place, not one tall diamond.
 10. ~~**Elevators near**~~ judged ok 2026-12-04 (`el-c`): the corner boards carry the edges and the roofs overhang;
     company names on the head house by paint (POOL, PIONEER, FEDERAL, SEARLE, UGG).
 11. ~~**Turbines**~~ partly fixed 2026-12-04 (`tb-near` -> `tb2-near`, `tb2-hub`, `tb2-n`, `tb2-s`, `tb-night-0.1`): the IEA
@@ -58,7 +60,7 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 | Ditch grass | `ditchgrass.js`, `roadside.js` | `roadside/` | ok (W1, T1) | ok | ok | - |
 | Ditch flowers | `ditchflowers.js` | `wetlands/02` | - | - | - | off by default; not judged |
 | Highway, grid roads | `road.js`, `roadmesh.js`, `crossings.js` | `roadside/` | ok (T1, X1) | ok | ok | - |
-| Aspen bluffs | `trees.js`, `bluff*.js`, `fartrees.js` | `trees/`, `trees-near/` | weak (TG2 bark) | ok | ok (fixed 2026-12-03) | #9 |
+| Aspen bluffs | `trees.js`, `bluff*.js`, `fartrees.js` | `trees/`, `trees-near/` | ok (TG2, 2026-12-04) | ok | ok (fixed 2026-12-03) | - |
 | Shelterbelts | `shelterbelts.js`, `fartrees.js` | `trees/` | ok (S1, 2026-12-04) | ok | ok | - |
 | Valley, lakes | `valley.js`, `lakes.js` | `valleys/` | ok (V3) | ok (V2) | ok | lake mirrors the trestle, walls, trees (2026-12-04, `tres6`, `v3-mirror6`) |
 | Sloughs, cattails | `slough.js`, `cattails.js`, `swale.js` | `wetlands/`, `wet-lows/` | weak (W2) | weak (W1, W3 ring) | ok (W4) | #2, #4; water mirrors its belt, the crop and far scene from the frame (`w1-m1d`, `w1-low2-m1`), wind ripples with cat's paws and a glassy lee (`w1rip2-*`) |
