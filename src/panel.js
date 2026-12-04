@@ -239,6 +239,7 @@ export function createPanel(app) {
   add(far, 'canopyCovDown', 0, 1, 0.01).name('gold looking down');
   add(far, 'tiltEffect', -2, 2, 0.01).name('lean -> gold (signed)');
   add(far, 'tiltSheen', -1, 1, 0.01).name('lean -> brightness');
+  add(far, 'gustSheen', 0, 1, 0.01).name('gust -> sheen (cereal)');
 
   const sky = gui.addFolder('Sky');
   add(sky, 'cloudCover', 0, 1, 0.01).name('cloud cover');

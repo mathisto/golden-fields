@@ -147,6 +147,10 @@ export function createCanopy(u, groundH) {
     const theta = sp.mul(sp).mul(u.bendGain).min(1.2);
     const toViewer = normalize(cameraPosition.xz.sub(p.xz));
     const lean = dot(w.dir, toViewer).mul(theta); // + when the canopy leans toward the viewer
+    // a gust's own bend past the mean wind's lean: the heads silver as it passes, seen from any side. The lean alone
+    // is zero looking across the wind: there the far cereal stood still (0.8 levels RMS over 8 s from the road; 6.5
+    // with this at 1). Looking downwind the lean already moved it ~3.5
+    const gustBend = theta.sub(w.mean.mul(w.mean).mul(u.bendGain).min(1.2));
     const cov = clamp(mix(u.canopyCovDown, float(1), pow(grazing, 3)).add(lean.mul(u.tiltEffect)), 0, 1);
     // flower-cluster texture near, averaging out with distance (cells become sub-pixel)
     const cell = floor(p.xz.div(0.09));
@@ -241,7 +245,7 @@ export function createCanopy(u, groundH) {
     // it showed between the stems as pale sand, and the stems ended against a paler band
     const under = cereal.mul(smoothstep(32, 12, dist)).mul(0.4);
     const patchC = mix(sheenC.mul(float(1).add(patchN.mul(0.08))), mix(sheenC.mul(vec3(0.82, 0.95, 0.78)), sheenC.mul(vec3(1.18, 1.1, 0.88)), patchN.mul(0.5).add(0.5)), grassy);
-    const otherC = mix(patchC.mul(float(1).sub(under)).mul(tint).mul(mot).mul(float(1).add(lean.mul(u.tiltSheen).mul(1.5))).mul(float(1).sub(tram)), cWeed, weed.mul(0.6));
+    const otherC = mix(patchC.mul(float(1).sub(under)).mul(tint).mul(mot).mul(float(1).add(lean.mul(u.tiltSheen).mul(1.5)).add(gustBend.mul(u.gustSheen).mul(cereal))).mul(float(1).sub(tram)), cWeed, weed.mul(0.6));
     // grid roads: 9 m of gravel, then grassy ditches out to 10 m (band-limited edges)
     const gd = gridRoad(u, p.xz);
     const fwG = abs(dFdx(gd)).add(abs(dFdy(gd)));

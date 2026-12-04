@@ -263,6 +263,7 @@ export const DEFAULTS = {
   msaa: 4, // scene samples, 4 or 2 (a cost probe, research canola-pixels 02 experiment 2)
   tiltEffect: 0.8, // signed: + = leaning toward the viewer shows more flower (S8 decides the real sign)
   tiltSheen: 0.35, // brightness change with lean
+  gustSheen: 0.7, // far cereal: brightening per radian a gust bends the heads past the mean wind's lean
 };
 
 export const CAM_DEFAULT = { x: 0, z: 0, h: 1.35, yaw: 0, pitch: 0 };

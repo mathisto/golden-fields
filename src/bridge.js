@@ -123,6 +123,14 @@ export function createBridge(app) {
     return m;
   }
 
+  // film(name, opts, {dt, n}): n shots dt apart from opts.t (or now), <name>-00.png...: motion judged from files
+  // (ffmpeg strips, frame differences), since a still cannot show a sheen or a twitch. Returns the gpu ms only
+  async function film(name = 'film', opts = {}, { dt = 0.25, n = 12 } = {}) {
+    const t0 = opts.t ?? state.t, gpu = [];
+    for (let i = 0; i < n; i++) gpu.push((await shot(`${name}-${String(i).padStart(2, '0')}`, { ...opts, t: t0 + i * dt })).frame.gpuMs);
+    return { name, n, dt, t0, gpuMs: Math.max(...gpu.filter((x) => x != null)) };
+  }
+
   // S1: same shot twice, return both hashes (call again after a reload and compare).
   async function determinism(name = 's1', opts = { golden: 'G1' }) {
     const a = await shot(`${name}-a`, opts);
@@ -324,7 +332,7 @@ export function createBridge(app) {
 
   return {
     state, goldens: GOLDEN, adapter: app.adapterInfo,
-    set, camera, time, render, metrics, shot, garage, ride, diff, bench, compileStats, shader, determinism, calibrate, windTwin,
+    set, camera, time, render, metrics, shot, film, garage, ride, diff, bench, compileStats, shader, determinism, calibrate, windTwin,
     // listen(name, opts): offline audio shot -> numbers + .scratch/shots/<name>.wav, .spec.png, .audio.json;
     // opts: golden, cam, set, t (as shot) plus secs, probe {kind: 'sine' | 'pink', freq, db}, kind (every ring voice
     // on one cover: 'canola', 'cereal', 'pulse', 'grass', 'stubble', 'woods') and bed (false = probe alone)
@@ -369,6 +377,7 @@ export function createBridge(app) {
   render()                   one frame on the canvas, returns frame stats
   await metrics(opts)        gold share + frame time, no files
   await shot(name, opts)     PNG + JSON to .scratch/shots/; opts: {golden, cam, set, t, size: 'half'|'full'|'small'|[w,h], box:[x0,y0,x1,y1]}
+  await film(name, opts, {dt, n})  n shots dt s apart, <name>-00.png..., for judging motion
   await diff(a, b)           changed pixels between two shots + heatmap PNG
   await photos()             pixel metric on reference/drive crops
   await calibrate()          S14 color-accuracy swatches
