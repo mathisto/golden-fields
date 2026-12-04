@@ -8,6 +8,34 @@ the rendering lane opened no slide decks.
 
 ## Lead review (the decisions)
 
+**Eighth pass (2026-12-04): underside, lightning, rain, shadowed flanks, in the impostor.** Mammatus: pouches
+hanging 0.9 of their radius below a mature anvil's underside from the tower to mid-anvil, one in 70% of 3 km cells
+(hashed place and size), on the detailed surface only (in the envelope they cost 70 ms of bake through the light
+taps). The underside is graded by the daylight through the anvil (exp(-0.0009 m^-1 x the depth above), so darker
+where it is thick by the tower) and by the horizon's light, half hidden by the tower close to it; small lumps replace
+the wind-stretched fibers there, which streaked when lit from below at dusk. Lightning: in-cloud flashes dominate, so
+each storm has 4 fixed flash points (3 in the updraft at 25-75% of its height, one in the anvil's root) and every flash
+picks one; a second, quarter-size bake stores each point's unit light through the volume, one per channel (diffusion
+through the cloud between, ~1 / (1 + 0.75 (1 - g) tau) with g 0.85, 3 taps with the last beside the flash so its light
+must leave its own cloud, and 1 / (1 + (r / 2.5 km)^2)), and the draw scales the flash's channel by its intensity: a
+flash lights the billows from inside, strongly at dusk and faintly by day. Rain is now a volume in the bake (extinction
+0.0012 /m: 2-3 shafts of differing weight, streaked down, trailing back 0.6 m per m of fall, the edges ending above the
+ground) lit by 2 long sun taps (the storm's shadow) and the dark base above; the air in front of it is shaded too. At 36
+km by day the haze still limits it to a gray-blue curtain a little darker than the air beside it. Thin scud wisps hang
+100-900 m under the base upwind of the updraft (the inflow side); the base is ragged. Shadowed flanks: ambient occlusion
+from 3 taps (300 m either way across the view, and up; down on the anvil's underside so the gaps between pouches
+darken), and 8 sun taps (25 km) so the anvil and the main tower shade the lower towers; powder was not added (the
+visible skin is ~100 m deep, so it only darkened everything evenly). Rings of equal depth on sunlit faces (where a ray
+first enters the skin) became grain: each texel's ray starts a hashed fraction of a step in and moves in whole steps;
+jittering every step instead split the GPU's lanes and cost +65%. Cost at 5120x1440 on Metal, S2: steady state 9
+alternating pairs, median +0.43 ms (on-off medians 44.3 vs 43.6); a full bake ~100 ms per storm (230-260 ms a frame
+for both, forced; was ~58 each); a refresh band of 16 rows +2-7 ms a frame for 64 frames (a band costs about its
+slowest ray, the long grazing ones through the anvil or the rain, so fewer rows barely help; the anvil's thin sheet
+takes double steps and skips the occlusion taps, rain takes 300 m steps). Still CG: the mammatus at sunset (sun +3 deg)
+catch the light only on their lower halves and read as bright sequins on a dark underside; by day they barely show; the
+underside at dusk has a fine dotted texture; the rain at 36 km is faint; the overhead tip from downwind is still
+translucent with a bright rim; the light from a flash is the same color everywhere (no channel through the cloud).
+
 **Seventh pass (2026-12-04, supersedes the billboard of the third pass): a baked volume impostor.** Three billboard
 passes read as balloon domes and a slab anvil (`st3-S2`). Each storm is now a volume, as Nubis (Schneider, SIGGRAPH
 2015/2017, "Nubis Evolved" 2022, "Nubis Cubed" 2023) and Frostbite (Hillaire 2016) build clouds: an envelope eroded by
@@ -118,11 +146,11 @@ measured the same way). The storms-off baseline is bimodal (44 or 47 ms) run to 
    gentle fade beyond (lane 2).
 4. **Lightning** (lane 3): a hashed flash schedule per storm (0.2 s bins), 3-4 return strokes ~50-90 ms apart with
    fast decay, glowing inside the cloud at a hashed point (in-cloud flashes dominate at 50 N).
-5. **Status: EXPERIMENTAL, off by default** (`storms` 0). 2026-12-04, seventh pass: a baked volume impostor (above)
-   replaces the billboard; steady cost within bench noise (+0.4 ms on-off medians at 5120x1440), a full bake ~58 ms on
-   jumps, a refresh ~2 ms a frame for 16 frames on drifts. Still open: a smooth pale anvil underside by day (no
-   mammatus or scud), streaky underside at dusk, a translucent overhead tip from downwind, the lightning glow not lit
-   through the volume, faint rain at 36 km. Sixth pass and before (billboard, superseded): Earlier notes: By day from the side it reads as a storm; from downwind
+5. **Status: EXPERIMENTAL, off by default** (`storms` 0). 2026-12-04, seventh and eighth passes: a baked volume
+   impostor (above) with mammatus, a graded underside, lightning lit through the volume, rain and scud as volumes,
+   occluded billows in shadow; steady cost +0.4 ms at 5120x1440, a full bake ~100 ms per storm on jumps, a refresh
+   +2-7 ms a frame for 64 frames on drifts. Still open: mammatus read as sequins at sunset and barely by day, a fine
+   dotted underside at dusk, faint rain at 36 km, a translucent overhead tip from downwind. Sixth pass and before (billboard, superseded): Earlier notes: By day from the side it reads as a storm; from downwind
    it reads as a mushroom, and at sunset as a flat salmon panel with hard edges. Needed before it is on by default:
    real shape variety (several turrets, not one cylinder), a much finer march near the skin (or an impostor rendered
    once and reused, since a storm barely changes in seconds), proper sunset lighting of the anvil vs a dark base,
