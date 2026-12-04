@@ -166,7 +166,7 @@ export function sloughSD(u, xz, { openOnly = false, cropped = false } = {}) {
 
 // ---------- the mesh: water disk and reed ring ----------
 const RINGS = [0, 0.35, 0.6, 0.78, 0.86, 0.9, 0.94, 0.97, 1.0];
-const NA = 64;
+const NA = 192; // (enough angle steps for clumps ~3 m apart round a 40 m pond's rim)
 function disk() {
   const pos = [];
   for (const f of RINGS) for (let j = 0; j <= NA; j++) pos.push(f, 0, j / NA);
@@ -203,7 +203,9 @@ export function createSloughs(u, groundH) {
     const isMeadow = step(0.5, state).mul(step(state, 1.5)), isDry = step(1.5, state);
     // the belt grows in clumps: its height varies ~+-35% round the rim (~25 clumps a ring, periodic in the angle) so
     // the top is not one smooth bead from across the field
-    const clump = gnoiseNode(int(id).add(SALT + 7), vec2(cos(th), sin(th)).mul(4).add(id.mul(0.37)));
+    // and smaller clumps ~3 m apart (+-20%) on those: from across a field the top was one smooth bank
+    const clump = gnoiseNode(int(id).add(SALT + 7), vec2(cos(th), sin(th)).mul(4).add(id.mul(0.37)))
+      .add(gnoiseNode(int(id).add(SALT + 9), vec2(cos(th), sin(th)).mul(13).add(id.mul(0.71))).mul(0.57));
     const reedTop = smoothstep(0, 1.5, din).mul(smoothstep(u.sloughReed.add(1), u.sloughReed.mul(0.6), din)).mul(1.6)
       .mul(clump.mul(0.35).add(0.9));
     const isWater = din.greaterThan(u.sloughReed).and(state.lessThan(0.5));
@@ -239,7 +241,8 @@ export function createSloughs(u, groundH) {
       const V = normalize(cameraPosition.sub(p));
       // water: the sky in the mirror direction (Schlick, F0 0.02), a dark body, a sun glint; haze from the atmosphere
       const edgeAt = (a) => float(1).add(gnoiseNode(int(vRid).add(SALT), vec2(cos(a).mul(1.6).add(vRid.mul(0.31)), sin(a).mul(1.6))).mul(0.18));
-      const clumpAt = (a) => gnoiseNode(int(vRid).add(SALT + 7), vec2(cos(a), sin(a)).mul(4).add(vRid.mul(0.37))).mul(0.35).add(0.9);
+      const clumpAt = (a) => gnoiseNode(int(vRid).add(SALT + 7), vec2(cos(a), sin(a)).mul(4).add(vRid.mul(0.37)))
+        .add(gnoiseNode(int(vRid).add(SALT + 9), vec2(cos(a), sin(a)).mul(13).add(vRid.mul(0.71))).mul(0.57)).mul(0.35).add(0.9);
       const cr = cos(vRot), sr = sin(vRot);
       const local = (q) => {
         const d = q.sub(vC);

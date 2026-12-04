@@ -14,8 +14,9 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 2. ~~**Slough margins (W1, W3)**~~ partly fixed 2026-12-04 (`w1-belt2`, `w3-belt`): a paler sedge margin outside
    the cattails, stems striped round the rim in ~0.2 m and ~0.9 m clumps, brown heads, the belt's height in clumps.
    Water's edge (`sl-W1-a` -> `sl-W1-d`): the belt's width varies +-35% round the rim in bays and points ~10 m apart,
-   one scaling inside every basin distance (mesh, cattails, mirror, CPU twin), so the water line wanders. Still: past
-   65 m the belt's top is a smooth bank (a cut-out top showed the crop shell under the belt; needs the shell masked
+   one scaling inside every basin distance (mesh, cattails, mirror, CPU twin), so the water line wanders. Far belt top
+   (`sl-W1-e`): a second clump octave ~3 m apart (+-20%) on a 192-step rim, so the top heaves in clumps. Still: no
+   ragged stem fringe on the top past 65 m (a cut-out top showed the crop shell under the belt; needs the shell masked
    under basins first).
 3. ~~**Broken cumulus at a low sun (C1)**~~ partly fixed 2026-12-04 (`cl-C1-a` -> `cl-C1-c`, midday `cl-sky-a` ->
    `cl-sky-b`): the felt was the lighting, which marches only the smooth weather field; the billows now shade
