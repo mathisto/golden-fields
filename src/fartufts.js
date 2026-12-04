@@ -67,7 +67,7 @@ export function createFarTufts(u, groundH) {
       // wheat and durum too: their heads over the leaves past the stems' band (cereal.js, to 20-30 m), which ended
       // against a smooth shell
       const flax = f.crop.greaterThan(4.5).and(f.crop.lessThan(5.5));
-      const ripe = isRipe(f), stubble = ripe.and(cutDelta(u, xz, fieldRect(u, xz), f).greaterThan(0)); // (harvest.js)
+      const ripe = isRipe(f), stubble = ripe.and(cutDelta(u, xz, fieldRect(u, xz), f).x.greaterThan(0)); // (harvest.js)
       const cereal = f.crop.greaterThan(0.5).and(f.crop.lessThan(2.5)).and(stubble.not()).or(flax);
       // lentils and peas: their leaf tufts (legumes.js) end at 26 m, and past them the field was a smooth sheet
       const legume = f.crop.greaterThan(2.5).and(f.crop.lessThan(4.5)), pea = f.crop.greaterThan(3.5);

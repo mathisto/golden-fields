@@ -16,9 +16,10 @@ import { groundYcpu } from './road.js';
 import { fieldsOfQuarterMemo, Q, BOOM, GAUGE, CORNER, sprayLinesCpu } from './landcover.js';
 import { balerPlan, balerAt, lineAt, BALER, cutterPlan, cutterAt } from './hay.js';
 import { sloughCellCpu, basinSD, edgeCpu, DRY } from './slough.js';
+import { combinePlan, combineS, combineAt, COMBINE } from './harvest.js';
 
 const U32 = 4294967296;
-const MAXP = 512, MAXW = 256; // box parts, wheels
+const MAXP = 2048, MAXW = 256; // box parts, wheels
 const RANGE = 3500;
 const CANOLA = 0;
 
@@ -216,6 +217,18 @@ export function machinesAround(p, t, cx, cz, put) {
       put('sprayer', m, f, { paint: h01(f.id | 0, 7, p.seed), vx: hx * v, vz: hz * v });
     }
   }
+  // ---------- combines: straight-cutting the ripe winter wheat (harvest.js; the cut the shaders draw is the same plan) ----------
+  if (!dark) for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
+    for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
+      const pl = combinePlan(p, f);
+      if (pl?.state !== 'work') continue;
+      const s = combineS(pl, t), r = combineAt(pl, s);
+      if (!r) continue;
+      const [x, z, hx, hz] = r;
+      if (Math.hypot(x - cx, z - cz) > RANGE) continue;
+      put('combine', { x, z, y: groundYcpu(p, x, z), basis: basis(hx, hz), yaw: Math.atan2(hx, hz), dist: s }, f, { paint: h01(f.id | 0, 37, p.seed), vx: hx * COMBINE.v, vz: hz * COMBINE.v });
+    }
+  }
   // ---------- windrowers: half of the standing-hay fields are being cut (hay.js cutterPlan) ----------
   {
     for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
@@ -317,7 +330,7 @@ export function machinesAround(p, t, cx, cz, put) {
 
 // The driver's eye in each machine (main.js rides them like the cars: double-click one): machine-local (right, up,
 // forward) of the seat, and the body's length for picking. Keys hold the type and field, stable while it works
-const EYE = { sprayer: [[0, 3.45, 2.55], 9], cutter: [[0, 2.95, 0.65], 7], baler: [[0, 2.8, -0.8], 9], plane: [[0, 1.35, 0.9], 10] };
+const EYE = { combine: [[0, 3.3, -2.55], 12], sprayer: [[0, 3.45, 2.55], 9], cutter: [[0, 2.95, 0.65], 7], baler: [[0, 2.8, -0.8], 9], plane: [[0, 1.35, 0.9], 10] };
 export function machineEyes(p, t, cx, cz, R) {
   const out = [];
   machinesAround(p, t, cx, cz, (type, m, f, x) => {
@@ -418,12 +431,15 @@ export function createMachinery(u) {
   // ---------- CPU layout ----------
   let np = 0, nw = 0, P0, P1, P2, P3, P4, W0, W1;
   // a part at machine-local (right, up, forward) offset, size (across, up, along), kind, color
-  function part(m, lx, ly, lz, sx, sy, sz, kind, col, taper = 1) {
+  // fr: the part's own frame in machine-local axes, [right, up] (a tilted feederhouse, a turning reel spoke)
+  function part(m, lx, ly, lz, sx, sy, sz, kind, col, taper = 1, fr = null) {
     if (np >= MAXP) return;
     const i = np * 4, { R, U, F } = m.basis;
     P0[i] = m.x + R[0] * lx + U[0] * ly + F[0] * lz; P0[i + 1] = m.y + R[1] * lx + U[1] * ly + F[1] * lz;
     P0[i + 2] = m.z + R[2] * lx + U[2] * ly + F[2] * lz;
-    P3[i] = R[0]; P3[i + 1] = R[1]; P3[i + 2] = R[2]; P4[i] = U[0]; P4[i + 1] = U[1]; P4[i + 2] = U[2];
+    const toW = (v) => [0, 1, 2].map((k) => R[k] * v[0] + U[k] * v[1] + F[k] * v[2]);
+    const [Rp, Up] = fr ? fr.map(toW) : [R, U];
+    P3[i] = Rp[0]; P3[i + 1] = Rp[1]; P3[i + 2] = Rp[2]; P4[i] = Up[0]; P4[i + 1] = Up[1]; P4[i + 2] = Up[2];
     P1[i] = sx; P1[i + 1] = sy; P1[i + 2] = sz; P1[i + 3] = kind;
     P2[i] = col[0]; P2[i + 1] = col[1]; P2[i + 2] = col[2]; P2[i + 3] = taper;
     np++;
@@ -512,14 +528,83 @@ export function createMachinery(u) {
     part(m, 0, 0.95, 3.15, 9.0, 0.15, 0.25, 0, dark); // the reel bar
   }
 
-  const stats = { sprayers: 0, planes: 0, balers: 0, cutters: 0, parts: 0, near: null, nearPlane: null }; // near: the closest machine [x, z, yaw deg], for cameras
+  // A combine (docs/research/machinery/combine.md; Deere S7 / Case IH 9250 / Lexion 8800 class) with a 12.2 m draper
+  // header, built from the cutterbar (the plan's point, where the cut is) back along -z. Drive tires 900/60R38
+  // (2.05 m) on a ~3.0 m tread, steer tires 710/60R30 (1.65 m), wheelbase ~4.4 m (ESTIMATE), cab roof 4.0 m, the
+  // grain tank behind the cab, the unloading auger folded along the left side, the engine and its rotary air screen
+  // at the back, the residue spreader under the rear hood. What turns: the reel (5 bats, 1.65 m, its tips ~10%
+  // faster than the ground), the rotary screen (~40 rpm), the spreader discs (~300 rpm: a blur), the wheels.
+  // Liveries are generic (green with yellow, red with black, yellow with gray, lime with white).
+  // (linear albedo: the research's hex paints, x0.6-0.7 for a weathered gloss that shade() lights at ~1x)
+  const LIVERY = [[[0.03, 0.14, 0.02], [0.6, 0.45, 0.02]], [[0.3, 0.015, 0.015], [0.04, 0.04, 0.04]],
+    [[0.55, 0.36, 0.02], [0.22, 0.22, 0.22]], [[0.28, 0.34, 0.025], [0.6, 0.6, 0.58]]];
+  function combine(m, livery, t, near) {
+    const [paint, trim] = livery, dark = [0.05, 0.05, 0.05], steel = [0.35, 0.35, 0.34], W = COMBINE.W;
+    const radial = (a) => [[1, 0, 0], [0, Math.cos(a), Math.sin(a)]]; // a part's frame turned about the machine's x
+    // header: the draper deck, its back wall and top beam, the end dividers, three reel arms
+    part(m, 0, 0.14, -0.5, W, 0.12, 1.0, 0, [0.07, 0.08, 0.1]); // draper belts
+    part(m, 0, 0.55, -1.05, W, 0.85, 0.14, 0, paint); // back wall
+    part(m, 0, 1.08, -1.0, W, 0.2, 0.3, 0, paint); // top beam
+    for (const sg of [-1, 1]) {
+      part(m, sg * (W / 2 - 0.04), 0.45, -0.45, 0.08, 0.75, 1.3, 0, paint); // end sheet
+      part(m, sg * (W / 2 - 0.04), 0.2, 0.45, 0.08, 0.3, 0.7, 0, trim, 0.4); // crop divider point
+    }
+    const reelY = 1.3, reelZ = 0.25, reelR = 0.82;
+    for (const x of [-W / 2 + 0.1, 0, W / 2 - 0.1]) part(m, x, 1.2, -0.38, 0.12, 0.12, 1.3, 0, paint); // reel arms
+    // the reel: a center tube, five bats, five spiders of five spokes; within 600 m (the arms and the beam beyond)
+    if (near < 600) {
+      const th = -m.dist * 1.1 / reelR; // the bats' tips sweep the crop back a little faster than the ground goes by
+      part(m, 0, reelY, reelZ, W - 0.3, 0.16, 0.16, 0, paint);
+      for (let i = 0; i < 5; i++) {
+        const a = th + (i * 2 * Math.PI) / 5, cy = Math.cos(a), sz = Math.sin(a);
+        part(m, 0, reelY + reelR * cy, reelZ + reelR * sz, W - 0.3, 0.06, 0.06, 0, trim); // bat
+        part(m, 0, reelY + (reelR + 0.13) * cy, reelZ + (reelR + 0.13) * sz, W - 0.3, 0.26, 0.012, 2, dark, 1, radial(a)); // its tines
+        for (const x of [-W / 2 + 0.2, -W / 4, 0, W / 4, W / 2 - 0.2]) part(m, x, reelY + reelR * 0.5 * cy, reelZ + reelR * 0.5 * sz, 0.05, reelR, 0.05, 0, paint, 1, radial(a));
+      }
+    }
+    // feederhouse: from the header's back up to the body at ~31 deg
+    const fd = [0, 1.15, 1.9], fl = Math.hypot(1.15, 1.9);
+    part(m, 0, 1.13, -1.95, 1.4, 0.85, fl + 0.2, 0, paint, 1, [[1, 0, 0], [0, fd[2] / fl, fd[1] / fl]]);
+    // tires: drive 2.05 m on the front axle, steer 1.65 m behind
+    for (const sg of [-1, 1]) { wheel(m, sg * 1.5, -3.4, 1.02, 0.9); wheel(m, sg * 1.6, -7.8, 0.83, 0.71); }
+    part(m, 0, 0.95, -7.8, 3.0, 0.22, 0.28, 0, dark); // steer axle
+    // body: the separator housing between the tires, the upper sides, the platform and cab over the feederhouse
+    part(m, 0, 1.6, -5.9, 2.3, 1.7, 5.8, 0, paint);
+    part(m, 0, 2.75, -6.2, 3.25, 1.1, 5.0, 0, paint);
+    for (const sg of [-1, 1]) part(m, sg * 1.5, 2.1, -3.4, 1.0, 0.12, 2.2, 0, paint); // fenders over the drive tires
+    part(m, 0, 2.05, -2.75, 3.3, 0.1, 2.3, 0, dark); // platform
+    part(m, -1.75, 1.15, -2.3, 0.5, 1.9, 0.07, 2, dark); // ladder
+    part(m, 0, 2.4, -2.75, 1.9, 0.55, 1.9, 0, paint); // cab body
+    part(m, 0, 3.2, -2.75, 1.95, 1.1, 1.95, 1, paint); // cab glass, posts in paint
+    part(m, 0, 3.84, -2.75, 2.15, 0.16, 2.2, 0, trim); // roof
+    part(m, 0, 3.76, -1.62, 1.7, 0.09, 0.08, 0, [0.85, 0.85, 0.8]); // work-light bar
+    part(m, 0.75, 4.0, -3.3, 0.16, 0.16, 0.16, 0, [0.9, 0.45, 0.05]); // amber beacon
+    // grain tank, its folding extensions a touch lighter, the unloading auger folded along the left with its spout
+    part(m, 0, 3.6, -5.1, 3.1, 0.95, 3.1, 0, paint);
+    part(m, 0, 4.12, -5.1, 3.3, 0.12, 3.3, 0, paint.map((c) => c * 1.15));
+    part(m, -1.8, 3.85, -4.3, 0.4, 0.4, 7.4, 0, paint);
+    part(m, -1.8, 3.55, -0.55, 0.36, 0.55, 0.36, 0, dark);
+    // engine deck, stack, the rotary air screen on the left (a spoked screen disc turning ~40 rpm)
+    part(m, 0, 3.55, -7.7, 2.7, 0.6, 1.9, 0, paint);
+    part(m, 0.95, 4.35, -7.3, 0.16, 1.0, 0.16, 0, dark); // exhaust stack
+    part(m, -1.38, 3.3, -7.7, 1.0, 1.0, 0.05, 4, [0.12, 0.12, 0.12], 1, [[0, 0, 1], [0, 1, 0]]); // screen (stippled disc)
+    if (near < 600) {
+      const a0 = t * 40 / 60 * 2 * Math.PI;
+      for (let i = 0; i < 4; i++) { const a = a0 + (i * Math.PI) / 4; part(m, -1.42, 3.3, -7.7, 0.04, 0.95, 0.06, 0, steel, 1, [[1, 0, 0], [0, Math.cos(a), Math.sin(a)]]); }
+    }
+    // rear hood over the chopper, and the two spreader discs under it (a blur at ~300 rpm)
+    part(m, 0, 1.85, -9.05, 2.5, 1.3, 1.0, 0, paint, 0.85);
+    for (const sg of [-1, 1]) part(m, sg * 0.6, 1.05, -9.4, 0.95, 0.95, 0.04, 4, steel, 1, [[1, 0, 0], [0, 0, 1]]);
+  }
+
+  const stats = { sprayers: 0, planes: 0, balers: 0, cutters: 0, combines: 0, parts: 0, near: null, nearPlane: null }; // near: the closest machine [x, z, yaw deg], for cameras
   const PAINTS = [[0.55, 0.12, 0.08], [0.07, 0.17, 0.07], [0.78, 0.62, 0.12], [0.8, 0.8, 0.78]]; // red, green, yellow, white (generic)
   function follow(camera, p, t) {
     group.visible = (p.machinery ?? 1) > 0.5;
     if (!group.visible) return;
     [P0, P1, P2, P3, P4] = pa.map((a) => a.value.array); W0 = wa[0].value.array; W1 = wa[1].value.array;
     np = 0; nw = 0;
-    const cx = camera.position.x, cz = camera.position.z, n = { sprayer: 0, cutter: 0, baler: 0, plane: 0 };
+    const cx = camera.position.x, cz = camera.position.z, n = { sprayer: 0, cutter: 0, baler: 0, plane: 0, combine: 0 };
     let nd = Infinity, npd = Infinity, nbf = Infinity;
     stats.near = null; stats.nearPlane = null; stats.baleField = null;
     const paint = (h, k = PAINTS.length) => PAINTS[Math.floor(h * k)];
@@ -536,12 +621,13 @@ export function createMachinery(u) {
         if (d < npd) { npd = d; stats.nearPlane = [Math.round(m.x), Math.round(m.y), Math.round(m.z)]; }
         return;
       }
-      if (type === 'sprayer') sprayer(m, paint(x.paint));
+      if (type === 'combine') combine(m, LIVERY[Math.floor(x.paint * LIVERY.length)], t, d);
+      else if (type === 'sprayer') sprayer(m, paint(x.paint));
       else if (type === 'cutter') windrower(m, paint(x.paint, 3));
       else { tractor(x.tractor, paint(x.paintT, 3)); baler(m, paint(x.paintB, 3)); }
       if (d < nd) { nd = d; stats.near = [Math.round(m.x), Math.round(m.z), Math.round(m.yaw * 180 / Math.PI)]; }
     });
-    stats.sprayers = n.sprayer; stats.cutters = n.cutter; stats.balers = n.baler; stats.planes = n.plane;
+    stats.sprayers = n.sprayer; stats.combines = n.combine; stats.cutters = n.cutter; stats.balers = n.baler; stats.planes = n.plane;
     for (const a of [...pa, ...wa]) a.value.needsUpdate = true;
     boxes.count = np; wheels.count = nw;
     stats.parts = np;

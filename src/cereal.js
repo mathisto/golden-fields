@@ -67,7 +67,7 @@ export function createCereal(u, groundH) {
       const f = fieldAt(u, xz);
       const ripe = isRipe(f); // (none on stubble the combine has left: harvest.js)
       const kindOk = step(0.5, f.crop).mul(step(f.crop, 2.5)).add(step(4.5, f.crop).mul(step(f.crop, 5.5))) // cereals, flax
-        .mul(select(ripe.and(cutDelta(u, xz, fieldRect(u, xz), f).greaterThan(0)), float(0), float(1)));
+        .mul(select(ripe.and(cutDelta(u, xz, fieldRect(u, xz), f).x.greaterThan(0)), float(0), float(1)));
       const isFlax = step(4.5, f.crop);
       const clear = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(yardAt(u, xz).lessThan(0.5))
         .and(gridDist(xz).greaterThan(10.5)).and(sloughSD(u, xz).greaterThan(0)) /* not out over a slough's water and reeds */; // (stems inside a bluff stand under its shell: no test needed)

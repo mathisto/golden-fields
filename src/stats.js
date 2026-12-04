@@ -66,7 +66,7 @@ export function createStats(app) {
       section('Traffic', [
         ['vehicles', n(cars.vehicles)],
         ['trains', `${n(tr.trains)} <i>${n(tr.vehicles)} cars</i>`],
-        ['machinery', n((mach.sprayers ?? 0) + (mach.balers ?? 0) + (mach.cutters ?? 0))],
+        ['machinery', n((mach.sprayers ?? 0) + (mach.balers ?? 0) + (mach.cutters ?? 0) + (mach.combines ?? 0))],
         ['crop dusters', n(mach.planes)],
         ['dust plumes', n(dust.plumes)],
       ]),

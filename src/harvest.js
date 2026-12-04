@@ -85,8 +85,20 @@ const delta = Fn(({ xz, rect, id, ns, t }) => {
   const k = clamp(floor(across.sub(c0).sub(2 * W).div(W)), 0, n.sub(1));
   const fwd = mod(k, 2).lessThan(0.5), into = clamp(select(fwd, along.sub(b0), b1.sub(along)), 0, b1.sub(b0));
   const sPt = select(dm.lessThan(2 * W), select(r.lessThan(0.5), float(0), P0).add(sLoop), P0.add(P1).add(k.mul(L)).add(into));
-  return select(h.lessThan(share), sNow.sub(sPt), select(h.lessThan(share + done), float(1e9), float(-1e9)));
-}, { xz: 'vec2', rect: 'vec4', id: 'float', ns: 'float', t: 'float', return: 'float' });
+  // and while the combine works the lands, meters to the cut's edge (> 0 inside the cut): the shell's height ramps
+  // over it, since its step from 0.8 m to the stubble, set per vertex, zigzagged across the polar mesh's triangles
+  const vL = sNow.sub(P0).sub(P1), kN = floor(vL.div(L)), uN = vL.sub(kN.mul(L)), sg = select(mod(kN, 2).lessThan(0.5), float(1), float(-1));
+  const aN = select(sg.greaterThan(0), b0.add(min(uN, b1.sub(b0))), b1.sub(min(uN, b1.sub(b0)))); // the cutterbar along
+  const lo = c0.add(2 * W).add(kN.mul(W)), hi = lo.add(W), ahead = along.sub(aN).mul(sg); // > 0: ahead of the header
+  const dBelow = min(vec2(lo.sub(across), ahead.negate().max(0)).length(), hi.sub(across)); // a land already cut: to the uncut lane ahead of the header
+  const dLane = select(ahead.lessThan(0), min(hi.sub(across), ahead.negate()), min(ahead, across.sub(lo)).negate()); // this land
+  const dAbove = min(vec2(across.sub(hi), ahead.max(0)).length(), across.sub(lo)).negate(); // still standing: to the cut lane behind it
+  const dEdge = select(across.lessThan(lo), dBelow, select(across.lessThan(hi), dLane, dAbove));
+  const lands = vL.greaterThan(0).and(kN.lessThan(n)).and(dm.greaterThanEqual(2 * W)).and(h.lessThan(share));
+  const dl = select(h.lessThan(share), sNow.sub(sPt), select(h.lessThan(share + done), float(1e9), float(-1e9)));
+  return vec2(dl, select(lands, dEdge, select(dl.greaterThan(0), float(1e9), float(-1e9))));
+}, { xz: 'vec2', rect: 'vec4', id: 'float', ns: 'float', t: 'float', return: 'vec2' });
+// vec2(meters of schedule since the combine cut xz (> 0: cut), meters to the cut's edge on the lands (> 0: cut))
 export function cutDelta(u, xz, rect, f) {
   return delta({ xz: vec2(xz), rect, id: f.id, ns: f.ns, t: u.time });
 }

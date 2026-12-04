@@ -57,7 +57,7 @@ export function shellHeight(u, xz, fv, rad) {
   // standing hay ramps down to the stubble inside its own edge, where its blades stand over the slope
   const standH = mix(float(0.08), float(0.55), smoothstep(float(0), edgeW, cutHayDist(u, xz, fv.ns)));
   // ripe winter wheat (harvest.js): heads bowed a little lower, and the stubble where the combine has been
-  const ripeH = select(cutDelta(u, xz, fieldRect(u, xz), fv).greaterThan(0), float(COMBINE.stubble), float(0.8));
+  const ripeH = mix(float(COMBINE.stubble), float(0.8), smoothstep(float(0), edgeW, cutDelta(u, xz, fieldRect(u, xz), fv).y.negate()));
   const cropH = select(fv.crop.lessThan(0.5), canopyH,
     select(fv.crop.lessThan(2.5), select(isRipe(fv), ripeH, float(0.85)), select(fv.crop.lessThan(3.5), float(0.35),
       select(fv.crop.lessThan(4.5), float(0.55), select(fv.crop.lessThan(5.5), float(0.6),
@@ -301,7 +301,7 @@ export function createCanopy(u, groundH) {
       // ripe winter wheat, and its stubble behind the combine (harvest.js): straw-pale, the residue each pass spread
       // across its 12 m a little paler at the middle, the pairs of tire tracks pressed darker (band-limited, as the
       // tramlines)
-      const ripeF = isRipe(f), cutF = ripeF.and(cutDelta(u, p.xz, fieldRect(u, p.xz), f).greaterThan(0));
+      const ripeF = isRipe(f), cutF = ripeF.and(cutDelta(u, p.xz, fieldRect(u, p.xz), f).x.greaterThan(0));
       const acrossW = select(f.ns.greaterThan(0.5), p.x, p.z).div(COMBINE.W), fwH = select(f.ns.greaterThan(0.5), fwX, fwZ);
       const dH = abs(fract(acrossW).sub(0.5)).mul(COMBINE.W); // m from the pass's middle
       const chaff = mix(smoothstep(float(4).add(fwH), float(1).sub(fwH).max(0), dH).mul(0.08), float(0.03), clamp(fwH.div(3), 0, 1));
