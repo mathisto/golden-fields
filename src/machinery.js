@@ -330,7 +330,7 @@ export function machinesAround(p, t, cx, cz, put) {
 
 // The driver's eye in each machine (main.js rides them like the cars: double-click one): machine-local (right, up,
 // forward) of the seat, and the body's length for picking. Keys hold the type and field, stable while it works
-const EYE = { combine: [[0, 3.3, -2.55], 12], sprayer: [[0, 3.45, 2.55], 9], cutter: [[0, 2.95, 0.65], 7], baler: [[0, 2.8, -0.8], 9], plane: [[0, 1.35, 0.9], 10] };
+const EYE = { combine: [[0, 3.3, -2.55], 12], sprayer: [[0, 3.2, 2.6], 9], cutter: [[0, 2.95, 0.65], 7], baler: [[0, 2.8, -0.8], 9], plane: [[0, 1.35, 0.9], 10] };
 export function machineEyes(p, t, cx, cz, R) {
   const out = [];
   machinesAround(p, t, cx, cz, (type, m, f, x) => {
@@ -452,25 +452,105 @@ export function createMachinery(u) {
     nw++;
   }
 
-  // the sprayer, built along +z (forward), wheels on the tramline pair GAUGE apart (dimensions: lane 2)
-  const SPRAYER = { R: 0.92, W: 0.38, base: 4.47, clear: 1.5 }; // lane 2: wheelbase ~4.47 m, clearance 1.2-1.5 m (SNIPPET)
-  function sprayer(m, paint) {
-    const { R, W, base, clear } = SPRAYER, half = GAUGE / 2;
-    for (const [lx, lz] of [[-half, base / 2], [half, base / 2], [-half, -base / 2], [half, -base / 2]]) wheel(m, lx, lz, R, W);
-    // legs from the axles up to the frame, the frame, the cab up front, the tank in the middle, the engine behind
-    for (const [lx, lz] of [[-half, base / 2], [half, base / 2], [-half, -base / 2], [half, -base / 2]]) part(m, lx, clear / 2 + 0.5, lz, 0.22, clear - 0.2, 0.3, 0, [0.12, 0.12, 0.12]);
-    part(m, 0, clear + 0.2, 0, 1.2, 0.35, base + 1.2, 0, [0.1, 0.1, 0.1]);
-    // the cab: a painted lower body and a glass box above it on every side (a sprayer cab is nearly all glass; the
-    // narrow band let the white body read as a box with one small window)
-    part(m, 0, clear + 0.9, base / 2 + 0.2, 1.9, 0.95, 1.8, 0, paint); // cab body
-    part(m, 0, clear + 1.8, base / 2 + 0.2, 1.94, 0.85, 1.84, 1, paint); // cab glass, corner pillars in paint (shader)
-    part(m, 0, clear + 2.28, base / 2 + 0.2, 2.05, 0.12, 2.0, 0, [0.85, 0.85, 0.82]); // roof
-    part(m, 0, clear + 1.0, -0.3, 1.7, 1.45, 2.5, 3, [0.86, 0.86, 0.84]); // product tank (~1000 gal), white
-    part(m, 0, clear + 0.85, -base / 2 - 0.4, 1.5, 1.1, 1.5, 0, paint); // engine hood
-    // the boom: a center section and two wings at the rear, ~0.5 m above the canopy (truss pattern)
-    const by = 1.75, bz = -base / 2 - 1.3;
-    part(m, 0, by, bz, 3.2, 0.55, 0.25, 2, [0.62, 0.62, 0.6]);
-    for (const sgn of [-1, 1]) part(m, sgn * (BOOM / 4 + 0.8), by, bz, BOOM / 2 - 1.6, 0.5, 0.16, 2, [0.62, 0.62, 0.6]);
+  // the sprayer (docs/research/machinery/sprayer.md: Deere R4045 / Case Patriot 4440 class, rear boom, cab forward),
+  // built along +z from the middle of its 4.30 m wheelbase, wheels on the tramline pair GAUGE (3.05 m, its narrowest
+  // tread) apart. What reads as a sprayer: stilts (1.45 m of daylight under the frame, tall narrow 2.0 m tires), a
+  // tall glass cab at the front (roof 3.92 m), a big rounded stainless tank in the middle (top 3.56 m), and the boom: a
+  // 36.6 m truss behind it, nozzles ~0.55 m over the canola, the wings bouncing a little (Deere: tips within 25 cm 95%
+  // of the time). Truss depths and the wing split (3.0 center, 8.0 inner, 5.5 outer, 3.3 tip a side) are UNVERIFIED.
+  const SPRAYER = { R: 1.0, W: 0.4, base: 4.3, frame: 1.45, boomY: 1.75, boomZ: -4.55 };
+  // body, trim (frame, legs, rims), boom: green and yellow with a dark carbon boom, red and black with a galvanized
+  // boom, blue and white, white and gray (generic; linear albedo as the combine's)
+  const SPRAY_LIVERY = [[[0.03, 0.14, 0.02], [0.6, 0.45, 0.02], [0.05, 0.05, 0.055]], [[0.3, 0.015, 0.015], [0.04, 0.04, 0.04], [0.5, 0.5, 0.48]],
+    [[0.02, 0.07, 0.25], [0.7, 0.7, 0.68], [0.45, 0.46, 0.46]], [[0.72, 0.72, 0.7], [0.1, 0.1, 0.11], [0.5, 0.5, 0.48]]];
+  const WING = [[8.0, 0.55], [5.5, 0.38], [3.3, 0.22]]; // a wing's fold sections: length, truss depth
+  function sprayer(m, [paint, trim, boomC], t, near) {
+    const { R, W, base, frame, boomY, boomZ } = SPRAYER, half = GAUGE / 2, zf = base / 2, steel = [0.72, 0.73, 0.74], dark = [0.05, 0.05, 0.05];
+    const ft = frame + 0.5; // frame top
+    for (const [lx, lz] of [[-half, zf], [half, zf], [-half, -zf], [half, -zf]]) {
+      wheel(m, lx, lz, R, W);
+      const sg = Math.sign(lx);
+      part(m, lx + sg * 0.3, R, lz, 0.16, 0.42, 0.42, 0, trim); // the planetary hub, outboard
+      // dual struts from the hub up to the axle beam (the air-ride legs), a cylinder between them
+      for (const dz of [-0.17, 0.17]) part(m, lx + sg * 0.05, (R + ft) / 2 + 0.25, lz + dz, 0.16, ft - R + 0.5, 0.12, 0, trim);
+      part(m, lx + sg * 0.05, (R + ft) / 2 + 0.2, lz, 0.1, ft - R, 0.1, 0, steel);
+      part(m, lx, R + 0.62, lz, 0.5, 0.18, 0.62, 0, trim); // the motor housing over the tire
+    }
+    for (const lz of [zf, -zf]) part(m, 0, ft - 0.12, lz, GAUGE + 0.1, 0.24, 0.3, 0, trim); // axle beams
+    part(m, 0, frame + 0.25, 0.2, 1.0, 0.5, base + 3.0, 0, trim); // main frame, underside at 1.45 m
+    // crop dividers ahead of the front tires: cones pointing forward
+    for (const sg of [-1, 1]) part(m, sg * half, 0.62, zf + 0.75, 0.32, 0.8, 0.9, 0, paint, 0.25, [[-1, 0, 0], [0, 1, 0]]);
+    // the cab: floor 2.25, nearly all glass, roof 3.92; a platform round it, the ladder on the left, mirrors on arms
+    const cz = zf + 0.25;
+    part(m, 0, 2.08, cz, 1.95, 0.36, 2.0, 0, paint); // cab base
+    part(m, 0, 3.05, cz, 1.95, 1.58, 2.0, 1, paint); // glass, corner posts in paint
+    part(m, 0, 3.88, cz, 2.12, 0.1, 2.2, 0, paint); // roof
+    part(m, 0, 3.97, cz - 0.3, 0.26, 0.1, 0.26, 0, [0.85, 0.85, 0.82]); // GPS dome
+    part(m, 0, 3.8, cz + 1.05, 1.7, 0.08, 0.08, 0, [0.85, 0.85, 0.8]); // work-light bar
+    part(m, 0.8, 4.0, cz - 0.8, 0.15, 0.15, 0.15, 0, [0.9, 0.45, 0.05]); // amber beacon
+    part(m, 0, 2.2, cz - 0.3, 2.6, 0.06, 2.9, 0, dark); // platform
+    part(m, -1.35, 2.75, cz - 0.3, 0.04, 0.04, 2.9, 0, trim); // handrail
+    part(m, -1.4, 1.38, cz + 0.6, 0.5, 1.7, 0.06, 2, dark, 1, [[0, 0, 1], [0, 1, 0]]); // ladder (rungs: the truss lace)
+    for (const sg of [-1, 1]) {
+      part(m, sg * 1.15, 3.0, cz + 0.95, 0.35, 0.03, 0.03, 0, dark); // mirror arm, below the eye
+      part(m, sg * 1.33, 2.9, cz + 0.95, 0.05, 0.28, 0.16, 0, dark); // mirror
+    }
+    // the product tank (4 542 L stainless, top 3.56 m) in the middle, the rinse tank beside the cab, the side-fill
+    // station and its inductor low on the left
+    part(m, 0, 2.76, -0.05, 1.9, 1.6, 2.7, 3, steel);
+    part(m, 0, 3.6, -0.05, 0.5, 0.1, 0.5, 0, steel.map((c) => c * 0.8)); // fill lid
+    part(m, 0.62, 3.0, cz - 1.25, 0.6, 1.9, 0.5, 3, [0.82, 0.82, 0.8]); // rinse tank (to 3.96 m)
+    part(m, -0.75, 1.75, -0.4, 0.4, 0.45, 0.45, 0, steel.map((c) => c * 0.7)); // inductor on the frame's side (the gap under it stays open)
+    // engine hood behind the tank (Case: rear engine), its radiator screen at the back, the stack
+    part(m, 0, 2.35, -2.15, 2.0, 0.8, 1.8, 0, paint, 0.85);
+    part(m, 0, 2.32, -3.07, 1.7, 0.7, 0.04, 0, dark);
+    part(m, 0.75, 3.05, -1.7, 0.12, 0.9, 0.12, 0, dark); // exhaust stack to ~3.4 m
+    // boom cradles on the frame's sides (the wings rest in them folded)
+    for (const sg of [-1, 1]) for (const z of [1.6, -1.3]) part(m, sg * 1.25, 2.7, z, 0.12, 1.5, 0.12, 0, trim);
+    // the lift: parallel links from the rear frame down to the center rack
+    for (const sg of [-1, 1]) for (const dy of [0, 0.55]) {
+      const a = [0, boomY + 0.15 + dy - (frame + 0.2 + dy), boomZ + 0.25 - (-zf - 0.6)], l = Math.hypot(a[1], a[2]);
+      part(m, sg * 0.45, (boomY + 0.15 + frame + 0.2) / 2 + dy, (boomZ + 0.25 - zf - 0.6) / 2, 0.1, 0.1, l, 0, trim, 1, [[1, 0, 0], [0, a[2] / l, -a[1] / l]]);
+    }
+    // the boom: a triangular truss (a top chord over two bottom chords) in fold sections, stepping shallower toward
+    // the tips; each wing rolls about its hinge at the center section's end with the bounce (sprayer.md 9,
+    // UNVERIFIED frequencies). Within 350 m the chords and the lacing; beyond, one laced slab per section
+    const bw = 0.36, nearB = near < 350;
+    const truss = (x0, x1, d, roll, pivot) => { // a section from x0 to x1 (machine x), depth d, rolled about pivot
+      const c = Math.cos(roll), sn = Math.sin(roll), rot = (x, y) => [pivot + (x - pivot) * c - (y - boomY) * sn, boomY + (x - pivot) * sn + (y - boomY) * c];
+      const fr = (ux, uy) => [[c * ux - sn * uy, sn * ux + c * uy, 0]];
+      const L = Math.abs(x1 - x0), xm = (x0 + x1) / 2, R0 = [[c, sn, 0], [-sn, c, 0]];
+      const put = (x, y, z, sx, sy, sz, kind, col, frame = R0) => { const [px, py] = rot(x, y); part(m, px, py, z, sx, sy, sz, kind, col, 1, frame); };
+      if (!nearB) { put(xm, boomY + d / 2, boomZ, L, d, bw * 0.6, 2, boomC); return; }
+      put(xm, boomY + d, boomZ, L, 0.08, 0.08, 0, boomC); // top chord
+      for (const dz of [-bw / 2, bw / 2]) put(xm, boomY, boomZ + dz, L, 0.06, 0.06, 0, boomC); // bottom chords
+      put(xm, boomY - 0.08, boomZ + bw / 2 - 0.02, L, 0.035, 0.035, 0, [0.6, 0.6, 0.6]); // the spray pipe
+      // the lacing: diagonals zigzagging up both sloped faces, about one per depth
+      const n = Math.max(2, Math.round(L / Math.max(d * 1.4, 0.5))), dx = L / n, x = Math.min(x0, x1);
+      for (const dz of [-bw / 2, bw / 2]) {
+        const sl = Math.hypot(d, dz); // the face's slant height
+        for (let k = 0; k < n; k++) {
+          const s = k % 2 ? 1 : -1, len = Math.hypot(dx, sl), ux = (s * dx) / len, uy = d / len, uz = -dz / len;
+          // the diagonal's own frame: up along it, right square to it in the face
+          const up = [c * ux - sn * uy, sn * ux + c * uy, uz], rl = Math.hypot(up[1], up[0]) || 1;
+          put(x + (k + 0.5) * dx, boomY + d / 2, boomZ + dz / 2, 0.03, len, 0.03, 0, boomC, [[up[1] / rl, -up[0] / rl, 0], up]);
+        }
+      }
+      if (near < 80) for (let k = 0; k < Math.floor(L / 0.508); k++) put(x + (k + 0.5) * 0.508, boomY - 0.15, boomZ + bw / 2 - 0.02, 0.025, 0.12, 0.025, 0, [0.45, 0.45, 0.43]); // nozzle bodies, 20 in
+    };
+    const ph = m.dist * 0.37; // the bounce runs on the ground covered (the wheels feel the ground, not the clock)
+    truss(-1.5, 1.5, 0.6, 0, 0);
+    part(m, 0, boomY + 0.55, boomZ + 0.1, 1.6, 1.0, 0.25, 0, trim); // center rack
+    for (const sg of [-1, 1]) {
+      const tip = 0.12 * (0.6 * Math.sin(ph * 4.4 + sg * 0.3) + 0.4 * Math.sin(ph * 8.2 + 1.7)) - 0.04 * sg * Math.sin(ph * 2.5);
+      const roll = (sg * tip) / 16.8;
+      let x = 1.5;
+      for (const [len, d] of WING) {
+        truss(sg * x, sg * (x + len), d, roll, sg * 1.5);
+        if (nearB) { const c = Math.cos(roll), sn = Math.sin(roll), px = sg * 1.5 + (sg * x - sg * 1.5) * c; part(m, px, boomY + d / 2 + (sg * x - sg * 1.5) * sn, boomZ, 0.08, d, bw, 0, boomC.map((v) => v * 0.7), 1, [[c, sn, 0], [-sn, c, 0]]); } // hinge
+        x += len;
+      }
+    }
   }
 
   // the aerial applicator (Air Tractor class: 15.9 m span, 10.2 m long, OPENED), built along +z, low wing
@@ -622,7 +702,7 @@ export function createMachinery(u) {
         return;
       }
       if (type === 'combine') combine(m, LIVERY[Math.floor(x.paint * LIVERY.length)], t, d);
-      else if (type === 'sprayer') sprayer(m, paint(x.paint));
+      else if (type === 'sprayer') sprayer(m, SPRAY_LIVERY[Math.floor(x.paint * SPRAY_LIVERY.length)], t, d);
       else if (type === 'cutter') windrower(m, paint(x.paint, 3));
       else { tractor(x.tractor, paint(x.paintT, 3)); baler(m, paint(x.paintB, 3)); }
       if (d < nd) { nd = d; stats.near = [Math.round(m.x), Math.round(m.z), Math.round(m.yaw * 180 / Math.PI)]; }

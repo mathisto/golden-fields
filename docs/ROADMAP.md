@@ -45,8 +45,11 @@ After H. Shots of farmyards, bins and ditch/forage grass from 50 m to 2 km, find
 ### J. Harvest and machines (Matt, 2026-12-04)
 Done: ride the farm machines (double-click), ripe winter wheat, the combine's cut on every field at any distance
 (`harvest.js`), the combine (`machinery.js combine`, research `docs/research/machinery/combine.md`). Next, in order:
-1. The sprayer rebuilt from research (Matt: the old one "looks like shit"): boom wings with their fold and truss,
-   the high-clearance legs, a real cab, the product tank.
+1. Sprayer rebuilt (`machinery.js sprayer`, research `docs/research/machinery/sprayer.md`, Deere R4045 manual
+   numbers): stilts with 1.45 m under the frame, 2.0 m tires on dual struts, the glass cab, the stainless tank, a
+   stepped triangular truss boom with nozzles that bounces per wing. Open: spray haze when backlit, tire dust on
+   dry headlands, the boom raised in headland turns, the cab seen from inside (no pillars or dash: back faces are
+   culled, the combine too), the far boom beyond ~1 km unchecked.
 2. Windrowers cut visibly on every standing-hay field, not just the nearest (`u.cutRect` holds one field): port
    `hay.js cutterPlan` to a GPU twin as `harvest.js` did for the combine.
 3. Explorer mode, built (`explorer.js`; I or the panel's button). Open: bales and single birds are not picked
