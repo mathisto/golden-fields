@@ -119,6 +119,7 @@ export function createPanel(app) {
   road.add(p, 'sloughs', { off: 0, on: 1 }).name('sloughs').onChange(on);
   add(road, 'sloughDensity', 0, 1, 0.01).name('slough density');
   add(road, 'sloughReed', 1, 15, 0.1).name('reed ring (m)');
+  road.add(p, 'sloughMirror', { off: 0, on: 1 }).name('slough mirror');
   add(road, 'sloughOpen', 0, 1, 0.01).name('sloughs with water');
   add(road, 'swaleShare', 0, 1, 0.01).name('grassed swales');
   add(road, 'swaleWidth', 2, 20, 0.5).name('swale half-width (m)');

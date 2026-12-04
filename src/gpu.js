@@ -29,7 +29,7 @@ const RAISE = [
 ];
 
 export async function getGPU() {
-  if (window.__fieldsGPU) return window.__fieldsGPU;
+  if (window.__fieldsGPU) { wholePassTimer(window.__fieldsGPU.renderer); return window.__fieldsGPU; }
 
   const help = 'Open it in a current Chrome or Edge (or the Claude desktop browser pane) with hardware acceleration on.';
   if (!navigator.gpu) fatal(`This browser has no WebGPU (navigator.gpu is missing).\n\n${help}`);
@@ -95,5 +95,21 @@ export async function getGPU() {
   console.info('[fields] adapter', JSON.stringify(adapterInfo));
 
   window.__fieldsGPU = { renderer, adapterInfo };
+  wholePassTimer(renderer);
   return window.__fieldsGPU;
+}
+
+// A material that reads the frame drawn so far (viewportSharedTexture: the slough mirror) makes three end the scene
+// pass, copy, and begin it again with the same timestamp writes, so the GPU timer kept only the part after the copy
+// (G1 read 19 ms for 37). The pass begun again writes only its end: the timer spans the whole pass, copy included.
+function wholePassTimer(renderer) {
+  const be = renderer.backend;
+  if (be.__wholePassTimer) return;
+  be.__wholePassTimer = true;
+  const copy = be.copyFramebufferToTexture.bind(be);
+  be.copyFramebufferToTexture = (texture, renderContext, rectangle) => {
+    const d = be.get(renderContext), tw = d.descriptor?.timestampWrites;
+    if (d.currentPass && tw) d.descriptor.timestampWrites = { querySet: tw.querySet, endOfPassWriteIndex: tw.endOfPassWriteIndex };
+    return copy(texture, renderContext, rectangle);
+  };
 }
