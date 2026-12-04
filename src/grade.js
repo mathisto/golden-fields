@@ -3,6 +3,7 @@
 // through render() so they cannot diverge. A leaf module: editing it rebuilds this one quad, no scene material.
 import * as THREE from 'three/webgpu';
 import { renderOutput, texture, uniform, vec3, vec4, float, min, max, exp, mix, select } from 'three/tsl';
+import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
 import { gradeU } from './atmosphere.js';
 import { state } from './state.js';
 
@@ -29,10 +30,23 @@ function graded(raw) {
 
 window.__fieldsGradeDispose?.();
 const targets = new Map();
+let up = null; // the live render scale's upscale: the graded frame at scene size, then FSR 1 to the canvas
 window.__fieldsGradeDispose = () => {
   for (const t of targets.values()) { t.lin.dispose(); t.quad.material.dispose(); }
   targets.clear();
+  if (up) { up.lo.dispose(); up.quad.material.dispose(); up = null; }
 };
+
+// AMD FSR 1 (EASU edge-adaptive upsampling, then RCAS sharpening; three's FSR1Node, MIT) on the display-referred
+// frame, as FSR wants it: a spatial upscale with no history, so a live frame is still a pure function of the state
+function upscaler(w, h) {
+  if (up?.w === w && up?.h === h) return up;
+  if (up) { up.lo.dispose(); up.quad.material.dispose(); }
+  const lo = new THREE.RenderTarget(w, h, { depthBuffer: false });
+  const mat = new THREE.NodeMaterial();
+  mat.fragmentNode = fsr1(texture(lo.texture), 0.2);
+  return (up = { w, h, lo, quad: new THREE.QuadMesh(mat) });
+}
 
 function get(w, h, samples = 4) {
   const key = `${w}x${h}x${samples}`;
@@ -59,8 +73,17 @@ export function render(renderer, scene, camera, w, h, out = null, noOutput = fal
     // the quad already encodes sRGB: a linear output space keeps three from adding its own frame-buffer pass
     const cs = renderer.outputColorSpace;
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-    renderer.setRenderTarget(out);
-    t.quad.render(renderer);
+    const cv = renderer.domElement;
+    if (!out && (w < cv.width || h < cv.height)) { // live, scaled: grade into the small target, FSR 1 to the canvas
+      const u2 = upscaler(w, h);
+      renderer.setRenderTarget(u2.lo);
+      t.quad.render(renderer);
+      renderer.setRenderTarget(null);
+      u2.quad.render(renderer);
+    } else {
+      renderer.setRenderTarget(out);
+      t.quad.render(renderer);
+    }
     renderer.outputColorSpace = cs;
   }
   renderer.setRenderTarget(prev);
