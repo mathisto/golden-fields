@@ -25,7 +25,9 @@ function shoulder(c) {
 
 // grade 1: the scene target holds radiance (mesopic already applied per material); the shoulder happens here
 function graded(raw) {
-  return select(gradeU.greaterThan(0.5), vec4(shoulder(max(raw.rgb, 0)), raw.a), raw);
+  // opaque: alpha to coverage leaves alpha < 1 on partly covered edges, and the output weighted the color by it
+  // (dark rims round every far crown against fog)
+  return vec4(select(gradeU.greaterThan(0.5), shoulder(max(raw.rgb, 0)), raw.rgb), 1);
 }
 
 window.__fieldsGradeDispose?.();
