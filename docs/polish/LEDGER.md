@@ -9,10 +9,11 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 
 ## Worst first
 
-1. **Cattle (K1)**: tube bodies with stick legs, mid gray instead of Angus black, the baldies' white faces read as
-   caps; from 20 m they look like toy hippos. Research `cattle/` exists.
-2. **Slough margins (W1, W3)**: the wet ring round every slough is one flat dark-green band of constant width with
-   hard edges on both sides. Research `wetlands/`, `wet-lows/`.
+1. ~~**Cattle (K1)**~~ partly fixed 2026-12-04 (`k1-coat`, `k1-body`): Angus black, not gray (the sheen was 5x the
+   coat's albedo), baldie faces on the front only, a sagging barrel. Still blocky at 5 m: no hair texture.
+2. ~~**Slough margins (W1, W3)**~~ partly fixed 2026-12-04 (`w1-belt2`, `w3-belt`): a paler sedge margin outside
+   the cattails, stems striped round the rim in ~0.2 m and ~0.9 m clumps, brown heads, the belt's height in clumps.
+   Still: the water's edge is one clean line, and past 65 m the belt is a smooth bank.
 3. **Broken cumulus at a low sun (C1)**: a flat gray felt sheet with bright streaks; no depth, no darker bases, no
    gaps sized like real cumulus. Research `sky-clouds/`, `rays/`.
 4. **Dry slough (W2)**: "cracked mud" reads from 6 m as a soft tan-green smear; no cracks, no crust.

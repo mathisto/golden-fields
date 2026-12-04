@@ -189,7 +189,11 @@ export function createSloughs(u, groundH) {
   const din = float(1).sub(f).mul(edge).mul(R);
   const state = a1.z, salt = a1.w; // 0 open water, 1 wet meadow, 2 dry basin (sloughCellCpu)
   const isMeadow = step(0.5, state).mul(step(state, 1.5)), isDry = step(1.5, state);
-  const reedTop = smoothstep(0, 1.5, din).mul(smoothstep(u.sloughReed.add(1), u.sloughReed.mul(0.6), din)).mul(1.6);
+  // the belt grows in clumps: its height varies ~+-35% round the rim (~25 clumps a ring, periodic in the angle) so
+  // the top is not one smooth bead from across the field
+  const clump = gnoiseNode(int(id).add(SALT + 7), vec2(cos(th), sin(th)).mul(4).add(id.mul(0.37)));
+  const reedTop = smoothstep(0, 1.5, din).mul(smoothstep(u.sloughReed.add(1), u.sloughReed.mul(0.6), din)).mul(1.6)
+    .mul(clump.mul(0.35).add(0.9));
   const isWater = din.greaterThan(u.sloughReed).and(state.lessThan(0.5));
   // wet meadow: a short sedge rim (~0.55 m) and a lush sedge island ~0.25 m high; dry basin: a foxtail-barley ring
   // (~0.4 m) on its outer 35%, cracked mud at ground level inside
@@ -208,6 +212,8 @@ export function createSloughs(u, groundH) {
   const vWater = varying(select(isWater, float(1), float(0)));
   const vState = varying(state), vSalt = varying(salt), vFrac = varying(frac), vDin = varying(din);
   const vRid = varying(id);
+  // meters round the rim (stems are striped along it, so on the belt's sloped face they stand vertical)
+  const vArc = varying(th.mul(R).mul(edge).mul(aspect.add(1)).mul(Math.PI)), vTop = varying(reedTop.div(1.6));
   const water = color(0x2a3a3c), reed = color(0x3f5226), reedTip = color(0x6b6a3a);
   mat.colorNode = Fn(() => {
     const p = positionWorld;
@@ -229,7 +235,27 @@ export function createSloughs(u, groundH) {
     const nF = normalize(cross(dFdx(p), dFdy(p)));
     const Nr = select(nF.y.lessThan(0), nF.negate(), nF);
     const hc = hash(uint(floor(vRid.add(0.5))).add(uint(floor(p.x.mul(3)).add(floor(p.z.mul(3)).mul(57)))));
-    const reedC = shade(u, mix(reed, reedTip, hc.mul(0.5)), normalize(Nr.add(vec3(0, 0.6, 0))), p, { translucent: 0.3 });
+    // the belt as stems (sweep 2026-12-04: it read as one smooth dark moat round every pond): stripes ~0.2 m apart
+    // round the rim, dark in the gaps, faded once a stripe is under a pixel; dark at the base, lighter up the stems,
+    // brown cattail heads in the upper third; the outer ~40% a paler sedge and foxtail margin, mottled in tussocks
+    const sq = vArc.div(0.21), fwS = fwidth(sq), sid = floor(sq);
+    const hs = hash(uint(floor(vRid.add(0.5))).mul(uint(7919)).add(uint(sid.add(65536))));
+    const gap = smoothstep(0.3, 0.05, abs(fract(sq).sub(0.5))).mul(float(1).sub(clamp(fwS.mul(1.5), 0, 1)));
+    const up = vTop;
+    const stem = mix(mix(color(0x26341a), reed, smoothstep(0, 0.45, up)), reedTip, smoothstep(0.55, 1, up).mul(hs.mul(0.6).add(0.2)))
+      .mul(float(1).sub(gap.mul(0.45))).mul(hs.mul(0.3).add(0.85));
+    const head = step(0.9, hs).mul(smoothstep(0.55, 0.7, up)).mul(float(1).sub(clamp(fwS.mul(1.5), 0, 1)));
+    // and in clumps ~0.9 m wide (lighter, darker, a dark gap between), which still read past 100 m
+    const sq2 = vArc.div(0.9), fw2 = clamp(fwidth(sq2).mul(1.5), 0, 1);
+    const h2 = hash(uint(floor(vRid.add(0.5))).mul(uint(104729)).add(uint(floor(sq2).add(65536))));
+    const gap2 = smoothstep(0.32, 0.12, abs(fract(sq2).sub(0.5))).mul(float(1).sub(fw2)).mul(smoothstep(0.15, 0.5, up));
+    const stemC = mix(stem, color(0x4a2f1c), head).mul(mix(h2.mul(0.35).add(0.8), float(1), fw2)).mul(float(1).sub(gap2.mul(0.35)));
+    const tq0 = p.xz.div(1.1);
+    const tus0 = smoothstep(-0.15, 0.45, gnoiseNode(int(1815), tq0)).mul(float(1).sub(clamp(fwidth(tq0.x).add(fwidth(tq0.y)).mul(2), 0, 1)));
+    const mot0 = gnoiseNode(int(1801), p.xz.div(2.5));
+    const sedgeC = mix(color(0x6e7a3c), color(0x8a8450), hc.mul(0.5)).mul(float(1).add(mot0.mul(0.15))).mul(mix(float(1.1), float(0.8), tus0));
+    const reedAll = mix(sedgeC, stemC, smoothstep(u.sloughReed.mul(0.3), u.sloughReed.mul(0.55), vDin));
+    const reedC = shade(u, reedAll, normalize(Nr.add(vec3(0, 0.6, 0))), p, { translucent: 0.3 });
     // wet meadow: lush sedge green, darker toward the wet center, mottled; dry basin: a straw foxtail ring, a white
     // salt rim on some, pale cracked mud in the middle (cracks band-limited by the pixel footprint)
     const mot = gnoiseNode(int(1801), p.xz.div(2.5)).mul(0.6).add(gnoiseNode(int(1803), p.xz.div(0.7)).mul(0.4));
