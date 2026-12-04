@@ -36,9 +36,13 @@ export function createFarTufts(u, groundH) {
     const ring = idx.div(uint(N * N)), local = idx.mod(uint(N * N));
     const pickR = (k) => select(ring.equal(uint(0)), float(RINGS[0][k]), select(ring.equal(uint(1)), float(RINGS[1][k]), select(ring.equal(uint(2)), float(RINGS[2][k]), float(RINGS[3][k]))));
     const cell = pickR(0);
-    const cx = int(floor(u.camPos.x.div(cell))).sub(N / 2).add(int(local.mod(uint(N))));
-    const cz = int(floor(u.camPos.z.div(cell))).sub(N / 2).add(int(local.div(uint(N))));
-    return { ring, pickR, cell, cx, cz };
+    // through a long lens the rings sit at their effective distance (d / zoom), so a tuft keeps its size on screen; a
+    // ring then reaches past its grid (N cells), which slides ahead along the view to cover the narrower wedge
+    const zr = u.tuftZoom.max(1);
+    const ahead = u.tuftFwd.mul(max(pickR(2).mul(zr).sub(cell.mul(N / 2)), 0));
+    const cx = int(floor(u.camPos.x.add(ahead.x).div(cell))).sub(N / 2).add(int(local.mod(uint(N))));
+    const cz = int(floor(u.camPos.z.add(ahead.y).div(cell))).sub(N / 2).add(int(local.div(uint(N))));
+    return { ring, pickR, cell, cx, cz, zr };
   };
   const cWheat = color(palette.cropWheat), cDurum = color(palette.cropDurum), cFlax = color(palette.cropFlax);
   const cFlaxBloom = color(palette.flaxBloom).mul(vec3(0.82, 0.92, 1.25)); // (as canopy.js: massed, more saturated)
@@ -46,13 +50,14 @@ export function createFarTufts(u, groundH) {
   const strawAx = color(STRAW_AXIS[0]).sub(color(STRAW_AXIS[1]));
   const computeK = Fn(() => {
     const i = instanceIndex;
-    const { ring, pickR, cell, cx, cz } = cellOf(i);
+    const { ring, pickR, cell, cx, cz, zr } = cellOf(i);
     const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).bitXor(ring.mul(83492791)).add(uint(salt)));
     const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(cell);
     const rel = xz.sub(u.camPos.xz), dist = length(rel);
     const jit = hk(3).sub(0.5).mul(0.3).add(1); // ring edges dithered +-15% per cell
     recs[0].element(i).assign(vec4(0));
-    If(dist.greaterThanEqual(pickR(1).mul(jit)).and(dist.lessThan(pickR(2).mul(jit)))
+    // (the first ring still starts at 20 m, where the stems and blades end: scaled, it left a smooth gap past them)
+    If(dist.greaterThanEqual(pickR(1).mul(select(ring.equal(uint(0)), float(1), zr)).mul(jit)).and(dist.lessThan(pickR(2).mul(zr).mul(jit)))
       .and(dot(rel, u.tuftFwd).greaterThan(dist.mul(-0.3))), () => { // (not behind the camera; fwd is 0 looking straight down)
       const f = fieldAt(u, xz);
       const hay = cutHay(u, xz, f.hay, f.ns);
@@ -68,10 +73,7 @@ export function createFarTufts(u, groundH) {
         const isHay = native.not().and(hay.greaterThan(0.5));
         const g = groundH(xz);
         const over = select(flax, mix(0.06, 0.15, hk(8)), select(cereal, mix(0.08, 0.22, hk(8)), select(isHay, mix(0.1, 0.3, hk(8)), select(native, mix(0.15, 0.4, hk(8)), mix(0.1, 0.32, hk(8))))))
-          .mul(float(1).sub(smoothstep(240, 300, dist)))
-          // ponytail: cells are sized for the 30 deg lens; through a long lens a tuft is 4x the pixels and reads as a comb,
-          // so the tier fades out past 1.6x zoom. Rings by effective distance (d / zoom) with grids centered ahead if needed
-          .mul(float(1).sub(smoothstep(1.6, 2.5, u.tuftZoom)));
+          .mul(float(1).sub(smoothstep(240, 300, dist.div(zr))));
         // the shell's color here: the field's kind and tint, and its dead-leaf share (footprint from the distance)
         const kindC = select(cereal, select(flax, cFlax, select(f.crop.lessThan(1.5), cWheat, cDurum)).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3)))),
           select(native, cNative, select(isHay, cHay, cPasture))); // (a cereal takes the shell's own two-part field tint)
@@ -86,7 +88,7 @@ export function createFarTufts(u, groundH) {
   })().compute(M).setName('farTufts');
 
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
-  const { ring, cell, cx, cz } = cellOf(instanceIndex);
+  const { ring, cell, cx, cz, zr } = cellOf(instanceIndex);
   const r0 = recs[0].element(instanceIndex), r1 = recs[1].element(instanceIndex), r2 = recs[2].element(instanceIndex);
   const vid = vertexIndex.toUint(), tri = vid.div(uint(3)), corner = vid.mod(uint(3));
   const hb = (salt) => hash(uint(cx).mul(2654435761).bitXor(uint(cz).mul(40503)).bitXor(ring.mul(97)).bitXor(tri.mul(131)).add(uint(salt)));
@@ -100,7 +102,7 @@ export function createFarTufts(u, groundH) {
       const perp = vec2(toCam.y.negate(), toCam.x);
       const off = hb(2).sub(0.5).mul(w);
       const root = xz.add(perp.mul(off)).add(toCam.mul(hb(3).sub(0.5).mul(cell).mul(0.4)));
-      const half = max(w.mul(mix(0.05, 0.09, hb(4))), dist.mul(2.3e-4)); // (at least ~1.5 px wide)
+      const half = max(w.mul(mix(0.05, 0.09, hb(4))), dist.div(zr).mul(2.3e-4)); // (at least ~1.5 px wide)
       const h = over.mul(mix(0.5, 1.2, hb(1)));
       const bend = r2.xy.add(perp.mul(hb(5).sub(0.5).mul(1.2))).mul(h);
       const pxz = select(tip, root.add(bend), root.add(perp.mul(select(corner.equal(uint(0)), half.negate(), half))));
@@ -144,11 +146,12 @@ export function createFarTufts(u, groundH) {
     const l = Math.hypot(dir.x, dir.z);
     u.tuftFwd.value.set(l > 0.3 ? dir.x / l : 0, l > 0.3 ? dir.z / l : 0);
     if (p) {
-      const k = [Math.round(camera.position.x / 25), Math.round(camera.position.z / 25), p.seed, p.cropMix, p.valley, p.rail].join('|');
+      const k = [Math.round(camera.position.x / 25), Math.round(camera.position.z / 25), Math.round(u.tuftZoom.value * 4), p.seed, p.cropMix, p.valley, p.rail].join('|');
       if (k !== key) {
         key = k; near = false;
+        const st = 50 * Math.max(u.tuftZoom.value, 1); // (the rings reach out with the zoom)
         for (let i = -5; i <= 5 && !near; i++) for (let j = -5; j <= 5 && !near; j++) {
-          const c = fieldAtCpu(p, camera.position.x + i * 50, camera.position.z + j * 50).crop;
+          const c = fieldAtCpu(p, camera.position.x + i * st, camera.position.z + j * st).crop;
           if ((c > 5.5 && c < 7.5) || (c > 0.5 && c < 2.5) || (c > 4.5 && c < 5.5)) near = true;
         }
       }
