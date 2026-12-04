@@ -237,15 +237,16 @@ export function createClouds(u) {
   // or the sun moves (stormBakes below). The cloud pass samples it and lays the air, rain and lightning over it.
   const NLOBE = 16;
   // per storm k, four vec4 at 4k: A x, z, top (m), stage 0..1; B anvil direction x, z, tower radius (m), the towers'
-  // reach across (m; 0 = off); C anvil length, anvil thickness, overshooting dome height, base (m); F lightning x, y,
-  // z, intensity
+  // reach across (m; 0 = off); C anvil length, anvil thickness, overshooting dome height, base (m); F lightning: the
+  // point (index into u.stormBolt), 0, 0, intensity
   u.storm ??= uniformArray(Array.from({ length: 8 }, () => new THREE.Vector4()), 'vec4');
   // the towers' bubbles, NLOBE per storm: x, y, z offset from the center; radius (> 0 a column standing on the base)
   u.stormLobes ??= uniformArray(Array.from({ length: 2 * NLOBE }, () => new THREE.Vector4(0, -1e6, 0, 1)), 'vec4');
   u.stormSunTint ??= uniform(new THREE.Color(1, 1, 1));
   u.stormSunLow ??= uniform(new THREE.Color(1, 1, 1)); // the sun at the base relative to the tops
   // the impostor: 4 slots of IW x IH (storm k bakes into slot 2k or 2k + 1 and shows the other until done)
-  const IW = 2048, IH = 1024, BAND = 64; // a refresh bakes BAND rows per frame (16 frames)
+  const IW = 2048, IH = 1024, BAND = 16; // a refresh bakes BAND rows per frame (64 frames; a band costs about the
+  // slowest ray, so fewer rows barely help)
   const imp = new THREE.StorageTexture(IW, IH * 4);
   imp.format = THREE.RGBAFormat; imp.type = THREE.HalfFloatType;
   imp.minFilter = imp.magFilter = THREE.LinearFilter;
@@ -257,6 +258,16 @@ export function createClouds(u) {
   u.stormFrame ??= uniformArray(Array.from({ length: 4 }, () => new THREE.Vector4()), 'vec4');
   u.stormShow ??= uniformArray([new THREE.Vector4(), new THREE.Vector4()], 'vec4'); // per storm: slot shown, ready
   u.stormBakeAt ??= uniform(new THREE.Vector4()); // the bake: storm, slot, first row
+  // lightning: 4 fixed points per storm (x, z offset from the center, y absolute; storms.js), each flash at one of
+  // them. Their light through the volume is baked beside the impostor at a quarter of its size, one point per channel
+  // (a unit flash), and scaled by the flash at draw time
+  u.stormBolt ??= uniformArray(Array.from({ length: 8 }, () => new THREE.Vector4(0, 5000, 0, 0)), 'vec4');
+  const BW = IW / 4, BH = IH / 4, BOLT_GAIN = 25;
+  const bolt = new THREE.StorageTexture(BW, BH * 4);
+  bolt.format = THREE.RGBAFormat; bolt.type = THREE.HalfFloatType;
+  bolt.minFilter = bolt.magFilter = THREE.LinearFilter;
+  bolt.wrapS = bolt.wrapT = THREE.ClampToEdgeWrapping;
+  bolt.generateMipmaps = false;
 
   const smin = (a, b, k) => { // polynomial smooth minimum (k in m)
     const h = clamp(float(0.5).add(b.sub(a).mul(0.5 / k)), 0, 1);
@@ -293,8 +304,12 @@ export function createClouds(u) {
     const qv = vec3(abs(c).sub(hw), abs(h.sub(yTop.sub(thick.mul(0.5)))).sub(thick.mul(0.5)), max(S.R.mul(-0.7).sub(w), w.sub(S.Ld))).add(rr);
     const dA = length(max(qv, vec3(0))).add(min(max(qv.x, max(qv.y, qv.z)), 0)).sub(rr);
     const sdA = select(S.Th.greaterThan(800), dA, float(1e6)); // no anvil on a young tower
+    const yBot = yTop.sub(thick);
     const sdTD = smin(sdT, sdD, 400);
-    return { sd: max(smin(sdTD, sdA, 1200), S.base.sub(h)), sdT: sdTD, sdA, s, w, c };
+    // the rain under the base, downwind of the updraft, trailing back as it falls (its bounds, for the march's skip)
+    const cR = S.ad.mul(S.R.mul(0.45).sub(max(S.base.sub(h), 0).mul(0.6)));
+    const sdR = select(S.stage.greaterThan(0.2), max(length(q.sub(cR)).sub(S.R.mul(1.2)), h.sub(S.base.add(100))), float(1e6));
+    return { sd: max(smin(sdTD, sdA, 1200), S.base.sub(h)), sdT: sdTD, sdA, s, w, c, hw, yTop, yBot, cR, sdR };
   }
   const stormParams = (k) => {
     const A = u.storm.element(k.mul(4)), B = u.storm.element(k.mul(4).add(1)), C = u.storm.element(k.mul(4).add(2));
@@ -302,114 +317,227 @@ export function createClouds(u) {
   };
   // density and extinction at a point with envelope e: towers eroded into cauliflower by billows ~3 km, 1.2 km and
   // 450 m across (a noise tile holds 4, 8 and 16 cells, so the tiles are 12, 5 and 1.8 km); the anvil by fibers
-  // stretched along the wind (softer, thinner, see-through at its tip); the anvil's root over the updraft keeps the
-  // towers' billows (it grows out of them). fine = false: the big octave only (the light taps)
-  function stormDensity(k, S, q, h, e, fine) {
+  // stretched along the wind (softer, thinner, see-through at its tip), but small lumps on its underside (fibers there
+  // streak when lit from below at dusk); the anvil's root over the updraft keeps the towers' billows. lvl 0: the big
+  // octave only (the far light taps); 1: all the billows (the near taps); 2 (the view ray): also the ragged base, scud
+  // and rain
+  const SIG_R = 0.0012; // rain's extinction (1/m): a shaft ~7 km across has an optical depth of ~5 at its core
+  function stormDensity(k, S, q, h, e, lvl) {
     const p3 = vec3(q.x, h, q.y).add(vec3(S.ctr.x, 0, S.ctr.y).mul(0.37));
     const n1 = nt(p3, 12000);
     const wA = smoothstep(-500, 500, e.sdT.sub(e.sdA));
     const tl = u.stormLobes.element(k.mul(NLOBE).add(7));
     const oR = q.sub(tl.xz).div(S.R.mul(1.3));
     const wF = wA.mul(float(1).sub(exp(dot(oR, oR).negate()).mul(0.85))).mul(smoothstep(0.05, 0.3, e.s)); // the anvil's fibers, not at its root
-    let dT = n1.sub(0.45).mul(2200), dF = float(0);
-    if (fine) {
+    let dT = n1.sub(0.45).mul(2200), dF = float(0), pouch = float(1e6), base = S.base, scud = float(0), densR = float(0), near = float(1e6);
+    if (lvl > 0) {
       const n2 = nt(p3.add(vec3(1300, 700, 2100)), 5000), n3 = nt(p3.add(vec3(410, 20, 90)), 1800);
       dT = dT.add(n2.sub(0.45).mul(1100)).add(n3.sub(0.45).mul(300));
       const na = nt(vec3(e.w.mul(0.3), h.mul(1.3), e.c).add(p3.mul(0.01)), 8000);
-      dF = na.sub(0.45).mul(500).add(n2.sub(0.45).mul(150)); // fibers, a little lumpy at the edges
+      const bot = smoothstep(e.yBot.add(900), e.yBot.add(150), h);
+      dF = mix(na.sub(0.45).mul(500).add(n2.sub(0.45).mul(150)), n3.sub(0.45).mul(110), bot);
+      // mammatus: pouches hanging 0.9 of their radius below a mature anvil's underside, from the tower to mid-anvil,
+      // in 70% of 3 km cells (hashed place and size, never reaching into the next cell; on the detailed surface only)
+      const P = 3000, cell = vec2(floor(e.w.div(P)), floor(e.c.div(P)));
+      const hm = (o) => fract(sin(dot(cell.add(o), vec2(127.1, 311.7))).mul(43758.5453));
+      const rp = mix(float(0.17), float(0.32), hm(41.7)).mul(P);
+      const wM = smoothstep(-0.05, 0.08, e.s).mul(smoothstep(0.55, 0.3, e.s)).mul(smoothstep(0.9, 0.55, abs(e.c).div(max(e.hw, 1))))
+        .mul(smoothstep(0.6, 0.9, S.stage)).mul(step(800, S.Th)).mul(step(hm(63.1), 0.7));
+      const om = vec3(e.w.sub(cell.x.add(mix(float(0.35), float(0.65), hm(0))).mul(P)), h.sub(e.yBot.add(rp.mul(0.1))),
+        e.c.sub(cell.y.add(mix(float(0.35), float(0.65), hm(17.3))).mul(P)));
+      pouch = select(wM.greaterThan(0.02), length(om).sub(rp.mul(wM)), float(1e6));
     }
-    // the base is flat but lumpy, and the noise never hangs below it
-    const dD = max(e.sd.sub(mix(dT, dF, wF)), S.base.sub(h));
-    const dens = clamp(dD.negate().div(mix(float(160), float(350), wF)), 0, 1)
-      .mul(mix(float(1), float(0.25), smoothstep(0.55, 1, e.s).mul(wA))); // the tip thins
-    return { dens, dD, sig: mix(float(0.03), float(0.01), wA) };
+    if (lvl > 1) {
+      const n2 = nt(p3.add(vec3(1300, 700, 2100)), 5000), n3 = nt(p3.add(vec3(410, 20, 90)), 1800); // (the same taps)
+      base = S.base.add(n3.sub(0.45).mul(500)).add(n2.sub(0.45).mul(250)); // ragged, not ruler-flat
+      // scud: ragged fragments 100-900 m under the base on the inflow (upwind) side of the updraft
+      const rs = length(vec2(e.w.add(S.R.mul(0.45)), e.c)).div(S.R.mul(0.85));
+      const wS = smoothstep(1, 0.6, rs).mul(smoothstep(S.base.sub(800), S.base.sub(550), h))
+        .mul(smoothstep(S.base.sub(50), S.base.sub(350), h)).mul(smoothstep(0.5, 0.8, S.stage));
+      const nS = nt(p3.add(vec3(700, 50, 300)), 2400).mul(0.6).add(n3.mul(0.4));
+      scud = clamp(nS.sub(0.68).mul(5), 0, 1).mul(wS).mul(0.5); // thin wisps
+      near = select(wS.greaterThan(0.01), float(0), near);
+      // rain: 2-3 soft shafts of differing weight, streaked down, the edges ending above the ground (virga)
+      const rN = length(q.sub(e.cR)).div(S.R.mul(0.6));
+      const bands = clamp(nt(vec3(q.x, 0, q.y).add(vec3(S.ctr.x, 0, S.ctr.y).mul(0.37)), S.R.mul(2)).mul(3).sub(0.9), 0, 1);
+      const streak = clamp(nt(vec3(q.x, h.mul(0.08), q.y), 4000).mul(1.6).sub(0.3), 0, 1);
+      densR = exp(rN.mul(rN).mul(-2.2)).mul(mix(float(0.15), float(1), bands)).mul(mix(float(0.2), float(1), streak))
+        .mul(smoothstep(S.base.add(100), S.base.sub(300), h)).mul(smoothstep(0, rN.mul(rN).mul(900).add(200), h)).mul(smoothstep(0.4, 0.8, S.stage));
+    }
+    const dD = max(smin(e.sd.sub(mix(dT, dF, wF)), pouch, 200), base.sub(h));
+    const dens = max(clamp(dD.negate().div(mix(float(160), float(350), wF)), 0, 1)
+      .mul(mix(float(1), float(0.25), smoothstep(0.55, 1, e.s).mul(wA))), scud); // the tip thins
+    return { dens, dD, densR, near: min(dD, near), sig: mix(float(0.03), float(0.01), wA), wA };
   }
-  // the bake: march the volume from the bake camera along each texel's direction. Light per sample: optical depth
-  // toward the sun over 6 doubling taps (100 m to 6.3 km, the cheap density), multiple scattering as 3 octaves
-  // (Wrenninge: a = b = c = 1/2), two-lobe phase, skylight by height dimmed with depth, the ground's light on the
-  // base, the sun reddened at the base at sunset and gone below the Earth's shadow after it. Stores the light
-  // (premultiplied) and the transmittance, without the air in front (applied per pixel when drawn).
-  const bakeFn = Fn(() => {
-    const k = int(u.stormBakeAt.x), slot = int(u.stormBakeAt.y);
-    const ix = int(instanceIndex.mod(uint(IW))), iy = int(instanceIndex.div(uint(IW))).add(int(u.stormBakeAt.z));
-    const Wn = u.stormWin.element(slot), Fr = u.stormFrame.element(slot);
-    const az = mix(Wn.x, Wn.y, float(ix).add(0.5).div(IW)).add(Fr.w), el = mix(Wn.z, Wn.w, float(iy).add(0.5).div(IH));
-    const dir = vec3(sin(az).mul(cos(el)), sin(el), cos(az).mul(cos(el)));
-    const O = Fr.xyz;
-    const S = stormParams(k);
-    const sp = skyAmbientSplit(u);
-    const amb = { top: sp.top.mul(u.skyGain), low: sp.low.mul(u.skyGain) };
-    const sunCol = u.stormSunTint.mul(2.9);
-    const L = vec3(0).toVar(), T = float(1).toVar();
-    // the ray inside the storm's cylinder (the anvil's length or the towers' reach) and below its top
-    const Rb = max(S.Ld.mul(1.1).add(S.R).add(3000), S.reach.add(2000));
-    const oc = O.xz.sub(S.ctr), dl = dir.xz;
-    const qa = max(dot(dl, dl), 1e-8), qb = dot(oc, dl), qc = dot(oc, oc).sub(Rb.mul(Rb));
-    const disc = qb.mul(qb).sub(qa.mul(qc));
-    If(disc.greaterThan(0), () => {
-      const t0 = max(qb.negate().sub(sqrt(disc)).div(qa), 0);
-      const ceil = S.top.add(S.dome).add(2500);
-      const t1 = min(qb.negate().add(sqrt(disc)).div(qa), select(dir.y.greaterThan(0.001), tFor(O.y, dir.y, ceil), float(1e7)));
-      const cosT = dot(dir, u.sunDir);
-      const ph = [0, 1, 2].map((i) => mix(hg(-0.2 * 0.5 ** i, cosT), hg(0.7 * 0.5 ** i, cosT), 0.7).mul(4 * PI));
-      const t = t0.toVar();
-      Loop({ start: int(0), end: int(260), type: 'int', name: 'mi' }, () => {
-        If(t.greaterThan(t1).or(T.lessThan(0.01)), () => { Break(); });
-        const P = O.add(dir.mul(t));
-        const h = heightAt(O.y, dir.y, t);
-        const q = P.xz.sub(S.ctr);
-        const e = stormEnv(k, S, q, h);
-        const dt = clamp(t.mul(0.0025), 50, 250);
-        If(e.sd.greaterThan(2200), () => {
-          t.addAssign(max(e.sd.sub(2100), dt)); // beyond the billows' reach (0.55 x 3.6 km): skip
-        }).Else(() => {
-          const d = stormDensity(k, S, q, h, e, true);
-          If(d.dens.greaterThan(0.001), () => {
-            // the near taps see the same fine surface the view ray does (the coarse one there leaves dark blotches)
-            const tau = float(0).toVar();
-            for (let j = 0; j < 6; j++) {
-              const seg = 100 * 2 ** j, ls = seg * 1.5 - 50; // the middle of the tap's segment: 100, 250, 550, ...
-              If(tau.lessThan(40), () => {
-                const ql = q.add(u.sunDir.xz.mul(ls)), hl = h.add(u.sunDir.y.mul(ls));
-                const dl2 = stormDensity(k, S, ql, hl, stormEnv(k, S, ql, hl), j < 3);
-                tau.addAssign(dl2.dens.mul(dl2.sig).mul(seg));
-              });
-            }
-            const hf = clamp(h.sub(S.base).div(S.top.sub(S.base)), 0, 1);
-            const sunC = sunCol.mul(mix(vec3(u.stormSunLow), vec3(1), smoothstep(0.05, 0.75, hf)))
-              // below the Earth's shadow after sunset: it climbs R dep^2 / 2 (plus ~1 km of air too thick to pass
-              // the grazing sun), so at -2 deg only the tops above ~5 km stay lit
-              .mul(smoothstep(-600, 900, h.sub(max(u.sunDir.y.negate(), 0).pow(2).mul(R_EARTH / 2)).sub(min(max(u.sunDir.y.negate(), 0).mul(100), 1).mul(1200))));
-            const ms = ph[0].mul(exp(tau.negate())).add(ph[1].mul(exp(tau.mul(-0.5))).mul(0.5)).add(ph[2].mul(exp(tau.mul(-0.25))).mul(0.25))
-              .add(exp(tau.mul(-0.06)).mul(0.35)); // and the light diffused deep into the body (higher octaves)
-            // the sky above: the cloud over this point (2 taps up) hides the zenith; an underside sees the ground
-            const tauUp = float(0).toVar();
-            for (const [lu, sg] of [[400, 800], [1600, 1600]]) {
-              const eu = stormEnv(k, S, q, h.add(lu));
-              const du = stormDensity(k, S, q, h.add(lu), eu, false);
-              tauUp.addAssign(du.dens.mul(du.sig).mul(sg));
-            }
-            const sky = exp(tauUp.mul(-0.4));
-            // skylight: the zenith on the tops, the horizon lower down, dimmer deep inside; the sunlit prairie on the base
-            const occ = mix(float(0.2), float(1), smoothstep(-2500, 0, d.dD));
-            const gnd = sunCol.mul(vec3(u.stormSunLow)).mul(max(u.sunDir.y, 0).mul(0.12)).add(amb.top.mul(0.1)).mul(vec3(1, 0.95, 0.8));
-            const ambC = mix(amb.low.mul(0.45), amb.top.mul(0.9), hf.mul(sky)).mul(occ).mul(mix(float(0.35), float(1), sky))
-              .add(gnd.mul(mix(float(1).sub(hf).mul(0.6), float(0.6), float(1).sub(sky))));
-            const X = sunC.mul(ms).mul(0.25).add(ambC);
-            const Ts = exp(d.dens.mul(d.sig).mul(dt).negate());
-            L.addAssign(X.mul(float(1).sub(Ts)).mul(T)); // Frostbite: (S - S Ts) / sigma with S = sigma X
-            T.mulAssign(Ts);
-            t.addAssign(dt);
+  // optical depth toward the sun from (q, h): doubling taps from 100 m; the near `fine` of them see all the billows
+  // (the coarse one alone left dark blotches on sunlit faces), the far ones reach 25 km and catch the storm's shadow
+  // (not when `short`: the anvil, with nothing above it to shade it)
+  function sunTau(k, S, q, h, taps, fine, short) {
+    const tau = float(0).toVar();
+    for (let j = 0; j < taps; j++) {
+      const seg = 100 * 2 ** j, ls = seg * 1.5 - 50; // the middle of the tap's segment: 100, 250, 550, ...
+      If(j < 6 ? tau.lessThan(40) : tau.lessThan(40).and(short.not()), () => {
+        const ql = q.add(u.sunDir.xz.mul(ls)), hl = h.add(u.sunDir.y.mul(ls));
+        const dl = stormDensity(k, S, ql, hl, stormEnv(k, S, ql, hl), j < fine ? 1 : 0);
+        tau.addAssign(dl.dens.mul(dl.sig).mul(seg));
+      });
+    }
+    return tau;
+  }
+  // one bake kernel: march the volume from the bake camera along each texel's direction (W x H per slot, rows from
+  // u.stormBakeAt.z / rowDiv), calling sample() at every sample with extinction, and store() at the end
+  function bakeKernel(W, H, rowDiv, sample, store) {
+    return Fn(() => {
+      const k = int(u.stormBakeAt.x), slot = int(u.stormBakeAt.y);
+      const ix = int(instanceIndex.mod(uint(W))), iy = int(instanceIndex.div(uint(W))).add(int(u.stormBakeAt.z).div(rowDiv));
+      const Wn = u.stormWin.element(slot), Fr = u.stormFrame.element(slot);
+      const az = mix(Wn.x, Wn.y, float(ix).add(0.5).div(W)).add(Fr.w), el = mix(Wn.z, Wn.w, float(iy).add(0.5).div(H));
+      const dir = vec3(sin(az).mul(cos(el)), sin(el), cos(az).mul(cos(el)));
+      const O = Fr.xyz;
+      const S = stormParams(k);
+      const T = float(1).toVar();
+      const ctx = { k, S, dir, T };
+      sample.init?.(ctx);
+      // the ray inside the storm's cylinder (the anvil's length or the towers' reach) and below its top
+      const Rb = max(S.Ld.mul(1.1).add(S.R).add(3000), S.reach.add(2000));
+      const oc = O.xz.sub(S.ctr), dl = dir.xz;
+      const qa = max(dot(dl, dl), 1e-8), qb = dot(oc, dl), qc = dot(oc, oc).sub(Rb.mul(Rb));
+      const disc = qb.mul(qb).sub(qa.mul(qc));
+      If(disc.greaterThan(0), () => {
+        const t0 = max(qb.negate().sub(sqrt(disc)).div(qa), 0);
+        const ceil = S.top.add(S.dome).add(2500);
+        const t1 = min(qb.negate().add(sqrt(disc)).div(qa), select(dir.y.greaterThan(0.001), tFor(O.y, dir.y, ceil), float(1e7)));
+        // each texel's ray starts a hashed fraction of a step in and moves in whole steps, so where it meets the skin
+        // is grain, not rings of equal depth (jittering each step instead split the GPU's lanes: +65%)
+        const jit = fract(sin(dot(vec2(float(ix), float(iy)), vec2(12.9898, 78.233))).mul(43758.5453));
+        const t = t0.add(clamp(t0.mul(0.0025), 50, 250).mul(jit)).toVar();
+        Loop({ start: int(0), end: int(300), type: 'int', name: 'mi' }, () => {
+          If(t.greaterThan(t1).or(T.lessThan(0.01)), () => { Break(); });
+          const P = O.add(dir.mul(t));
+          const h = heightAt(O.y, dir.y, t);
+          const q = P.xz.sub(S.ctr);
+          const e = stormEnv(k, S, q, h);
+          const dt = clamp(t.mul(0.0025), 50, 250);
+          const sdAll = min(e.sd, e.sdR);
+          If(sdAll.greaterThan(2200), () => {
+            t.addAssign(max(floor(sdAll.sub(2100).div(dt)), 1).mul(dt)); // beyond the billows' reach (0.55 x 3.6 km): skip
           }).Else(() => {
-            t.addAssign(max(d.dD.mul(0.5), dt)); // outside the billows: half the distance is safe
+            const d = stormDensity(k, S, q, h, e, 2);
+            const ext = d.dens.mul(d.sig).add(d.densR.mul(SIG_R));
+            If(ext.greaterThan(1e-6), () => {
+              // the anvil's thin sheet: double steps; rain alone: long steps
+              const step = select(d.dens.greaterThan(0.001), dt.mul(select(d.wA.greaterThan(0.5).and(d.dens.lessThan(0.5)), float(2), float(1))), max(floor(float(300).div(dt)), 1).mul(dt));
+              const Ts = exp(ext.mul(step).negate());
+              sample({ ...ctx, q, h, e, d, ext, wgt: float(1).sub(Ts).mul(T) }); // Frostbite: (S - S Ts) / sigma, S = sigma X
+              T.mulAssign(Ts);
+              t.addAssign(step);
+            }).Else(() => {
+              t.addAssign(max(floor(min(d.near, e.sdR).mul(0.5).div(dt)), 1).mul(dt)); // outside the billows: half the distance is safe
+            });
           });
         });
       });
+      store(ctx, ix, iy, slot);
     });
-    textureStore(imp, ivec2(ix, iy.add(slot.mul(IH))), vec4(L, T));
-  });
-  const bakeFull = bakeFn().compute(IW * IH).setName('storms.bake');
-  const bakeBand = bakeFn().compute(IW * BAND).setName('storms.bakeBand');
+  }
+  // the impostor. Light per sample: optical depth toward the sun over 8 doubling taps, multiple scattering as 3 octaves
+  // (Wrenninge: a = b = c = 1/2) plus a diffuse term, two-lobe phase; skylight by height dimmed by the cloud above (2
+  // taps up), by depth and by the billows beside it (2 taps across the view and 1 up: crevices darker, so billows read
+  // in shadow too); under the anvil, the daylight through it (dimmer where it is thick, by the tower) and the ground's
+  // light, shaded by it; the sun reddened at the base at sunset and gone below the Earth's shadow after it. Rain: 4 long
+  // sun taps, the base above it, the same phase (bright when backlit). Stores the light (premultiplied) and the
+  // transmittance, without the air in front (applied per pixel when drawn)
+  const impSample = (c) => {
+    const { k, S, dir, q, h, e, d } = c;
+    const sp = skyAmbientSplit(u);
+    const amb = { top: sp.top.mul(u.skyGain), low: sp.low.mul(u.skyGain) };
+    const sunCol = u.stormSunTint.mul(2.9);
+    const cosT = dot(dir, u.sunDir);
+    const ph = [0, 1, 2].map((i) => mix(hg(-0.2 * 0.5 ** i, cosT), hg(0.7 * 0.5 ** i, cosT), 0.7).mul(4 * PI));
+    const hf = clamp(h.sub(S.base).div(S.top.sub(S.base)), 0, 1);
+    const sunC = sunCol.mul(mix(vec3(u.stormSunLow), vec3(1), smoothstep(0.05, 0.75, hf)))
+      // below the Earth's shadow after sunset: it climbs R dep^2 / 2 (plus ~1 km of air too thick to pass the
+      // grazing sun), so at -2 deg only the tops above ~5 km stay lit
+      .mul(smoothstep(-600, 900, h.sub(max(u.sunDir.y.negate(), 0).pow(2).mul(R_EARTH / 2)).sub(min(max(u.sunDir.y.negate(), 0).mul(100), 1).mul(1200))));
+    const gnd = sunCol.mul(vec3(u.stormSunLow)).mul(max(u.sunDir.y, 0).mul(0.12)).add(amb.top.mul(0.1)).mul(vec3(1, 0.95, 0.8));
+    const X = vec3(0).toVar();
+    If(d.dens.greaterThan(0.001), () => {
+      const inAnvil = d.wA.greaterThan(0.5);
+      const tau = sunTau(k, S, q, h, 8, 3, inAnvil);
+      const ms = ph[0].mul(exp(tau.negate())).add(ph[1].mul(exp(tau.mul(-0.5))).mul(0.5)).add(ph[2].mul(exp(tau.mul(-0.25))).mul(0.25))
+        .add(exp(tau.mul(-0.06)).mul(0.35)); // and the light diffused deep into the body (higher octaves)
+      const tauUp = float(0).toVar();
+      for (const [lu, sg] of [[400, 800], [1600, 1600]]) {
+        const du = stormDensity(k, S, q, h.add(lu), stormEnv(k, S, q, h.add(lu)), 0);
+        tauUp.addAssign(du.dens.mul(du.sig).mul(sg));
+      }
+      const sky = exp(tauUp.mul(-0.4));
+      // the billows beside: 300 m either way across the view, and up (down on the anvil's underside, so the gaps
+      // between the mammatus darken), on the full surface
+      const rg = normalize(vec2(dir.z, dir.x.negate())).mul(300);
+      const yv = select(d.wA.greaterThan(0.5).and(h.lessThan(e.yBot.add(400))), float(-300), float(300));
+      // (not inside the anvil's sheet, smooth and seen mostly from afar: the taps there were the bake's slowest rays)
+      const nb = float(0).toVar();
+      If(inAnvil.not().or(h.lessThan(e.yBot.add(600))), () => {
+        for (const [o, y] of [[rg, float(0)], [rg.negate(), float(0)], [vec2(0), yv]]) {
+          const da = stormDensity(k, S, q.add(o), h.add(y), stormEnv(k, S, q.add(o), h.add(y)), 1);
+          nb.addAssign(da.dens);
+        }
+      });
+      const ao = exp(nb.mul(-0.9));
+      const occ = mix(float(0.2), float(1), smoothstep(-2500, 0, d.dD)).mul(mix(float(0.3), float(1), ao));
+      // under the anvil: the daylight through it and the ground's light, both dimmer where it is thick, and the
+      // horizon's light, half hidden by the tower close to it
+      const thru = d.wA.mul(exp(max(e.yTop.sub(h), 0).mul(-0.0009)));
+      const byTower = mix(float(1), mix(float(0.45), float(1), smoothstep(0, 0.4, e.s)), d.wA);
+      const ambC = mix(amb.low.mul(0.45).mul(byTower), amb.top.mul(0.9), hf.mul(sky)).mul(occ).mul(mix(float(0.35), float(1), sky))
+        .add(amb.top.mul(0.7).mul(thru).mul(mix(float(0.5), float(1), ao)))
+        .add(gnd.mul(mix(float(1).sub(hf).mul(0.6), float(0.6), float(1).sub(sky))).mul(mix(float(1), mix(float(0.4), float(1), thru.div(max(d.wA, 0.01))), d.wA)).mul(mix(float(0.5), float(1), ao)));
+      X.assign(sunC.mul(ms).mul(0.25).add(ambC));
+    }).Else(() => { // rain alone
+      const tau = float(0);
+      let tr = tau;
+      for (const [ls, sg] of [[1500, 3000], [9000, 12000]]) {
+        const ql = q.add(u.sunDir.xz.mul(ls)), hl = h.add(u.sunDir.y.mul(ls));
+        const dl = stormDensity(k, S, ql, hl, stormEnv(k, S, ql, hl), 0);
+        tr = tr.add(dl.dens.mul(dl.sig).mul(sg));
+      }
+      const hu = max(h.add(1500), S.base.add(500));
+      const du = stormDensity(k, S, q, hu, stormEnv(k, S, q, hu), 0);
+      const sky = exp(du.dens.mul(du.sig).mul(-800));
+      X.assign(sunC.mul(ph[0]).mul(exp(tr.negate())).mul(0.25)
+        .add(amb.low.mul(0.25).mul(mix(float(0.3), float(1), sky))).add(gnd.mul(0.2))); // the ground under it is shaded
+    });
+    c.L.addAssign(X.mul(c.wgt));
+  };
+  impSample.init = (c) => { c.L = vec3(0).toVar(); };
+  const impStore = (c, ix, iy, slot) => textureStore(imp, ivec2(ix, iy.add(slot.mul(IH))), vec4(c.L, c.T));
+  // a unit flash at each of the 4 points: what reaches a sample through the cloud between (diffusion through an
+  // optically thick, forward-scattering medium, ~1 / (1 + 0.75 (1 - g) tau) with g 0.85, 3 taps) and the distance
+  const boltSample = (c) => {
+    const { k, S, q, h, d } = c;
+    If(d.dens.greaterThan(0.001), () => { // the cloud only (the rain's share is small)
+      const E = [];
+      for (let j = 0; j < 4; j++) {
+        const bp = u.stormBolt.element(k.mul(4).add(j));
+        const v = vec3(bp.x.sub(q.x), bp.y.sub(h), bp.z.sub(q.y)), r = length(v);
+        let tau = float(0);
+        for (const f of [0.2, 0.6, 0.92]) { // the last close to the flash: its light must first leave its own cloud
+          const ql = q.add(v.xz.mul(f)), hl = h.add(v.y.mul(f));
+          const dl = stormDensity(k, S, ql, hl, stormEnv(k, S, ql, hl), 0);
+          tau = tau.add(dl.dens.mul(dl.sig));
+        }
+        E.push(float(1).div(tau.mul(r).mul(0.11 / 3).add(1)).div(r.mul(r).div(2500 * 2500).add(1)));
+      }
+      c.B.addAssign(vec4(...E).mul(c.wgt));
+    });
+  };
+  boltSample.init = (c) => { c.B = vec4(0).toVar(); };
+  const boltStore = (c, ix, iy, slot) => textureStore(bolt, ivec2(ix, iy.add(slot.mul(BH))), c.B);
+  const bakeFull = bakeKernel(IW, IH, 1, impSample, impStore)().compute(IW * IH).setName('storms.bake');
+  const bakeBand = bakeKernel(IW, IH, 1, impSample, impStore)().compute(IW * BAND).setName('storms.bakeBand');
+  const boltFull = bakeKernel(BW, BH, 4, boltSample, boltStore)().compute(BW * BH).setName('storms.bolt');
+  const boltBand = bakeKernel(BW, BH, 4, boltSample, boltStore)().compute(BW * (BAND / 4)).setName('storms.boltBand');
 
   // when to bake (CPU): a view that moved a lot (a new storm, a jump of the camera or the clock: shots, benches) bakes
   // the whole window at once; small drifts (the camera driving, the sun sinking, the storm growing) refresh it into
@@ -465,7 +593,7 @@ export function createClouds(u) {
     u.stormWin.array[slot].set(...v.win);
     u.stormFrame.array[slot].set(...v.frame);
     u.stormBakeAt.value.set(k, slot, row, 0);
-    renderer.compute(node);
+    renderer.compute(node[0]); renderer.compute(node[1]);
   }
   function stormBakes(renderer, camera) {
     let bandDone = false;
@@ -476,28 +604,28 @@ export function createClouds(u) {
       const need = b.ready ? bakeNeed(b.key, v) : 2;
       if (need === 2) { // whole, into the shown slot
         b.row = -1;
-        bakeInto(renderer, k, b.slot, v, 0, bakeFull);
+        bakeInto(renderer, k, b.slot, v, 0, [bakeFull, boltFull]);
         b.key = v; b.ready = true;
       } else if (b.row >= 0 && !bandDone) { // a refresh under way: the next band
         const back = b.slot ^ 1;
         u.stormBakeAt.value.set(k, back, b.row, 0);
-        renderer.compute(bakeBand); bandDone = true;
+        renderer.compute(bakeBand); renderer.compute(boltBand); bandDone = true;
         b.row += BAND;
         if (b.row >= IH) { b.slot = back; b.key = b.next; b.row = -1; }
       } else if (need === 1 && b.row < 0 && !bandDone) { // start a refresh into the other slot
         const back = b.slot ^ 1;
         b.next = v; b.row = 0;
-        bakeInto(renderer, k, back, v, 0, bakeBand); bandDone = true;
+        bakeInto(renderer, k, back, v, 0, [bakeBand, boltBand]); bandDone = true;
         b.row = BAND;
       }
       show.set(b.slot, b.ready ? 1 : 0, 0, 0);
     }
   }
 
-  // storm k as drawn: the impostor at this direction, then the rain shafts under its base, the lightning's glow
-  // inside it, and the air in front, all on a vertical plane through the storm's center facing the camera (uu
-  // across, vv height above the curved ground). Returns (light, transmittance)
-  function stormMarch(k, dir, camPos, sunCol, amb) {
+  // storm k as drawn: the impostor at this direction (rain and all), the lightning's light, and the air in front, all
+  // on a vertical plane through the storm's center facing the camera (uu across, vv height above the curved ground).
+  // Returns (light, transmittance)
+  function stormMarch(k, dir, camPos) {
     const S = stormParams(k), F = u.storm.element(k.mul(4).add(3));
     const out = vec4(0, 0, 0, 1).toVar();
     const show = u.stormShow.element(k);
@@ -517,31 +645,16 @@ export function createClouds(u) {
         const H = camPos.add(dir.mul(t));
         const uu = dot(H.xz.sub(S.ctr), rgt), vv = heightAt(camPos.y, dir.y, t);
         const base = S.base, R = S.R, au = dot(S.ad, rgt);
-        const sg = select(au.lessThan(0), float(-1), float(1));
         const back = max(dot(u.sunDir, n3), 0); // the sun behind the storm
-        const seedZ = S.ctr.x.mul(0.00013).add(S.ctr.y.mul(0.00007));
-        const nTap = (q, sc) => texture3D(noise, vec3(q.x, q.y, seedZ.mul(sc)).div(sc), 0).r;
-        // in-cloud lightning lights the cloud from inside: wide (~5 km), modest, where the cloud is
-        const fd = length(vec2(uu, vv).sub(vec2(dot(F.xz.sub(S.ctr), rgt), F.y)));
-        const glow = F.w.mul(exp(fd.mul(fd).div(-2.5e7))).mul(float(1).sub(im.a)).mul(1.6);
-        // rain: soft shafts under the downwind side of the base, trailing back as they fall, split into 2-3 of
-        // differing weight, streaked; the edges end above the ground (virga)
-        const ru = uu.sub(au.mul(R).mul(0.45)).add(base.sub(vv).mul(0.15).mul(sg)).div(R.mul(0.6));
-        const rain = float(0).toVar();
-        If(vv.lessThan(base.add(100)).and(abs(ru).lessThan(2.5)), () => {
-          const bands = clamp(nTap(vec2(uu.mul(0.5), 0), NOISE_TILE * 3).mul(2).sub(0.3), 0, 1);
-          const streak = nTap(vec2(uu, vv.mul(0.08)), NOISE_TILE * 0.6).mul(0.6).add(0.4);
-          rain.assign(exp(ru.mul(ru).mul(-2.2)).mul(mix(float(0.35), float(1), bands)).mul(mix(float(0.55), float(1), streak))
-            .mul(smoothstep(base.add(100), base.sub(300), vv)).mul(smoothstep(0, ru.mul(ru).mul(900).add(200), vv))
-            .mul(0.95).mul(S.stage));
-        });
         const D = R.mul(float(1.2).add(back.mul(1.5)));
         const fx = uu.sub(au.mul(R).mul(0.3)).div(R.mul(1.4)), foot = exp(fx.mul(fx).mul(fx.mul(fx)).negate());
         // the air below only where the storm or its shaded foot is (most of the window is clear sky)
         If(im.a.lessThan(0.998).or(vv.lessThan(base.add(3000)).and(abs(fx).lessThan(1.8))), () => {
-        const rainC = amb.low.mul(0.2).add(sunCol.mul(vec3(u.stormSunLow)).mul(0.03)); // in the storm's shadow
-        const Lc = im.rgb.add(vec3(0.75, 0.8, 1.0).mul(glow)).add(rainC.mul(rain).mul(im.a));
-        const T = im.a.mul(float(1).sub(rain));
+        // in-cloud lightning: the flash's point's baked light through the volume, scaled by the flash
+        const bl = texture(bolt, vec2(uv.x, clamp(uv.y, 0.5 / BH, 1 - 0.5 / BH).add(float(slot)).div(4)), 0);
+        const glow = F.w.mul(dot(bl, clamp(float(1).sub(abs(vec4(0, 1, 2, 3).sub(F.x))), 0, 1))).mul(BOLT_GAIN);
+        const Lc = im.rgb.add(vec3(0.75, 0.8, 1.0).mul(glow));
+        const T = im.a;
         const cov = float(1).sub(T);
         // the air in front: the aerial table to 39 km
         const ap = u.atmo.aerial(camPos.add(dir.mul(min(t, 39000))), camPos);
@@ -558,7 +671,8 @@ export function createClouds(u) {
         // the air the storm shades: the last stretch D of the ray, under the base and in front of the lower tower,
         // loses its in-scatter (a storm's base and rain read dark from afar for this, not for their own color).
         // D is about the storm's width, longer when the sun stands behind it and its shadow reaches toward us
-        const shade = foot.mul(smoothstep(base.add(3000), base.sub(300), vv)).mul(mix(float(0.55), float(0.9), back));
+        const shade = max( foot.mul(smoothstep(base.add(3000), base.sub(300), vv)).mul(mix(float(0.55), float(0.9), back)),
+          cov.mul(smoothstep(base, base.sub(500), vv)).mul(0.95)); // and darker in front of the rain (in its shade)
         const apD = u.atmo.aerial(camPos.add(dir.mul(min(max(t.sub(D), 0), 39000))), camPos);
         const hD = max(vv.mul(0.5), 0); // the shaded air's height, for the stretch beyond the table
         const TfD = exp(vec3(5.8e-6, 13.5e-6, 33.1e-6).mul(exp(hD.div(-8000))).add(exp(hD.div(-1500)).mul(2.5e-5)).mul(min(D, t.sub(39000).max(0))).negate());
@@ -633,10 +747,9 @@ export function createClouds(u) {
     const amb = { top: sp.top.mul(u.skyGain), low: sp.low.mul(u.skyGain) };
     const slab = march(dir, u.cloudCamPos, u.cloudSunTint.mul(2.9), amb);
     // distant storms behind the slab (the far one first)
-    const sSun = u.stormSunTint.mul(2.9);
     const st = vec4(0, 0, 0, 1).toVar();
     Loop({ start: int(0), end: int(2), type: 'int', name: 'si' }, ({ si }) => {
-      const s = stormMarch(int(1).sub(si), dir, u.cloudCamPos, sSun, amb);
+      const s = stormMarch(int(1).sub(si), dir, u.cloudCamPos);
       st.assign(vec4(s.rgb.add(s.a.mul(st.rgb)), s.a.mul(st.a)));
     });
     // the rays: the air between us and the cloud base loses the in-scatter of its shadowed parts. That segment is
@@ -692,7 +805,7 @@ export function createClouds(u) {
       renderer.compute(blurK);
     }
   }
-  function dispose() { weather.dispose(); fieldTex.dispose(); domeTex.dispose(); noise.dispose(); imp.dispose(); rt?.dispose(); qMat.dispose(); blank.dispose(); }
+  function dispose() { weather.dispose(); fieldTex.dispose(); domeTex.dispose(); noise.dispose(); imp.dispose(); bolt.dispose(); rt?.dispose(); qMat.dispose(); blank.dispose(); }
   // the cloud deck as seen in a mirror (water): the reflected ray meets the slab's lower third; there the weather map
   // says how much cloud, and the cloud takes the light of its base (horizon skylight and a little sun); cheap, no march
   function reflectAt(p, dir) {

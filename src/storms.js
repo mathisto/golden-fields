@@ -47,10 +47,10 @@ export function stormsAt(p, t, cx, cz) {
   return out.slice(0, 2);
 }
 
-// lightning at time t for one storm: { I (0..), x, y, z } (I = 0 between flashes)
+// lightning at time t for one storm: { I (0..), j: which of the storm's 4 flash points } (I = 0 between flashes)
 export function flashAt(s, t) {
   const BIN = 0.2;
-  let I = 0, best = null;
+  let I = 0, j = 0;
   const b0 = Math.floor(t / BIN);
   for (let b = b0 - 4; b <= b0; b++) {
     if (h01(s.seed, b, 11) > (s.rate / 60) * BIN) continue;
@@ -61,18 +61,14 @@ export function flashAt(s, t) {
       const tk = ts + k * (0.05 + 0.04 * h01(s.seed, b, 20 + k));
       if (t >= tk) e = Math.max(e, Math.exp(-(t - tk) / 0.05) * (k === 0 ? 1 : 0.7));
     }
-    if (e > I) {
-      I = e;
-      const a = h01(s.seed, b, 14) * Math.PI * 2, rr = h01(s.seed, b, 15) * s.towerR * 0.8;
-      best = { x: s.x + Math.cos(a) * rr, y: 2500 + 6500 * h01(s.seed, b, 16), z: s.z + Math.sin(a) * rr };
-    }
+    if (e > I) { I = e; j = Math.floor(h01(s.seed, b, 14) * 4); }
   }
-  return best ? { I, ...best } : { I: 0, x: s.x, y: 5000, z: s.z };
+  return { I, j };
 }
 
 // set the storm uniforms: two storms, each (x, z, top, stage), (anvil dir x, z, towerR, on), (anvil length, anvil
-// thickness, overshooting dome height, cloud base), flash (x, y, z, I), and 16 lobes (x, y, z offset; radius, > 0 a
-// column standing on the base, < 0 a free bubble)
+// thickness, overshooting dome height, cloud base), flash (point index, 0, 0, I), 4 flash points, and 16 lobes (x,
+// y, z offset; radius, > 0 a column standing on the base, < 0 a free bubble)
 export function stormsFollow(u, p, t, camera) {
   const list = stormsAt(p, t, camera.position.x, camera.position.z);
   const ad = [Math.cos(0.5), Math.sin(0.5)]; // the anvil spreads downwind (east-northeast)
@@ -114,8 +110,17 @@ export function stormsFollow(u, p, t, camera) {
     let reach = 0;
     for (let i = 0; i < 16; i++) reach = Math.max(reach, Math.hypot(L[i].x, L[i].z) + Math.abs(L[i].w));
     B.w = reach + 2500;
+    // the 4 points flashes light up (in-cloud flashes dominate): 3 in the updraft at 25-75% of its height, the last
+    // in the anvil's root (in the tower on a young storm)
+    const Bt = u.stormBolt.array.slice(4 * k, 4 * k + 4);
+    for (let j = 0; j < 4; j++) {
+      if (j < 3 || C.y <= 800) {
+        const f = 0.25 + 0.5 * h01(s.seed, j, 16), a = h01(s.seed, j, 14) * Math.PI * 2, o = h01(s.seed, j, 15) * R * 0.5, lean = R * 0.25 * f * f;
+        Bt[j].set(ad[0] * lean + Math.cos(a) * o, base + (top - base) * f, ad[1] * lean + Math.sin(a) * o, 0);
+      } else Bt[j].set(ad[0] * (R * 0.6 + C.x * 0.1), top - C.y * 0.55, ad[1] * (R * 0.6 + C.x * 0.1), 0);
+    }
     const fl = flashAt(s, t);
-    F.set(fl.x, fl.y, fl.z, fl.I * s.stage);
+    F.set(fl.j, 0, 0, fl.I * s.stage);
   }
   // the sun at the tops (9 km) and, relative to it, at the base (2.5 km): redder and dimmer there at sunset
   const sy = u.sunDir.value.y, e = sunTintCpu(p, sy, 9), lo = sunTintCpu(p, sy, 2.5);
