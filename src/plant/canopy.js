@@ -6,7 +6,7 @@
 //             (spike S8), so tiltEffect is a signed slider
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, int, uint, mix, step, clamp, dot, normalize, abs, pow, max, length, smoothstep, floor, hash, cos, sin,
+  float, vec2, vec3, int, uint, mix, step, clamp, dot, normalize, abs, pow, max, min, length, smoothstep, floor, hash, cos, sin,
   uniform, cameraPosition, positionLocal, positionWorld, varying, color, Fn, select, fract, dFdx, dFdy, cross, If,
 } from 'three/tsl';
 import { palette } from '../palette.js';
@@ -106,7 +106,12 @@ export function createCanopy(u, groundH) {
   // the forest floor under them: lifted, its smooth slope showed as a dark green band under the crowns (V1); the
   // crowns, their trunks and the shade between them read as the forest edge
   const woodsLift = woodsH.mul(float(1).sub(smoothstep(0.02, 0.06, upSlope))).mul(smoothstep(160, 320, rad));
-  const cropHV = mix(mix(cropH, float(0.35), vc.y), woodsLift, vc.x);
+  // each field's shell slopes down toward its edge over about two vertex spacings (rings ~3.6% of the radius apart):
+  // a step in height between two fields, set per vertex on this polar mesh, rose along the boundary as a row of
+  // triangles (canola against cut hay drew a sawtooth from the road)
+  const edgeW = rad.mul(0.07).add(1.5);
+  const cropHE = mix(min(cropH, float(0.2)), cropH, smoothstep(float(0), edgeW, fv.edge));
+  const cropHV = mix(mix(cropHE, float(0.35), vc.y), woodsLift, vc.x);
   // (grid roads keep the shell's height and only change its color: lowering it per vertex smears into sawteeth)
   const y = h0.add(cropHV);
   mat.positionNode = vec3(xz.x, y, xz.y);
