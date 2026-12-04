@@ -35,7 +35,11 @@ function h01(a, b, c) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+// shadow casters per kind: the crown's base as a share of the height (as the card draws it) and its opacity
+const CB = [0.42, 0.3, 0.3, 0.06, 0.05, 0.16], OP = [0.8, 0.8, 0.8, 0.92, 0.9, 0.85], SHCAP = 40000;
+
 export function createFarTrees(u) {
+  const casters = { crowns: new Float32Array(SHCAP * 7), nCrowns: 0, bluffs: [], version: 0 };
   const group = new THREE.Group();
   const arrs = [0, 1].map(() => attributeArray(MAXT, 'vec4'));
   const [r0, r1] = arrs.map((a) => storage(a.value, 'vec4', MAXT).toReadOnly().element(instanceIndex));
@@ -253,11 +257,14 @@ export function createFarTrees(u) {
       return y;
     };
     const A0 = arrs[0].value.array, A1 = arrs[1].value.array;
-    let n = 0;
+    let n = 0, nc = 0;
+    const cr = casters.crowns;
     const nearReal = (p.treeRange ?? 350) - 50;
     const put = (x, z, H, R, kind, seed, near, y) => {
-      if (n >= MAXT) return;
       const d = Math.hypot(x - camera.position.x, z - camera.position.z);
+      // every tree is a shadow caster (treeshadow.js), the near ones too (the real trees stand on the same rows)
+      if (d < 4400 && nc < SHCAP) { const j = nc++ * 7; cr[j] = x; cr[j + 1] = y ?? groundAt(x, z); cr[j + 2] = z; cr[j + 3] = H; cr[j + 4] = R; cr[j + 5] = CB[kind]; cr[j + 6] = OP[kind]; }
+      if (n >= MAXT) return;
       if (d > RANGE || d < near - 5) return;
       const i = n * 4;
       A0[i] = x; A0[i + 1] = y ?? groundAt(x, z); A0[i + 2] = z; A0[i + 3] = H;
@@ -380,7 +387,10 @@ export function createFarTrees(u) {
     for (const a of arrs) a.value.needsUpdate = true;
     mesh.count = n;
     stats.trees = n;
+    casters.nCrowns = nc;
+    casters.bluffs = bl.filter((b) => Math.hypot(b.cx - camera.position.x, b.cz - camera.position.z) < 4400).map((b) => ({ ...b, y: groundAt(b.cx, b.cz) }));
+    casters.version++;
   }
   function dispose() { geo.dispose(); mat.dispose(); }
-  return { group, follow, dispose, stats };
+  return { group, follow, dispose, stats, casters };
 }

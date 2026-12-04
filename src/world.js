@@ -44,6 +44,7 @@ import { createShelterbelts } from './shelterbelts.js';
 import { createCattle } from './cattle.js';
 import { createWaterfowl } from './waterfowl.js';
 import { createFarTrees } from './fartrees.js';
+import { createTreeShadow } from './treeshadow.js';
 import { celestialFrame } from './stars.js';
 import { stormsFollow } from './storms.js';
 import { valleyCoverAt, yardLocal, yardAt, yardSurface, fieldMemoFrame } from './landcover.js';
@@ -147,6 +148,8 @@ export function createWorld(params, renderer) {
   const seedI = int(u.seed);
   const Hterr = (xz) => unitHeightNode(seedI, u.hillWavelength, xz).mul(u.hillAmp);
   const H = makeGround(u, Hterr); // terrain with the road prism cut in
+  const treeShadow = hot(createTreeShadow, D, () => createTreeShadow(u, H)); // u.treeSun(xz): trees' shadows on the ground
+  const DT = [...D, treeShadow]; // receivers of u.treeSun rebuild with it (a cached one would sample a disposed map)
   // the coarse (10 m) terrain sinks 2 m under the road strip, which draws the road zone at full resolution
   const Hmesh = (xz) => H(xz).sub(u.road.mul(2).mul(float(1).sub(smoothstep(22, 24.5, roadClear(u, xz)))));
   // the grid follows the camera, snapped to its 10 m quads so the vertex lattice stays world-aligned (no swimming)
@@ -249,7 +252,7 @@ export function createWorld(params, renderer) {
     const lotC = mix(mix(mix(lawn, nativeG, 0.55).mul(mix(0.8, 1.15, fl1)), lawnD.mul(mix(0.85, 1.1, fl1)), ys.y).mul(tex), mix(gravelC.mul(mix(0.8, 1.05, fl1)).mul(grav), mix(lawn, nativeG, 0.5).mul(tex).mul(0.95), weed.mul(0.85)), ys.x);
     const alb = mix(mix(mix(base, nativeG, vWall), lotC, yard), floorC, vWoods);
     // the night's lamps: pools under yard and street lights, headlights on the ground near the road (nightpool.js)
-    return addLamps(shade(u, alb, N, positionWorld), poolLight(u, positionWorld, N).add(headLight(u, positionWorld)), alb);
+    return addLamps(shade(u, alb, N, positionWorld, { sunMul: u.treeSun(xz) }), poolLight(u, positionWorld, N).add(headLight(u, positionWorld)), alb);
   })();
   const terrain = new THREE.Mesh(flatGrid(), mat);
   terrain.name = 'terrain';
@@ -259,7 +262,7 @@ export function createWorld(params, renderer) {
   // --- canola ---
   const canola = hot(createCanola, D, () => createCanola(u, H));
   scene.add(canola.group);
-  const canopy = hot(createCanopy, D, () => createCanopy(u, H));
+  const canopy = hot(createCanopy, DT, () => createCanopy(u, H));
   canopy.mesh.name = 'far-canopy';
   scene.add(canopy.mesh);
   const road = hot(createRoad, D, () => createRoad(u, H));
@@ -271,7 +274,7 @@ export function createWorld(params, renderer) {
   const yards = hot(createFarmyards, D, () => createFarmyards(u, H));
   const cereal = hot(createCereal, D, () => createCereal(u, H));
   const legumes = hot(createLegumes, D, () => createLegumes(u, H));
-  const forage = hot(createForage, D, () => createForage(u, H));
+  const forage = hot(createForage, DT, () => createForage(u, H));
   const tufts = hot(createFarTufts, D, () => createFarTufts(u, H));
   const cattails = hot(createCattails, D, () => createCattails(u, H));
   const cattailsFar = hot(createCattailsFar, D, () => createCattailsFar(u, H));
@@ -542,17 +545,18 @@ export function createWorld(params, renderer) {
     cattle.follow(camera, lastParams, lastT);
     fowl.follow(camera, lastParams, lastT);
     farTrees.follow(camera, lastParams);
+    treeShadow.update(renderer, camera, lastParams, farTrees.casters);
     trees.follow(camera, lastParams, bluffs.list);
   }
 
   function dispose() {
     mat.dispose();
-    for (const sys of [skyDome, ditch, flowers, cars, power, sloughs, yards, cereal, legumes, hay, lakes, rail, trains, birds, boids, insects, forage, tufts, cattails, cattailsFar, machines, dust, nightLights, roadside, crossings, belts, cattle, fowl, farTrees, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
+    for (const sys of [skyDome, ditch, flowers, cars, power, sloughs, yards, cereal, legumes, hay, lakes, rail, trains, birds, boids, insects, forage, tufts, cattails, cattailsFar, machines, dust, nightLights, roadside, crossings, belts, cattle, fowl, farTrees, treeShadow, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
   }
 
   // passes that must run before the scene renders at a given size (the half-resolution clouds); every render path
   // calls it: the live loop (main.js) and shots and benches (shot.js)
   scene.userData.prerender = (r, cam, w, h) => u.clouds.prerender(r, cam, w, h);
 
-  return { scene, apply, follow, dispose, canola, power, turbines, trees, bluffs, wind, clouds: u.clouds, cars, sloughs, yards, hay, trains, birds, boids, insects, machines, dust, nightLights, roadside, crossings, belts, cattle, fowl, farTrees, storms: () => stormList };
+  return { scene, apply, follow, dispose, canola, power, turbines, trees, bluffs, wind, clouds: u.clouds, cars, sloughs, yards, hay, trains, birds, boids, insects, machines, dust, nightLights, roadside, crossings, belts, cattle, fowl, farTrees, treeShadow, storms: () => stormList };
 }

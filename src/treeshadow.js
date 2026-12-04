@@ -1,0 +1,124 @@
+// Tree shadows on the ground. Trees cast nothing, so a shelterbelt or a bluff stood on sunlit ground on every side
+// (jq-s3: the yard's belt rows over bright grass). A world-space sun-occlusion map, 4096^2 over 8.2 km (2 m texels)
+// around the camera, redrawn when the casters, the sun or the window change: each caster is a quad over its footprint
+// swept along the sun, drawn straight into the map; each texel casts a ray toward the sun from the ground and takes
+// the chord through the caster's solid, and the map keeps the max (overlapping crowns do not darken twice). Casters:
+// every tree position fartrees.js knows (bluff edges and insides, belt rows, yard rows, town trees; near the camera
+// too, where the real trees stand on the same rows) as an ellipsoid crown, and each bluff's interior canopy as an
+// elliptic cylinder inside its outline. Ground receivers (terrain, crop shell, pasture blades) take
+// sunMul = u.treeSun(xz) in shade().
+import * as THREE from 'three/webgpu';
+import {
+  float, vec2, vec3, vec4, max, min, dot, smoothstep, select, step, Fn, varying, attributeArray, storage,
+  instanceIndex, positionGeometry, uniform, texture, cos, sin,
+} from 'three/tsl';
+
+const SIZE = 4096, SPAN = 8192, CAP = 40000, STEP = 512;
+
+export function createTreeShadow(u, groundH) {
+  const rt = new THREE.RenderTarget(SIZE, SIZE, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthBuffer: false });
+  rt.texture.minFilter = rt.texture.magFilter = THREE.LinearFilter;
+  rt.texture.generateMipmaps = false;
+  const origin = uniform(new THREE.Vector2(-1e7, -1e7)); // m, the map's corner (far away until drawn)
+  const arr = [0, 1].map(() => attributeArray(CAP, 'vec4'));
+  const [c0, c1] = arr.map((a) => storage(a.value, 'vec4', CAP).toReadOnly().element(instanceIndex));
+  // c0 (x, ground y, z, height), c1: crowns (radius, crown base share, opacity, 0); bluff insides (radius, aspect, rot, 1)
+  const mat = new THREE.MeshBasicNodeMaterial({
+    depthTest: false, depthWrite: false, side: THREE.DoubleSide, transparent: true,
+    blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+  });
+  {
+    const sd = u.sunDir, dy = max(sd.y, 0.1);
+    const isBluff = c1.w.greaterThan(0.5);
+    const ext = select(isBluff, c1.x.mul(c1.y), c1.x).add(2); // half extent of the footprint
+    const S = vec2(sd.x, sd.z).negate().div(dy).mul(c0.w).clamp(-120, 120); // the top's shadow offset
+    const q = positionGeometry; // plane in x, y (-0.5..0.5)
+    const lx = select(q.x.lessThan(0), min(ext.negate(), S.x.sub(ext)), max(ext, S.x.add(ext)));
+    const lz = select(q.y.lessThan(0), min(ext.negate(), S.y.sub(ext)), max(ext, S.y.add(ext)));
+    const wxz = c0.xz.add(vec2(lx, lz));
+    mat.positionNode = vec3(wxz.x, 0, wxz.y); // seen by a top-down orthographic camera over the map (a clip-space
+    // vertexNode lost the instance varyings: the fragment read zeros)
+    const vC0 = varying(c0), vC1 = varying(c1), vW = varying(wxz);
+    mat.colorNode = Fn(() => {
+      const P = vec3(vW.x, groundH(vW), vW.y).sub(vC0.xyz);
+      const d = u.sunDir, Hh = vC0.w;
+      // (both solids are computed and one selected: a nested If/Else here never ran its first branch)
+      // a crown: an ellipsoid from the crown base to the top
+      const R = vC1.x, cb = vC1.y;
+      const ry = Hh.mul(float(1).sub(cb)).mul(0.5);
+      const rad = vec3(R, ry, R);
+      const o = P.sub(vec3(0, Hh.mul(cb).add(ry), 0)).div(rad), v = d.div(rad);
+      const A = dot(v, v), B = dot(o, v), C = dot(o, o).sub(1);
+      const disc = B.mul(B).sub(A.mul(C)), sq = disc.max(0).sqrt();
+      const crown = smoothstep(0, R.mul(0.8), B.negate().add(sq).div(A).sub(max(B.negate().sub(sq).div(A), 0))).mul(step(0, disc)).mul(vC1.z);
+      // a bluff's interior canopy: an elliptic cylinder at 0.78 of the outline, 0.35-0.95 of its height
+      const Rb = vC1.x.mul(0.78), a = vC1.y, ro = vC1.z;
+      const cr = cos(ro), sr = sin(ro);
+      const lo = vec2(P.x.mul(cr).add(P.z.mul(sr)).div(Rb.mul(a)), P.z.mul(cr).sub(P.x.mul(sr)).div(Rb));
+      const lv = vec2(d.x.mul(cr).add(d.z.mul(sr)).div(Rb.mul(a)), d.z.mul(cr).sub(d.x.mul(sr)).div(Rb));
+      const A2 = dot(lv, lv).max(1e-8), B2 = dot(lo, lv), C2 = dot(lo, lo).sub(1);
+      const disc2 = B2.mul(B2).sub(A2.mul(C2)), sq2 = disc2.max(0).sqrt();
+      const dyc = d.y.max(1e-3);
+      const t0 = max(max(B2.negate().sub(sq2).div(A2), Hh.mul(0.35).sub(P.y).div(dyc)), 0);
+      const t1 = min(B2.negate().add(sq2).div(A2), Hh.mul(0.95).sub(P.y).div(dyc));
+      const bluff = smoothstep(0, 3, t1.sub(t0)).mul(step(0, disc2)).mul(0.9);
+      return vec4(select(vC1.w.lessThan(0.5), crown, bluff), 0, 0, 1);
+    })();
+  }
+  const plane = new THREE.PlaneGeometry(1, 1);
+  const mesh = new THREE.Mesh(plane, mat);
+  mesh.frustumCulled = false; mesh.count = 0;
+  const scene = new THREE.Scene(); scene.add(mesh);
+  const cam = new THREE.OrthographicCamera(-SPAN / 2, SPAN / 2, SPAN / 2, -SPAN / 2, 1, 5000);
+  cam.up.set(0, 0, -1); // screen up is -z: the map's rows run with z
+
+  // receivers: 1 in sun, down to the crown's transmission in its shadow; 1 outside the map
+  const tex = texture(rt.texture);
+  u.treeSun = (xz) => {
+    const uv = vec2(xz).sub(origin).div(SPAN);
+    const inside = step(0, uv.x).mul(step(uv.x, 1)).mul(step(0, uv.y)).mul(step(uv.y, 1));
+    return float(1).sub(tex.sample(uv).r.mul(inside)); // (texture v 0 is the target's top row: -z, the camera's up)
+  };
+
+  let key = '';
+  const cc = new THREE.Color();
+  const stats = { casters: 0, draws: 0 };
+  // casters: [x, y, z, H, R, cb, opacity] crowns from fartrees, [cx, y, cz, H, R, aspect, rot] bluffs; version bumps on change
+  function update(renderer, camera, p, src) {
+    if (!renderer || !src) return;
+    const ox = Math.round(camera.position.x / STEP) * STEP - SPAN / 2, oz = Math.round(camera.position.z / STEP) * STEP - SPAN / 2;
+    const s = u.sunDir.value;
+    const k = [ox, oz, src.version, s.x.toFixed(3), s.y.toFixed(3), s.z.toFixed(3), p.trees, p.farTrees].join('|');
+    if (k === key) return;
+    key = k;
+    const A0 = arr[0].value.array, A1 = arr[1].value.array;
+    let n = 0;
+    const on = p.trees > 0.5 && (p.farTrees ?? 1) > 0 && s.y > 0;
+    if (on) {
+      const cr = src.crowns;
+      for (let i = 0; i < src.nCrowns && n < CAP; i++, n++) {
+        const j = i * 7;
+        A0.set([cr[j], cr[j + 1], cr[j + 2], cr[j + 3]], n * 4); A1.set([cr[j + 4], cr[j + 5], cr[j + 6], 0], n * 4);
+      }
+      for (const b of src.bluffs) {
+        if (n >= CAP) break;
+        A0.set([b.cx, b.y, b.cz, b.H], n * 4); A1.set([b.R, b.aspect, b.rot, 1], n * 4); n++;
+      }
+    }
+    for (const a of arr) a.value.needsUpdate = true;
+    mesh.count = n;
+    origin.value.set(ox, oz);
+    cam.position.set(ox + SPAN / 2, 3000, oz + SPAN / 2); cam.lookAt(ox + SPAN / 2, 0, oz + SPAN / 2); cam.updateMatrixWorld();
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(rt);
+    renderer.getClearColor(cc); const ca = renderer.getClearAlpha();
+    renderer.setClearColor(0x000000, 1);
+    renderer.clear();
+    if (n) renderer.render(scene, cam);
+    renderer.setRenderTarget(prev);
+    renderer.setClearColor(cc, ca);
+    stats.casters = n; stats.draws++;
+  }
+  function dispose() { rt.dispose(); plane.dispose(); mat.dispose(); }
+  return { update, dispose, stats, rt };
+}

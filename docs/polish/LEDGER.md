@@ -46,10 +46,14 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
    Yards near, 2026-12-04: glass with curtains, painted cased doors, brick chimneys, splash grime (`jh-f90c`); quonset
    end doors and streaks (`jq-a1`); sheds clad vertically with contrasting trim (`jb-a2`); ground shadows from every
    building (`jq-s1`, `jq-s3`); the lawn's grain, mow stripes and dry patches (`jl-a7f`, `jl-b1`); gravel stones, ruts
-   and weeds with a crisp edge (`jg-a3f`). Still: trees and belts cast no ground shadow (buildings do, and their
-   shadows do not fall on other buildings); the shadow pass is unmeasured on the 5070 Ti (within noise on hopper);
+   and weeds with a crisp edge (`jg-a3f`). Trees, belts and bluffs shadow the ground (`treeshadow.js`, 2026-12-04:
+   `jt-dbg18` the map from above, `jt-e9`/`jt-e10` the yard belt's shadow swinging with the sun); like the buildings'
+   they take ~13% off the ground, the most Matt's `lighting` 0.6 mix leaves to the sun. Still: building shadows do not
+   fall on other buildings, nor tree shadows on trees or buildings; the shadow passes are unmeasured on the 5070 Ti (within noise on hopper);
    a hairline crack where a shed's gable sits on its walls shows the roof's underside (`jb-a2`, near only); a thin dark
    rim along a lot's edge from above (`jg-a2`); the yard lane runs out to the field side, not to the grid road.
+   Ground shadows, building and tree alike, read faint at eye level (~13%): stronger needs a lower `lighting` flat
+   share in daylight, Matt's call.
 7. ~~**Shelterbelt poplars near (S1)**~~ fixed 2026-12-04 (`s1-before` -> `s1-open`): belt trees grow open: crown base at
    10-22% of the height (bluff aspen keep 40-55%), crowns a little narrower; flagged by a negative record.
 8. ~~**Power poles near (G1, G2)**~~ fixed 2026-12-04 (`pl-row-a` -> `pl-row-c`, `pl-top-e`, `pl-foot-f`): research `powerlines/01-look.md`. Poles 10.4 or 11.7 m (were 12.5), 0.17 m top and 0.27 m at the ground (were 0.26 / 0.34), new brown / mid / silver-gray by age with checks, grain and a stained foot; a 0.15 m arm with pin insulators (gray, some brown) at 44 in, a pole-top pin, galvanized braces, a neutral on a spool 1.2 m below; spans +-15% with their own sag (0.010 +- 0.002, was 0.016); wires as thin as the real 12.7 mm, at least a pixel wide with the rest as coverage, dark gray. Transformers (`pl-xf-b`): a gray can, lid, primary bushing and

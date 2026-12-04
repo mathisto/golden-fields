@@ -332,7 +332,7 @@ export function createCanopy(u, groundH) {
     const nF = normalize(cross(dFdx(p), dFdy(p)));
     const nWoods = normalize(mix(select(nF.y.lessThan(0), nF.negate(), nF), vec3(0, 1, 0), 0.35));
     const Nc = normalize(mix(N, nWoods, wd.mul(0.8)));
-    return addLamps(shade(u, c0, Nc, p, { translucent: wd.mul(0.25) }), poolLight(u, p, Nc), c0); // yard-light pools at night
+    return addLamps(shade(u, c0, Nc, p, { translucent: wd.mul(0.25), sunMul: u.treeSun(p.xz) }), poolLight(u, p, Nc), c0); // yard-light pools at night
   })();
   // no canopy over the road and its ditch
   // canola fields: no shell inside `inner`, where the plants stand (other crops cover the near ground)
