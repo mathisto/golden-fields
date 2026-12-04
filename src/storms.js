@@ -39,7 +39,7 @@ export function stormsAt(p, t, cx, cz) {
     if (d > RANGE || d < 18000) continue;
     out.push({
       x, z, top: 11000 + 2000 * r(5), towerR: 6000 + 4000 * r(6), stage, seed: (i * 7919 + j * 104729 + n * 31) | 0, d, rate: 4 + 22 * r(7),
-      base: 1400 + 900 * r(8), anvilL: 25000 + 30000 * r(9), anvilTh: 2400 + 1200 * r(10), dome: 300 + 800 * r(11),
+      base: 1400 + 900 * r(8), anvilL: 25000 + 30000 * r(9), anvilTh: 2500 + 1500 * r(10), dome: 300 + 800 * r(11),
     });
   }
   out.sort((a, b) => a.d - b.d);
@@ -82,8 +82,8 @@ export function stormsFollow(u, p, t, camera) {
     const st = 0.4 + 0.6 * s.stage, R = s.towerR, base = s.base, top = base + (s.top - base) * st;
     A.set(s.x, s.z, top, s.stage);
     B.set(ad[0], ad[1], R, 1);
-    // the anvil spreads once the updraft reaches the tropopause (none on a young tower)
-    const grown = Math.min(1, Math.max(0, (s.stage - 0.25) / 0.5));
+    // the anvil spreads once the updraft reaches the tropopause (none on a young tower: round heads, no lid)
+    const grown = Math.min(1, Math.max(0, (s.stage - 0.5) / 0.35));
     C.set(Math.max(s.anvilL * s.stage ** 1.5, R), s.anvilTh * grown, s.dome * s.stage * s.stage, base);
     const L = u[`stormLobes${k}`].array, rr = (j) => h01(s.seed, j, 41);
     // the main updraft: 8 bubbles from the base up, narrow at the base and swelling upward, leaning downwind with
