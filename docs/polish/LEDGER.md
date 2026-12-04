@@ -21,8 +21,12 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
    pattern); now a foxtail ring, pale mud drying toward it, a damp center, weeds creeping in; Worley mud polygons with
    a second generation and curled rims; no terrain holes (floor 15 cm up), no dark outline (ring starts at shell
    height). W2 golden re-aimed at the dry basin (-872, 1328): it had drifted onto open pasture.
-5. **Dust plumes (D1, W3)**: a long translucent curtain with vertical streaks and a flat top, reaching the frame edge.
-   Research `dust/`.
+5. ~~**Dust plumes (D1, W3)**~~ fixed 2026-12-04 (`du-D1-a` -> `du-D1-d`, `du-D1-z` -> `du-D1-z5`): the curtain was a bug:
+   the segment loop's `k` shadowed the dryness `k`, so a segment's density grew with its index and the plume was densest
+   ~30 s (600 m) back. Now densest at the vehicle and thinning per the audit (D0 7); per-kind initial wake (audit rec. 3:
+   pickup 1.5, crossover 1.4, sedan 1.2, grain truck 2.2, tractor-hopper 2.6 m); the edge heaves in lumps 3 widths long;
+   billows no longer stretched along a foreshortened trail; the foot meets the road (no fade over a whole sigma).
+   Still: no photo to set height and length against (audit lane 2).
 6. ~~**Houses**~~ partly fixed 2026-12-04 (`hq0`-`hq4`, `ht3-y90`): five types by era (bungalow, 1.5-storey with a
    gable dormer and upper gable windows, foursquare with a hip roof, dormer and porch, ranch with a garage wing,
    single-wide), dark asphalt roofs (albedo 0.065-0.14), shingle courses 14.3 cm along the slope, whole window cells
@@ -60,7 +64,7 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 | Rail, trestle, trains | `rail.js`, `trains.js` | `rail/` | - | ok (R1, R2) | ok | - |
 | Cars, semis | `cars.js`, `cars/` | `cars/` | - | ok (T1) | ok | night: trailer is a black box from above (N5) |
 | Machinery | `machinery.js` | `machinery/` | - | ok (M1-M4) | ok | sprayer cab is a white box |
-| Dust | `dust.js` | `dust/` | - | weak (D1, W3) | ok | #5 |
+| Dust | `dust.js` | `dust/` | - | ok (D1, 2026-12-04) | ok | no photo for height and length |
 | Cattle | `cattle.js` | `cattle/` | bad (K1) | - | - | #1 |
 | Waterfowl | `waterfowl.js` | `wetlands/01` | - | ok (W1) | - | - |
 | Birds, boids | `birds.js`, `boids.js` | `birds/`, `boids/` | ok (follow) | ok (B1) | ok | voice offset (sound paused) |

@@ -259,11 +259,11 @@ export function rideCam(p, t) {
 // direction at one speed (no overlaps), a vehicle every ~20 km on average (AUTO: real roads carry 5-40 a day, which
 // would leave the view empty), driving on the right 2.2 m off the centerline; none in the valley band ----------
 const GRID_KINDS = [
-  { w: 0.6, chain: [ARCH.pickup], dust: 1 },
-  { w: 0.14, chain: [ARCH.crossover], dust: 0.8 },
-  { w: 0.15, chain: [ARCH.tractor, ARCH.hopper], dust: 2.2 }, // AP-42 weight term: 2.1x empty to 3.7x loaded
-  { w: 0.05, chain: [ARCH.grain], dust: 1.8 }, // the farm's own tandem grain truck
-  { w: 0.06, chain: [ARCH.sedan], dust: 0.7 },
+  { w: 0.6, chain: [ARCH.pickup], dust: 1, s0: 1.5 },
+  { w: 0.14, chain: [ARCH.crossover], dust: 0.8, s0: 1.4 },
+  { w: 0.15, chain: [ARCH.tractor, ARCH.hopper], dust: 2.2, s0: 2.6 }, // AP-42 weight term: 2.1x empty to 3.7x loaded
+  { w: 0.05, chain: [ARCH.grain], dust: 1.8, s0: 2.2 }, // the farm's own tandem grain truck
+  { w: 0.06, chain: [ARCH.sedan], dust: 0.7, s0: 1.2 },
 ];
 const GSLOT = 240, GPRES = 0.25, GLANE = 2.2;
 export function gridTrafficAt(p, t, camX, camZ, R) {
@@ -306,6 +306,7 @@ export function gridRearAt(g, t, tb) {
   return [g.x - g.hx * back, g.z - g.hz * back];
 }
 export const gridDust = (g) => GRID_KINDS[g.kind].dust * (g.v / 22);
+export const gridWake = (g) => GRID_KINDS[g.kind].s0; // initial plume sigma and height, m (dust/04: ~0.85x vehicle height)
 
 // Driver's eyes for the ride camera (main.js, double-click a vehicle): every vehicle within R of (cx, cz), its stable
 // key, the eye (absolute y) in the left seat behind the windshield, and the heading. Pure, like the traffic.

@@ -13,7 +13,7 @@ import {
   select, Fn, varying, attributeArray, storage, instanceIndex, positionGeometry, positionWorld, cameraPosition,
   clamp,
 } from 'three/tsl';
-import { gridTrafficAt, gridRearAt, gridDust } from './cars.js';
+import { gridTrafficAt, gridRearAt, gridDust, gridWake } from './cars.js';
 import { groundYcpu } from './road.js';
 import { displayKnee } from './atmosphere.js';
 import { gnoiseNode } from './noise-gpu.js';
@@ -57,7 +57,7 @@ export function createDust(u) {
     mat.positionNode = mid.add(axS.mul(uA)).add(side.mul(vA));
     const vU = varying(uA), vV = varying(vA), vS = varying(sg), vLp = varying(Lp), vD = varying(r1.w);
     const vPath = varying(min(float(1).div(max(sinT, 0.05)), float(1).add(L.div(sg.mul(Math.sqrt(2 * Math.PI))))));
-    const vMid = varying(mid), vG = varying(r2.x), vTrail = varying(r2.y.add(Lp.mul(0.5).add(uA).div(max(sinT, 0.35)))), vAge = varying(r2.z);
+    const vMid = varying(mid), vG = varying(r2.x), vTrail = varying(r2.y.add(Lp.mul(0.5).add(uA))), vAge = varying(r2.z);
     const shaded = Fn(() => {
       const s = vS, r2 = Math.SQRT2;
       const across = exp(vV.mul(vV).div(s.mul(s).mul(-2)));
@@ -78,15 +78,20 @@ export function createDust(u) {
     mat.colorNode = shaded();
     mat.opacityNode = Fn(() => {
       const s = vS, r2 = Math.SQRT2;
-      const across = exp(vV.mul(vV).div(s.mul(s).mul(-2)));
+      // the plume's edge heaves in lumps two to four of its widths long (a fixed width read as a flat-topped curtain)
+      const heave = gnoiseNode(int(1223), vec2(vTrail.div(s.mul(3)), vAge.mul(0.02))).mul(0.35).add(1);
+      const se = s.mul(heave);
+      const across = exp(vV.mul(vV).div(se.mul(se).mul(-2)));
       const win = erf(vLp.mul(0.5).sub(vU).div(s.mul(r2))).add(erf(vLp.mul(0.5).add(vU).div(s.mul(r2)))).mul(0.5);
-      // billows: noise riding with the dust (trail coordinate along, meters across), slowly churning with age
-      const n = gnoiseNode(int(1201), vec2(vTrail.div(9), vV.div(s.mul(1.3)).add(vAge.mul(0.04)))).mul(0.6)
-        .add(gnoiseNode(int(1213), vec2(vTrail.div(3.1), vV.div(s.mul(0.5)).sub(vAge.mul(0.07)))).mul(0.4));
+      // billows: round lumps the plume's own size and a third of it, riding with the dust and slowly churning with age
+      // (the along scale was a fixed 3-9 m against an across scale of sigma: on an old, wide plume they were vertical
+      // streaks under a flat top)
+      const n = gnoiseNode(int(1201), vec2(vTrail.div(s.mul(1.4)), vV.div(s.mul(1.4)).add(vAge.mul(0.04)))).mul(0.6)
+        .add(gnoiseNode(int(1213), vec2(vTrail.div(s.mul(0.5)), vV.div(s.mul(0.5)).sub(vAge.mul(0.07)))).mul(0.4));
       const tau = vD.mul(across).mul(win).mul(vPath).div(s.mul(Math.sqrt(2 * Math.PI))).mul(n.mul(0.85).add(1).max(0.1));
       // soft against the ground without a depth read (a depth copy would split the pass): thin out toward the
       // ground height under the segment, so the ribbon never shows a hard cut where it meets the terrain
-      const soft = smoothstep(vG, vG.add(s.mul(0.9)).add(0.3), positionWorld.y);
+      const soft = smoothstep(vG, vG.add(s.mul(0.3)).add(0.3), positionWorld.y);
       return float(1).sub(exp(tau.negate())).mul(soft);
     })();
   }
@@ -110,7 +115,7 @@ export function createDust(u) {
     let plumes = 0, nd = Infinity;
     stats.near = null;
     for (const g of gridTrafficAt(p, t, cx, cz, 4000)) {
-      const e = gridDust(g);
+      const e = gridDust(g), s0 = gridWake(g);
       plumes++;
       { const d = Math.hypot(g.x - cx, g.z - cz); if (d < nd) { nd = d; stats.near = [Math.round(g.x), Math.round(g.z), g.hx, g.hz]; } }
       const n0 = Math.floor(t / DT);
@@ -119,14 +124,14 @@ export function createDust(u) {
         const a = Math.max(t - tb, 0);
         const [x0, z0] = gridRearAt(g, t, tb);
         const x = x0 + wx * a, z = z0 + wz * a;
-        const sg = 1.5 + 0.3 * Math.pow(a, 0.85); // the wake starts about vehicle-sized, then spreads
-        const lift = Math.max(1.5 + 0.12 * a, sg * 0.8);
+        const sg = s0 + 0.3 * Math.pow(a, 0.85); // the wake starts about vehicle-sized, then spreads
+        const lift = Math.max(s0 + 0.12 * a, sg * 0.8);
         const gy = groundYcpu(p, x, z);
         return { x, y: gy + lift, z, a, sg, gy };
       };
       let prev = at(t); // the newest end: the wake right now
-      for (let k = 0; k < NSEG; k++) {
-        const tb = (n0 - k) * DT;
+      for (let j = 0; j < NSEG; j++) {
+        const tb = (n0 - j) * DT;
         const cur = at(tb);
         const a = (prev.a + cur.a) / 2, sg = (prev.sg + cur.sg) / 2;
         // two modes: coarse settles (~3.5 s), fine lasts (~30 s); the oldest fades out
