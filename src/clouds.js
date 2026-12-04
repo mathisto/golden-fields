@@ -11,7 +11,7 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, vec3, vec4, ivec2, ivec3, int, uint, exp, sqrt, max, min, clamp, dot, mix, pow, fract, floor,
   smoothstep, select, texture, texture3D, textureStore, instanceIndex, Loop, If, Break, screenCoordinate, hash, length,
-  uniform, normalize, screenUV, step, uniformArray, abs, sin, cos, atan, asin,
+  uniform, normalize, screenUV, step, uniformArray, abs, sin, cos, atan, asin, attributeArray,
 } from 'three/tsl';
 import { fbmNode } from './noise-gpu.js';
 
@@ -245,8 +245,14 @@ export function createClouds(u) {
   u.stormSunTint ??= uniform(new THREE.Color(1, 1, 1));
   u.stormSunLow ??= uniform(new THREE.Color(1, 1, 1)); // the sun at the base relative to the tops
   // the impostor: 4 slots of IW x IH (storm k bakes into slot 2k or 2k + 1 and shows the other until done)
-  const IW = 2048, IH = 1024, BAND = 16; // a refresh bakes BAND rows per frame (64 frames; a band costs about the
-  // slowest ray, so fewer rows barely help)
+  // a refresh goes on over frames, each ray's march state kept in a storage buffer. A frame's cost is the latency of
+  // its slowest ray, not the number of rays (a band of whole rays cost 2-7 ms however few its rows), so each frame
+  // every REF_G-th row goes on for a budget of REF_COST (a step costs 1, a lit sample REF_LIT_COST: one lit sample
+  // or 8 steps): median 0.5 ms, p99 1.7, max 2.3 at S2 under load. REF_V visits finish every ray there (32 left 2%
+  // going); the lightning's quarter-size bake follows in the second half, BOLT_G rows apart. Then the slots swap
+  // (1024 frames, 17 s at 60 fps), the result matching a whole bake to 2/255
+  const IW = 2048, IH = 1024, MAX_STEPS = 300, REF_G = 16, BOLT_G = 8, REF_COST = 8, REF_LIT_COST = 8, REF_V = 64;
+  const REF_FRAMES = REF_G * REF_V, BOLT_AT = REF_FRAMES - BOLT_G * REF_V;
   const imp = new THREE.StorageTexture(IW, IH * 4);
   imp.format = THREE.RGBAFormat; imp.type = THREE.HalfFloatType;
   imp.minFilter = imp.magFilter = THREE.LinearFilter;
@@ -384,35 +390,45 @@ export function createClouds(u) {
     }
     return tau;
   }
-  // one bake kernel: march the volume from the bake camera along each texel's direction (W x H per slot, rows from
-  // u.stormBakeAt.z / rowDiv), calling sample() at every sample with extinction, and store() at the end
-  function bakeKernel(W, H, rowDiv, sample, store) {
+  // one bake kernel: march the volume from the bake camera along each texel's direction (W x H per slot), calling
+  // sample() at every sample with extinction, and store() at the end. With st, the resumable refresh: each frame
+  // (u.stormBakeAt.z) every st.G-th row goes on from its state (t, T, accumulator) in st.A, st.B for a budget of
+  // REF_COST, saves it back and stores what it has so far; a ray's first visit starts it
+  function bakeKernel(W, H, sample, store, st) {
     return Fn(() => {
       const k = int(u.stormBakeAt.x), slot = int(u.stormBakeAt.y);
-      const ix = int(instanceIndex.mod(uint(W))), iy = int(instanceIndex.div(uint(W))).add(int(u.stormBakeAt.z).div(rowDiv));
-      const Wn = u.stormWin.element(slot), Fr = u.stormFrame.element(slot);
-      const az = mix(Wn.x, Wn.y, float(ix).add(0.5).div(W)).add(Fr.w), el = mix(Wn.z, Wn.w, float(iy).add(0.5).div(H));
-      const dir = vec3(sin(az).mul(cos(el)), sin(el), cos(az).mul(cos(el)));
-      const O = Fr.xyz;
-      const S = stormParams(k);
-      const T = float(1).toVar();
-      const ctx = { k, S, dir, T };
-      sample.init?.(ctx);
-      // the ray inside the storm's cylinder (the anvil's length or the towers' reach) and below its top
-      const Rb = max(S.Ld.mul(1.1).add(S.R).add(3000), S.reach.add(2000));
-      const oc = O.xz.sub(S.ctr), dl = dir.xz;
-      const qa = max(dot(dl, dl), 1e-8), qb = dot(oc, dl), qc = dot(oc, oc).sub(Rb.mul(Rb));
-      const disc = qb.mul(qb).sub(qa.mul(qc));
-      If(disc.greaterThan(0), () => {
-        const t0 = max(qb.negate().sub(sqrt(disc)).div(qa), 0);
+      // a refresh frame dispatches only its rows: every st.G-th, offset by the frame
+      const frame = int(u.stormBakeAt.z);
+      const ix = int(instanceIndex.mod(uint(W))), row = int(instanceIndex.div(uint(W)));
+      const iy = st ? row.mul(st.G).add(frame.mod(st.G)) : row, id = iy.mul(W).add(ix);
+      const run = () => {
+        const Wn = u.stormWin.element(slot), Fr = u.stormFrame.element(slot);
+        const az = mix(Wn.x, Wn.y, float(ix).add(0.5).div(W)).add(Fr.w), el = mix(Wn.z, Wn.w, float(iy).add(0.5).div(H));
+        const dir = vec3(sin(az).mul(cos(el)), sin(el), cos(az).mul(cos(el)));
+        const O = Fr.xyz;
+        const S = stormParams(k);
+        // the ray inside the storm's cylinder (the anvil's length or the towers' reach) and below its top
+        const Rb = max(S.Ld.mul(1.1).add(S.R).add(3000), S.reach.add(2000));
+        const oc = O.xz.sub(S.ctr), dl = dir.xz;
+        const qa = max(dot(dl, dl), 1e-8), qb = dot(oc, dl), qc = dot(oc, oc).sub(Rb.mul(Rb));
+        const disc = qb.mul(qb).sub(qa.mul(qc));
+        const sq = sqrt(max(disc, 0));
+        const t0 = max(qb.negate().sub(sq).div(qa), 0);
         const ceil = S.top.add(S.dome).add(2500);
-        const t1 = min(qb.negate().add(sqrt(disc)).div(qa), select(dir.y.greaterThan(0.001), tFor(O.y, dir.y, ceil), float(1e7)));
+        const t1 = select(disc.greaterThan(0), min(qb.negate().add(sq).div(qa), select(dir.y.greaterThan(0.001), tFor(O.y, dir.y, ceil), float(1e7))), float(-1));
         // each texel's ray starts a hashed fraction of a step in and moves in whole steps, so where it meets the skin
         // is grain, not rings of equal depth (jittering each step instead split the GPU's lanes: +65%)
         const jit = fract(sin(dot(vec2(float(ix), float(iy)), vec2(12.9898, 78.233))).mul(43758.5453));
-        const t = t0.add(clamp(t0.mul(0.0025), 50, 250).mul(jit)).toVar();
-        Loop({ start: int(0), end: int(300), type: 'int', name: 'mi' }, () => {
-          If(t.greaterThan(t1).or(T.lessThan(0.01)), () => { Break(); });
+        const tS = t0.add(clamp(t0.mul(0.0025), 50, 250).mul(jit));
+        const sA = st?.A.element(id), sB = st?.B.element(id), begin = frame.lessThan(st?.G ?? 0);
+        const t = (st ? select(begin, tS, sA.x) : tS).toVar();
+        const T = (st ? select(begin, float(1), sA.y) : float(1)).toVar();
+        const cost = int(0).toVar(); // a refresh visit's budget spent: a step costs 1, a lit sample REF_LIT_COST
+        const ctx = { k, S, dir, T };
+        sample.init(ctx, st ? select(begin, vec4(0), vec4(sA.z, sA.w, sB.x, sB.y)) : vec4(0));
+        Loop({ start: int(0), end: int(st ? REF_COST : MAX_STEPS), type: 'int', name: 'mi' }, () => {
+          If(t.greaterThan(t1).or(T.lessThan(0.01)).or(st ? cost.greaterThanEqual(REF_COST) : false), () => { Break(); });
+          if (st) cost.addAssign(1);
           const P = O.add(dir.mul(t));
           const h = heightAt(O.y, dir.y, t);
           const q = P.xz.sub(S.ctr);
@@ -431,13 +447,20 @@ export function createClouds(u) {
               sample({ ...ctx, q, h, e, d, ext, wgt: float(1).sub(Ts).mul(T) }); // Frostbite: (S - S Ts) / sigma, S = sigma X
               T.mulAssign(Ts);
               t.addAssign(step);
+              if (st) cost.addAssign(REF_LIT_COST - 1);
             }).Else(() => {
               t.addAssign(max(floor(min(d.near, e.sdR).mul(0.5).div(dt)), 1).mul(dt)); // outside the billows: half the distance is safe
             });
           });
         });
-      });
-      store(ctx, ix, iy, slot);
+        if (st) {
+          const a = sample.pack(ctx);
+          sA.assign(vec4(select(t.greaterThan(t1).or(T.lessThan(0.01)), float(1e9), t), T, a.x, a.y)); sB.assign(vec2(a.z, a.w)); // 1e9: done
+        }
+        store(ctx, ix, iy, slot);
+      };
+      if (st) If(frame.lessThan(st.G).or(st.A.element(id).x.lessThan(1e8)), run); // finished rays are left alone
+      else run();
     });
   }
   // the impostor. Light per sample: optical depth toward the sun over 8 doubling taps, multiple scattering as 3 octaves
@@ -510,7 +533,8 @@ export function createClouds(u) {
     });
     c.L.addAssign(X.mul(c.wgt));
   };
-  impSample.init = (c) => { c.L = vec3(0).toVar(); };
+  impSample.init = (c, a) => { c.L = a.xyz.toVar(); };
+  impSample.pack = (c) => vec4(c.L, 0);
   const impStore = (c, ix, iy, slot) => textureStore(imp, ivec2(ix, iy.add(slot.mul(IH))), vec4(c.L, c.T));
   // a unit flash at each of the 4 points: what reaches a sample through the cloud between (diffusion through an
   // optically thick, forward-scattering medium, ~1 / (1 + 0.75 (1 - g) tau) with g 0.85, 3 taps) and the distance
@@ -532,17 +556,21 @@ export function createClouds(u) {
       c.B.addAssign(vec4(...E).mul(c.wgt));
     });
   };
-  boltSample.init = (c) => { c.B = vec4(0).toVar(); };
+  boltSample.init = (c, a) => { c.B = a.toVar(); };
+  boltSample.pack = (c) => c.B;
   const boltStore = (c, ix, iy, slot) => textureStore(bolt, ivec2(ix, iy.add(slot.mul(BH))), c.B);
-  const bakeFull = bakeKernel(IW, IH, 1, impSample, impStore)().compute(IW * IH).setName('storms.bake');
-  const bakeBand = bakeKernel(IW, IH, 1, impSample, impStore)().compute(IW * BAND).setName('storms.bakeBand');
-  const boltFull = bakeKernel(BW, BH, 4, boltSample, boltStore)().compute(BW * BH).setName('storms.bolt');
-  const boltBand = bakeKernel(BW, BH, 4, boltSample, boltStore)().compute(BW * (BAND / 4)).setName('storms.boltBand');
+  const bakeFull = bakeKernel(IW, IH, impSample, impStore)().compute(IW * IH).setName('storms.bake');
+  const boltFull = bakeKernel(BW, BH, boltSample, boltStore)().compute(BW * BH).setName('storms.bolt');
+  const stImp = { A: attributeArray(IW * IH, 'vec4'), B: attributeArray(IW * IH, 'vec2'), G: REF_G }; // 48 MB: one refresh at a time
+  const stBolt = { A: attributeArray(BW * BH, 'vec4'), B: attributeArray(BW * BH, 'vec2'), G: BOLT_G };
+  const refImp = bakeKernel(IW, IH, impSample, impStore, stImp)().compute((IW * IH) / REF_G).setName('storms.refresh');
+  const refBolt = bakeKernel(BW, BH, boltSample, boltStore, stBolt)().compute((BW * BH) / BOLT_G).setName('storms.boltRefresh');
 
   // when to bake (CPU): a view that moved a lot (a new storm, a jump of the camera or the clock: shots, benches) bakes
   // the whole window at once; small drifts (the camera driving, the sun sinking, the storm growing) refresh it into
-  // the other slot BAND rows per frame and swap when done
-  const bk = [{ ready: false, slot: 0, row: -1, key: null, next: null }, { ready: false, slot: 2, row: -1, key: null, next: null }];
+  // the other slot over REF_FRAMES frames, one storm at a time, and swap when done
+  const bk = [{ ready: false, slot: 0, key: null }, { ready: false, slot: 2, key: null }];
+  let ref = null; // the refresh under way: { k, back, next, frame }
   const wrapPi = (x) => x - 2 * Math.PI * Math.floor((x + Math.PI) / (2 * Math.PI));
   function stormView(k, cam) { // the window around storm k as seen from cam, and the numbers a bake depends on
     const S = u.storm.array, A = S[4 * k], B = S[4 * k + 1], C = S[4 * k + 2], Lb = u.stormLobes.array;
@@ -579,7 +607,7 @@ export function createClouds(u) {
       sun: [sd.x, sd.y, sd.z], tint: tint.r + tint.g + tint.b,
     };
   }
-  // 0: the bake still holds, 1: refresh it in bands, 2: bake it whole now
+  // 0: the bake still holds, 1: refresh it over frames, 2: bake it whole now
   function bakeNeed(o, n) {
     // another storm in this slot (storms drift ~7 m/s: that alone is a view change, caught by the angle and distance)
     if (!o || Math.abs(o.x - n.x) > 2000 || Math.abs(o.z - n.z) > 2000) return 2;
@@ -589,36 +617,34 @@ export function createClouds(u) {
     if (da > 0.012 || dd > 0.02 || Math.abs(n.stage - o.stage) > 0.005 || dsun > 0.017 || Math.abs(n.tint / Math.max(o.tint, 1e-6) - 1) > 0.03) return 1;
     return 0;
   }
-  function bakeInto(renderer, k, slot, v, row, node) {
+  function setWin(slot, v) {
     u.stormWin.array[slot].set(...v.win);
     u.stormFrame.array[slot].set(...v.frame);
-    u.stormBakeAt.value.set(k, slot, row, 0);
-    renderer.compute(node[0]); renderer.compute(node[1]);
   }
   function stormBakes(renderer, camera) {
-    let bandDone = false;
     for (let k = 0; k < 2; k++) {
       const b = bk[k], show = u.stormShow.array[k];
-      if (u.storm.array[4 * k + 1].w <= 0.5) { b.ready = false; b.key = null; b.row = -1; show.set(b.slot, 0, 0, 0); continue; }
+      if (u.storm.array[4 * k + 1].w <= 0.5) { b.ready = false; b.key = null; if (ref?.k === k) ref = null; show.set(b.slot, 0, 0, 0); continue; }
       const v = stormView(k, camera.position);
       const need = b.ready ? bakeNeed(b.key, v) : 2;
       if (need === 2) { // whole, into the shown slot
-        b.row = -1;
-        bakeInto(renderer, k, b.slot, v, 0, [bakeFull, boltFull]);
+        if (ref?.k === k) ref = null;
+        setWin(b.slot, v);
+        u.stormBakeAt.value.set(k, b.slot, 0, 0);
+        renderer.compute(bakeFull); renderer.compute(boltFull);
         b.key = v; b.ready = true;
-      } else if (b.row >= 0 && !bandDone) { // a refresh under way: the next band
-        const back = b.slot ^ 1;
-        u.stormBakeAt.value.set(k, back, b.row, 0);
-        renderer.compute(bakeBand); renderer.compute(boltBand); bandDone = true;
-        b.row += BAND;
-        if (b.row >= IH) { b.slot = back; b.key = b.next; b.row = -1; }
-      } else if (need === 1 && b.row < 0 && !bandDone) { // start a refresh into the other slot
-        const back = b.slot ^ 1;
-        b.next = v; b.row = 0;
-        bakeInto(renderer, k, back, v, 0, [bakeBand, boltBand]); bandDone = true;
-        b.row = BAND;
-      }
+      } else if (need === 1 && !ref) ref = { k, back: b.slot ^ 1, next: v, frame: 0 };
       show.set(b.slot, b.ready ? 1 : 0, 0, 0);
+    }
+    if (ref) { // the refresh goes on, into the other slot
+      if (ref.frame === 0) setWin(ref.back, ref.next);
+      u.stormBakeAt.value.set(ref.k, ref.back, ref.frame, 0); renderer.compute(refImp);
+      if (ref.frame >= BOLT_AT) { u.stormBakeAt.value.set(ref.k, ref.back, ref.frame - BOLT_AT, 0); renderer.compute(refBolt); }
+      if (++ref.frame >= REF_FRAMES) {
+        const b = bk[ref.k];
+        b.slot = ref.back; b.key = ref.next; u.stormShow.array[ref.k].set(b.slot, 1, 0, 0);
+        ref = null;
+      }
     }
   }
 
@@ -805,7 +831,10 @@ export function createClouds(u) {
       renderer.compute(blurK);
     }
   }
-  function dispose() { weather.dispose(); fieldTex.dispose(); domeTex.dispose(); noise.dispose(); imp.dispose(); bolt.dispose(); rt?.dispose(); qMat.dispose(); blank.dispose(); }
+  function dispose() {
+    weather.dispose(); fieldTex.dispose(); domeTex.dispose(); noise.dispose(); imp.dispose(); bolt.dispose(); rt?.dispose(); qMat.dispose(); blank.dispose();
+    for (const n of [stImp.A, stImp.B, stBolt.A, stBolt.B]) n.value.dispatchEvent({ type: 'dispose' }); // the refresh's state
+  }
   // the cloud deck as seen in a mirror (water): the reflected ray meets the slab's lower third; there the weather map
   // says how much cloud, and the cloud takes the light of its base (horizon skylight and a little sun); cheap, no march
   function reflectAt(p, dir) {
