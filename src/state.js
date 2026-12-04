@@ -40,6 +40,7 @@ export const DEFAULTS = {
   duskLit: 0, // fade the flat share of `lighting` out as the sun sets (0 = off, Matt's call; world.js)
   duskBlue: 1, // the land's skylight turns zenith-blue below the horizon (0 = neutral)
   hazeScale: 1, // x the physical aerial-perspective distance (2-3 for a hazy day)
+  fog: 1, // dawn mist x its own amount (world.js: calm clear nights, pooled in the valley, gone by a 14 deg sun); 0 = never
   // sky: Hillaire LUT atmosphere (atmosphere.js) + a volumetric cumulus slab that also casts the shadows (clouds.js)
   atmoRayleigh: 1, // x Earth's Rayleigh scattering (the blue)
   atmoMie: 1, // x clean-air aerosol (1 clean, 3-10 smoke)

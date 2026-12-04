@@ -106,6 +106,7 @@ function skyDirFromUV(uv, r) {
 const MS_SCALE = 1024;
 export function createAtmosphere(u) {
   u.lutScale ??= uniform(1);
+  u.fogA ??= uniform(0); u.fogTop ??= uniform(-1e4); u.fogK ??= uniform(1 / 15); // (world.js sets them a frame)
   const mk2 = (w, h) => {
     const t = new THREE.StorageTexture(w, h);
     t.type = THREE.HalfFloatType; t.format = THREE.RGBAFormat;
@@ -292,9 +293,39 @@ export function createAtmosphere(u) {
     const w = sqrt(dist.mul(0.001).mul(u.hazeScale).div(AP_MAX));
     const s = texture3D(single ? ap1 : ap, vec3(uv.x, uv.y, w), 0);
     const near = clamp(w.mul(AD * 2), 0, 1); // fade in from zero before the first slice center
-    return { L: s.rgb.mul(near).mul(PI).div(u.lutScale), T: float(1).sub(float(1).sub(s.a).mul(near)) };
+    const L = s.rgb.mul(near).mul(PI).div(u.lutScale), T = float(1).sub(float(1).sub(s.a).mul(near));
+    if (single) return { L, T };
+    const f = fog(camPos, dir, dist); // the fog in front of the air beyond it
+    return { L: L.mul(f.T).add(f.L.mul(float(1).sub(f.T))), T: T.mul(f.T) };
   }
-  return { update, dispose, skyRadiance, viewTransmittance, aerial, textures: { trans, ms, sky, ap, ap1 } };
+  // height fog (prior-art 01 U4, iq's closed form): a lake of constant density fogA (1/m) up to fogTop and an
+  // exponential tail above it (scale height 1/fogK), so the integral along a ray has a closed form split at the top.
+  // world.js drives it: radiation fog after a calm clear night, pooled in the valley, burnt off by the morning sun.
+  // Returns { T, L } over camPos -> camPos + dir dist, L in the caller's units (they multiply by skyGain)
+  // (a function of its own behind a uniform branch: with no fog, as all day, every pixel skips it)
+  const fogFn = Fn(([camPos, dir, dist]) => {
+    const out = vec4(0, 0, 0, 1).toVar();
+    If(u.fogA.greaterThan(0), () => {
+      const top = u.fogTop, k = u.fogK;
+      const y0 = camPos.y, y1 = camPos.y.add(dir.y.mul(dist)), dy = abs(y1.sub(y0));
+      const Y0 = max(y0, top), Y1 = max(y1, top);
+      const dAbove = select(dy.lessThan(1e-3), select(y0.greaterThan(top), dist, float(0)), dist.mul(abs(Y1.sub(Y0))).div(dy.max(1e-3)));
+      const e0 = exp(k.mul(top.sub(Y0))), e1 = exp(k.mul(top.sub(Y1))), kd = k.mul(Y1.sub(Y0));
+      const mean = select(abs(kd).lessThan(1e-3), e0.add(e1).mul(0.5), e0.sub(e1).div(kd)); // of the tail over the part above
+      const T = exp(u.fogA.mul(dist.sub(dAbove).add(dAbove.mul(mean))).negate());
+      // the droplets' light: the sky from above, the sun scattered strongly forward (a cloud's phase, cheaply)
+      const c = max(dot(dir, u.sunDir), 0), c2 = c.mul(c), c8 = c2.mul(c2).mul(c2.mul(c2));
+      const sun = u.sunTint.mul(u.sunGain).mul(c8.mul(1.6).add(0.45)).mul(smoothstep(-0.02, 0.05, u.sunDir.y));
+      const lit = mix(vec3(u.nightFade), sun.add(u.skyTint.mul(u.ambientGain)), u.lighting).mul(0.9);
+      out.assign(vec4(lit.mul(u.exposure).div(u.skyGain), T));
+    });
+    return out;
+  });
+  function fog(camPos, dir, dist) {
+    const r = fogFn(camPos, dir, dist);
+    return { T: r.w, L: r.xyz };
+  }
+  return { update, dispose, skyRadiance, viewTransmittance, aerial, fog, textures: { trans, ms, sky, ap, ap1 } };
 }
 
 // ---------- CPU twin: transmittance toward the sun from a height (km; the ground by default) ----------

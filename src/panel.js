@@ -42,6 +42,7 @@ function groups(app) {
       r('mieG', 0, 0.999, 0.001, 'sun glow focus'),
       r('groundAlbedo', 0, 1, 0.01, 'ground bounce'),
       r('hazeScale', 0, 10, 0.01, 'aerial distance x'),
+      r('fog', 0, 3, 0.01, 'dawn mist x'),
       r('rays', 0, 1, 0.01, 'crepuscular rays'),
     ]],
     ['Clouds & storms', [

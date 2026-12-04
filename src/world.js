@@ -444,6 +444,16 @@ export function createWorld(params, renderer) {
     { const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
       u.starsOut.value = sm(-4, -11, p.sunElevation); u.milkyWayOut.value = sm(-10, -16, p.sunElevation); }
     { const x = Math.min(1, Math.max(0, (p.sunElevation + 12) / 11.5)); u.nightFade.value = 0.02 + 0.98 * x * x * (3 - 2 * x); }
+    { // dawn mist (atmosphere.js fog): radiation fog after a calm clear night. It builds through the small hours (the sun
+      // in the east: past midnight), pools in the valley (its top rises with the amount; the plain gets the tail as a
+      // haze) and burns off by a 14 deg morning sun
+      const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+      const tod = p.sunAzimuth < 180 ? sm(14, 2, p.sunElevation) : sm(-4, -14, p.sunElevation);
+      const amt = (p.fog ?? 1) * tod * sm(6, 2, p.windSpeed) * sm(0.8, 0.4, p.cloudCover);
+      u.fogA.value = 0.03 * amt;
+      u.fogTop.value = p.valley > 0.5 ? -p.valleyDepth + 10 + 50 * amt : -60;
+      u.fogK.value = 1 / 15;
+    }
     let a = (0.22 + 0.78 * s * s * (3 - 2 * s)) * u.nightFade.value;
     // twilight adaptation (docs/research/twilight/SYNTHESIS.md): below the horizon our sky falls like the real one
     // (~0.4-0.55 dex per degree); the eye opens up by adapt, so the sky's on-screen level is rel * adapt; the land

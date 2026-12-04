@@ -71,6 +71,8 @@ export function createSky(u) {
     const auSeen = au.mul(float(1).sub(ci.mul(0.55))); // the aurora as it reaches us past the cirrus and the clouds
 
     // volumetric cumulus over everything (clouds.js, marched at half resolution before the scene)
+    // the height fog in front of the sky (20 km of it; looking level through the layer, the horizon goes white)
+    { const f = atmo.fog(cameraPosition, dir, float(20000)); col = col.mul(f.T).add(f.L.mul(u.skyGain).mul(float(1).sub(f.T))); }
     col = u.clouds.overSky(col);
     const out = displayKnee(col, 0.75, auSeen.mul(u.clouds.cloudT())).toVar();
     // Below the horizon, past the edge of the land meshes (~4-6 km), the dome showed the dark under-sky as a navy band
