@@ -244,6 +244,22 @@ export function createBridge(app) {
     });
   }
 
+  // stormBench(opts): the storm impostor's GPU cost (clouds.js stormBench): a whole bake of storm opts.k (default 0),
+  // median of 3, and a whole refresh frame by frame (p50 / p90 / p99 / max), the view rendered at opts.size (default
+  // half) between frames to keep the GPU busy. Leaves the refreshed result shown (refresh: false: a whole bake). Run it
+  // with the live view on the storm, or the next live frame re-bakes for its own view
+  async function stormBench(opts = {}) {
+    return withOpts(opts, async () => {
+      const [w, h] = Array.isArray(opts.size) ? opts.size : SHOT_SIZES[opts.size || 'half'];
+      const cam = new THREE.PerspectiveCamera();
+      applyCamera(cam, state.cam, state.params, w / h);
+      cam.near = 0.1; cam.far = 20000; cam.updateProjectionMatrix();
+      app.world.apply(state.params, state.t);
+      app.world.follow(cam);
+      return app.world.clouds.stormBench(renderer, cam, () => renderOnly(renderer, app.world.scene, cam, w, h), opts);
+    });
+  }
+
   // compileStats(): build a throwaway world with fresh materials and time how long its pipelines take to compile,
   // plus the generated WGSL size per material. The number to watch when shaders get slow to hot reload.
   // shader(name): the generated WGSL of a mesh in the live world (vertex and fragment), to diff materials
@@ -332,7 +348,7 @@ export function createBridge(app) {
 
   return {
     state, goldens: GOLDEN, adapter: app.adapterInfo,
-    set, camera, time, render, metrics, shot, film, garage, ride, diff, bench, compileStats, shader, determinism, calibrate, windTwin,
+    set, camera, time, render, metrics, shot, film, garage, ride, diff, bench, stormBench, compileStats, shader, determinism, calibrate, windTwin,
     // listen(name, opts): offline audio shot -> numbers + .scratch/shots/<name>.wav, .spec.png, .audio.json;
     // opts: golden, cam, set, t (as shot) plus secs, probe {kind: 'sine' | 'pink', freq, db}, kind (every ring voice
     // on one cover: 'canola', 'cereal', 'pulse', 'grass', 'stubble', 'woods') and bed (false = probe alone)

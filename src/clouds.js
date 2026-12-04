@@ -248,9 +248,10 @@ export function createClouds(u) {
   // a refresh goes on over frames, each ray's march state kept in a storage buffer. A frame's cost is the latency of
   // its slowest ray, not the number of rays (a band of whole rays cost 2-7 ms however few its rows), so each frame
   // every REF_G-th row goes on for a budget of REF_COST (a step costs 1, a lit sample REF_LIT_COST: one lit sample
-  // or 8 steps): median 0.5 ms, p99 1.7, max 2.3 at S2 under load. REF_V visits finish every ray there (32 left 2%
-  // going); the lightning's quarter-size bake follows in the second half, BOLT_G rows apart. Then the slots swap
-  // (1024 frames, 17 s at 60 fps), the result matching a whole bake to 2/255
+  // or 8 steps): median 0.23-0.26 ms, p99 0.9-1.0, max 1.2 at S2 with the light taps read from the volume below (was
+  // 0.43 / 1.75 / 2.3 tapping the volume itself). REF_V visits finish every ray there (32 left 2% going); the
+  // lightning's quarter-size bake follows in the second half, BOLT_G rows apart. A frame before them rebuilds the
+  // storm's extinction volume. Then the slots swap (1025 frames, 17 s at 60 fps), matching a whole bake to 3/255
   const IW = 2048, IH = 1024, MAX_STEPS = 300, REF_G = 16, BOLT_G = 8, REF_COST = 8, REF_LIT_COST = 8, REF_V = 64;
   const REF_FRAMES = REF_G * REF_V, BOLT_AT = REF_FRAMES - BOLT_G * REF_V;
   const imp = new THREE.StorageTexture(IW, IH * 4);
@@ -274,6 +275,18 @@ export function createClouds(u) {
   bolt.minFilter = bolt.magFilter = THREE.LinearFilter;
   bolt.wrapS = bolt.wrapT = THREE.ClampToEdgeWrapping;
   bolt.generateMipmaps = false;
+  // the storm's extinction volume (Frostbite / Hillaire 2016: the medium voxelized once, then every light tap reads it):
+  // the big-billow density (lvl 0) x extinction on a VX x VY x VZ grid over the storm's box, w along the anvil, c
+  // across, h up (~450 x 470 x 300 m at S2), the two storms stacked in z. One density evaluation per voxel, so it is
+  // rebuilt whole at the start of every bake (~0.3 ms); the far sun taps, the sky taps, the rain's and the
+  // lightning's taps read it instead of evaluating the volume (a lit sample went from 13 evaluations to 6)
+  const VX = 192, VY = 128, VZ = 48;
+  const vol = new THREE.Storage3DTexture(VX, VY, VZ * 2);
+  vol.format = THREE.RGBAFormat; vol.type = THREE.HalfFloatType;
+  vol.minFilter = vol.magFilter = THREE.LinearFilter;
+  vol.wrapS = vol.wrapT = vol.wrapR = THREE.ClampToEdgeWrapping;
+  vol.generateMipmaps = false;
+  u.stormVol ??= uniformArray(Array.from({ length: 4 }, () => new THREE.Vector4(0, 1, 0, 1)), 'vec4'); // per storm: (w0, w1, c0, c1), (h0, h1, 0, 0) m
 
   const smin = (a, b, k) => { // polynomial smooth minimum (k in m)
     const h = clamp(float(0.5).add(b.sub(a).mul(0.5 / k)), 0, 1);
@@ -378,9 +391,26 @@ export function createClouds(u) {
       .mul(mix(float(1), float(0.25), smoothstep(0.55, 1, e.s).mul(wA))), scud); // the tip thins
     return { dens, dD, densR, near: min(dD, near), sig: mix(float(0.03), float(0.01), wA), wA, wP, pn };
   }
+  // the extinction (1/m) at (q, h) from storm k's volume; none outside its box
+  function volExt(k, q, h) {
+    const B = u.stormVol.element(k.mul(2)), H = u.stormVol.element(k.mul(2).add(1)), ad = u.storm.element(k.mul(4).add(1)).xy;
+    const p = vec3(dot(q, ad).sub(B.x).div(B.y.sub(B.x)), dot(q, vec2(ad.y.negate(), ad.x)).sub(B.z).div(B.w.sub(B.z)), h.sub(H.x).div(H.y.sub(H.x)));
+    const inside = min(min(p.x, p.y), p.z).greaterThanEqual(0).and(max(max(p.x, p.y), p.z).lessThanEqual(1));
+    return select(inside, texture3D(vol, vec3(p.x, p.y, clamp(p.z, 0.5 / VZ, 1 - 0.5 / VZ).add(float(k)).div(2)), 0).r, float(0));
+  }
+  const volK = Fn(() => {
+    const k = int(u.stormBakeAt.x), i = instanceIndex;
+    const x = int(i.mod(uint(VX))), y = int(i.div(uint(VX)).mod(uint(VY))), z = int(i.div(uint(VX * VY)));
+    const B = u.stormVol.element(k.mul(2)), H = u.stormVol.element(k.mul(2).add(1));
+    const S = stormParams(k);
+    const w = mix(B.x, B.y, float(x).add(0.5).div(VX)), c = mix(B.z, B.w, float(y).add(0.5).div(VY)), h = mix(H.x, H.y, float(z).add(0.5).div(VZ));
+    const q = S.ad.mul(w).add(vec2(S.ad.y.negate(), S.ad.x).mul(c));
+    const d = stormDensity(k, S, q, h, stormEnv(k, S, q, h), 0);
+    textureStore(vol, ivec3(x, y, z.add(k.mul(VZ))), vec4(d.dens.mul(d.sig), 0, 0, 1));
+  })().compute(VX * VY * VZ).setName('storms.volume');
   // optical depth toward the sun from (q, h): doubling taps from 100 m; the near `fine` of them see all the billows
   // (the coarse one alone left dark blotches on sunlit faces), the far ones reach 25 km and catch the storm's shadow
-  // (not when `short`: the anvil, with nothing above it to shade it). The far ones go from hFar: a pouch's from just
+  // (not when `short`: the anvil, with nothing above it to shade it), read from the volume. The far ones go from hFar: a pouch's from just
   // under the anvil (from its own height they crossed the sheet's skin at one height: a hard line across every pouch)
   function sunTau(k, S, q, h, taps, fine, short, hFar = h) {
     const tau = float(0).toVar();
@@ -388,8 +418,10 @@ export function createClouds(u) {
       const seg = 100 * 2 ** j, ls = seg * 1.5 - 50; // the middle of the tap's segment: 100, 250, 550, ...
       If(j < 6 ? tau.lessThan(40) : tau.lessThan(40).and(short.not()), () => {
         const ql = q.add(u.sunDir.xz.mul(ls)), hl = (j < fine ? h : hFar).add(u.sunDir.y.mul(ls));
-        const dl = stormDensity(k, S, ql, hl, stormEnv(k, S, ql, hl), j < fine ? 1 : 0);
-        tau.addAssign(dl.dens.mul(dl.sig).mul(seg));
+        if (j < fine) {
+          const dl = stormDensity(k, S, ql, hl, stormEnv(k, S, ql, hl), 1);
+          tau.addAssign(dl.dens.mul(dl.sig).mul(seg));
+        } else tau.addAssign(volExt(k, ql, hl).mul(seg)); // the far ones from the volume
       });
     }
     return tau;
@@ -496,8 +528,7 @@ export function createClouds(u) {
       const tauUp = float(0).toVar();
       const hU = mix(h, max(h, e.yBot), d.wP); // a pouch's sky is the anvil over it (its bottom is no window to the sky)
       for (const [lu, sg] of [[400, 800], [1600, 1600]]) {
-        const du = stormDensity(k, S, q, hU.add(lu), stormEnv(k, S, q, hU.add(lu)), 0);
-        tauUp.addAssign(du.dens.mul(du.sig).mul(sg));
+        tauUp.addAssign(volExt(k, q, hU.add(lu)).mul(sg));
       }
       const sky = exp(tauUp.mul(-0.4));
       // the billows beside: 300 m either way across the view, and up (down on the anvil's underside, so the gaps
@@ -529,13 +560,9 @@ export function createClouds(u) {
       const tau = float(0);
       let tr = tau;
       for (const [ls, sg] of [[1500, 3000], [9000, 12000]]) {
-        const ql = q.add(u.sunDir.xz.mul(ls)), hl = h.add(u.sunDir.y.mul(ls));
-        const dl = stormDensity(k, S, ql, hl, stormEnv(k, S, ql, hl), 0);
-        tr = tr.add(dl.dens.mul(dl.sig).mul(sg));
+        tr = tr.add(volExt(k, q.add(u.sunDir.xz.mul(ls)), h.add(u.sunDir.y.mul(ls))).mul(sg));
       }
-      const hu = max(h.add(1500), S.base.add(500));
-      const du = stormDensity(k, S, q, hu, stormEnv(k, S, q, hu), 0);
-      const sky = exp(du.dens.mul(du.sig).mul(-800));
+      const sky = exp(volExt(k, q, max(h.add(1500), S.base.add(500))).mul(-800));
       X.assign(sunC.mul(ph[0]).mul(exp(tr.negate())).mul(0.25)
         .add(amb.low.mul(0.25).mul(mix(float(0.3), float(1), sky))).add(gnd.mul(0.2))); // the ground under it is shaded
     });
@@ -555,9 +582,7 @@ export function createClouds(u) {
         const v = vec3(bp.x.sub(q.x), bp.y.sub(h), bp.z.sub(q.y)), r = length(v);
         let tau = float(0);
         for (const f of [0.2, 0.6, 0.92]) { // the last close to the flash: its light must first leave its own cloud
-          const ql = q.add(v.xz.mul(f)), hl = h.add(v.y.mul(f));
-          const dl = stormDensity(k, S, ql, hl, stormEnv(k, S, ql, hl), 0);
-          tau = tau.add(dl.dens.mul(dl.sig));
+          tau = tau.add(volExt(k, q.add(v.xz.mul(f)), h.add(v.y.mul(f))));
         }
         E.push(float(1).div(tau.mul(r).mul(0.11 / 3).add(1)).div(r.mul(r).div(2500 * 2500).add(1)));
       }
@@ -580,10 +605,9 @@ export function createClouds(u) {
   const bk = [{ ready: false, slot: 0, key: null }, { ready: false, slot: 2, key: null }];
   let ref = null; // the refresh under way: { k, back, next, frame }
   const wrapPi = (x) => x - 2 * Math.PI * Math.floor((x + Math.PI) / (2 * Math.PI));
-  function stormView(k, cam) { // the window around storm k as seen from cam, and the numbers a bake depends on
+  function stormPts(k) { // points around storm k's volume (x, z from its center; height), the billows' reach out
     const S = u.storm.array, A = S[4 * k], B = S[4 * k + 1], C = S[4 * k + 2], Lb = u.stormLobes.array;
-    const R = B.z, Ld = Math.max(C.x, 1), Th = C.y, dome = C.z, base = C.w, top = A.z, ad = [B.x, B.y], pr = [-B.y, B.x];
-    const az0 = Math.atan2(A.x - cam.x, A.y - cam.z);
+    const R = B.z, Ld = Math.max(C.x, 1), Th = C.y, dome = C.z, top = A.z, ad = [B.x, B.y], pr = [-B.y, B.x];
     const M = 1800; // the billows' reach past the envelope
     const pts = [];
     for (let i = 0; i < NLOBE; i++) {
@@ -600,6 +624,24 @@ export function createClouds(u) {
         for (const c of [-hw, hw]) for (const y of [top + 200 + M, top - Th - M, 0]) pts.push([ad[0] * w + pr[0] * c, ad[1] * w + pr[1] * c, y]);
       }
     }
+    return pts;
+  }
+  // the volume's box around storm k (w along the anvil, c across; from its base, where the big billows start, to the
+  // march's ceiling)
+  function setVolBox(k) {
+    const S = u.storm.array, A = S[4 * k], B = S[4 * k + 1], C = S[4 * k + 2];
+    let w0 = Infinity, w1 = -Infinity, c0 = Infinity, c1 = -Infinity;
+    for (const [px, pz] of stormPts(k)) {
+      const w = px * B.x + pz * B.y, c = -px * B.y + pz * B.x;
+      w0 = Math.min(w0, w); w1 = Math.max(w1, w); c0 = Math.min(c0, c); c1 = Math.max(c1, c);
+    }
+    u.stormVol.array[2 * k].set(w0, w1, c0, c1);
+    u.stormVol.array[2 * k + 1].set(C.w, A.z + C.z + 2500, 0, 0);
+  }
+  function stormView(k, cam) { // the window around storm k as seen from cam, and the numbers a bake depends on
+    const A = u.storm.array[4 * k];
+    const az0 = Math.atan2(A.x - cam.x, A.y - cam.z);
+    const pts = stormPts(k);
     let a0 = Infinity, a1 = -Infinity, e0 = Infinity, e1 = -Infinity;
     for (const [px, pz, py] of pts) {
       const X = A.x + px - cam.x, Z = A.y + pz - cam.z, d = Math.max(Math.hypot(X, Z), 1);
@@ -629,7 +671,27 @@ export function createClouds(u) {
     u.stormWin.array[slot].set(...v.win);
     u.stormFrame.array[slot].set(...v.frame);
   }
+  function bakeWhole(renderer, k, slot, v) {
+    setWin(slot, v); setVolBox(k);
+    u.stormBakeAt.value.set(k, slot, 0, 0);
+    renderer.compute(volK); renderer.compute(bakeFull); renderer.compute(boltFull);
+  }
+  function refreshStep(renderer) {
+    // the volume first, in a frame of its own (~0.7 ms at S2)
+    if (!ref.vol) { u.stormBakeAt.value.set(ref.k, 0, 0, 0); setVolBox(ref.k); renderer.compute(volK); ref.vol = true; return; }
+    if (ref.frame === 0) setWin(ref.back, ref.next);
+    u.stormBakeAt.value.set(ref.k, ref.back, ref.frame, 0);
+    renderer.compute(refImp);
+    if (ref.frame >= BOLT_AT) { u.stormBakeAt.value.set(ref.k, ref.back, ref.frame - BOLT_AT, 0); renderer.compute(refBolt); }
+    if (++ref.frame >= REF_FRAMES) {
+      const b = bk[ref.k];
+      b.slot = ref.back; b.key = ref.next; u.stormShow.array[ref.k].set(b.slot, 1, 0, 0);
+      ref = null;
+    }
+  }
+  let hold = false; // a bench owns the bakes
   function stormBakes(renderer, camera) {
+    if (hold) return;
     for (let k = 0; k < 2; k++) {
       const b = bk[k], show = u.stormShow.array[k];
       if (u.storm.array[4 * k + 1].w <= 0.5) { b.ready = false; b.key = null; if (ref?.k === k) ref = null; show.set(b.slot, 0, 0, 0); continue; }
@@ -637,23 +699,58 @@ export function createClouds(u) {
       const need = b.ready ? bakeNeed(b.key, v) : 2;
       if (need === 2) { // whole, into the shown slot
         if (ref?.k === k) ref = null;
-        setWin(b.slot, v);
-        u.stormBakeAt.value.set(k, b.slot, 0, 0);
-        renderer.compute(bakeFull); renderer.compute(boltFull);
+        bakeWhole(renderer, k, b.slot, v);
         b.key = v; b.ready = true;
       } else if (need === 1 && !ref) ref = { k, back: b.slot ^ 1, next: v, frame: 0 };
       show.set(b.slot, b.ready ? 1 : 0, 0, 0);
     }
-    if (ref) { // the refresh goes on, into the other slot
-      if (ref.frame === 0) setWin(ref.back, ref.next);
-      u.stormBakeAt.value.set(ref.k, ref.back, ref.frame, 0); renderer.compute(refImp);
-      if (ref.frame >= BOLT_AT) { u.stormBakeAt.value.set(ref.k, ref.back, ref.frame - BOLT_AT, 0); renderer.compute(refBolt); }
-      if (++ref.frame >= REF_FRAMES) {
-        const b = bk[ref.k];
-        b.slot = ref.back; b.key = ref.next; u.stormShow.array[ref.k].set(b.slot, 1, 0, 0);
-        ref = null;
+    if (ref) refreshStep(renderer); // the refresh goes on, into the other slot
+  }
+  // stormBench: GPU time (compute timestamps around the storm's own dispatches) of storm k's whole bake, median of 3,
+  // and of a whole refresh frame by frame, with busy() rendering the view between (an idle GPU's clock drops and it
+  // reads ~2.4x high). Leaves the refreshed slot shown (refresh: false leaves a whole bake shown)
+  async function stormBench(renderer, camera, busy, { k = 0, refresh = true, order = 'sync' } = {}) {
+    // the storm's own dispatches only (the pool keeps each pass's duration by 'c:<call>:<node id>:f<frame>')
+    const ids = new Map([volK, bakeFull, boltFull, refImp, refBolt].map((n) => [String(n.id), n.name.replace('storms.', '')]));
+    let parts = {};
+    const ts = async () => {
+      await renderer.resolveTimestampsAsync(THREE.TimestampQuery.COMPUTE);
+      let ms = 0; parts = {};
+      for (const [uid, d] of renderer.backend.timestampQueryPool.compute?.timestamps ?? []) {
+        const n = ids.get(uid.split(':')[2]);
+        if (n) { ms += d; parts[n] = +((parts[n] ?? 0) + d).toFixed(3); }
       }
-    }
+      return ms;
+    };
+    busy(); // whatever the view needs baked first
+    const b = bk[k];
+    if (!b.ready) return { err: `storm ${k} is not in view` };
+    hold = true; ref = null;
+    try {
+      const v = stormView(k, camera.position), q = (a, f) => +a[Math.min(a.length - 1, Math.floor(a.length * f))].toFixed(3);
+      busy(); await ts();
+      const bake = [];
+      for (let i = 0; i < 3; i++) { busy(); bakeWhole(renderer, k, b.slot, v); busy(); bake.push(+(await ts()).toFixed(2)); }
+      b.key = v;
+      if (!refresh) return { bake };
+      ref = { k, back: b.slot ^ 1, next: v, frame: 0 };
+      const ms = [], all = [];
+      while (ref) {
+        // order 'sync': the view rendered and finished first (busy, no overlap); 'pre': rendered, not waited for (the
+        // refresh overlaps its tail on the GPU: an upper bound); 'idle': nothing between frames
+        if (order === 'idle') await ts();
+        else { busy(); if (order === 'sync') await renderer.backend.device.queue.onSubmittedWorkDone(); }
+        const f = ref.frame;
+        refreshStep(renderer);
+        if (order === 'both') busy();
+        ms.push(await ts()); all.push({ f, ms: +ms.at(-1).toFixed(3), ...parts });
+      }
+      const total = ms.reduce((a, x) => a + x, 0);
+      ms.sort((a, x) => a - x);
+      const worst = all.sort((a, x) => x.ms - a.ms).slice(0, 8);
+      return { bake, frames: ms.length, p50: q(ms, 0.5), p90: q(ms, 0.9), p99: q(ms, 0.99), max: q(ms, 1),
+        over15: ms.filter((x) => x > 1.5).length, over2: ms.filter((x) => x > 2).length, totalMs: +total.toFixed(1), worst };
+    } finally { hold = false; }
   }
 
   // storm k as drawn: the impostor at this direction (rain and all), the lightning's light, and the air in front, all
@@ -840,7 +937,7 @@ export function createClouds(u) {
     }
   }
   function dispose() {
-    weather.dispose(); fieldTex.dispose(); domeTex.dispose(); noise.dispose(); imp.dispose(); bolt.dispose(); rt?.dispose(); qMat.dispose(); blank.dispose();
+    weather.dispose(); fieldTex.dispose(); domeTex.dispose(); noise.dispose(); imp.dispose(); bolt.dispose(); vol.dispose(); rt?.dispose(); qMat.dispose(); blank.dispose();
     for (const n of [stImp.A, stImp.B, stBolt.A, stBolt.B]) n.value.dispatchEvent({ type: 'dispose' }); // the refresh's state
   }
   // the cloud deck as seen in a mirror (water): the reflected ray meets the slab's lower third; there the weather map
@@ -856,7 +953,7 @@ export function createClouds(u) {
     return { col, cov: cov.mul(min(w.mul(4), 1)) };
   }
   return {
-    update, dispose, prerender, overSky, quad,
+    update, dispose, prerender, overSky, quad, stormBench: (...a) => stormBench(...a),
     shadow: (p) => shadowAt(vec3(p)),
     reflect: (p, dir) => reflectAt(vec3(p), dir),
   };
