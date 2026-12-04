@@ -233,14 +233,12 @@ export function createClouds(u) {
 
   // ---------- distant thunderstorms (storms.js places them; two at most) ----------
   const NLOBE = 16;
-  for (let k = 0; k < 2; k++) {
-    u[`stormA${k}`] ??= uniform(new THREE.Vector4()); // x, z, top (m), stage 0..1
-    u[`stormB${k}`] ??= uniform(new THREE.Vector4()); // anvil direction x, z, tower radius (m), the towers' reach across (m; 0 = off)
-    u[`stormC${k}`] ??= uniform(new THREE.Vector4()); // anvil length, anvil thickness, overshooting dome height, base (m)
-    u[`stormF${k}`] ??= uniform(new THREE.Vector4()); // lightning: x, y, z, intensity
-    // the towers' bubbles: x, y, z offset from the center; radius (> 0 a column standing on the base)
-    u[`stormLobes${k}`] ??= uniformArray(Array.from({ length: NLOBE }, () => new THREE.Vector4(0, -1e6, 0, 1)), 'vec4');
-  }
+  // per storm k, four vec4 at 4k: A x, z, top (m), stage 0..1; B anvil direction x, z, tower radius (m), the towers'
+  // reach across (m; 0 = off); C anvil length, anvil thickness, overshooting dome height, base (m); F lightning x, y,
+  // z, intensity. One shader body loops over both storms (two inlined copies cost 2 ms more than one, for nothing)
+  u.storm ??= uniformArray(Array.from({ length: 8 }, () => new THREE.Vector4()), 'vec4');
+  // the towers' bubbles, NLOBE per storm: x, y, z offset from the center; radius (> 0 a column standing on the base)
+  u.stormLobes ??= uniformArray(Array.from({ length: 2 * NLOBE }, () => new THREE.Vector4(0, -1e6, 0, 1)), 'vec4');
   u.stormSunTint ??= uniform(new THREE.Color(1, 1, 1));
   u.stormSunLow ??= uniform(new THREE.Color(1, 1, 1)); // the sun at the base relative to the tops
   // storm k as a lit billboard; returns (light, transmittance). Storms stand 18-190 km off, where parallax is nil, so
@@ -280,7 +278,10 @@ export function createClouds(u) {
     const m = acc.div(sw.add(1)); // (fades to 0 in the gaps: a lone cap's edge tilt would draw its circle)
     return { H, r: max(m.z, cell * 0.3), tilt: m.xy };
   }
-  function stormMarch(A, B, C, F, lobes, dir, camPos, sunCol, amb) {
+  function stormMarch(k, dir, camPos, sunCol, amb) {
+    const A = u.storm.element(k.mul(4)), B = u.storm.element(k.mul(4).add(1));
+    const C = u.storm.element(k.mul(4).add(2)), F = u.storm.element(k.mul(4).add(3));
+    const lobes = { element: (i) => u.stormLobes.element(k.mul(NLOBE).add(i)) };
     const out = vec4(0, 0, 0, 1).toVar();
     If(B.w.greaterThan(0.5).and(dir.y.greaterThan(-0.02)), () => {
       const toS = normalize(A.xy.sub(camPos.xz)); // horizontal, camera to storm
@@ -309,7 +310,13 @@ export function createClouds(u) {
         // inside the bounds, only the tower and rain column or the anvil's heights (the sky under the anvil is free)
         // the towers' reach across (storms.js: the lobes' furthest edge plus the domes), and the rain and its shade
         const reach = max(B.w, R.mul(2.6));
-        const busy = abs(uu).lessThan(reach).or(vv.greaterThan(top.sub(Th.mul(1.4)).mul(kLo).sub(1500)));
+        // the anvil's footprint across, on the plane (below)
+        const sUp = R.mul(0.4).div(Ld);
+        const LdA = Ld.mul(k1), h1 = h0.add(Ld.mul(0.35)).mul(k1).sub(h0);
+        const xLo = min(a.mul(LdA).mul(sUp).negate().sub(b.mul(h0.sub(h1.mul(sUp)))), a.mul(LdA).sub(b.mul(h0.add(h1))));
+        const xHi = max(a.mul(LdA).mul(sUp).negate().add(b.mul(h0.sub(h1.mul(sUp)))), a.mul(LdA).add(b.mul(h0.add(h1))));
+        const busy = abs(uu).lessThan(reach).or(vv.greaterThan(top.sub(Th.mul(1.4)).mul(kLo).sub(1500))
+          .and(x.greaterThan(xLo.sub(3000))).and(x.lessThan(xHi.add(3000))));
         If(abs(uu).lessThan(Ld.mul(kM).add(reach)).and(vv.lessThan(top.add(C.z).add(900).mul(kM))).and(busy), () => {
           const pq = vec2(uu, vv);
           // the anvil's footprint: half-width h0 + h1 s across the wind at downwind distance s Ld (s from -sUp to 1);
@@ -322,10 +329,6 @@ export function createClouds(u) {
             const d = t.add(dz);
             return h.sub(d.mul(d).div(RE2)).mul(kOf(dz)).add(t.mul(t).div(RE2));
           };
-          const sUp = R.mul(0.4).div(Ld);
-          const LdA = Ld.mul(k1), h1 = h0.add(Ld.mul(0.35)).mul(k1).sub(h0);
-          const xLo = min(a.mul(LdA).mul(sUp).negate().sub(b.mul(h0.sub(h1.mul(sUp)))), a.mul(LdA).sub(b.mul(h0.add(h1))));
-          const xHi = max(a.mul(LdA).mul(sUp).negate().add(b.mul(h0.sub(h1.mul(sUp)))), a.mul(LdA).add(b.mul(h0.add(h1))));
           const xc = clamp(x, xLo, xHi);
           const D2 = a.mul(LdA).sub(b.mul(h1));
           const q2 = xc.add(b.mul(h0)).div(select(abs(D2).lessThan(1), float(1), D2));
@@ -443,7 +446,10 @@ export function createClouds(u) {
           // the anvil: a slab between aBot and aTop and the footprint's ends, its corners rounded (half its thickness):
           // the upwind end is a rounded mass, not a cut; its underside hangs in soft lumps
           const dV = max(vv.sub(aTop), aBot.sub(vv).add(n1.sub(0.5).mul(1000)));
-          const dLat = max(xLo.sub(x), x.sub(xHi));
+          // seen along the wind, height picks the distance: there the fan's sides bow out and its far end rounds
+          // off (an arc, not the footprint's straight cut)
+          const sR = clamp(sSeen, 0, 1), hwE = b.mul(h0.add(h1.mul(sqrt(sR)))).mul(sqrt(max(float(1).sub(sR.mul(sR).mul(sR.mul(sR))), 0.01)));
+          const dLat = max(max(xLo.sub(x), x.sub(xHi)), abs(x.sub(a.mul(LdA).mul(sR))).sub(hwE).sub(smoothstep(0.85, 0.6, abs(cph)).mul(3e4)));
           const rC = aTop.sub(aBot).mul(0.45).max(1);
           const qx = dLat.add(rC), qy = dV.add(rC);
           const anvBox = length(vec2(max(qx, 0), max(qy, 0))).add(min(max(qx, qy), 0)).sub(rC);
@@ -451,7 +457,7 @@ export function createClouds(u) {
             .sub(dH1.add(dH2.mul(0.45)).mul(smoothstep(900, -200, anvBox)).sub(800).mul(wB)) // (none floats free)
             .add(float(1).sub(smoothstep(100, 800, Th)).mul(1e5)); // no anvil on a young tower
           // the domes crowd the towers' edges (a dome pushes out only from the body's edge, so none floats free)
-          const disp = n0.sub(0.55).mul(1600).sub(dH1.add(dH2.mul(0.45)).mul(smoothstep(600, -250, sd)).sub(900).mul(mix(float(0.3), float(1), hd)));
+          const disp = n0.sub(0.55).mul(1600).sub(dH1.add(dH2.mul(0.45)).mul(smoothstep(300, -300, sd)).sub(900).mul(mix(float(0.3), float(1), hd)));
           const towerD = max(sd.add(disp), vv.sub(capY));
           // smooth union: the tower billows outward into the anvil's underside
           const kU = float(1500);
@@ -463,7 +469,7 @@ export function createClouds(u) {
           // and, under it, the receding underside (facing down, lit only by the ground and the horizon); the line
           // between them is lumpy
           const edgeBot = hAppZ(top.sub(thAt(s0).mul(mix(float(0.15), float(0.6), a)).mul(swell)), dzN(s0)); // end-on: a thin lit rim
-          const face = vv.add(n1.sub(0.5).mul(900)).sub(edgeBot).div(max(aTop.sub(edgeBot), 1));
+          const face = vv.add(n0.sub(0.5).mul(1400)).add(n1.sub(0.5).mul(250)).sub(edgeBot).div(max(aTop.sub(edgeBot), 1));
           const under = float(1).sub(smoothstep(-0.15, 0.2, face)).mul(float(1).sub(wB.mul(0.8)));
           // opaque wherever the ice is thick; the far tip fades in soft fibers. The underside's edge is soft (300 m)
           const ew = mix(px, max(px, 300), under.mul(wA));
@@ -613,9 +619,11 @@ export function createClouds(u) {
     const slab = march(dir, u.cloudCamPos, u.cloudSunTint.mul(2.9), amb);
     // distant storms behind the slab (the far one first)
     const sSun = u.stormSunTint.mul(2.9);
-    const s1 = stormMarch(u.stormA1, u.stormB1, u.stormC1, u.stormF1, u.stormLobes1, dir, u.cloudCamPos, sSun, amb);
-    const s0 = stormMarch(u.stormA0, u.stormB0, u.stormC0, u.stormF0, u.stormLobes0, dir, u.cloudCamPos, sSun, amb);
-    const st = vec4(s0.rgb.add(s0.a.mul(s1.rgb)), s0.a.mul(s1.a));
+    const st = vec4(0, 0, 0, 1).toVar();
+    Loop({ start: int(0), end: int(2), type: 'int', name: 'si' }, ({ si }) => {
+      const s = stormMarch(int(1).sub(si), dir, u.cloudCamPos, sSun, amb);
+      st.assign(vec4(s.rgb.add(s.a.mul(st.rgb)), s.a.mul(st.a)));
+    });
     // the rays: the air between us and the cloud base loses the in-scatter of its shadowed parts. That segment is
     // counted once either way (in the sky through a gap, in the march's haze in front of a cloud), so the loss is
     // not scaled by the clouds' transmittance; rgb may go negative (half float), overSky adds it to sky x a

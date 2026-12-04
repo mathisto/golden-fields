@@ -77,7 +77,7 @@ export function stormsFollow(u, p, t, camera) {
   const ad = [Math.cos(0.5), Math.sin(0.5)]; // the anvil spreads downwind (east-northeast)
   for (let k = 0; k < 2; k++) {
     const s = list[k];
-    const A = u[`stormA${k}`].value, B = u[`stormB${k}`].value, C = u[`stormC${k}`].value, F = u[`stormF${k}`].value;
+    const [A, B, C, F] = u.storm.array.slice(4 * k, 4 * k + 4);
     if (!s) { B.set(0, 0, 0, 0); F.set(0, 0, 0, 0); continue; }
     const st = 0.4 + 0.6 * s.stage, R = s.towerR, base = s.base, top = base + (s.top - base) * st;
     A.set(s.x, s.z, top, s.stage);
@@ -85,7 +85,7 @@ export function stormsFollow(u, p, t, camera) {
     // the anvil spreads once the updraft reaches the tropopause (none on a young tower: round heads, no lid)
     const grown = Math.min(1, Math.max(0, (s.stage - 0.5) / 0.35));
     C.set(Math.max(s.anvilL * s.stage ** 1.5, R), s.anvilTh * grown, s.dome * s.stage * s.stage, base);
-    const L = u[`stormLobes${k}`].array, rr = (j) => h01(s.seed, j, 41);
+    const L = u.stormLobes.array.slice(16 * k, 16 * k + 16), rr = (j) => h01(s.seed, j, 41);
     // the main updraft: 8 bubbles from the base up, narrow at the base and swelling upward, leaning downwind with
     // the shear; only the lowest stands on the base, the rest billow out of the column
     for (let i = 0; i < 8; i++) {
