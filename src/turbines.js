@@ -1,13 +1,14 @@
 // Wind turbines (docs/BACKLOG.md, requested 2026-12-02). Shape from code, placement from a field, motion from
 // the shared wind:
-//   shape     tapered tubular tower, nacelle, spinner, three twisted tapered blades; built once as geometry
+//   shape     tapered tubular tower, nacelle and cooler, spinner, three airfoil blades; built once as geometry
 //   placement wind farms are a field: a grid aligned with the prevailing wind (spacing in rotor diameters), kept
 //             where a low-frequency farm mask is high, never near the road; positions are a pure function of seed
 //   motion    each rotor faces into the current wind and turns at rpm = TSR * U_hub / (pi D), capped, stopped below
 //             cut-in; angle = rate * t + per-turbine phase, so it is deterministic
 // Sizes (2026-12-02): Golden South, Assiniboia SK (2022): Goldwind GW4S, 100 m hub, 155 m rotor (some 136 m);
 // US 2023 average 103 m hub, 134 m rotor (US DOE). Large rotors turn ~6-11 rpm. TSR 7.5 and the farm spacing
-// (7 D downwind, 3.5 D across) are common practice from memory: UNVERIFIED. Paint color UNVERIFIED (light gray).
+// (7 D downwind, 3.5 D across) are common practice from memory: UNVERIFIED. Look (blade, tilt, cone, nacelle, paint):
+// docs/research/turbines/01-look.md.
 import * as THREE from 'three/webgpu';
 import {
   float, vec3, vec4, cos, sin, normalize, varying, positionLocal, normalLocal, instanceIndex, attributeArray, color,
@@ -50,7 +51,17 @@ function bodyGeometry(hub) {
       idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
     }
   };
-  box(0, hub, -3.2, 3.8, 3.9, 11);
+  // nacelle (Vestas V136, turbines research 1): 12.8 m long, 4.2 m wide, the cooler box on its rear roof to 6.9 m
+  // installed; tilted 5 deg nose-up with the shaft, about the hub
+  const n0 = pos.length / 3;
+  box(0, hub, -4, 4.2, 4.0, 12.8);
+  box(0, hub + 2.75, -8.2, 3.6, 1.5, 3.6);
+  const tc = Math.cos(TILT), ts = Math.sin(TILT);
+  for (let i = n0; i < pos.length / 3; i++) {
+    const y = pos[i * 3 + 1] - hub, z = pos[i * 3 + 2], ny = nor[i * 3 + 1], nz = nor[i * 3 + 2];
+    pos[i * 3 + 1] = hub + y * tc + z * ts; pos[i * 3 + 2] = z * tc - y * ts;
+    nor[i * 3 + 1] = ny * tc + nz * ts; nor[i * 3 + 2] = nz * tc - ny * ts;
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
@@ -58,42 +69,53 @@ function bodyGeometry(hub) {
   return g;
 }
 
+// the IEA Wind Task 37 land-based 3.4 MW reference blade (NREL/TP-73492; turbines research 1), by station eta along
+// the blade: chord m, twist deg, relative thickness, prebend m (for its 63.7 m blade; scaled to ours)
+const BLADE = [[0, 2.6, 20, 1, 0], [0.02, 2.6, 20, 1, 0], [0.1, 3.4, 17.9, 0.65, 0], [0.2, 4.18, 11.8, 0.41, 0.03],
+  [0.26, 4.3, 8.7, 0.37, 0.06], [0.4, 3.8, 3.2, 0.33, 0.18], [0.6, 2.51, 0.6, 0.27, 0.53], [0.8, 1.9, -0.75, 0.22, 1.2],
+  [0.9, 1.65, -1.7, 0.21, 1.73], [0.96, 1.01, -3.1, 0.21, 2.15], [1, 0.2, -4.6, 0.21, 2.5]];
+const TILT = (5 * Math.PI) / 180, CONE = (3 * Math.PI) / 180; // shaft tilt and rotor cone (same reference)
+function bladeAt(s) {
+  let i = 0;
+  while (i < BLADE.length - 2 && BLADE[i + 1][0] < s) i++;
+  const a = BLADE[i], b = BLADE[i + 1], f = (s - a[0]) / (b[0] - a[0]);
+  return a.map((v, k) => v + (b[k] - v) * f);
+}
+
 function rotorGeometry(D) {
-  const pos = [], nor = [], idx = [];
-  // spinner: a cone from the hub forward
-  const segs = 16, rS = 2.0, zb = 1.8, zt = 5.4;
-  const c0 = pos.length / 3;
-  push(pos, 0, 0, zt); push(nor, 0, 0, 1);
-  for (let i = 0; i <= segs; i++) {
-    const a = (i / segs) * Math.PI * 2;
-    push(pos, Math.cos(a) * rS, Math.sin(a) * rS, zb);
-    push(nor, Math.cos(a) * 0.8, Math.sin(a) * 0.8, 0.6);
-  }
-  for (let i = 0; i < segs; i++) idx.push(c0, c0 + 1 + i, c0 + 2 + i);
-  // blades: twisted, tapered plates (double sided); chord peaks near 20% span
-  const R = D / 2, r0 = 1.9, span = R - r0, n = 14;
+  const pos = [], idx = [];
+  const ring = (z, r, segs) => { const base = pos.length / 3; for (let i = 0; i < segs; i++) { const a = (i / segs) * Math.PI * 2; push(pos, Math.cos(a) * r, Math.sin(a) * r, z); } return base; };
+  const band = (a, b, segs) => { for (let i = 0; i < segs; i++) { const j = (i + 1) % segs; idx.push(a + i, b + i, a + j, a + j, b + i, b + j); } };
+  // spinner: a blunt ogive ~4 m across, ~4 m long
+  const sg = 16, rings = [[1.8, 2.0], [3.4, 1.85], [4.6, 1.3], [5.3, 0.6]].map(([z, r]) => ring(z, r, sg));
+  for (let k = 0; k < rings.length - 1; k++) band(rings[k], rings[k + 1], sg);
+  const tip = pos.length / 3; push(pos, 0, 0, 5.6);
+  for (let i = 0; i < sg; i++) idx.push(rings[3] + i, tip, rings[3] + (i + 1) % sg);
+  // blades: an airfoil tube per station (round at the root, thin with a sharp trailing edge outboard), twisted,
+  // coned forward and prebent upwind (+z), so from the side the rotor is a shallow bowl clear of the tower
+  const R = D / 2, r0 = 1.9, span = R - r0, k = span / 63.7, n = 28, m = 10;
   for (let b = 0; b < 3; b++) {
-    const ba = (b / 3) * Math.PI * 2;
+    const ba = (b / 3) * Math.PI * 2, rad = [Math.cos(ba), Math.sin(ba)], tan = [-Math.sin(ba), Math.cos(ba)];
     const base = pos.length / 3;
-    for (let k = 0; k <= n; k++) {
-      const s = k / n, r = r0 + s * span;
-      const chord = s < 0.2 ? 2.6 + (4.2 - 2.6) * (s / 0.2) : 4.2 + (0.7 - 4.2) * ((s - 0.2) / 0.8);
-      const twist = ((16 * (1 - s) + 1) * Math.PI) / 180; // pitch of the chord out of the rotor plane
-      const rad = [Math.cos(ba), Math.sin(ba), 0];
-      const tan = [-Math.sin(ba), Math.cos(ba), 0];
-      const cdir = [tan[0] * Math.cos(twist), tan[1] * Math.cos(twist), -Math.sin(twist)];
-      const nrm = [tan[0] * Math.sin(twist), tan[1] * Math.sin(twist), Math.cos(twist)];
-      for (const side of [-0.3, 0.7]) { // leading edge ahead of the pitch axis
-        push(pos, rad[0] * r + cdir[0] * chord * side, rad[1] * r + cdir[1] * chord * side, 3.2 + cdir[2] * chord * side);
-        push(nor, ...nrm);
+    for (let q = 0; q <= n; q++) {
+      const s = Math.pow(q / n, 1.15); // stations a little denser at the root, where the shape changes
+      const [, ch, tw, th, pb] = bladeAt(s), chord = ch * k, r = r0 + s * span, t = (tw * Math.PI) / 180;
+      const airfoil = Math.min(Math.max((1 - th) / 0.4, 0), 1); // 0: the round root, 1: a full airfoil
+      const cd = [tan[0] * Math.cos(t), tan[1] * Math.cos(t), -Math.sin(t)], nd = [tan[0] * Math.sin(t), tan[1] * Math.sin(t), Math.cos(t)];
+      const z0 = 3.2 + r * Math.sin(CONE) + pb * k;
+      for (let j = 0; j < m; j++) {
+        const a = (j / m) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+        // leading edge at -0.3 chord (ca = -1), trailing edge at +0.7 (ca = 1), thinning toward it
+        const xc = chord * (0.2 * airfoil + 0.5 * ca), yc = 0.5 * th * chord * sa * (1 - 0.8 * airfoil * Math.max(ca, 0));
+        push(pos, rad[0] * r + cd[0] * xc + nd[0] * yc, rad[1] * r + cd[1] * xc + nd[1] * yc, z0 + cd[2] * xc + nd[2] * yc);
       }
+      if (q > 0) band(base + (q - 1) * m, base + q * m, m);
     }
-    for (let k = 0; k < n; k++) { const i = base + k * 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setIndex(idx);
+  g.computeVertexNormals();
   return g;
 }
 
@@ -202,8 +224,9 @@ export function createTurbines(u) {
   // rotor: spin about local z, then lift to the hub
   const phi = u.rotorAngle.add(t.w.mul(Math.PI * 2));
   const spin = (v) => vec3(v.x.mul(cos(phi)).sub(v.y.mul(sin(phi))), v.x.mul(sin(phi)).add(v.y.mul(cos(phi))), v.z);
-  const rotorLocal = spin(positionLocal).add(vec3(0, u.hubHeight, 0));
-  const rotorMat = makeMat(rotorLocal, spin(normalLocal));
+  const tilt = (v) => vec3(v.x, v.y.mul(Math.cos(TILT)).add(v.z.mul(Math.sin(TILT))), v.z.mul(Math.cos(TILT)).sub(v.y.mul(Math.sin(TILT))));
+  const rotorLocal = tilt(spin(positionLocal)).add(vec3(0, u.hubHeight, 0));
+  const rotorMat = makeMat(rotorLocal, tilt(spin(normalLocal)));
   rotorMat.side = THREE.DoubleSide;
   let rotorGeo = rotorGeometry(136);
   const rotor = new THREE.Mesh(rotorGeo, rotorMat);
@@ -241,6 +264,8 @@ export function createTurbines(u) {
     body.count = rotor.count = count;
     body.visible = rotor.visible = count > 0;
     stats.turbines = count;
+    let best = Infinity; // the nearest one, for looking at it (status().turbineNear)
+    for (let i = 0; i < count; i++) { const d = Math.hypot(attr.array[i * 4] - camera.position.x, attr.array[i * 4 + 2] - camera.position.z); if (d < best) { best = d; stats.near = [Math.round(attr.array[i * 4]), Math.round(attr.array[i * 4 + 2]), Math.round(d)]; } }
   }
 
   function dispose() { bodyGeo.dispose(); rotorGeo.dispose(); body.material.dispose(); rotor.material.dispose(); }

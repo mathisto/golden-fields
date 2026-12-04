@@ -31,7 +31,7 @@ export const palette = {
   gravel: 0xa38f76, // photo 1 shoulder, motion-blurred median (2026-12-02)
   lineWhite: 0xd9d9d2, // not measured
   lineYellow: 0xc9a227, // not measured; Canadian centerline color UNVERIFIED
-  turbine: 0xe6e8e6, // light gray, UNVERIFIED
+  turbine: 0xc8c9c8, // RAL 7035 light gray, the common nacelle/tower/blade spec (turbines research 2: Y 57.8, neutral)
   // aspen (July): leaf top dark green, underside paler (NRCan); bark pale greenish white (NRCan). Placeholders, tuned
   // against the measured bluff values in reference/README.md (bluff ~0.10 of sky luminance at photo exposure)
   aspenLeaf: 0x3d5a24,

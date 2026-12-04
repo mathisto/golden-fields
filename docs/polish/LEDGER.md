@@ -27,7 +27,10 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 8. **Power poles near (G1, G2)**: plain brown sticks at 10-40 m; crossarms and insulators only read far. No research.
 9. **Aspen bark near (TG2)**: the diamond and dash marks repeat too evenly.
 10. **Elevators near**: box edges have no bevels, the roofs no overhang shading.
-11. **Turbines**: never judged closer than ~2 km. Research `turbines/01-look.md` (in progress).
+11. ~~**Turbines**~~ partly fixed 2026-12-04 (`tb-near` -> `tb2-near`, `tb2-hub`, `tb2-n`, `tb2-s`, `tb-night-0.1`): the IEA
+    3.4 MW reference blade (round root, 4.3 m max chord at 26%, near-pointed tip, twist and prebend tables) as an
+    airfoil tube, 3 deg cone, 5 deg tilt, a 12.8 m nacelle with its cooler, an ogive spinner, RAL 7035 paint;
+    mid-tower CL-810s flashing with the nacelle. Still: tower flange seams, leading-edge wear, an oil streak on a few.
 
 ## Entities
 
@@ -47,7 +50,7 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 | Sloughs, cattails | `slough.js`, `cattails.js`, `swale.js` | `wetlands/`, `wet-lows/` | weak (W2) | weak (W1, W3 ring) | ok (W4) | #2, #4; water mirrors its belt, the crop and far scene from the frame (`w1-m1d`, `w1-low2-m1`), wind ripples with cat's paws and a glassy lee (`w1rip2-*`) |
 | Farmhouses, sheds, quonsets, bins | `farmyards.js` | `buildings/` | weak (trim, age) | ok | ok | #6 |
 | Elevators, towns | `farmyards.js` | `buildings/` (in progress) | weak | ok (R3) | ok | #10 |
-| Wind turbines | `turbines.js` | `turbines/` (in progress) | - | - | ok | #11 |
+| Wind turbines | `turbines.js` | `turbines/01-look.md` | ok (tb2-hub) | ok (tb2-600) | ok | #11 |
 | Power lines | `powerlines.js` | none | weak | ok (T1, N1) | ok | #8; research it |
 | Rail, trestle, trains | `rail.js`, `trains.js` | `rail/` | - | ok (R1, R2) | ok | - |
 | Cars, semis | `cars.js`, `cars/` | `cars/` | - | ok (T1) | ok | night: trailer is a black box from above (N5) |

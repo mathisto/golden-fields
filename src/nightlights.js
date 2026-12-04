@@ -1,6 +1,8 @@
 // Lights on the night prairie (docs/research/night/SYNTHESIS.md, item 6). Additive glow sprites from CPU records:
 //   beacons     red CL-864 lights on the nacelles of each wind farm's perimeter turbines (Transport Canada Standard
-//               621, lane 3 OPENED), all flashing together at 30 flashes a minute
+//               621, lane 3 OPENED), all flashing together at 30 flashes a minute; on turbines over 150 m tall,
+//               three CL-810 round the tower at half the nacelle's height flashing with it (621 12.3(2); turbines
+//               research 0.2), 32 cd against the nacelle's 1,500
 //   yard lights a dusk-to-dawn light on a pole in most farmyards: amber high-pressure sodium (~2100 K) or, in some, a
 //               white LED (AUTO shares)
 //   town lights warm 3000 K streetlights along the rail towns' streets
@@ -19,12 +21,13 @@ import { hash2 } from './noise.js';
 const MAXL = 4096;
 const RANGE = 9000;
 const U32 = 4294967296;
-// kind: 0 beacon, 1 sodium yard light, 2 LED yard light, 3 town streetlight; color and intensity (HDR)
+// kind: 0 beacon, 1 sodium yard light, 2 LED yard light, 3 town streetlight, 4 mid-tower light; color and intensity (HDR)
 const KINDS = [
   [vec3(1.0, 0.06, 0.03), 7.0],
   [vec3(1.0, 0.58, 0.22), 3.2],
   [vec3(0.85, 0.9, 1.0), 2.6],
   [vec3(1.0, 0.78, 0.55), 2.2],
+  [vec3(1.0, 0.06, 0.03), 7.0 * 32 / 1500],
 ];
 
 export function createNightLights(u) {
@@ -44,7 +47,7 @@ export function createNightLights(u) {
     const bx = normalize(cross(vec3(0, 1, 0), vdir)), by = normalize(cross(vdir, bx));
     const q = positionGeometry;
     mat.positionNode = ctr.add(bx.mul(q.x.mul(size))).add(by.mul(q.y.mul(size)));
-    const isBeacon = kind.lessThan(0.5);
+    const isBeacon = kind.lessThan(0.5).or(kind.greaterThan(3.5));
     // beacons: 30 flashes a minute, all in step (a pure function of the clock); ~0.4 s on with a quick fall
     const ph = fract(u.time.div(2));
     const flash = smoothstep(0.02, 0.0, ph).add(step(ph, 0.2).mul(smoothstep(0.2, 0.12, ph)));
@@ -114,10 +117,14 @@ export function createNightLights(u) {
     const A = arr.value.array;
     let n = 0, beacons = 0, yards = 0, town = 0;
     lamps.length = 0;
-    const add = (x, y, z, k) => { if (n < MAXL) { A[n * 4] = x; A[n * 4 + 1] = y; A[n * 4 + 2] = z; A[n * 4 + 3] = k; n++; if (k > 0) lamps.push([x, y, z, k]); } };
+    const add = (x, y, z, k) => { if (n < MAXL) { A[n * 4] = x; A[n * 4 + 1] = y; A[n * 4 + 2] = z; A[n * 4 + 3] = k; n++; if (k > 0 && k < 4) lamps.push([x, y, z, k]); } }; // (yard and street lamps light pools on the ground)
     // beacons on the edge turbines' nacelles
     const nt = placeTurbines({ ...p, turbineRange: Math.max(p.turbineRange, RANGE) }, cx, cz, tb, lit);
-    for (let i = 0; i < nt; i++) if (lit[i]) { add(tb[i * 4], tb[i * 4 + 1] + p.hubHeight + 3, tb[i * 4 + 2], 0); beacons++; }
+    const midTower = p.hubHeight + p.rotorDiameter / 2 > 150;
+    for (let i = 0; i < nt; i++) if (lit[i]) {
+      add(tb[i * 4], tb[i * 4 + 1] + p.hubHeight + 3, tb[i * 4 + 2], 0); beacons++;
+      if (midTower) for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2 + tb[i * 4 + 3] * 6; add(tb[i * 4] + Math.cos(a) * 1.95, tb[i * 4 + 1] + p.hubHeight / 2, tb[i * 4 + 2] + Math.sin(a) * 1.95, 4); }
+    }
     // yard lights: a pole near the middle of the lot, 9 m up
     if (p.farmyards > 0.5) {
       const q0 = Math.floor((cx - RANGE) / Q), q1 = Math.floor((cx + RANGE) / Q);
