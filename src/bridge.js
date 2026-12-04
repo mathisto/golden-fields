@@ -342,10 +342,11 @@ export function createBridge(app) {
       // replays with those overrides (the live params are untouched; the next live frame marks the flocks dirty)
       const p = { ...state.params, ...set }, cam = new THREE.PerspectiveCamera();
       applyCamera(cam, state.cam, p, 32 / 9);
-      // boids('track'): swapping and the turn wave over the next 12 s of flight (the live loop holds meanwhile)
-      if (what === 'track') {
+      // boids('track'): swapping and the turn wave over the next 20 s of flight (the live loop holds meanwhile)
+      if (what === 'track' || what === 'track-median') { // track-median: the medians only
         app.busy = true;
-        return app.world.boids?.track(renderer, cam, p, state.t, () => app.world.apply(p, state.t)).finally(() => { app.busy = false; app.changed(); });
+        return app.world.boids?.track(renderer, cam, p, state.t, () => app.world.apply(p, state.t))
+          .then((r) => (what === 'track' ? r : r.median)).finally(() => { app.busy = false; app.changed(); });
       }
       return app.world.boids?.replay(renderer, cam, p, state.t, () => app.world.apply(p, state.t));
     },

@@ -7,7 +7,7 @@
 import {
   Fn, If, Loop, float, int, uint, vec3, vec4, uniform, attributeArray, computeKernel, workgroupArray, workgroupBarrier,
   localId, workgroupId, instanceIndex, hash, floatBitsToUint, normalize, cross, dot, length, max, min, clamp, exp, abs,
-  sin, cos, tan, sqrt, select, smoothstep, mix, step,
+  sin, cos, tan, sqrt, select, smoothstep, mix, step, atan, floor,
 } from 'three/tsl';
 import { birdMesh, blackbirdCells } from './birds.js';
 
@@ -20,7 +20,8 @@ export function createBoids(u, H) {
   const Pb = attributeArray(F * N, 'vec4'); // position, landed (1)
   const Vb = attributeArray(F * N, 'vec4'); // velocity, bank (rad, + rolls the up vector to the right)
   const Sb = attributeArray(F * N, 'vec4'); // steering held between 20 Hz refreshes, ground height under the bird
-  const Wb = attributeArray(F * N, 'vec4'); // OU wander
+  const Wb = attributeArray(F * N, 'vec4'); // OU wander, turn event heading
+  const Ob = attributeArray(F * N, 'float'); // spin: the bird's turn rate (rad/s, + to the right), inertial spin model
   // per flock: (path ox, oz, amplitude, w), (path phases x1 x2 z1 z2), (height scale, count, episode start, reset),
   // (steps to run, first step, seconds past the last step, hash id)
   const FL = attributeArray(F * 4, 'vec4');
@@ -44,7 +45,8 @@ export function createBoids(u, H) {
     const pos = Pb.element(gi).xyz.toVar(), landed = Pb.element(gi).w.toVar();
     const vel = Vb.element(gi).xyz.toVar(), bank = Vb.element(gi).w.toVar();
     const steer = Sb.element(gi).xyz.toVar(), gy = Sb.element(gi).w.toVar();
-    const wan = Wb.element(gi).xyz.toVar();
+    const wan = Wb.element(gi).xyz.toVar(), evA = Wb.element(gi).w.toVar(); // evA: an initiator's heading + 100, else 0
+    const om = Ob.element(gi).toVar();
 
     If(fl2.w.greaterThan(0.5), () => { // a new episode: on the ground in a 12 m patch on the path, about to flush
       const L = lead(fl0, fl1, fl2.z), L1 = lead(fl0, fl1, fl2.z.add(1));
@@ -53,7 +55,7 @@ export function createBoids(u, H) {
       const g0 = H(p0.xz);
       pos.assign(vec3(p0.x, g0.add(0.2), p0.z));
       vel.assign(d.mul(u.boidSpeed.mul(0.6)).add(vec3(0, float(3).add(hb(5).mul(2)), 0)));
-      bank.assign(0); steer.assign(vec3(0)); gy.assign(g0); wan.assign(vec3(0)); landed.assign(0);
+      bank.assign(0); steer.assign(vec3(0)); gy.assign(g0); wan.assign(vec3(0)); evA.assign(0); om.assign(0); landed.assign(0);
     });
 
     const shP = workgroupArray('vec4', N), shV = workgroupArray('vec4', N);
@@ -66,10 +68,30 @@ export function createBoids(u, H) {
       shV.element(lid).assign(vec4(vel, 0));
       workgroupBarrier();
       If(flying.and(float(i).lessThan(fl3.x)), () => {
+        // ---- turn events: once in each boidTurnEvery window (at a hashed time) the boidTurnInit birds farthest out
+        // along a hashed direction (adjacent birds at one edge) wheel boidTurnDeg and hold that heading for 2.5 s;
+        // the rest only follow their neighbors, so the turn crosses the flock as a wave (01 finding 10)
+        const every = max(u.boidTurnEvery, 1), m = floor(tau.div(every));
+        const he = (c) => hash(hid.mul(977).add(m.toUint().mul(31)).add(uint(c)));
+        const tEv = m.add(0.2).add(he(1).mul(0.6)).mul(every);
+        const evOn = u.boidTurnEvery.greaterThan(0.5).and(tau.greaterThan(8)).and(tau.lessThan(u.boidEpisode.sub(15)));
+        If(evOn.and(tau.greaterThanEqual(tEv)).and(tau.sub(DT).lessThan(tEv)), () => {
+          const ea = he(2).mul(TAU), e = vec3(cos(ea), 0, sin(ea));
+          const ahead = float(0).toVar();
+          Loop({ start: int(0), end: fl2.y.toInt(), type: 'int', condition: '<', name: 'je' }, ({ je }) => {
+            const q = shP.element(je);
+            If(q.w.greaterThan(0.5).and(je.notEqual(lid.toInt())), () => { ahead.addAssign(step(0, dot(q.xyz.sub(pos), e))); });
+          });
+          If(ahead.lessThan(u.boidTurnInit), () => {
+            const turn = select(he(3).lessThan(0.5), float(-1), float(1)).mul(u.boidTurnDeg).mul(he(4).mul(0.4).add(0.8)).mul(Math.PI / 180);
+            evA.assign(atan(vel.z, vel.x).add(turn).add(100));
+          });
+        });
+        If(tau.lessThan(tEv).or(tau.greaterThan(tEv.add(2.5))), () => { evA.assign(0); });
         // ---- steering, every third step per bird (20 Hz, staggered by id) ----
         If(k.add(lid.toInt()).mod(3).equal(0), () => {
           const fw = normalize(vel);
-          const sep = vec3(0).toVar(), cen = vec4(0).toVar();
+          const sep = vec3(0).toVar(), cen = vec4(0).toVar(), sep1 = vec4(0, 0, 0, 1e9).toVar(); // sep1: nearest's direction, r
           for (const key of keys) key.assign(uint(NONE));
           const cosB = cos(u.boidBlind.mul(Math.PI / 360));
           const sig = u.boidSep.mul(0.34);
@@ -82,6 +104,7 @@ export function createBoids(u, H) {
               const r2 = dot(d, d).max(1e-8), r = sqrt(r2), un = d.div(r);
               const w = select(r.lessThan(RH), float(1), exp(r.sub(RH).div(sig).pow2().negate()));
               sep.subAssign(un.mul(w));
+              If(r.lessThan(sep1.w), () => { sep1.assign(vec4(un.mul(w), r)); });
               cen.addAssign(vec4(q.xyz, 1));
               If(dot(un, fw).greaterThanEqual(cosB.negate()), () => {
                 const c = floatBitsToUint(r2).bitAnd(uint(~127 >>> 0)).bitOr(j.toUint()).toVar();
@@ -104,8 +127,17 @@ export function createBoids(u, H) {
           const nn = max(n, 1);
           // edge birds cohere harder; a quarter as hard up and down (OURS: full 3D cohesion squashed the flock to a 0.6 m sheet)
           const cohA = coh.div(length(coh).max(1e-4)).mul(u.boidCoh).mul(length(cs).div(nn)).mul(vec3(1, 0.25, 1));
-          const aliR = ali.div(nn), aliA = aliR.div(max(length(aliR), 1)).mul(u.boidAli);
-          const sepA = sep.mul(u.boidSepW).div(max(u.boidK, 1));
+          const aliR = ali.div(nn), aliA0 = aliR.div(max(length(aliR), 1)).mul(u.boidAli);
+          // inertial spin (03 item 21, Cavagna/Attanasi): sideways, alignment does not steer the heading directly but
+          // torques a turn rate with inertia, d(om)/dt = J * (the neighbors' mean heading to the right) - eta * om, and
+          // the bird turns at om. Second order, so a turn crosses the flock as a wave instead of diffusing (starlings
+          // 10-20 m/s); up and down, alignment stays first order
+          const Rs = normalize(cross(fw, vec3(0, 1, 0)));
+          om.assign(clamp(om.add(float(3 * DT).mul(u.boidSpinJ.mul(dot(aliR, Rs)).sub(u.boidSpinEta.mul(om)))), -3, 3));
+          const aliA = select(u.boidSpinJ.greaterThan(0), aliA0.sub(Rs.mul(dot(aliA0, Rs))).add(Rs.mul(om.mul(length(vel)))), aliA0);
+          // separation from all birds in reach, or (boidSepOne) from the single nearest, which lets birds slip past the
+          // rest: Hemelrijk and Hildenbrandt 2015 matched real swapping that way (01 finding 15)
+          const sepA = select(u.boidSepOne.greaterThan(0.5), sep1.xyz.negate().mul(u.boidSepW), sep.mul(u.boidSepW).div(max(u.boidK, 1)));
           // informed birds: toward a point 3 s ahead on the path
           const L = lead(fl0, fl1, fl2.z.add(tau).add(3));
           const gd = vec3(L.x.sub(pos.x), 0, L.z.sub(pos.z));
@@ -118,7 +150,7 @@ export function createBoids(u, H) {
           gy.assign(H(pos.xz));
           const land = smoothstep(u.boidEpisode.sub(12), u.boidEpisode.sub(3), tau);
           const want = mix(fl2.x.mul(u.boidHeight).add(hb(6).sub(0.5).mul(6)), float(-2), land); // each bird its own layer, +-3 m
-          const altA = clamp(want.sub(pos.y.sub(gy)).mul(0.15).sub(vel.y.mul(0.5)), -6, 6);
+          const altA = clamp(want.sub(pos.y.sub(gy)).mul(u.boidLayer).sub(vel.y.mul(0.5)), -6, 6);
           // wander: an Ornstein-Uhlenbeck process (0.7 s correlation), hashed from (flock, bird, step)
           const hn = (c) => hash(k.toUint().mul(uint(2654435761)).add(hid.mul(131)).add(lid.mul(7)).add(c));
           const xi = vec3(hn(11), hn(12), hn(13)).sub(0.5).mul(2 * Math.sqrt(3));
@@ -129,7 +161,10 @@ export function createBoids(u, H) {
           const toC = cen.xyz.div(max(cen.w, 1)).sub(pos), dc = length(toC).max(1e-3);
           const rf = sqrt(fl2.y).mul(0.9).add(3);
           const cenA = toC.div(dc).mul(smoothstep(rf, rf.mul(2.5), dc).mul(2)).mul(step(0.5, cen.w));
-          const s = sepA.add(cohA).add(cenA).add(aliA).add(goalA).add(homeA).add(vec3(0, altA, 0)).add(wan);
+          // an initiator steers hard to its event heading (the bank limit caps the turn rate)
+          const evD = vec3(cos(evA.sub(100)), 0, sin(evA.sub(100)));
+          const turnA = select(evA.greaterThan(50), evD.sub(vec3(fw.x, 0, fw.z)).mul(30), vec3(0));
+          const s = sepA.add(cohA).add(cenA).add(aliA).add(goalA).add(homeA).add(turnA).add(vec3(0, altA, 0)).add(wan);
           steer.assign(s.div(max(length(s).div(40), 1)));
         });
 
@@ -162,7 +197,8 @@ export function createBoids(u, H) {
     Pb.element(gi).assign(vec4(pos, landed));
     Vb.element(gi).assign(vec4(vel, bank));
     Sb.element(gi).assign(vec4(steer, gy));
-    Wb.element(gi).assign(vec4(wan, 0));
+    Wb.element(gi).assign(vec4(wan, evA));
+    Ob.element(gi).assign(om);
   })(), [N]);
 
   // the three bird records (birdMesh), extrapolated to the frame's time; wings as the closed-form blackbirds
@@ -294,21 +330,21 @@ export function createBoids(u, H) {
     const bars = await probe(renderer); // its readback is encoded now, before any live frame
     return { ms: +(performance.now() - t0).toFixed(1), ...r, ...bars.median };
   }
-  // the bars over time (SYNTHESIS M2), from a replay to t and then `dur` s of steps read back at `hz`:
+  // the bars over time (SYNTHESIS M2), from a replay to t and then `dur` s (20: a turn event per flock) of steps read back at `hz`:
   // - swap: per bird, the share of its 7 nearest still among them 3 s later (frozen offsets score 1; starlings'
   //   border birds turn theirs over in 0.8-2.5 s, 01 finding 15)
   // - turn wave: in each flock's sharpest turn (mean heading, at least 25 deg over 3 s), each bird's onset (the time it
   //   has turned half the flock's turn), and the wave speed: meters from the first five to turn against onset time,
   //   a least-squares slope (starlings 9.4-21.3 m/s, linear, 01 finding 10)
-  async function track(renderer, camera, p, t, before, dur = 12, hz = 20) {
+  async function track(renderer, camera, p, t, before, dur = 20, hz = 20) {
     await renderer.getArrayBufferAsync(FL.value);
     before?.();
     for (const S of slots) if (S) S.dirty = true;
     const fr = [];
     for (let i = 0; i <= dur * hz; i++) {
       follow(camera, p, t + i / hz, renderer, i === 0);
-      const [P, V, S] = await Promise.all([Pb, Vb, Sb].map((b) => renderer.getArrayBufferAsync(b.value).then((x) => new Float32Array(x))));
-      fr.push({ P, V, S, k: slots.map((Sl) => Sl?.k) });
+      const [P, V, S, W] = await Promise.all([Pb, Vb, Sb, Wb].map((b) => renderer.getArrayBufferAsync(b.value).then((x) => new Float32Array(x))));
+      fr.push({ P, V, S, W, k: slots.map((Sl) => Sl?.k) });
     }
     const out = [];
     slots.forEach((Sl, s) => {
@@ -319,6 +355,8 @@ export function createBoids(u, H) {
         if (fr.every((f) => f.P[i + 3] < 0.5 && f.P[i + 1] > f.S[i + 3] + 0.9)) ids.push(i);
       }
       const r = { slot: s, up: ids.length, tEp: +(fr[0].k[s] * DT).toFixed(1) };
+      // turn events: the most initiators at once, and when (s after t)
+      fr.forEach((f, n) => { let c = 0; for (let b = 0; b < Sl.c.count; b++) c += f.W[(s * N + b) * 4 + 3] > 50; if (c > (r.init ?? 0)) { r.init = c; r.initAt = n / hz; } });
       out.push(r);
       if (ids.length < 12) return;
       const d2 = (f, i, j) => (f.P[i] - f.P[j]) ** 2 + (f.P[i + 1] - f.P[j + 1]) ** 2 + (f.P[i + 2] - f.P[j + 2]) ** 2;
@@ -330,8 +368,12 @@ export function createBoids(u, H) {
       const unwrap = (a) => { for (let n = 1; n < a.length; n++) a[n] -= TAU * Math.round((a[n] - a[n - 1]) / TAU); return a; };
       const th = unwrap(fr.map((f) => Math.atan2(ids.reduce((a, i) => a + f.V[i + 2], 0), ids.reduce((a, i) => a + f.V[i], 0))));
       const w = 3 * hz;
+      // the turn event's 3 s from its start, if one starts in the record, else the flock's sharpest 3 s
       let i0 = 0;
-      for (let n = 0; n + w < th.length; n++) if (Math.abs(th[n + w] - th[n]) > Math.abs(th[i0 + w] - th[i0])) i0 = n;
+      const ev = fr.findIndex((f) => { for (let b = 0; b < Sl.c.count; b++) if (f.W[(s * N + b) * 4 + 3] > 50) return true; return false; });
+      if (ev >= 0 && ev + w < th.length) i0 = ev;
+      else for (let n = 0; n + w < th.length; n++) if (Math.abs(th[n + w] - th[n]) > Math.abs(th[i0 + w] - th[i0])) i0 = n;
+      r.event = ev >= 0 && i0 === ev;
       const turn = th[i0 + w] - th[i0];
       r.turnDeg = Math.round(turn * 180 / Math.PI);
       if (Math.abs(turn) < 25 * Math.PI / 180) return;

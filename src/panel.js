@@ -156,6 +156,13 @@ export function createPanel(app) {
   add(bo, 'boidInformed', 0, 1, 0.01).name('informed share');
   add(bo, 'boidGoal', 0, 15, 0.25).name('goal pull (m/s²)');
   add(bo, 'boidHome', 100, 800, 10).name('home radius (m)');
+  add(bo, 'boidLayer', 0, 2, 0.05).name('height layers (1/s²)');
+  bo.add(p, 'boidSepOne', { all: 0, nearest: 1 }).name('separate from').onChange(on);
+  add(bo, 'boidSpinJ', 0, 400, 5).name('spin coupling (1/s²)');
+  add(bo, 'boidSpinEta', 0, 20, 0.25).name('spin friction (1/s)');
+  add(bo, 'boidTurnEvery', 0, 60, 1).name('turn every (s, 0 off)');
+  add(bo, 'boidTurnDeg', 0, 180, 5).name('turn (deg)');
+  add(bo, 'boidTurnInit', 1, 20, 1).name('turn starters');
   add(bo, 'boidEpisode', 30, 300, 5).name('episode (s)');
   bo.add({ reseed: () => { p.boidSeed = (p.boidSeed + 1) % 1000; on(); } }, 'reseed').name('reseed flocks');
   bo.close();

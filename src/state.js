@@ -159,16 +159,23 @@ export const DEFAULTS = {
   boidSep: 3, // m, separation reach (the Gaussian's sigma is 0.34 of it, hard core 0.2 m); 3 puts the nearest neighbor at ~1 m
   boidSepW: 12, // m/s^2, separation weight
   boidAli: 6, // m/s^2, alignment weight
-  boidCoh: 12, // m/s^2, cohesion weight (times centrality: edge birds cohere harder)
+  boidCoh: 6, // m/s^2, cohesion weight (times centrality: edge birds cohere harder); 12 packed the spin-steered flocks to 0.6 m NND
   boidBlind: 90, // deg, rear blind cone for cohesion and alignment
   boidBank: 50, // deg, max bank
   boidRollIn: 3, // roll-in gain, per s per g of lateral force (StarDisplay 10 banked our flocks a median 35 deg; 3 gives ~24)
   boidRollOut: 1, // 1/s, roll-out gain (back to level)
-  boidNoise: 0.15, // m/s^2, wander (OU noise, 0.7 s correlation)
+  boidNoise: 0.9, // m/s^2, wander (OU noise, 0.7 s correlation); keeps neighbors swapping under the spin coupling
   boidHeight: 12, // m, mean preferred height over the ground (each flock 0.5-1.8x)
   boidInformed: 0.1, // share of birds that know the flock's path
   boidGoal: 3, // m/s^2, how hard the informed birds steer to the path
   boidHome: 250, // m, home radius round the flock's cell (a soft pull when heading out)
+  boidLayer: 0.5, // 1/s^2, the spring to each bird's own height layer (+-3 m round the flock's); it sets the flock's thickness
+  boidSepOne: 1, // 1: separation from the single nearest bird only (more swapping; Hemelrijk and Hildenbrandt 2015)
+  boidSpinJ: 150, // 1/s^2, inertial spin: how hard the neighbors' headings torque a bird's turn rate (0 = first-order alignment)
+  boidSpinEta: 6, // 1/s, friction on the turn rate
+  boidTurnEvery: 20, // s, one turn event per window per flock (0 = none): a few edge birds wheel, the rest follow
+  boidTurnDeg: 90, // deg, how far the initiators wheel (each event 0.8-1.2x)
+  boidTurnInit: 8, // birds that start a turn (adjacent, at one edge)
   boidEpisode: 120, // s, a flock flushes up out of the crop, flies, and drops back in, every episode
   boidSeed: 0, // reseed the flocks
   insects: 1, // butterflies and bees over the crops, darners over open sloughs (insects.js; a density multiplier)
