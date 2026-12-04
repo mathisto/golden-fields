@@ -6,7 +6,7 @@
 //             (spike S8), so tiltEffect is a signed slider
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, int, uint, mix, step, clamp, dot, normalize, abs, pow, max, min, length, smoothstep, floor, hash, cos, sin,
+  float, vec2, vec3, int, uint, mix, step, clamp, dot, normalize, abs, pow, max, min, exp, length, smoothstep, floor, hash, cos, sin,
   uniform, cameraPosition, positionGeometry, positionWorld, varying, color, Fn, select, fract, dFdx, dFdy, cross, If,
 } from 'three/tsl';
 import { palette } from '../palette.js';
@@ -15,7 +15,7 @@ import { poolUniforms, poolLight, headLight, addLamps } from '../nightpool.js';
 import { windAt } from '../wind.js';
 import { roadD, roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
-import { fieldAt, yardAt, gridRoad, WINDROW, trackDist, hayTracks, valleyWallAt, valleyWoods } from '../landcover.js';
+import { grassStraw, STRAW_AXIS, fieldAt, yardAt, gridRoad, WINDROW, trackDist, hayTracks, valleyWallAt, valleyWoods } from '../landcover.js';
 // pressed stubble in wheel tracks (machinery 04): half the crushed strip's width (m) and how much darker it reads,
 // 0.3 sqrt(ground pressure / 300 kPa): windrower ~150 kPa on 0.6 m tires, tractor ~130 on 0.48 m (AUTO rule)
 const HAY_TRACK = { windrower: { hw: 0.3, dark: 0.21 }, baler: { hw: 0.25, dark: 0.2 } };
@@ -131,6 +131,7 @@ export function createCanopy(u, groundH) {
   const cHayStanding = color(palette.hayStanding), cStubble = color(palette.hayStubble), cWindrow = color(palette.hayWindrow);
   const cGravel = color(palette.gravel);
   const gap = color(palette.stalkGreen).mul(0.55);
+  const cStrawTip = color(STRAW_AXIS[0]), cHead = color(0xc8bd80); // bleached heads and tips (UNVERIFIED)
   // one field lookup per pixel, shared by the color and the opacity (separate calls are compiled separately)
   const fFrag = fieldAt(u, positionWorld.xz, { cover: false });
   mat.colorNode = Fn(() => {
@@ -226,13 +227,30 @@ export function createCanopy(u, groundH) {
     // life in the carpet: fine mottling (faded with distance), the heads' pale sheen at grazing angles (cereals and
     // flax), and the shared wind's lean, so gusts sweep through every crop as they do through the canola
     // smooth two-scale mottling (gradient noise; hashed cells read as tiles up close)
-    const mott = gnoiseNode(int(u.seed).add(611), p.xz.div(1.6)).mul(0.6).add(gnoiseNode(int(u.seed).add(613), p.xz.div(7)).mul(0.4));
+    const n16 = gnoiseNode(int(u.seed).add(611), p.xz.div(1.6)), n7 = gnoiseNode(int(u.seed).add(613), p.xz.div(7));
+    const mott = n16.mul(0.6).add(n7.mul(0.4));
     const mot = float(1).add(mott.mul(0.35).mul(float(1).sub(smoothstep(40, 300, dist))));
     // and the field-scale patchwork that stays at any distance (patches 20-100 m: soil, moisture, grazing): pastures
     // and native grass strongly, greener where grazed short and wet, straw where dry and rank; crops faintly. Past the
     // fine mottle's fade a pasture was one flat olive plane to the horizon
-    const patchN = gnoiseNode(int(u.seed).add(621), p.xz.div(28)).mul(0.6).add(gnoiseNode(int(u.seed).add(623), p.xz.div(85)).mul(0.4));
+    const n28 = gnoiseNode(int(u.seed).add(621), p.xz.div(28)), n85 = gnoiseNode(int(u.seed).add(623), p.xz.div(85));
+    const patchN = n28.mul(0.6).add(n85.mul(0.4));
     const grassy = pick(6).add(pick(7)).add(pick(8));
+    // grass: its patches are the dead-leaf share (landcover grassStraw), faded by the pixel's footprint, not distance:
+    // the 40-300 m distance fade had left 50-250 m one smooth olive, and looking down it holds further
+    const fpx = max(length(dFdx(p.xz)), length(dFdy(p.xz)));
+    const straw = grassStraw(u, p.xz, fpx, { n16, n7, n28, n85 });
+    const strawAx = cStrawTip.sub(cHayStanding); // green leaf to cured litter
+    // the canopy's phase: a shadow-hiding hot spot with the sun behind the viewer, strong in dense green hay, weak in
+    // pale cured grass (Hapke 1998; Konza); blades lit from behind glow (leaf transmission ~ reflection in green); and
+    // toward the horizon a grazing view sees only the canopy top, its heads and bleached tips (by the view's elevation:
+    // 1 - |V.N| is already 0.92 at 20 m, no distance cue)
+    const phase = dot(u.sunDir, V);
+    const hotE = exp(phase.sub(1).div(0.034));
+    const hot = hotE.mul(select(pick(6).lessThan(0.5), float(0.03), select(fHay.lessThan(0.5), float(0.08), select(fHay.lessThan(1.5), float(0.2), float(0.03)))));
+    const glow = pow(max(phase.negate(), 0), 8).mul(0.15);
+    const tipShare = smoothstep(5, 0.5, V.y.mul(57.3)).mul(0.12);
+    const grassTone = (c, hotA) => mix(c.add(strawAx.mul(straw)).max(0.005).mul(float(1).add(hotA)).add(cHayStanding.mul(vec3(1, 1, 0.6)).mul(glow)), cHead, tipShare);
     const cereal = step(0.5, f.crop).mul(step(f.crop, 2.5)).add(pick(5));
     // cereals ripen unevenly: knolls (thin, dry soil) turn first, paler and yellower, lows and wet patches stay green
     // (landcover lane 3; lane 1: barley turns #8FA64A -> #B6B462). Past the near stems a cereal field was one flat
@@ -244,8 +262,8 @@ export function createCanopy(u, groundH) {
     // under the near stems (cereal.js, out to 20-30 m) the shell is the shaded lower canopy, not the sunlit heads' sheen:
     // it showed between the stems as pale sand, and the stems ended against a paler band
     const under = cereal.mul(smoothstep(32, 12, dist)).mul(0.4);
-    const patchC = mix(sheenC.mul(float(1).add(patchN.mul(0.08))), mix(sheenC.mul(vec3(0.82, 0.95, 0.78)), sheenC.mul(vec3(1.18, 1.1, 0.88)), patchN.mul(0.5).add(0.5)), grassy);
-    const otherC = mix(patchC.mul(float(1).sub(under)).mul(tint).mul(mot).mul(float(1).add(lean.mul(u.tiltSheen).mul(1.5)).add(gustBend.mul(u.gustSheen).mul(cereal))).mul(float(1).sub(tram)), cWeed, weed.mul(0.6));
+    const patchC = mix(sheenC.mul(float(1).add(patchN.mul(0.08))).mul(mot), grassTone(sheenC, hot), grassy);
+    const otherC = mix(patchC.mul(float(1).sub(under)).mul(tint).mul(float(1).add(lean.mul(u.tiltSheen).mul(1.5)).add(gustBend.mul(u.gustSheen).mul(cereal))).mul(float(1).sub(tram)), cWeed, weed.mul(0.6));
     // grid roads: 9 m of gravel, then grassy ditches out to 10 m (band-limited edges)
     const gd = gridRoad(u, p.xz);
     const fwG = abs(dFdx(gd)).add(abs(dFdy(gd)));
@@ -270,10 +288,9 @@ export function createCanopy(u, groundH) {
     // valley cover over whatever crop (canola included) the field would otherwise grow
     // native grass on the walls: patchy at every distance (grass mottling at ~30 and ~9 m), with dark clumps of
     // buckbrush and wolf willow (UNVERIFIED shares); a flat tan sheet otherwise beyond ~300 m
-    const nP = gnoiseNode(int(u.seed).add(731), p.xz.div(30)).mul(0.6).add(gnoiseNode(int(u.seed).add(733), p.xz.div(9)).mul(0.4));
     // (soft and low-contrast: hard dark blobs foreshortened on a wall read as camouflage)
     const shrub = smoothstep(0.2, 0.6, gnoiseNode(int(u.seed).add(737), p.xz.div(16)));
-    const nativeC = mix(cNative.mul(mot).mul(nP.mul(0.2).add(1)), cNative.mul(vec3(0.66, 0.76, 0.56)), shrub.mul(0.55));
+    const nativeC = mix(grassTone(cNative, hotE.mul(0.03)), cNative.mul(vec3(0.66, 0.76, 0.56)), shrub.mul(0.55));
     // the grid road over all of it (down a coulee wall too: the cover blended over it, and the road melted away)
     const wd = vcf.x.mul(float(1).sub(ditchM));
     c0 = mix(mix(c0, nativeC, vcf.y), woodsC, wd);

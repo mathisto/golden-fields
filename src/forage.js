@@ -13,12 +13,12 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, int, sin, cos, mix, max, min, normalize, cross, dot, length, smoothstep, select, step,
   sqrt, hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, If, varyingProperty,
-  uniform, abs,
+  uniform, abs, dFdx, dFdy,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
-import { fieldAt, fieldAtCpu, yardLocal, yardSurface, gridDist, yardOfCpu, Q, YARD, cutHay } from './landcover.js';
+import { fieldAt, fieldAtCpu, yardLocal, yardSurface, gridDist, yardOfCpu, Q, YARD, cutHay, grassStraw, STRAW_AXIS } from './landcover.js';
 import { swaleSW, swaleCpu } from './swale.js';
 import { roadClear } from './road.js';
 import { sloughSD } from './slough.js';
@@ -120,7 +120,10 @@ export function createForage(u, groundH) {
     const bladeC = select(k.lessThan(0.5), mix(green.mul(1.6), straw, vH.mul(vH).mul(0.8)), select(k.lessThan(1.5), green.mul(0.85),
       select(k.lessThan(2.5), cHay.mul(1.15), select(k.lessThan(3.5), select(vH.lessThan(0.75), straw, green), select(k.lessThan(4.5), mix(cNative, straw, 0.3), mix(lawnC.mul(mix(1.15, 1.6, vH)), straw, vH.mul(vH).mul(0.25)))))));
     const tipC = select(k.greaterThan(0.5).and(k.lessThan(1.5)), mix(bladeC, straw, 0.6), bladeC.mul(mix(0.95, 1.15, vH)));
-    const c = mix(sheetC.mul(0.8), mix(bladeC, tipC, smoothstep(0.6, 1, vT)), smoothstep(0, 0.5, vT));
+    // the field's dead-leaf share where the blade stands, as the shell under it (not on the lawn)
+    const p = positionWorld.xz;
+    const sh = color(STRAW_AXIS[0]).sub(color(STRAW_AXIS[1])).mul(grassStraw(u, p, max(length(dFdx(p)), length(dFdy(p)))).mul(step(k, 4.5)));
+    const c = mix(sheetC.mul(0.8), mix(bladeC, tipC, smoothstep(0.6, 1, vT)), smoothstep(0, 0.5, vT)).add(sh).max(0.005);
     return shade(u, c, Nn, positionWorld, { translucent: 0.35 });
   })();
 

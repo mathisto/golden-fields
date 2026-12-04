@@ -384,6 +384,19 @@ export function hayTracks(u, xz, f, hay, sd = sloughSD(u, xz)) {
 }
 
 // in the field being cut (hay.js, the nearest one), standing hay behind the windrower reads as windrows (hay state 2)
+// grass's dead-leaf share about its mean (research grass-far/01): patches are the share of cured litter, not
+// brightness, at every scale from 1.6 to 85 m. Each octave fades by the pixel's ground footprint `fpx` (meters, the
+// major axis): full at 5 px per cell, gone at 2, so ground detail holds as far as it can without shimmer. Callers that
+// already sample the 1.6, 7, 28 or 85 m octaves (seeds 611, 613, 621, 623) pass them in `n`. The far shell (canopy.js)
+// and the near blades (forage.js) share it, so the blades carry the patches they stand in.
+export function grassStraw(u, xz, fpx, n = {}) {
+  const g = (k, s, L) => n[k] ?? gnoiseNode(int(u.seed).add(s), xz.div(L));
+  const oct = (k, s, L, a) => g(k, s, L).mul(a).mul(smoothstep(0.5, 0.2, fpx.div(L)));
+  return oct('n16', 611, 1.6, 0.05).add(oct('n35', 615, 3.5, 0.07)).add(oct('n7', 613, 7, 0.1)).add(oct('n14', 619, 14, 0.12))
+    .add(oct('n28', 621, 28, 0.14)).add(oct('n56', 625, 56, 0.14)).add(oct('n85', 623, 85, 0.12)).mul(1.7).clamp(-0.35, 0.35);
+}
+export const STRAW_AXIS = [0xb0a468, 0x5d7a35]; // cured grass litter, green leaf (palette.hayStanding)
+
 export function cutHay(u, xz, hay, ns) {
   const inCut = xz.x.greaterThan(u.cutRect.x).and(xz.x.lessThan(u.cutRect.z)).and(xz.y.greaterThan(u.cutRect.y)).and(xz.y.lessThan(u.cutRect.w));
   const across = select(ns.greaterThan(0.5), xz.x, xz.y), along = select(ns.greaterThan(0.5), xz.y, xz.x);
