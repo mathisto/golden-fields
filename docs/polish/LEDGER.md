@@ -48,6 +48,15 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
     airfoil tube, 3 deg cone, 5 deg tilt, a 12.8 m nacelle with its cooler, an ogive spinner, RAL 7035 paint;
     mid-tower CL-810s flashing with the nacelle. Still: tower flange seams, leading-edge wear, an oil streak on a few.
 
+12. **Spruce belts far (fy-se800, 6 deg lens at ~800 m)**: identical smooth cones, all one height and outline, edges
+    clean as cut paper; real white spruce rows are ragged, uneven in height, with a drooping, irregular leader. Through a
+    30 deg lens they are a few pixels and read fine.
+13. **Grain hopper cars mid (fy-se300, 12 deg lens at ~300 m)**: the trucks are black boxes with wheels painted on, with
+    a visible gap between them and the body; the body's ribs read well.
+14. **Far grass shrub lumps (grass-far/01 C4)**: not built. Research says shrubs are the far cue that lasts longest
+    (snowberry, wolf willow, 1-2.5 m lumps on ~1% of pasture). It is a new instanced system, so it waits for Matt's
+    yes under "no new generators".
+
 ## Entities
 
 | Entity | Module | Research | Near | Mid | Far | Open |
