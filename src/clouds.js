@@ -490,8 +490,8 @@ export function createClouds(u) {
           const e = stormEnv(k, S, q, h);
           const dt = clamp(t.mul(0.0025), 50, 250);
           const sdAll = min(e.sd, e.sdR);
-          If(sdAll.greaterThan(2700), () => {
-            t.addAssign(max(floor(sdAll.sub(2600).div(dt)), 1).mul(dt)); // beyond the billows' reach (0.55 x 3.6 km) and the volume's error in the towers' union (+500 m: at +100 the overshoots stippled the lit tops): skip
+          If(sdAll.greaterThan(2200), () => {
+            t.addAssign(max(floor(sdAll.sub(2100).div(dt)), 1).mul(dt)); // beyond the billows' reach (0.55 x 3.6 km): skip
           }).Else(() => {
             const d = stormDensity(k, S, q, h, e, 2);
             const ext = d.dens.mul(d.sig).add(d.densR.mul(SIG_R));
