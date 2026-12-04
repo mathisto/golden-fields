@@ -301,7 +301,8 @@ export function createCanopy(u, groundH) {
     const lpx = fpx.div(0.03 * 0.18);
     const leaflet = smoothstep(lpx, lpx.negate(), ld).mul(smoothstep(0.3, 0.18, fpx.div(0.03))).mul(pick(3)); // (peas are semi-leafless)
     const under = cereal.mul(smoothstep(32, 12, dist)).mul(0.4)
-      .add(pulse.mul(smoothstep(30, 12, dist)).mul(leafy.mul(0.25).add(0.42)).mul(float(1).sub(leaflet.mul(0.6))));
+      // (past the tufts, a share of that shade fades out to 150 m: the field's mean stepped ~18 levels paler at 26 m)
+      .add(pulse.mul(mix(smoothstep(150, 26, dist).mul(0.16), leafy.mul(0.25).add(0.42).mul(float(1).sub(leaflet.mul(0.6))), smoothstep(30, 12, dist))));
     const patchC = mix(sheenC.mul(float(1).add(patchN.mul(0.08))).mul(mot), grassTone(sheenC, hot), grassy);
     const otherC = mix(patchC.mul(float(1).sub(under)).mul(tint).mul(float(1).add(lean.mul(u.tiltSheen).mul(1.5)).add(gustBend.mul(u.gustSheen).mul(cereal))).mul(float(1).sub(tram)), cWeed, weed.mul(0.6));
     // grid roads: 9 m of gravel, then grassy ditches out to 10 m (band-limited edges)

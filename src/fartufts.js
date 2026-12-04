@@ -1,5 +1,5 @@
-// Far grass tufts, 20-300 m (research grass-far/01, C2): pasture, standing hay and native grass, and the heads of
-// wheat, durum and flax. Past the forage blades
+// Far grass tufts, 20-300 m (research grass-far/01, C2): pasture, standing hay and native grass, the heads of
+// wheat, durum and flax, and the leaf mounds of lentils and peas. Past the forage blades
 // (forage.js, to 25 m) the shell is the grass, and a ground pattern cannot draw what reads there: a 0.3 m sward is
 // 20 px tall at 50 m and 6.5 px at 150 m, but a 5 m patch painted on the ground is 1.2 px tall at 150 m. Vertical grain
 // (tufts against the gaps between them) only comes from geometry. Four camera-snapped rings of world cells, 0.5, 1, 2
@@ -46,6 +46,7 @@ export function createFarTufts(u, groundH) {
   };
   const cWheat = color(palette.cropWheat), cDurum = color(palette.cropDurum), cFlax = color(palette.cropFlax);
   const cFlaxBloom = color(palette.flaxBloom).mul(vec3(0.82, 0.92, 1.25)); // (as canopy.js: massed, more saturated)
+  const cLentils = color(palette.cropLentils), cPeas = color(palette.cropPeas);
   const cPasture = color(palette.cropPasture), cHay = color(palette.hayStanding), cNative = color(palette.nativeGrass);
   const strawAx = color(STRAW_AXIS[0]).sub(color(STRAW_AXIS[1]));
   const computeK = Fn(() => {
@@ -66,23 +67,25 @@ export function createFarTufts(u, groundH) {
       // against a smooth shell
       const flax = f.crop.greaterThan(4.5).and(f.crop.lessThan(5.5));
       const cereal = f.crop.greaterThan(0.5).and(f.crop.lessThan(2.5)).or(flax);
+      // lentils and peas: their leaf tufts (legumes.js) end at 26 m, and past them the field was a smooth sheet
+      const legume = f.crop.greaterThan(2.5).and(f.crop.lessThan(4.5)), pea = f.crop.greaterThan(3.5);
       const grass = f.crop.greaterThan(5.5).and(f.crop.lessThan(7.5)).and(native.or(hay.lessThan(1.5)))
-        .and(native.not().or(hk(5).lessThan(0.5))).or(cereal); // native bunchgrass: sparser
+        .and(native.not().or(hk(5).lessThan(0.5))).or(cereal).or(legume); // native bunchgrass: sparser
       If(grass.and(roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5))).and(gridDist(xz).greaterThan(10.5))
         .and(sloughSD(u, xz).greaterThan(0)).and(bluffSD(u, xz).greaterThan(0)).and(yardAt(u, xz).lessThan(0.5)), () => {
         const isHay = native.not().and(hay.greaterThan(0.5));
         const g = groundH(xz);
-        const over = select(flax, mix(0.06, 0.15, hk(8)), select(cereal, mix(0.08, 0.22, hk(8)), select(isHay, mix(0.1, 0.3, hk(8)), select(native, mix(0.15, 0.4, hk(8)), mix(0.1, 0.32, hk(8))))))
+        const over = select(legume, mix(0.03, select(pea, float(0.12), float(0.08)), hk(8)), select(flax, mix(0.06, 0.15, hk(8)), select(cereal, mix(0.08, 0.22, hk(8)), select(isHay, mix(0.1, 0.3, hk(8)), select(native, mix(0.15, 0.4, hk(8)), mix(0.1, 0.32, hk(8)))))))
           .mul(float(1).sub(smoothstep(240, 300, dist.div(zr))));
         // the shell's color here: the field's kind and tint, and its dead-leaf share (footprint from the distance)
-        const kindC = select(cereal, select(flax, cFlax, select(f.crop.lessThan(1.5), cWheat, cDurum)).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3)))),
-          select(native, cNative, select(isHay, cHay, cPasture))); // (a cereal takes the shell's own two-part field tint)
+        const kindC = select(legume, select(pea, cPeas, cLentils).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3)))), select(cereal, select(flax, cFlax, select(f.crop.lessThan(1.5), cWheat, cDurum)).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3)))),
+          select(native, cNative, select(isHay, cHay, cPasture)))); // (a cereal takes the shell's own two-part field tint)
         const knoll = g.sub(groundH(xz.add(vec2(70, 0))).add(groundH(xz.sub(vec2(70, 0)))).add(groundH(xz.add(vec2(0, 70)))).add(groundH(xz.sub(vec2(0, 70)))).mul(0.25));
-        const straw = grassStraw(u, xz, dist.mul(dist).mul(3.06e-4).div(max(u.camPos.y.sub(g), 1)), {}, knoll).mul(select(cereal, float(0), float(1)));
+        const straw = grassStraw(u, xz, dist.mul(dist).mul(3.06e-4).div(max(u.camPos.y.sub(g), 1)), {}, knoll).mul(select(cereal.or(legume), float(0), float(1)));
         const wnd = windAt(u, xz, { h: 0.4, bands: 2 });
-        recs[0].element(i).assign(vec4(xz.x, g.add(select(flax, float(0.6), select(cereal, float(0.85), select(isHay, float(0.55), float(0.3))))), xz.y, over));
-        recs[1].element(i).assign(vec4(kindC.mul(mix(0.88, 1.12, f.id)).add(strawAx.mul(straw)).max(0.005).mul(mix(0.92, 1.08, hk(7))), cell.mul(0.75).mul(mix(0.7, 1.3, hk(6)))));
-        recs[2].element(i).assign(vec4(wnd.dir.mul(wnd.speed.mul(wnd.speed).mul(0.004).min(0.5)), select(flax, float(2), select(cereal, float(1), float(0))), 0));
+        recs[0].element(i).assign(vec4(xz.x, g.add(select(legume, select(pea, float(0.55), float(0.35)), select(flax, float(0.6), select(cereal, float(0.85), select(isHay, float(0.55), float(0.3)))))), xz.y, over));
+        recs[1].element(i).assign(vec4(kindC.mul(mix(0.88, 1.12, f.id)).add(strawAx.mul(straw)).max(0.005).mul(mix(0.92, 1.08, hk(7))), cell.mul(0.75).mul(mix(0.7, 1.3, hk(6))).mul(select(legume, float(2.5), float(1)))));
+        recs[2].element(i).assign(vec4(wnd.dir.mul(wnd.speed.mul(wnd.speed).mul(0.004).min(0.5)), select(legume, float(3), select(flax, float(2), select(cereal, float(1), float(0)))), 0));
       });
     });
   })().compute(M).setName('farTufts');
@@ -112,7 +115,8 @@ export function createFarTufts(u, groundH) {
   })();
   const vT = varying(select(tip, float(1), float(0))), vK = varying(r2.z), vCer = vK.min(1);
   // flax in bloom: green stems, the flowers on top (the whole spike blue read as blue-gray blades near)
-  const vC = varying(r1.xyz), flaxT = u.flaxBloom.mul(0.85).mul(vK.sub(1).max(0));
+  const vC = varying(r1.xyz), flaxT = u.flaxBloom.mul(0.85).mul(select(vK.greaterThan(2.5), float(0), vK.sub(1).max(0)));
+  const vLeg = select(vK.greaterThan(2.5), float(1), float(0));
   const cHead = color(0xc8bd80);
   mat.colorNode = Fn(() => {
     const toCam = cameraPosition.sub(positionWorld);
@@ -123,7 +127,9 @@ export function createFarTufts(u, groundH) {
     // ~0.2 as canopy.js does: in its plain color the far field went ~25% darker than the shell it stood in)
     const pale = vec3(0.6, 0.64, 0.4);
     const c0 = mix(mix(vC, mix(vC, pale, 0.15), vCer).mul(mix(0.72, 0.9, vCer)), mix(mix(vC, mix(vC, pale, 0.3), vCer), cFlaxBloom, flaxT).mul(mix(1.15, 1.06, vCer)), vT);
-    const c = mix(c0, cHead, smoothstep(5, 0.5, V.y.mul(57.3)).mul(0.12).mul(float(1).sub(vCer))); // the shell's pale lift toward the horizon (grass only)
+    // a legume mound: the shaded interior at the foot (as the shell under legumes.js's tufts), its own leaves on top
+    const cL = mix(mix(vC.mul(0.62), vC.mul(1.04), vT), c0, float(1).sub(vLeg));
+    const c = mix(cL, cHead, smoothstep(5, 0.5, V.y.mul(57.3)).mul(0.12).mul(float(1).sub(vCer))); // the shell's pale lift toward the horizon (grass only)
     // (a cereal's heads are lit as the shell under them, up: leaning toward the camera, they went paler than it with
     // the sun behind the camera and darker against it)
     return shade(u, c, normalize(vec3(0, 1, 0).add(vec3(V.x, 0, V.z).mul(float(0.3).mul(float(1).sub(vCer))))), positionWorld, { translucent: 0.3 });
@@ -136,7 +142,7 @@ export function createFarTufts(u, groundH) {
   mesh.frustumCulled = false;
   mesh.count = M;
 
-  // drawn only when a forage or cereal field or the right-of-way lies within 250 m: an 11x11 CPU probe of the field map at
+  // drawn only when a forage, cereal or pulse field or the right-of-way lies within 250 m: an 11x11 CPU probe of the field map at
   // 50 m, redone when the camera crosses a 25 m cell
   let on = false, near = false, key = '';
   const dir = new THREE.Vector3();
@@ -152,7 +158,7 @@ export function createFarTufts(u, groundH) {
         const st = 50 * Math.max(u.tuftZoom.value, 1); // (the rings reach out with the zoom)
         for (let i = -5; i <= 5 && !near; i++) for (let j = -5; j <= 5 && !near; j++) {
           const c = fieldAtCpu(p, camera.position.x + i * st, camera.position.z + j * st).crop;
-          if ((c > 5.5 && c < 7.5) || (c > 0.5 && c < 2.5) || (c > 4.5 && c < 5.5)) near = true;
+          if (c > 0.5 && c < 7.5) near = true;
         }
       }
     }
