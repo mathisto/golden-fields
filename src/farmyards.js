@@ -10,7 +10,7 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec3, sin, cos, normalize, positionLocal, normalLocal, instanceIndex, varying, attributeArray, storage,
   Fn, positionWorld, cameraPosition, dot, max, pow, reflect, mix, smoothstep, select, int, vec2, positionGeometry, step,
-  abs, floor, hash, uint, dFdx, dFdy, clamp, min, sign, array,
+  abs, floor, hash, uint, dFdx, dFdy, clamp, min, sign, array, faceDirection,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { poolUniforms, poolLight, headLight, addLamps } from './nightpool.js';
@@ -36,13 +36,19 @@ function gableGeometry() {
   const v = [
     -0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 1, 0, -0.5, 1, 0, // south slope
     0.5, 0, 0.5, -0.5, 0, 0.5, -0.5, 1, 0, 0.5, 1, 0, // north slope
-    -0.5, 0, 0.5, -0.5, 0, -0.5, -0.5, 1, 0, // west gable
-    0.5, 0, -0.5, 0.5, 0, 0.5, 0.5, 1, 0, // east gable
     -0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5, // soffit: the eaves' underside, seen from the ground
   ];
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-  g.setIndex([0, 2, 1, 0, 3, 2, 4, 6, 5, 4, 7, 6, 8, 10, 9, 11, 13, 12, 14, 15, 16, 14, 16, 17]); // wound outward (they faced in: from outside the near slope
+  g.setIndex([0, 2, 1, 0, 3, 2, 4, 6, 5, 4, 7, 6, 8, 9, 10, 8, 10, 11]); // wound outward (they faced in: from outside the near slope
   // was culled and the far slope's underside showed behind the walls' flat top)
+  g.computeVertexNormals();
+  return g;
+}
+function gableEndsGeometry() {
+  // the two end walls under a gable roof (unit, apex at y = 1), wound outward; the roof's ends are open over them
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0.5, -0.5, 0, -0.5, -0.5, 1, 0, 0.5, 0, -0.5, 0.5, 0, 0.5, 0.5, 1, 0], 3));
+  g.setIndex([0, 2, 1, 3, 5, 4]);
   g.computeVertexNormals();
   return g;
 }
@@ -62,12 +68,15 @@ export function createFarmyards(u) {
   const group = new THREE.Group();
   const kinds = {};
   // instanced kit: rec0 (x, y, z, yaw), rec1 (sx, sy, sz, metal), rec2 (r, g, b, lumps)
-  function kit(name, geo, cap, arch = false) {
+  function kit(name, geo, cap, { arch = false, roof = false, gable = false } = {}) {
+    // roof: double-sided (under the rake overhang its underside shows), shingles or seams. gable: rec2.w is the eave
+    // height under it (not hedge lumps), so wall-height cues (siding phase, windows, foundation, grime) carry on up
     const a0 = attributeArray(cap, 'vec4'), a1 = attributeArray(cap, 'vec4'), a2 = attributeArray(cap, 'vec4');
     const R0 = storage(a0.value, 'vec4', cap).toReadOnly(), R1 = storage(a1.value, 'vec4', cap).toReadOnly();
     const R2 = storage(a2.value, 'vec4', cap).toReadOnly();
     const r0 = R0.element(instanceIndex), r1 = R1.element(instanceIndex), r2 = R2.element(instanceIndex);
-    const mat = new THREE.MeshBasicNodeMaterial();
+    const mat = new THREE.MeshBasicNodeMaterial({ side: roof ? THREE.DoubleSide : THREE.FrontSide });
+    const lumpsW = gable ? float(0) : r2.w, eaveH = gable ? r2.w : float(0);
     const GLYPH_ARR = array(GLYPHS.map((g) => uint(g)));
     const yaw = r0.w, c = cos(yaw), s = sin(yaw);
     const rot = (v) => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
@@ -77,23 +86,23 @@ export function createFarmyards(u) {
     const lump = gnoiseNode(int(7101), wpre.xz.div(4.5)).mul(0.5).add(gnoiseNode(int(7103), wpre.xz.div(1.6)).mul(0.25));
     const top = smoothstep(0.3, 1, positionLocal.y.add(0.5));
     // crowns: lumps up to ~35% of the height on top; ragged sides (tree crowns stick out of the row by ~1.5 m)
-    const side = gnoiseNode(int(7109), wpre.xz.div(3.2).add(positionLocal.y.mul(2.3))).mul(1.6).mul(r2.w);
-    lp = lp.add(vec3(0, lump.mul(r1.y).mul(0.35).mul(top).mul(r2.w), positionLocal.z.sign().mul(side).mul(smoothstep(0.15, 0.5, positionLocal.y.add(0.5)))));
+    const side = gnoiseNode(int(7109), wpre.xz.div(3.2).add(positionLocal.y.mul(2.3))).mul(1.6).mul(lumpsW);
+    lp = lp.add(vec3(0, lump.mul(r1.y).mul(0.35).mul(top).mul(lumpsW), positionLocal.z.sign().mul(side).mul(smoothstep(0.15, 0.5, positionLocal.y.add(0.5)))));
     // hedges: the row ends round off over its last ~10 m instead of standing as a sheer cut face
     const endM = float(0.5).sub(abs(positionLocal.x)).mul(r1.x);
-    const taper = mix(float(1), smoothstep(0, 10, endM).mul(0.75).add(0.25), r2.w);
-    lp = vec3(lp.x, lp.y.mul(taper), lp.z.mul(mix(float(1), taper, r2.w)));
+    const taper = mix(float(1), smoothstep(0, 10, endM).mul(0.75).add(0.25), lumpsW);
+    lp = vec3(lp.x, lp.y.mul(taper), lp.z.mul(mix(float(1), taper, lumpsW)));
     const wp = r0.xyz.add(rot(lp));
     mat.positionNode = wp;
     const vN = varying(normalize(rot(normalLocal.div(r1.xyz))));
     const vNL = varying(normalLocal); // the box's own axes: walls are found and measured in these (a yawed shed swapped them)
-    const vCol = varying(r2.xyz), vMetal = varying(r1.w), vHedge = varying(r2.w);
+    const vCol = varying(r2.xyz), vMetal = varying(r1.w), vHedge = varying(lumpsW), vEave = varying(eaveH);
     // dwellings (metal < 0): windows on the walls, dark glass by day, lamplight at dusk (u.lightsOn)
     const vG = varying(positionGeometry), vS = varying(r1.xyz), vAx = varying(rot(vec3(1, 0, 0)));
     mat.colorNode = Fn(() => {
       const p = positionWorld;
       const V = normalize(cameraPosition.sub(p));
-      const N0 = normalize(vN);
+      const N0 = normalize(vN).mul(roof ? faceDirection : float(1)); // a roof's underside faces down
       const N = normalize(mix(N0, vec3(0, 1, 0), vHedge.mul(0.5)));
       // hedges: leaf-cluster mottling (sunlit tufts, dark holes) and a darker foot, faded once sub-pixel (they were flat
       // gray-green boxes between the spruce up close)
@@ -135,7 +144,7 @@ export function createFarmyards(u) {
       const dwelling = step(vMetal, -0.25).mul(step(-1.5, vMetal)).mul(step(abs(N0.y), 0.5));
       const NL = normalize(vNL);
       const along = select(abs(NL.x).greaterThan(abs(NL.z)), vG.z.mul(vS.z), vG.x.mul(vS.x)); // meters along the wall
-      const up = vG.y.mul(vS.y);
+      const up = vG.y.mul(vS.y).add(vEave); // meters above the wall's foot (a gable starts at its eave)
       const cellW = floor(along.div(3.2));
       const inWin = step(abs(along.div(3.2).fract().sub(0.5)), 0.19).mul(step(1.0, up)).mul(step(up, 2.2))
         .mul(step(abs(along), max(vS.x, vS.z).mul(0.5).sub(1)));
@@ -213,7 +222,8 @@ export function createFarmyards(u) {
       // grimy splash band along the foot. The shed was a featureless box, both walls the same flat value
       const anyWall = step(abs(N0.y), 0.5).mul(step(vMetal, 0.5)).mul(float(1).sub(vHedge)); // (elevators too: a crisp box without it)
       const fwU = abs(dFdx(up)).add(abs(dFdy(up))).max(1e-3);
-      const eave = clamp(up.sub(vS.y.sub(0.45)).div(fwU).add(0.5), 0, 1);
+      const topDist = gable ? float(1).sub(vG.y).sub(abs(vG.z).mul(2)).mul(vS.y) : vS.y.sub(vG.y.mul(vS.y)); // to the roof line
+      const eave = clamp(float(0.45).sub(topDist).div(fwU).add(0.5), 0, 1);
       col = col.mul(float(1).sub(eave.mul(anyWall).mul(0.35)));
       const shed = step(0.2, vMetal).mul(step(vMetal, 0.4)).mul(step(abs(N0.y), 0.5));
       const halfL = max(vS.x, vS.z).mul(0.5);
@@ -224,6 +234,28 @@ export function createFarmyards(u) {
       col = mix(col, col.mul(0.78), inDoor.mul(shed));
       col = col.mul(float(1).sub(doorEdge.mul(shed).mul(0.5)));
       col = col.mul(mix(float(1), mix(0.72, 1, smoothstep(0, 0.7, up)), shed));
+      if (roof) {
+        // asphalt shingles (metal 0): ~6 cm courses up the roof, each butt edge's shadow on the course below, 33 cm tabs
+        // staggered half a tab per course, each tab its own shade; a ridge cap. Steel (shed roofs): standing seams
+        // every 0.9 m down the slope. The fine work fades before it aliases; weathering mottle in world space stays.
+        // The roofs were one flat gray at any distance
+        const slope = step(0.15, N0.y).mul(step(N0.y, 0.97)); // the top faces only, not the rake's underside
+        const ax = vG.x.mul(vS.x);
+        const cP = up.div(0.06), fwC = abs(dFdx(cP)).add(abs(dFdy(cP)));
+        const course = floor(cP), tP = ax.div(0.33).add(course.mul(0.5)), tab = floor(tP);
+        const fine = float(1).sub(smoothstep(0.3, 0.7, fwC));
+        const tone = hash(uint(int(tab).add(int(course).mul(977)).add(int(5000)))).sub(0.5).mul(0.22);
+        const butt = smoothstep(0.7, 1, cP.fract()).mul(0.4);
+        const key = step(0.93, tP.fract()).mul(0.3);
+        const shingle = float(1).add(tone).mul(float(1).sub(butt)).mul(float(1).sub(key));
+        const sP = ax.div(0.9), fwP = abs(dFdx(sP)).add(abs(dFdy(sP)));
+        const seam = step(0.94, sP.fract()).mul(float(1).sub(smoothstep(0.2, 0.5, fwP))).mul(0.3);
+        const steel = step(0.25, vMetal);
+        const pat = mix(mix(float(1), shingle, fine), float(1).sub(seam), steel);
+        const ridge = step(vS.y.sub(0.14), up).mul(float(1).sub(steel)).mul(0.25);
+        const mottle = gnoiseNode(int(7161), p.xz.div(2.5)).mul(0.08).add(gnoiseNode(int(7163), p.xz.div(9)).mul(0.1)).add(1);
+        col = col.mul(mix(float(1), pat.mul(mottle).mul(float(1).sub(ridge)), slope));
+      }
       return col;
     })();
     const mesh = new THREE.Mesh(geo, mat);
@@ -238,9 +270,10 @@ export function createFarmyards(u) {
   const quon = new THREE.CylinderGeometry(1, 1, 1, 18, 1, false, 0, Math.PI); // the +x half...
   quon.rotateZ(Math.PI / 2); // ...turned up: axis along x, arch over the ground (from -PI/2 it stood half underground, bulging sideways)
   kit('box', box, 512);
-  kit('roof', gableGeometry(), 512);
+  kit('roof', gableGeometry(), 512, { roof: true });
+  kit('gable', gableEndsGeometry(), 512, { gable: true });
   kit('bin', binGeometry(), 1024);
-  kit('quonset', quon, 256, true);
+  kit('quonset', quon, 256, { arch: true });
   kit('hopper', hopperGeometry(), 1024);
   kit('leg', box, 4096);
   kit('hedge', hedge, 1024);
@@ -253,6 +286,12 @@ export function createFarmyards(u) {
     A0[i * 4] = x; A0[i * 4 + 1] = groundYcpu(p, x, z) + yOff; A0[i * 4 + 2] = z; A0[i * 4 + 3] = yaw;
     A1[i * 4] = sx; A1[i * 4 + 1] = sy; A1[i * 4 + 2] = sz; A1[i * 4 + 3] = metal;
     A2[i * 4] = rgb[0]; A2[i * 4 + 1] = rgb[1]; A2[i * 4 + 2] = rgb[2]; A2[i * 4 + 3] = lumps;
+  };
+  // a gable roof on walls sx by sz (in the roof's frame: ridge along its x) whose eave is at yOff: the roof overhangs
+  // by `over` all round, the gable ends are the walls' own paint (wall, wallMetal) carried up under it
+  const roofOn = (x, z, yaw, sx, sy, sz, rgb, metal, yOff, p, wall, wallMetal, over = 0.3) => {
+    put('roof', x, z, yaw, sx + 2 * over, sy, sz + 2 * over, rgb, metal, 0, yOff, p);
+    put('gable', x, z, yaw, sx, sy * sz / (sz + 2 * over), sz, wall, wallMetal, yOff, yOff, p);
   };
 
   let key = '';
@@ -289,7 +328,7 @@ export function createFarmyards(u) {
       const houseC = [[0.82, 0.8, 0.74], [0.78, 0.74, 0.62], [0.6, 0.66, 0.7], [0.85, 0.85, 0.85]][Math.floor(rnd(3) * 4)];
       let [x, z] = W(58, 62);
       put('box', x, z, 0, 12, 3.2, 9, houseC, -1, 0, 0, p);
-      put('roof', x, z, 0, 12.6, 2.4, 9.6, [0.18, 0.16, 0.15], 0, 0, 3.2, p);
+      roofOn(x, z, 0, 12, 2.4, 9, [0.18, 0.16, 0.15], 0, 3.2, p, houseC, -1);
       put('box', x + 3.2, z + 1.6, 0, 0.7, 3.3, 0.7, [0.42, 0.2, 0.15], 0, 0, 2.6, p); // the brick chimney through the roof
       // quonset: arch shed, galvanized
       [x, z] = W(110, 55);
@@ -299,7 +338,7 @@ export function createFarmyards(u) {
       const shedC = [[0.45, 0.09, 0.07], [0.2, 0.34, 0.2], [0.82, 0.82, 0.8], [0.55, 0.56, 0.57], [0.2, 0.3, 0.45]][Math.floor(rnd(6) * 5)];
       [x, z] = W(60, 118);
       put('box', x, z, Math.PI / 2, 30, 5.5, 18, shedC, 0.3, 0, 0, p);
-      put('roof', x, z, Math.PI / 2, 30.6, 2.2, 18.6, [0.5, 0.5, 0.5], 0.5, 0, 5.5, p);
+      roofOn(x, z, Math.PI / 2, 30, 2.2, 18, [0.5, 0.5, 0.5], 0.5, 5.5, p, shedC, 0.3);
       // a row of hopper bins and one or two big flat-bottom bins
       const nb = 4 + Math.floor(rnd(7) * 4);
       const dia = [5.5, 7.3, 8.2][Math.floor(rnd(8) * 3)];
@@ -340,14 +379,14 @@ export function createFarmyards(u) {
           const col = pc.map((c) => c * f), roofC = [0.2, 0.19, 0.18];
           const eave = 20.5 + 2.5 * rnd(30 + e);
           put('box', ex, ez, 0, 9, eave, 9, col, -2, 0, 0, p);
-          put('roof', ex, ez, Math.PI / 2, 9.4, 3.4, 9.4, roofC, 0, 0, eave, p);
+          roofOn(ex, ez, Math.PI / 2, 9, 3.4, 9, roofC, 0, eave, p, col, -2, 0.2);
           put('box', ex, ez, 0, 4, 5, 5, col, -2, 0, eave + 1.6, p); // cupola
-          put('roof', ex, ez, Math.PI / 2, 5.4, 1.6, 4.4, roofC, 0, 0, eave + 6.6, p);
+          roofOn(ex, ez, Math.PI / 2, 5, 1.6, 4, roofC, 0, eave + 6.6, p, col, -2, 0.2);
           put('box', ex + 4.5 + 2.5, ez, 0, 5, 5, 8, col, -2, 0, 0, p); // driveway
-          put('roof', ex + 4.5 + 2.5, ez, 0, 5.4, 1.8, 8.4, roofC, 0, 0, 5, p);
+          roofOn(ex + 4.5 + 2.5, ez, 0, 5, 1.8, 8, roofC, 0, 5, p, col, -2, 0.2);
           if (rnd(40 + e) < 0.6) { // a crib annex along the track
             put('box', ex, ez + 4.5 + 6, 0, 8, 9, 12, col.map((c) => c * 0.95), -2, 0, 0, p);
-            put('roof', ex, ez + 4.5 + 6, Math.PI / 2, 12.4, 2.2, 8.4, roofC, 0, 0, 9, p);
+            roofOn(ex, ez + 4.5 + 6, Math.PI / 2, 12, 2.2, 8, roofC, 0, 9, p, col.map((c) => c * 0.95), -2, 0.2);
           }
         }
         // a few steel bins by the elevators
@@ -360,14 +399,14 @@ export function createFarmyards(u) {
           const hx = p.railX + 110 + gx * 45 + (rnd(200 + hi) - 0.5) * 8, hz = t.zc + gz * 40 + (rnd(300 + hi) - 0.5) * 8;
           const hc = HOUSE[Math.floor(rnd(400 + hi) * HOUSE.length)];
           put('box', hx, hz, 0, 10, 3.6, 8, hc, -1, 0, 0, p);
-          put('roof', hx, hz, 0, 10.6, 2.6, 8.6, [0.22, 0.2, 0.2], 0, 0, 3.6, p);
+          roofOn(hx, hz, 0, 10, 2.6, 8, [0.22, 0.2, 0.2], 0, 3.6, p, hc, -1);
         }
         // a church with a steeple at the town's south edge
         const chx = p.railX + 150, chz = t.zc - 190;
         put('box', chx, chz, 0, 9, 6, 16, [0.88, 0.87, 0.83], -1, 0, 0, p);
-        put('roof', chx, chz, Math.PI / 2, 16.6, 5, 9.6, [0.25, 0.22, 0.2], 0, 0, 6, p);
+        roofOn(chx, chz, Math.PI / 2, 16, 5, 9, [0.25, 0.22, 0.2], 0, 6, p, [0.88, 0.87, 0.83], -1);
         put('box', chx, chz + 9, 0, 3.5, 13, 3.5, [0.88, 0.87, 0.83], 0, 0, 0, p);
-        put('roof', chx, chz + 9, 0, 3.7, 6, 3.7, [0.25, 0.22, 0.2], 0, 0, 13, p);
+        roofOn(chx, chz + 9, 0, 3.5, 6, 3.5, [0.25, 0.22, 0.2], 0, 13, p, [0.88, 0.87, 0.83], 0, 0.1);
         // shelterbelts on the north and west of the houses
         // (with the crowns of fartrees.js the belts are those trees, as the yards' rows)
         if ((p.farTrees ?? 1) <= 0) {
