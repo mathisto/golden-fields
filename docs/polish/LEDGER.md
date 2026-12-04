@@ -89,7 +89,7 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 | Shelterbelts | `shelterbelts.js`, `fartrees.js` | `trees/` | ok (S1, 2026-12-04) | ok | ok | - |
 | Valley, lakes | `valley.js`, `lakes.js` | `valleys/` | ok (V3) | ok (V2) | ok | lake mirrors the trestle, walls, trees (2026-12-04, `tres6`, `v3-mirror6`) |
 | Sloughs, cattails | `slough.js`, `cattails.js`, `swale.js` | `wetlands/`, `wet-lows/` | ok (W1, W2) | ok (`sl-W1-f`) | ok (W4) | #2, #4; water mirrors its belt, the crop and far scene from the frame (`w1-m1d`, `w1-low2-m1`), wind ripples with cat's paws and a glassy lee (`w1rip2-*`) |
-| Farmhouses, sheds, quonsets, bins | `farmyards.js` | `buildings/` | ok (glass, curtains, painted cased doors, brick chimneys, splash grime: jh-f90c, jh-t1..t4); yard lawn next | ok | ok | #6 |
+| Farmhouses, sheds, quonsets, bins | `farmyards.js` | `buildings/` | ok (glass, curtains, painted cased doors, brick chimneys, splash grime: jh-f90c, jh-t1..t4; quonset doors and streaks jq-a1; shed vertical cladding and trim jb-a2; ground shadows jq-s1, jq-s3; lawn jl-a7f, jl-b1; gravel jg-a3f) | ok | ok | #6 |
 | Elevators, towns | `farmyards.js` | `buildings/` | ok (`el-c`) | ok (R3) | ok | - |
 | Wind turbines | `turbines.js` | `turbines/01-look.md` | ok (tb2-hub) | ok (tb2-600) | ok | #11 |
 | Power lines | `powerlines.js` | `powerlines/01-look.md` | ok (2026-12-04) | ok (T1, N1) | ok | grid-road single-phase lines, transformers, guys, H-frame transmission |

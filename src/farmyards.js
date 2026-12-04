@@ -147,7 +147,7 @@ export function createFarmyards(u, groundH) {
     const vNL = varying(normalLocal); // the box's own axes: walls are found and measured in these (a yawed shed swapped them)
     const vCol = varying(r2.xyz), vMetal = varying(r1.w), vHedge = varying(lumpsW), vEave = varying(eaveH);
     // dwellings (metal < 0): windows on the walls, dark glass by day, lamplight at dusk (u.lightsOn)
-    const vG = varying(positionGeometry), vS = varying(r1.xyz), vAx = varying(rot(vec3(1, 0, 0)));
+    const vG = varying(positionGeometry), vS = varying(r1.xyz), vAx = varying(rot(vec3(1, 0, 0))), vPos = varying(r0.xz);
     mat.colorNode = Fn(() => {
       const p = positionWorld;
       const V = normalize(cameraPosition.sub(p));
@@ -167,13 +167,18 @@ export function createFarmyards(u, groundH) {
       // streak and lines the walls; the ribs fade out before they alias, with a seam at every ~0.8 m ring.
       // A quonset's ribs run over the arch instead: phase along its axis, the normal rocking along it, the whole shell
       // (not the end walls). Bin rings on it lined its flanks and stopped half-way up
-      const ribPh = arch ? vG.x.mul(vS.x).div(0.076) : p.y.div(0.076);
+      // A machine shed's (metal 0.2-0.4) steel cladding runs up the wall instead: major ribs every 23 cm on 0.91 m
+      // panels (horizontal bin rings on it read as siding, jb-a1), the normal rocking sideways
+      const shedM = arch ? float(0) : step(0.2, vMetal).mul(step(vMetal, 0.4));
+      const NLw = normalize(vNL);
+      const alongW = select(abs(NLw.x).greaterThan(abs(NLw.z)), vG.z.mul(vS.z), vG.x.mul(vS.x));
+      const ribPh = arch ? vG.x.mul(vS.x).div(0.076) : mix(p.y.div(0.076), alongW.div(0.229), shedM);
       const fwR = abs(dFdx(ribPh)).add(abs(dFdy(ribPh)));
       const wall = (arch ? step(abs(normalize(vNL).x), 0.5) : step(abs(N0.y), 0.6)).mul(step(0.01, vMetal));
       const rib = sin(ribPh.mul(6.2832)).mul(0.45).mul(float(1).sub(smoothstep(0.25, 0.5, fwR))).mul(wall);
-      const Nm = normalize(N0.add(arch ? vAx.mul(rib) : vec3(0, rib, 0)));
-      const wallV = arch ? float(0) : wall; // the vertical sun streak is for upright ribbed walls
-      const seamPh = arch ? vG.x.mul(vS.x).div(0.81) : p.y.div(0.81);
+      const Nm = normalize(N0.add(arch ? vAx.mul(rib) : mix(vec3(0, 1, 0), normalize(vec3(N0.z.negate(), 0, N0.x).add(vec3(1e-4, 0, 0))), shedM).mul(rib)));
+      const wallV = arch ? float(0) : wall.mul(float(1).sub(shedM)); // the vertical sun streak is for ringed walls (bins)
+      const seamPh = arch ? vG.x.mul(vS.x).div(0.81) : mix(p.y.div(0.81), alongW.div(0.914), shedM);
       const fwS2 = abs(dFdx(seamPh)).add(abs(dFdy(seamPh)));
       const sd = min(seamPh.fract(), float(1).sub(seamPh.fract())); // phase distance to the nearest seam
       const seam = clamp(float(0.02).sub(sd).div(fwS2.max(1e-4)).add(0.5), 0, 1).mul(float(1).sub(smoothstep(0.05, 0.2, fwS2))).mul(wall);
@@ -376,6 +381,15 @@ export function createFarmyards(u, groundH) {
       col = mix(col, col.mul(0.78), inDoor.mul(shed));
       col = col.mul(float(1).sub(doorEdge.mul(shed).mul(0.5)));
       col = col.mul(mix(float(1), mix(0.72, 1, smoothstep(0, 0.7, up)), shed));
+      // its trim in a contrasting color (white on a colored shed; red, green or charcoal on a white or gray one): corner
+      // trim up each end of a wall, a base trim along the foot, an eave and rake trim under the roof
+      const th = hash(uint(int(floor(vPos.x)).mul(7919).add(int(floor(vPos.y)).mul(104729)).add(int(77))));
+      const trimS = select(dot(vCol, vec3(0.3, 0.59, 0.11)).greaterThan(0.5),
+        select(th.lessThan(0.4), vec3(0.4, 0.07, 0.05), select(th.lessThan(0.7), vec3(0.1, 0.22, 0.12), vec3(0.08, 0.08, 0.085))), vec3(0.82, 0.82, 0.8));
+      const cornerT = clamp(abs(along).sub(halfW.sub(0.2)).div(fwA).add(0.5), 0, 1);
+      const baseT = clamp(float(0.18).sub(up).div(fwU).add(0.5), 0, 1);
+      const eaveT = clamp(float(0.28).sub(topDist).div(fwU).add(0.5), 0, 1).mul(float(1).sub(endWall));
+      col = mix(col, shade(u, trimS, N0, p), max(max(cornerT, baseT), eaveT).mul(shed));
       if (roof) {
         // asphalt shingles (metal 0): 14.3 cm courses measured along the slope (metric 3-tab exposure; buildings
         // research 3.1), each butt edge's shadow on the course below, 33 cm tabs staggered half a tab per course, each tab
