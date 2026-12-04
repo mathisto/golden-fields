@@ -252,7 +252,10 @@ export function createCanopy(u, groundH) {
     // smooth two-scale mottling (gradient noise; hashed cells read as tiles up close)
     const n16 = gnoiseNode(int(u.seed).add(611), p.xz.div(1.6)), n7 = gnoiseNode(int(u.seed).add(613), p.xz.div(7));
     const mott = n16.mul(0.6).add(n7.mul(0.4));
-    const mot = float(1).add(mott.mul(0.35).mul(float(1).sub(smoothstep(40, 300, dist))));
+    // (a crop seen edge-on shows its head tops, which even out: at full strength the 1.6 m mottle, squeezed by the
+    // grazing view, drew a durum field as horizontal streaks; grass keeps it)
+    const cropy = float(1).sub(pick(6)).sub(pick(7)).sub(pick(8));
+    const mot = float(1).add(mott.mul(0.35).mul(float(1).sub(smoothstep(40, 300, dist))).mul(float(1).sub(pow(grazing, 2).mul(0.6).mul(cropy))));
     // and the field-scale patchwork that stays at any distance (patches 20-100 m: soil, moisture, grazing): pastures
     // and native grass strongly, greener where grazed short and wet, straw where dry and rank; crops faintly. Past the
     // fine mottle's fade a pasture was one flat olive plane to the horizon
