@@ -147,12 +147,14 @@ export function createFarTrees(u) {
       const alpha = max(crown, trunk).mul(vFade);
       If(alpha.lessThan(0.02), () => { Discard(); });
       // world normal of the lobe (billboard frame: x right, y up, z toward the camera); cones lean outward
-      const nCone = vec3(select(cx.lessThan(0), float(-0.8), float(0.8)), 0.45, 0.4);
+      // a round cone (two flat halves met at a hard seam down every spruce: paper through a long lens)
+      const ncx = cx.div(coneR.max(1e-3)).clamp(-1, 1);
+      const nCone = vec3(ncx.mul(0.85), 0.45, float(1).sub(ncx.mul(ncx)).max(0).sqrt().mul(0.85).add(0.1));
       const nl = normalize(mix(mix(nrm, vec3(0, 0.3, 1), far.mul(0.6)), nCone, isCone));
       const N = normalize(vRgt.mul(nl.x).add(vUp.mul(nl.y)).add(vFwd.mul(nl.z)));
       // color by kind with per-tree variation; darker toward the crown's base and its inside
       const leaf = select(k.lessThan(0.5).or(k.greaterThan(4.5)), cAspen, select(k.lessThan(1.5), cAspen.mul(vec3(0.95, 0.95, 0.85)),
-        select(k.lessThan(2.5), cAspen.mul(vec3(1.05, 1.08, 0.9)), select(k.lessThan(3.5), cAspen.mul(vec3(0.5, 0.62, 0.68)), cAspen.mul(vec3(0.9, 1.0, 0.8))))));
+        select(k.lessThan(2.5), cAspen.mul(vec3(1.05, 1.08, 0.9)), select(k.lessThan(3.5), cAspen.mul(vec3(0.42, 0.53, 0.6)), cAspen.mul(vec3(0.9, 1.0, 0.8))))));
       // the real aspens' sunlit yellow-green, varying tree to tree; less self-shadow (it read as one dark lump), the
       // tops lit by the sky
       const vari = mix(0.85, 1.3, sd);
@@ -167,7 +169,15 @@ export function createFarTrees(u) {
         .add(sin(cx.mul(19.7).sub(cy.mul(6.1)).add(s2)).mul(sin(cy.mul(18.3).add(cx.mul(5.3)).add(s1))).mul(0.4));
       const detail = float(1).sub(smoothstep(0.03, 0.08, fw)).mul(float(1).sub(isCone)).mul(float(1).sub(isTrunk));
       const clump = float(1).add(cl.mul(0.28).mul(detail));
-      const base = mix(leaf.mul(vari).mul(ao).mul(1.2).mul(clump), bark, isTrunk);
+      // a spruce's whorls: each tier's drooping lower lip lit, the gap under the tier above in shade, and along the tier
+      // the branch ends in clumps with dark gaps (one flat fill read as a cut-out); gone once a tier is under ~2 px
+      const tierD = float(1).sub(smoothstep(0.25, 0.5, tierFw)).mul(isCone);
+      // (the tier line droops and wanders across the tree: level tiers read as a stack of plates)
+      const tw = tierN.add(sin(cx.mul(4.7).add(sd.mul(31))).mul(0.35)).add(sin(cx.mul(11.3).add(sd.mul(7))).mul(0.2)).add(abs(cx).mul(0.5));
+      const tf = fract(tw), ti = floor(tw);
+      const br = sin(cx.mul(9.3).add(ti.mul(2.71)).add(sd.mul(40))).mul(0.5).add(sin(cx.mul(17.1).sub(ti.mul(1.37)).add(sd.mul(23))).mul(0.5));
+      const whorl = mix(float(1), mix(float(1.06), float(0.68), smoothstep(0.1, 0.9, tf.add(br.mul(0.25)))).mul(mix(0.8, 1.08, br.mul(0.5).add(0.5))), tierD);
+      const base = mix(leaf.mul(vari).mul(ao).mul(1.2).mul(clump).mul(whorl), bark, isTrunk);
       // coverage goes to alpha to coverage (MSAA): soft, stable edges without TAA
       return vec4(shade(u, base, N, positionWorld, { translucent: float(0.35).mul(float(1).sub(isTrunk)), transmit: u.leafGlow.mul(0.6).mul(float(1).sub(isTrunk)), hemi: 0.7 }), alpha);
     })();
