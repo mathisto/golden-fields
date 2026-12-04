@@ -796,6 +796,10 @@ the window, so what is on screen is what shots capture.
 code, `status().shaderErrors` stays empty and shots look unchanged. After an edit that seems to do nothing, read the
 console (`read_console_messages` with onlyErrors) for `[vite] Failed to reload`, or check that `status().hmr.count`
 went up. Seen with a duplicate `const` name inside one `Fn`.
+A throw while the world is built (an unimported TSL function in a system's factory, say) is different: the old app
+keeps running on a half-rebuilt hot cache and whole systems can vanish (2026-12-04: a missing `min` import in
+machinery.js took every crop off the screen). `status().worldError` holds that error's message and stack until the
+next good build.
 
 ## Wheel tracks (machinery lane 4, 2026-12-02)
 

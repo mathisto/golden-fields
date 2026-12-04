@@ -25,7 +25,10 @@ const hud = document.getElementById('hud');
 if (renderer.domElement.parentElement !== stage) stage.appendChild(renderer.domElement);
 renderer.domElement.tabIndex = 0;
 
-const world = createWorld(state.params, renderer);
+// (a throw here leaves the old app running on a half-rebuilt hot cache: the page looks wrong with no shader error, so
+// status().worldError says why)
+let world;
+try { world = createWorld(state.params, renderer); window.__fieldsWorldError = null; } catch (e) { window.__fieldsWorldError = String(e?.stack ?? e).slice(0, 400); throw e; }
 const camera = new THREE.PerspectiveCamera(state.params.fov, 32 / 9, 0.1, 20000);
 
 // Compile every pipeline the current view needs off-screen (async, so the browser can build them in parallel)
