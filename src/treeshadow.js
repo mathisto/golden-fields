@@ -6,7 +6,7 @@
 // every tree position fartrees.js knows (bluff edges and insides, belt rows, yard rows, town trees; near the camera
 // too, where the real trees stand on the same rows) as an ellipsoid crown, and each bluff's interior canopy as an
 // elliptic cylinder inside its outline. Ground receivers (terrain, crop shell, pasture blades) take
-// sunMul = u.treeSun(xz) in shade().
+// sunMul = u.treeSun(xz) and ambMul = u.treeAmb(xz) (the G channel: the sky the crowns hide) in shade().
 //
 // Terrain shadows (prior-art 01 U1, lighting pick 1) on the same window: a 1024^2 map (8 m texels) where each texel
 // marches toward the sun over the ground (48 steps, 12 m to 3 km, growing 12% a step) and keeps the height a point
@@ -25,7 +25,7 @@ import { terrainCpu } from './road.js';
 const SIZE = 4096, SPAN = 8192, CAP = 40000, STEP = 512, TS = 1024;
 
 export function createTreeShadow(u, groundH) {
-  const rt = new THREE.RenderTarget(SIZE, SIZE, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthBuffer: false });
+  const rt = new THREE.RenderTarget(SIZE, SIZE, { format: THREE.RGFormat, type: THREE.UnsignedByteType, depthBuffer: false });
   rt.texture.minFilter = rt.texture.magFilter = THREE.LinearFilter;
   rt.texture.generateMipmaps = false;
   const origin = uniform(new THREE.Vector2(-1e7, -1e7)); // m, the map's corner (far away until drawn)
@@ -39,7 +39,8 @@ export function createTreeShadow(u, groundH) {
   {
     const sd = u.sunDir, dy = max(sd.y, 0.1);
     const isBluff = c1.w.greaterThan(0.5);
-    const ext = select(isBluff, c1.x.mul(c1.y), c1.x).add(2); // half extent of the footprint
+    // half extent of the footprint, and the reach of the sky occlusion past it (~2 crown radii; 4 m round a bluff)
+    const ext = select(isBluff, c1.x.mul(c1.y), c1.x).add(2).add(select(isBluff, float(4), c1.x));
     const S = vec2(sd.x, sd.z).negate().div(dy).mul(c0.w).clamp(-120, 120); // the top's shadow offset
     const q = positionGeometry; // plane in x, y (-0.5..0.5)
     const lx = select(q.x.lessThan(0), min(ext.negate(), S.x.sub(ext)), max(ext, S.x.add(ext)));
@@ -71,7 +72,15 @@ export function createTreeShadow(u, groundH) {
       const t0 = max(max(B2.negate().sub(sq2).div(A2), Hh.mul(0.35).sub(P.y).div(dyc)), 0);
       const t1 = min(B2.negate().add(sq2).div(A2), Hh.mul(0.95).sub(P.y).div(dyc));
       const bluff = smoothstep(0, 3, t1.sub(t0)).mul(step(0, disc2)).mul(0.9);
-      return vec4(select(vC1.w.lessThan(0.5), crown, bluff), 0, 0, 1);
+      // sky occlusion (G; prior-art 01 U3): a crown as the sphere of its volume, iq's closed form for a sphere over an
+      // upward normal (cos to its center times (r / distance)^2). The map keeps the max, so a belt row gets one crown's
+      // worth: x1.6 stands in for the neighbours (ponytail: a second, additive pass if rows read too light). Under a
+      // bluff's canopy the sky is mostly gone: 0.6, eased out across its outline
+      const dc = vec3(0, Hh.mul(cb).add(ry), 0).sub(P), L = length(dc).max(0.5);
+      const rS = R.mul(R).mul(ry).pow(1 / 3);
+      const aoCrown = dc.y.div(L).max(0).mul(rS.mul(rS).div(L.mul(L))).mul(1.6).mul(vC1.z).min(0.5);
+      const aoBluff = smoothstep(1.25, 0.8, length(lo)).mul(0.6);
+      return vec4(select(vC1.w.lessThan(0.5), crown, bluff), select(vC1.w.lessThan(0.5), aoCrown, aoBluff), 0, 1);
     })();
   }
   const plane = new THREE.PlaneGeometry(1, 1);
@@ -87,6 +96,12 @@ export function createTreeShadow(u, groundH) {
     const uv = vec2(xz).sub(origin).div(SPAN);
     const inside = step(0, uv.x).mul(step(uv.x, 1)).mul(step(0, uv.y)).mul(step(uv.y, 1));
     return float(1).sub(tex.sample(uv).r.mul(inside)); // (texture v 0 is the target's top row: -z, the camera's up)
+  };
+  // and the share of the sky the crowns leave the ground (shade's ambMul)
+  u.treeAmb = (xz) => {
+    const uv = vec2(xz).sub(origin).div(SPAN);
+    const inside = step(0, uv.x).mul(step(uv.x, 1)).mul(step(0, uv.y)).mul(step(uv.y, 1));
+    return float(1).sub(tex.sample(uv).g.mul(inside));
   };
 
   // terrain: the target and its uniforms live on u, so materials built against them survive this module's hot reload

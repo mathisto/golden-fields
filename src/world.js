@@ -253,7 +253,7 @@ export function createWorld(params, renderer) {
     const lotC = mix(mix(mix(lawn, nativeG, 0.55).mul(mix(0.8, 1.15, fl1)), lawnD.mul(mix(0.85, 1.1, fl1)), ys.y).mul(tex), mix(gravelC.mul(mix(0.8, 1.05, fl1)).mul(grav), mix(lawn, nativeG, 0.5).mul(tex).mul(0.95), weed.mul(0.85)), ys.x);
     const alb = mix(mix(mix(base, nativeG, vWall), lotC, yard), floorC, vWoods);
     // the night's lamps: pools under yard and street lights, headlights on the ground near the road (nightpool.js)
-    return addLamps(shade(u, alb, N, positionWorld, { sunMul: u.treeSun(xz) }), poolLight(u, positionWorld, N).add(headLight(u, positionWorld)), alb);
+    return addLamps(shade(u, alb, N, positionWorld, { sunMul: u.treeSun(xz), ambMul: u.treeAmb(xz) }), poolLight(u, positionWorld, N).add(headLight(u, positionWorld)), alb);
   })();
   const terrain = new THREE.Mesh(flatGrid(), mat);
   terrain.name = 'terrain';

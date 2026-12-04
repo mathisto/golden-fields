@@ -5,7 +5,7 @@
 import { max, abs, dot, mix, cameraPosition, vec3, normalize, float, step, smoothstep } from 'three/tsl';
 import { displayKnee } from './atmosphere.js';
 
-export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null, transmit = 0, hemi = 1, spec = null } = {}) {
+export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null, ambMul = null, transmit = 0, hemi = 1, spec = null } = {}) {
   const ndl = dot(N, u.sunDir);
   // translucent surfaces (petals) also catch light from behind
   const lambert = max(ndl, 0).add(max(ndl.negate(), 0).mul(translucent));
@@ -28,7 +28,8 @@ export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null, tr
   // so a roof and a wall differ at any range and a crown's top and underside differ. 1 facing up (flat ground is the
   // reference), 0.7 on a wall, 0.4 facing down. Grass and crop blades pass 0: their normals are shading tricks, and
   // their look is matched to the photos (prior-art LAUNDRY item 2)
-  const amb = hemi ? u.skyTint.mul(u.ambientGain).mul(mix(float(1), mix(float(0.4), float(1), N.y.mul(0.5).add(0.5)), hemi)) : u.skyTint.mul(u.ambientGain);
+  let amb = hemi ? u.skyTint.mul(u.ambientGain).mul(mix(float(1), mix(float(0.4), float(1), N.y.mul(0.5).add(0.5)), hemi)) : u.skyTint.mul(u.ambientGain);
+  if (ambMul) amb = amb.mul(ambMul); // the sky a caller knows is hidden (tree crowns over the ground)
   const lit = mix(vec3(u.nightFade), sun.add(moon).add(amb), u.lighting);
   const c = base.mul(lit).mul(u.exposure);
   // aerial perspective from the same atmosphere that draws the sky: distant ground melts into the real horizon
