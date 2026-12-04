@@ -248,8 +248,8 @@ export function createClouds(u) {
   // a refresh goes on over frames, each ray's march state kept in a storage buffer. A frame's cost is the latency of
   // its slowest ray, not the number of rays (a band of whole rays cost 2-7 ms however few its rows), so each frame
   // every REF_G-th row goes on for a budget of REF_COST (a step costs 1, a lit sample REF_LIT_COST: one lit sample
-  // or 8 steps): median 0.23-0.26 ms, p99 0.9-1.0, max 1.2 at S2 with the light taps read from the volume below (was
-  // 0.43 / 1.75 / 2.3 tapping the volume itself). REF_V visits finish every ray there (32 left 2% going); the
+  // or 8 steps): median 0.22 ms, p99 0.91-0.94, max 1.0-1.3 at S2 with the light taps and the towers' union read from
+  // the volume below (0.26 / 1.09 / 1.3 with the towers looped; 0.43 / 1.75 / 2.3 tapping the volume itself). REF_V visits finish every ray there (32 left 2% going); the
   // lightning's quarter-size bake follows in the second half, BOLT_G rows apart. A frame before them rebuilds the
   // storm's extinction volume. Then the slots swap (1025 frames, 17 s at 60 fps), matching a whole bake to 3/255
   const IW = 2048, IH = 1024, MAX_STEPS = 300, REF_G = 16, BOLT_G = 8, REF_COST = 8, REF_LIT_COST = 8, REF_V = 64;
@@ -293,24 +293,41 @@ export function createClouds(u) {
     return mix(b, a, h).sub(h.mul(float(1).sub(h)).mul(k));
   };
   const nt = (p, sc) => texture3D(noise, p.div(sc), 0).r; // the billowy (inverted Worley) fbm, sc m per tile
+  // where (q, h) falls in storm k's volume: its texture coordinate, and whether it is inside the box
+  function volAt(k, q, h) {
+    const B = u.stormVol.element(k.mul(2)), H = u.stormVol.element(k.mul(2).add(1)), ad = u.storm.element(k.mul(4).add(1)).xy;
+    const p = vec3(dot(q, ad).sub(B.x).div(B.y.sub(B.x)), dot(q, vec2(ad.y.negate(), ad.x)).sub(B.z).div(B.w.sub(B.z)), h.sub(H.x).div(H.y.sub(H.x)));
+    const inside = min(min(p.x, p.y), p.z).greaterThanEqual(0).and(max(max(p.x, p.y), p.z).lessThanEqual(1));
+    return { inside, uvw: vec3(p.x, p.y, clamp(p.z, 0.5 / VZ, 1 - 0.5 / VZ).add(float(k)).div(2)) };
+  }
   // the storm's envelope at q (m from its center, horizontal) and height h: a signed distance (m, < 0 inside) of the
   // towers (the CPU bubbles swept down to the base as columns, smooth-unioned), the overshooting dome and the anvil (a
   // fan in plan: 0.9 R wide at the tower, opening downwind over Ld and closing in an arc at its tip, a short rounded
   // overhang upwind; a shelf in section: Th thick by the tower, thin only far downwind, flat top at the tropopause)
-  function stormEnv(k, S, q, h) {
-    const sdT = float(1e6).toVar();
-    Loop({ start: int(0), end: int(NLOBE), type: 'int', name: 'li' }, ({ li }) => {
-      const bl = u.stormLobes.element(k.mul(NLOBE).add(li));
-      const col = bl.w.greaterThan(0), rw = abs(bl.w);
-      const cy = select(col, clamp(h, S.base.add(300), bl.y), bl.y);
-      const rr = select(col, rw.mul(mix(float(0.72), float(1), smoothstep(S.base, bl.y, h))), rw);
-      const o = q.sub(bl.xz);
-      sdT.assign(smin(sdT, length(vec3(o.x, h.sub(cy), o.y)).sub(rr), 900));
-    });
-    const tl = u.stormLobes.element(k.mul(NLOBE).add(7)); // the updraft's top bubble
-    const rd = S.R.mul(0.45);
-    const oD = q.sub(tl.xz);
-    const sdD = select(S.dome.greaterThan(50), length(vec3(oD.x, h.sub(S.top.add(S.dome).sub(rd)), oD.y)).sub(rd), float(1e6));
+  // lobes: evaluate the towers (the volume's build); otherwise inside the volume's box their union is read from it
+  // (it is smooth, a 900 m blend, so ~450 m voxels hold it to a few m) and only outside it are the lobes looped
+  function stormEnv(k, S, q, h, lobes = false) {
+    const sdTD = float(1e6).toVar();
+    const towers = () => {
+      Loop({ start: int(0), end: int(NLOBE), type: 'int', name: 'li' }, ({ li }) => {
+        const bl = u.stormLobes.element(k.mul(NLOBE).add(li));
+        const col = bl.w.greaterThan(0), rw = abs(bl.w);
+        const cy = select(col, clamp(h, S.base.add(300), bl.y), bl.y);
+        const rr = select(col, rw.mul(mix(float(0.72), float(1), smoothstep(S.base, bl.y, h))), rw);
+        const o = q.sub(bl.xz);
+        sdTD.assign(smin(sdTD, length(vec3(o.x, h.sub(cy), o.y)).sub(rr), 900));
+      });
+      const tl = u.stormLobes.element(k.mul(NLOBE).add(7)); // the updraft's top bubble
+      const rd = S.R.mul(0.45);
+      const oD = q.sub(tl.xz);
+      const sdD = select(S.dome.greaterThan(50), length(vec3(oD.x, h.sub(S.top.add(S.dome).sub(rd)), oD.y)).sub(rd), float(1e6));
+      sdTD.assign(smin(sdTD, sdD, 400));
+    };
+    if (lobes) towers();
+    else {
+      const v = volAt(k, q, h);
+      If(v.inside, () => { sdTD.assign(texture3D(vol, v.uvw, 0).g); }).Else(towers);
+    }
     const w = dot(q, S.ad), c = dot(q, vec2(S.ad.y.negate(), S.ad.x));
     const s = w.div(S.Ld), h0 = S.R.mul(0.9);
     const sp = max(s, 0), s2 = sp.mul(sp);
@@ -324,7 +341,6 @@ export function createClouds(u) {
     const dA = length(max(qv, vec3(0))).add(min(max(qv.x, max(qv.y, qv.z)), 0)).sub(rr);
     const sdA = select(S.Th.greaterThan(800), dA, float(1e6)); // no anvil on a young tower
     const yBot = yTop.sub(thick);
-    const sdTD = smin(sdT, sdD, 400);
     // the rain under the base, downwind of the updraft, trailing back as it falls (its bounds, for the march's skip)
     const cR = S.ad.mul(S.R.mul(0.45).sub(max(S.base.sub(h), 0).mul(0.6)));
     const sdR = select(S.stage.greaterThan(0.2), max(length(q.sub(cR)).sub(S.R.mul(1.2)), h.sub(S.base.add(100))), float(1e6));
@@ -398,10 +414,8 @@ export function createClouds(u) {
   }
   // the extinction (1/m) at (q, h) from storm k's volume; none outside its box
   function volExt(k, q, h) {
-    const B = u.stormVol.element(k.mul(2)), H = u.stormVol.element(k.mul(2).add(1)), ad = u.storm.element(k.mul(4).add(1)).xy;
-    const p = vec3(dot(q, ad).sub(B.x).div(B.y.sub(B.x)), dot(q, vec2(ad.y.negate(), ad.x)).sub(B.z).div(B.w.sub(B.z)), h.sub(H.x).div(H.y.sub(H.x)));
-    const inside = min(min(p.x, p.y), p.z).greaterThanEqual(0).and(max(max(p.x, p.y), p.z).lessThanEqual(1));
-    return select(inside, texture3D(vol, vec3(p.x, p.y, clamp(p.z, 0.5 / VZ, 1 - 0.5 / VZ).add(float(k)).div(2)), 0).r, float(0));
+    const v = volAt(k, q, h);
+    return select(v.inside, texture3D(vol, v.uvw, 0).r, float(0));
   }
   const volK = Fn(() => {
     const k = int(u.stormBakeAt.x), i = instanceIndex;
@@ -410,8 +424,8 @@ export function createClouds(u) {
     const S = stormParams(k);
     const w = mix(B.x, B.y, float(x).add(0.5).div(VX)), c = mix(B.z, B.w, float(y).add(0.5).div(VY)), h = mix(H.x, H.y, float(z).add(0.5).div(VZ));
     const q = S.ad.mul(w).add(vec2(S.ad.y.negate(), S.ad.x).mul(c));
-    const d = stormDensity(k, S, q, h, stormEnv(k, S, q, h), 0);
-    textureStore(vol, ivec3(x, y, z.add(k.mul(VZ))), vec4(d.dens.mul(d.sig), 0, 0, 1));
+    const e = stormEnv(k, S, q, h, true), d = stormDensity(k, S, q, h, e, 0);
+    textureStore(vol, ivec3(x, y, z.add(k.mul(VZ))), vec4(d.dens.mul(d.sig), clamp(e.sdT, -30000, 30000), 0, 1)); // g: the towers' union (half float)
   })().compute(VX * VY * VZ).setName('storms.volume');
   // optical depth toward the sun from (q, h): doubling taps from 100 m; the near `fine` of them see all the billows
   // (the coarse one alone left dark blotches on sunlit faces), the far ones reach 25 km and catch the storm's shadow
@@ -476,8 +490,8 @@ export function createClouds(u) {
           const e = stormEnv(k, S, q, h);
           const dt = clamp(t.mul(0.0025), 50, 250);
           const sdAll = min(e.sd, e.sdR);
-          If(sdAll.greaterThan(2200), () => {
-            t.addAssign(max(floor(sdAll.sub(2100).div(dt)), 1).mul(dt)); // beyond the billows' reach (0.55 x 3.6 km): skip
+          If(sdAll.greaterThan(2700), () => {
+            t.addAssign(max(floor(sdAll.sub(2600).div(dt)), 1).mul(dt)); // beyond the billows' reach (0.55 x 3.6 km) and the volume's error in the towers' union (+500 m: at +100 the overshoots stippled the lit tops): skip
           }).Else(() => {
             const d = stormDensity(k, S, q, h, e, 2);
             const ext = d.dens.mul(d.sig).add(d.densR.mul(SIG_R));
