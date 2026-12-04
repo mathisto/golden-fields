@@ -45,7 +45,7 @@ Judged: **ok** reads right, **weak** reads as CG, **bad** breaks the look, **-**
 | Cereal | `cereal.js`, `plant/canopy.js` | `landcover/` | ok | ok | ok (in motion 2026-12-04) | - |
 | Lentils, peas | `legumes.js` | `legumes/` | - | ok (TG1) | ok | - |
 | Hay, windrows, bales | `hay.js` | `machinery/` | ok (M3) | ok (M4) | ok | windrow feet are small teeth through a long lens |
-| Pasture, forage | `forage.js`, `landcover.js` | `landcover/`, `roadside/`, `grass-far/01` | ok (K1, F3) | ok (2026-12-04, `gf-past-e`) | ok (`gf-air-e`) | the dead-leaf share in 1.6-85 m octaves, footprint-faded (lateral CV 4-6% flat -> 4% at 20 m rising to 10% at 150-300 m); near blades take the same share. Not done: far-tuft geometry 20-250 m (C2), shrub lumps (C4); no pasture photo to set contrast against |
+| Pasture, forage | `forage.js`, `landcover.js` | `landcover/`, `roadside/`, `grass-far/01` | ok (K1, F3) | ok (2026-12-04, `gf-past-e`) | ok (`gf-air-e`) | the dead-leaf share in 1.6-85 m octaves, footprint-faded (lateral CV 4-6% flat -> 4% at 20 m rising to 10% at 150-300 m); near blades take the same share. Far tufts 20-300 m (`fartufts.js`, C2): fine contrast 0.2-1% -> 4-4.6% from 35 m to the horizon (`gf-past-k`, `gf-K1-k`, `gf-F3-k`); the 20-35 m hand-off from the blades is the thinnest band. Not done: shrub lumps (C4), motion check of ring pops; no pasture photo to set contrast against |
 | Ditch grass | `ditchgrass.js`, `roadside.js` | `roadside/` | ok (W1, T1) | ok | ok | - |
 | Ditch flowers | `ditchflowers.js` | `wetlands/02` | - | - | - | off by default; not judged |
 | Highway, grid roads | `road.js`, `roadmesh.js`, `crossings.js` | `roadside/` | ok (T1, X1) | ok | ok | - |

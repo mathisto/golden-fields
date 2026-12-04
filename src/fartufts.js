@@ -1,0 +1,140 @@
+// Far grass tufts, 20-300 m (research grass-far/01, C2): pasture, standing hay and native grass. Past the forage blades
+// (forage.js, to 25 m) the shell is the grass, and a ground pattern cannot draw what reads there: a 0.3 m sward is
+// 20 px tall at 50 m and 6.5 px at 150 m, but a 5 m patch painted on the ground is 1.2 px tall at 150 m. Vertical grain
+// (tufts against the gaps between them) only comes from geometry. Four camera-snapped rings of world cells, 0.5, 1, 2
+// and 4 m (20-38, 38-76, 76-150, 150-300 m), keep a tuft at about the same size on screen; each is five camera-facing
+// tapered triangles rising out of the shell, dark at the foot (the gap) and pale at the tip, in the shell's own color
+// (field tint, dead-leaf share). Ring edges are dithered per cell, and the last ring sinks into the shell toward 300 m.
+import * as THREE from 'three/webgpu';
+import {
+  float, vec2, vec3, uint, int, mix, max, length, smoothstep, select, hash, vertexIndex, instanceIndex, color, Fn,
+  cameraPosition, positionWorld, floor, If, varying, uniform, normalize, dot, vec4, attributeArray,
+} from 'three/tsl';
+import { shade } from './light.js';
+import { palette } from './palette.js';
+import { windAt } from './wind.js';
+import { fieldAt, fieldAtCpu, gridDist, yardAt, cutHay, grassStraw, STRAW_AXIS } from './landcover.js';
+import { roadClear } from './road.js';
+import { sloughSD } from './slough.js';
+import { bluffSD } from './bluff.js';
+
+const N = 156; // cells per ring side
+const RINGS = [[0.5, 20, 38], [1, 38, 76], [2, 76, 150], [4, 150, 300]]; // cell, inner, outer (m)
+const VPT = 15; // five triangles
+
+export function createFarTufts(u, groundH) {
+  u.farTufts ??= uniform(1);
+  u.tuftFwd ??= uniform(new THREE.Vector2());
+  u.forage ??= uniform(1);
+  const M = N * N * RINGS.length;
+  // per tuft, once a frame (compute): rec0 root (x, the shell's height, z) and height over it (0: no tuft), rec1 color,
+  // rec2 the wind's bend
+  const recs = [0, 1, 2].map(() => attributeArray(M, 'vec4'));
+  const cellOf = (idx) => {
+    const ring = idx.div(uint(N * N)), local = idx.mod(uint(N * N));
+    const pickR = (k) => select(ring.equal(uint(0)), float(RINGS[0][k]), select(ring.equal(uint(1)), float(RINGS[1][k]), select(ring.equal(uint(2)), float(RINGS[2][k]), float(RINGS[3][k]))));
+    const cell = pickR(0);
+    const cx = int(floor(u.camPos.x.div(cell))).sub(N / 2).add(int(local.mod(uint(N))));
+    const cz = int(floor(u.camPos.z.div(cell))).sub(N / 2).add(int(local.div(uint(N))));
+    return { ring, pickR, cell, cx, cz };
+  };
+  const cPasture = color(palette.cropPasture), cHay = color(palette.hayStanding), cNative = color(palette.nativeGrass);
+  const strawAx = color(STRAW_AXIS[0]).sub(color(STRAW_AXIS[1]));
+  const computeK = Fn(() => {
+    const i = instanceIndex;
+    const { ring, pickR, cell, cx, cz } = cellOf(i);
+    const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).bitXor(ring.mul(83492791)).add(uint(salt)));
+    const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(cell);
+    const rel = xz.sub(u.camPos.xz), dist = length(rel);
+    const jit = hk(3).sub(0.5).mul(0.3).add(1); // ring edges dithered +-15% per cell
+    recs[0].element(i).assign(vec4(0));
+    If(dist.greaterThanEqual(pickR(1).mul(jit)).and(dist.lessThan(pickR(2).mul(jit)))
+      .and(dot(rel, u.tuftFwd).greaterThan(dist.mul(-0.3))), () => { // (not behind the camera; fwd is 0 looking straight down)
+      const f = fieldAt(u, xz);
+      const hay = cutHay(u, xz, f.hay, f.ns);
+      const native = f.crop.greaterThan(6.5);
+      const grass = f.crop.greaterThan(5.5).and(f.crop.lessThan(7.5)).and(native.or(hay.lessThan(1.5)))
+        .and(native.not().or(hk(5).lessThan(0.5))); // native bunchgrass: sparser
+      If(grass.and(roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5))).and(gridDist(xz).greaterThan(10.5))
+        .and(sloughSD(u, xz).greaterThan(0)).and(bluffSD(u, xz).greaterThan(0)).and(yardAt(u, xz).lessThan(0.5)), () => {
+        const isHay = native.not().and(hay.greaterThan(0.5));
+        const g = groundH(xz);
+        const over = select(isHay, mix(0.1, 0.3, hk(8)), select(native, mix(0.15, 0.4, hk(8)), mix(0.1, 0.32, hk(8))))
+          .mul(float(1).sub(smoothstep(240, 300, dist)));
+        // the shell's color here: the field's kind and tint, and its dead-leaf share (footprint from the distance)
+        const kindC = select(native, cNative, select(isHay, cHay, cPasture));
+        const straw = grassStraw(u, xz, dist.mul(dist).mul(3.06e-4).div(max(u.camPos.y.sub(g), 1)));
+        const wnd = windAt(u, xz, { h: 0.4, bands: 2 });
+        recs[0].element(i).assign(vec4(xz.x, g.add(select(isHay, float(0.55), float(0.3))), xz.y, over));
+        recs[1].element(i).assign(vec4(kindC.mul(mix(0.88, 1.12, f.id)).add(strawAx.mul(straw)).max(0.005).mul(mix(0.92, 1.08, hk(7))), cell.mul(0.75).mul(mix(0.7, 1.3, hk(6)))));
+        recs[2].element(i).assign(vec4(wnd.dir.mul(wnd.speed.mul(wnd.speed).mul(0.004).min(0.5)), 0, 0));
+      });
+    });
+  })().compute(M).setName('farTufts');
+
+  const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+  const { ring, cell, cx, cz } = cellOf(instanceIndex);
+  const r0 = recs[0].element(instanceIndex), r1 = recs[1].element(instanceIndex), r2 = recs[2].element(instanceIndex);
+  const vid = vertexIndex.toUint(), tri = vid.div(uint(3)), corner = vid.mod(uint(3));
+  const hb = (salt) => hash(uint(cx).mul(2654435761).bitXor(uint(cz).mul(40503)).bitXor(ring.mul(97)).bitXor(tri.mul(131)).add(uint(salt)));
+  const tip = corner.equal(uint(2));
+  mat.positionNode = Fn(() => {
+    const out = vec3(0, -10000, 0).toVar();
+    If(r0.w.greaterThan(0), () => {
+      const xz = r0.xz, over = r0.w, w = r1.w;
+      const rel = xz.sub(u.camPos.xz), dist = length(rel);
+      const toCam = rel.negate().div(max(dist, 1));
+      const perp = vec2(toCam.y.negate(), toCam.x);
+      const off = hb(2).sub(0.5).mul(w);
+      const root = xz.add(perp.mul(off)).add(toCam.mul(hb(3).sub(0.5).mul(cell).mul(0.4)));
+      const half = max(w.mul(mix(0.05, 0.09, hb(4))), dist.mul(2.3e-4)); // (at least ~1.5 px wide)
+      const h = over.mul(mix(0.5, 1.2, hb(1)));
+      const bend = r2.xy.add(perp.mul(hb(5).sub(0.5).mul(1.2))).mul(h);
+      const pxz = select(tip, root.add(bend), root.add(perp.mul(select(corner.equal(uint(0)), half.negate(), half))));
+      out.assign(vec3(pxz.x, select(tip, r0.y.add(h), r0.y.sub(0.04)), pxz.y));
+    });
+    return out;
+  })();
+  const vC = varying(r1.xyz), vT = varying(select(tip, float(1), float(0)));
+  const cHead = color(0xc8bd80);
+  mat.colorNode = Fn(() => {
+    const toCam = cameraPosition.sub(positionWorld);
+    const V = toCam.div(length(toCam));
+    // darker than the shell at the foot (the gap between tufts), paler at the tip
+    const c0 = mix(vC.mul(0.72), vC.mul(1.15), vT);
+    const c = mix(c0, cHead, smoothstep(5, 0.5, V.y.mul(57.3)).mul(0.12)); // the shell's pale lift toward the horizon
+    return shade(u, c, normalize(vec3(0, 1, 0).add(vec3(V.x, 0, V.z).mul(0.3))), positionWorld, { translucent: 0.3 });
+  })();
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(VPT * 3), 3));
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'far-tufts';
+  mesh.frustumCulled = false;
+  mesh.count = M;
+
+  // drawn only when a forage field or the right-of-way lies within 250 m: an 11x11 CPU probe of the field map at
+  // 50 m, redone when the camera crosses a 25 m cell
+  let on = false, near = false, key = '';
+  const dir = new THREE.Vector3();
+  function follow(camera, p, renderer) {
+    camera.getWorldDirection(dir);
+    const l = Math.hypot(dir.x, dir.z);
+    u.tuftFwd.value.set(l > 0.3 ? dir.x / l : 0, l > 0.3 ? dir.z / l : 0);
+    if (p) {
+      const k = [Math.round(camera.position.x / 25), Math.round(camera.position.z / 25), p.seed, p.cropMix, p.valley, p.rail].join('|');
+      if (k !== key) {
+        key = k; near = false;
+        for (let i = -5; i <= 5 && !near; i++) for (let j = -5; j <= 5 && !near; j++) {
+          const c = fieldAtCpu(p, camera.position.x + i * 50, camera.position.z + j * 50).crop;
+          if (c > 5.5 && c < 7.5) near = true;
+        }
+      }
+    }
+    mesh.visible = on && near;
+    if (mesh.visible && renderer) renderer.compute(computeK);
+  }
+  function apply(p) { on = (p.forage ?? 1) > 0.5 && (p.farTufts ?? 1) > 0.5 && p.plants > 0.5 && p.cropMix > 0; mesh.visible = on && near; }
+  function dispose() { geo.dispose(); mat.dispose(); }
+  return { mesh, follow, apply, dispose };
+}
