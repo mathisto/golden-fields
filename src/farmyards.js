@@ -24,8 +24,13 @@ const GLYPHS = [
   0b010101111101101, 0b110101110101110, 0b011100100100011, 0b110101101101110, 0b111100110100111, 0b011100101101011,
   0b101101111101101, 0b111010010010111, 0b101110100110101, 0b100100100100111, 0b101111111101101, 0b111101101101111,
   0b110101110100100, 0b110101110101101, 0b011100010001110, 0b111010010010010, 0b101101101101111, 0b101101111111101,
-  0b101101010010010, 0, 0, 0b111100110100100,
+  0b101101010010010, 0, 0, 0b111100110100100, 0b110101101101101,
 ];
+// the company names on the crib's track-facing walls (research rail/03, colors SNIPPET): Pioneer orange, the Pool and
+// UGG white or silver, the old CPR-red houses Federal, Searle or UGG. Seven letters at most (a 9 m crib), padded
+const LETTER = 'ABCDEGHIKLMOPRSTUWY  FN';
+const NAMES = ['POOL', 'UGG', 'PIONEER', 'FEDERAL', 'SEARLE'];
+const NAME_GLYPHS = NAMES.flatMap((n) => [...n.padEnd(7)].map((c) => (c === ' ' ? 19 : LETTER.indexOf(c))));
 import { hash2 } from './noise.js';
 
 const U32 = 4294967296;
@@ -121,6 +126,7 @@ export function createFarmyards(u) {
     const lineY = (z) => gambrel ? select(abs(z).lessThan(0.33), float(1).sub(abs(z).mul(1.01)), float(0.5).sub(abs(z)).mul(3.92))
       : float(1).sub(abs(z).mul(2));
     const GLYPH_ARR = array(GLYPHS.map((g) => uint(g)));
+    const NAME_ARR = array(NAME_GLYPHS.map((g) => int(g)));
     const yaw = r0.w, c = cos(yaw), s = sin(yaw);
     const rot = (v) => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
     let lp = positionGeometry.mul(r1.xyz);
@@ -255,13 +261,17 @@ export function createFarmyards(u) {
       const corner = clamp(abs(along).sub(halfA.sub(0.35)).div(fwA2).add(0.5), 0, 1).mul(float(1).sub(smoothstep(0.1, 0.35, fwA2)));
       const trimC = select(dot(vCol, vec3(0.33)).lessThan(0.5), vec3(0.8, 0.79, 0.75), vCol.mul(0.62));
       col = mix(col, shade(u, trimC, N, p).mul(weather), corner.mul(elev));
-      // the name band carries the company's and the town's name: block capitals from a 3 x 5 font (GLYPHS, with a few
-      // spaces), a hash per letter; drawn as letters while one spans a few pixels, then as their average
-      const lx = along.mul(sign(NLe.x).negate()).add(halfA).div(1.5) /* left to right as seen from outside */, cell = floor(lx), gxL = lx.fract().sub(0.15).div(0.7);
+      // the name band carries the company's name in block capitals from a 3 x 5 font (GLYPHS), 1 m a letter, centered;
+      // the company by the paint (NAMES); drawn as letters while one spans a few pixels, then as their average
+      const lx = along.mul(sign(NLe.x).negate()).add(halfA) /* left to right as seen from outside */, cell = floor(lx), gxL = lx.fract().sub(0.15).div(0.7);
       const gyL = up.sub(vS.y.sub(5.1)).div(1.5);
-      const inGlyph = step(0, gxL).mul(step(gxL, 0.999)).mul(step(0, gyL)).mul(step(gyL, 0.999)).mul(step(1, cell)).mul(step(cell, floor(halfA.div(0.75)).sub(2))); // whole letters, a cell's margin each end
-      const glyphSeed = int(vCol.x.mul(997).add(vCol.y.mul(631))).add(int(sign(N0.x)).mul(53));
-      const gi = int(hash(uint(int(cell).add(glyphSeed).add(20000))).mul(GLYPHS.length).min(GLYPHS.length - 1));
+      const red = vCol.x.greaterThan(vCol.y.mul(2.2)), orange = vCol.x.greaterThan(vCol.y.mul(1.4)).and(vCol.y.greaterThan(vCol.z.mul(1.8)));
+      const pickN = hash(uint(int(vCol.x.mul(997).add(vCol.y.mul(631))).add(20011)));
+      const name = select(orange, int(2), select(red, select(pickN.lessThan(0.4), int(3), select(pickN.lessThan(0.75), int(4), int(1))), select(pickN.lessThan(0.6), int(0), int(1))));
+      const len = select(name.equal(int(0)), int(4), select(name.equal(int(1)), int(3), select(name.equal(int(4)), int(6), int(7))));
+      const slot = int(cell).sub(int(floor(halfA.mul(2))).sub(len).div(2));
+      const inGlyph = step(0, gxL).mul(step(gxL, 0.999)).mul(step(0, gyL)).mul(step(gyL, 0.999)).mul(step(0, float(slot))).mul(step(float(slot), float(len.sub(1))));
+      const gi = NAME_ARR.element(name.mul(7).add(slot.clamp(0, 6)));
       const bi = int(4).sub(int(floor(gyL.mul(5)))).mul(3).add(int(floor(gxL.mul(3)))).clamp(0, 14);
       const bitOn = float(GLYPH_ARR.element(gi).shiftRight(uint(int(14).sub(bi))).bitAnd(uint(1)));
       const fwL = abs(dFdx(lx)).add(abs(dFdy(lx)));
