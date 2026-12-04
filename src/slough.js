@@ -14,7 +14,8 @@ import {
 } from 'three/tsl';
 import { hash2, gnoise } from './noise.js';
 import { hash2Node, gnoiseNode, worleyNode } from './noise-gpu.js';
-import { roadClearCpu, roadD } from './road.js';
+import { roadClearCpu, roadD, groundYcpu } from './road.js';
+import { frustumOf } from './cull.js';
 import { valleyClearCpu, valleyClear } from './valley.js';
 import { gridDistCpu, gridDist } from './grid.js';
 import { shade } from './light.js';
@@ -419,23 +420,33 @@ export function createSloughs(u, groundH) {
   for (const m of [solid, wet]) { m.frustumCulled = false; m.count = 0; mesh.add(m); }
 
   const list = [];
-  let key = '';
+  let key = '', drawn = [], was = '';
+  // only the basins in the frustum (each disk is 1,737 vertices that sample the ground and three noises, twice: the
+  // 256 round the camera to 5 km cost the M1 Max 3-8 ms at any size); none in view skips the mirror's pass split too
+  const fr = new THREE.Frustum(), sph = new THREE.Sphere();
   function follow(camera, p) {
     const cx = Math.round(camera.position.x / 200) * 200, cz = Math.round(camera.position.z / 200) * 200;
     const k = [cx, cz, p.seed, p.sloughs, p.sloughCell, p.sloughDensity, p.road, p.roadX, p.roadCurve, p.roadCurveLen,
       p.fieldEdge, p.hillWavelength, p.roadDivided, p.roadMedian, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
-    if (k === key) return;
-    key = k;
-    listSloughs(p, cx, cz, 5000, list);
-    const drawn = list.filter((b) => b.state !== 3); // cropped-through basins: the crop shell paints them
-    const n = Math.min(drawn.length, MAX_SLOUGHS);
-    const A0 = r0.value.array, A1 = r1.value.array;
-    for (let i = 0; i < n; i++) {
-      const b = drawn[i];
-      A0[i * 4] = b.cx; A0[i * 4 + 1] = b.cz; A0[i * 4 + 2] = b.R; A0[i * 4 + 3] = b.id;
-      A1[i * 4] = b.aspect; A1[i * 4 + 1] = b.rot; A1[i * 4 + 2] = b.state; A1[i * 4 + 3] = b.salt;
+    if (k !== key) {
+      key = k;
+      listSloughs(p, cx, cz, 5000, list);
+      drawn = list.filter((b) => b.state !== 3); // cropped-through basins: the crop shell paints them
+      for (const b of drawn) b.y = groundYcpu(p, b.cx, b.cz);
     }
-    r0.value.needsUpdate = true; r1.value.needsUpdate = true;
+    frustumOf(camera, fr);
+    const A0 = r0.value.array, A1 = r1.value.array;
+    let n = 0, ids = '';
+    for (const b of drawn) {
+      if (n === MAX_SLOUGHS) break;
+      sph.center.set(b.cx, b.y, b.cz); sph.radius = b.R * Math.max(b.aspect, 1) * 1.25 + 3;
+      if (!fr.intersectsSphere(sph)) continue;
+      A0[n * 4] = b.cx; A0[n * 4 + 1] = b.cz; A0[n * 4 + 2] = b.R; A0[n * 4 + 3] = b.id;
+      A1[n * 4] = b.aspect; A1[n * 4 + 1] = b.rot; A1[n * 4 + 2] = b.state; A1[n * 4 + 3] = b.salt;
+      ids += b.id + ',';
+      n++;
+    }
+    if (ids !== was) { was = ids; r0.value.needsUpdate = true; r1.value.needsUpdate = true; }
     solid.count = n; wet.count = n;
     mesh.visible = n > 0 && p.sloughs > 0.5;
   }
