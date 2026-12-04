@@ -1,7 +1,8 @@
 // Distant thunderstorms (docs/research/storms/SYNTHESIS.md): a field of storm cells on a 70 km grid, each with a
 // lifecycle (it builds, matures, decays) and drifting toward the northeast with the upper wind; a pure function of
-// time. The CPU picks the two nearest active storms and passes them to the cloud pass (clouds.js stormMarch), where
-// an analytic density (tower, anvil, dark base, rain curtain) is ray-marched inside each storm's bounding cylinder.
+// time. The CPU picks the two nearest active storms, lays out their towers as bubbles (a main updraft swelling upward,
+// a flanking line stepping down upwind) and passes them to the cloud pass (clouds.js stormMarch), which draws each
+// storm as a lit billboard: towers, a wedge anvil, the overshooting dome, a dark base and rain shafts.
 // Lightning: a hashed flash schedule per storm (time bins of 0.2 s), each flash 3-4 return strokes ~0.06 s apart
 // decaying fast, glowing inside the cloud at a hashed point.
 import { sunTintCpu } from './atmosphere.js';
@@ -36,7 +37,10 @@ export function stormsAt(p, t, cx, cz) {
     const x = (i + 0.2 + 0.6 * r(3)) * CELL + V[0] * age, z = (j + 0.2 + 0.6 * r(4)) * CELL + V[1] * age;
     const d = Math.hypot(x - cx, z - cz);
     if (d > RANGE || d < 18000) continue;
-    out.push({ x, z, top: 11000 + 2000 * r(5), towerR: 6000 + 4000 * r(6), stage, seed: (i * 7919 + j * 104729 + n * 31) | 0, d, rate: 4 + 22 * r(7) });
+    out.push({
+      x, z, top: 11000 + 2000 * r(5), towerR: 6000 + 4000 * r(6), stage, seed: (i * 7919 + j * 104729 + n * 31) | 0, d, rate: 4 + 22 * r(7),
+      base: 1400 + 900 * r(8), anvilL: 25000 + 30000 * r(9), anvilTh: 2400 + 1200 * r(10), dome: 300 + 800 * r(11),
+    });
   }
   out.sort((a, b) => a.d - b.d);
   return out.slice(0, 2);
@@ -65,32 +69,52 @@ export function flashAt(s, t) {
   return best ? { I, ...best } : { I: 0, x: s.x, y: 5000, z: s.z };
 }
 
-// set the storm uniforms: two storms, each (x, z, top, stage), (anvil dir x, z, towerR, on), flash (x, y, z, I)
+// set the storm uniforms: two storms, each (x, z, top, stage), (anvil dir x, z, towerR, on), (anvil length, anvil
+// thickness, overshooting dome height, cloud base), flash (x, y, z, I), and 16 lobes (x, y, z offset; radius, > 0 a
+// column standing on the base, < 0 a free bubble)
 export function stormsFollow(u, p, t, camera) {
   const list = stormsAt(p, t, camera.position.x, camera.position.z);
   const ad = [Math.cos(0.5), Math.sin(0.5)]; // the anvil spreads downwind (east-northeast)
   for (let k = 0; k < 2; k++) {
     const s = list[k];
-    const A = u[`stormA${k}`].value, B = u[`stormB${k}`].value, F = u[`stormF${k}`].value;
+    const A = u[`stormA${k}`].value, B = u[`stormB${k}`].value, C = u[`stormC${k}`].value, F = u[`stormF${k}`].value;
     if (!s) { B.set(0, 0, 0, 0); F.set(0, 0, 0, 0); continue; }
-    A.set(s.x, s.z, s.top, s.stage);
-    B.set(ad[0], ad[1], s.towerR, 1);
-    // the towers as rising bubbles: 8 stacked in the main updraft, an overshooting dome, 3 stepping down upwind
-    const blobs = u[`stormBlobs${k}`].array, base = 1500, R = s.towerR, st = 0.4 + 0.6 * s.stage;
-    const rr = (j) => h01(s.seed, j, 41);
+    const st = 0.4 + 0.6 * s.stage, R = s.towerR, base = s.base, top = base + (s.top - base) * st;
+    A.set(s.x, s.z, top, s.stage);
+    B.set(ad[0], ad[1], R, 1);
+    // the anvil spreads once the updraft reaches the tropopause (none on a young tower)
+    const grown = Math.min(1, Math.max(0, (s.stage - 0.25) / 0.5));
+    C.set(Math.max(s.anvilL * s.stage ** 1.5, R), s.anvilTh * grown, s.dome * s.stage * s.stage, base);
+    const L = u[`stormLobes${k}`].array, rr = (j) => h01(s.seed, j, 41);
+    // the main updraft: 8 bubbles from the base up, narrow at the base and swelling upward, leaning downwind with
+    // the shear; only the lowest stands on the base, the rest billow out of the column
     for (let i = 0; i < 8; i++) {
-      const t = i / 7, a = rr(i) * Math.PI * 2, o = R * 0.28 * (1 - t * 0.5) * rr(i + 20);
-      blobs[i].set(Math.cos(a) * o, base + 700 + t * (s.top - base - 2200) * st, Math.sin(a) * o, R * (0.62 + 0.25 * t) * (0.85 + 0.3 * rr(i + 40)) * st);
+      const f = i / 7, a = rr(i) * Math.PI * 2, o = R * 0.22 * rr(i + 20), lean = R * 0.25 * f * f;
+      const r = R * (0.34 + 0.4 * f ** 0.8) * (0.8 + 0.4 * rr(i + 40));
+      // the top bubble's crown at the tropopause: a young tower ends in round heads, a grown one in its anvil
+      const y = base + r * 0.7 + f * (top - base - r * 0.7 - r * 0.95);
+      L[i].set(ad[0] * lean + Math.cos(a) * o, y, ad[1] * lean + Math.sin(a) * o, i === 0 ? r : -r);
     }
-    blobs[8].set(0, s.top - 700, 0, R * 0.42 * st);
-    for (let f = 1; f <= 3; f++) {
-      const side = (rr(60 + f) - 0.5) * R * 0.8;
-      blobs[8 + f].set(-ad[0] * R * 1.15 * f - ad[1] * side, base + 600 + (s.top - base) * (0.46 - 0.12 * f) * st, -ad[1] * R * 1.15 * f + ad[0] * side, R * (0.6 - 0.09 * f) * st);
+    // the flanking line upwind: 4 towers on the same base, each lower than the last, of hashed width and spacing,
+    // each a column and an offset crown so no two match; the first overlaps the main tower
+    let dist = R * 0.55;
+    for (let f = 0; f < 4; f++) {
+      const rf = R * (0.5 - 0.07 * f) * (0.75 + 0.5 * rr(70 + f));
+      dist += rf * (0.7 + 0.5 * rr(80 + f));
+      const side = (rr(60 + f) - 0.5) * R * 0.9;
+      const hTop = base + (top - base) * (0.58 - 0.12 * f) * (0.8 + 0.4 * rr(90 + f));
+      const cx = -ad[0] * dist - ad[1] * side, cz = -ad[1] * dist + ad[0] * side;
+      L[8 + 2 * f].set(cx, hTop - rf, cz, rf);
+      const cr = rf * (0.5 + 0.3 * rr(110 + f)), off = (rr(100 + f) - 0.5) * rf;
+      L[9 + 2 * f].set(cx - ad[1] * off, hTop - cr * 0.9, cz + ad[0] * off, -cr);
+      dist += rf * 0.8;
     }
-    const f = flashAt(s, t);
-    F.set(f.x, f.y, f.z, f.I * s.stage);
+    const fl = flashAt(s, t);
+    F.set(fl.x, fl.y, fl.z, fl.I * s.stage);
   }
-  const e = sunTintCpu(p, u.sunDir.value.y, 9); // the tops see the sun through less air
+  // the sun at the tops (9 km) and, relative to it, at the base (2.5 km): redder and dimmer there at sunset
+  const sy = u.sunDir.value.y, e = sunTintCpu(p, sy, 9), lo = sunTintCpu(p, sy, 2.5);
   u.stormSunTint.value.setRGB(e[0], e[1], e[2]);
+  u.stormSunLow.value.setRGB(...lo.map((v, c) => (e[c] > 1e-6 ? Math.min(1, v / e[c]) : 0)));
   return list;
 }
