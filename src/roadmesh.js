@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, abs, floor, fract, mix, step, smoothstep, clamp, normalize, cross, dFdx, dFdy, hash, int,
-  length, max, positionLocal, positionWorld, cameraPosition, varying, color, Fn, select,
+  length, max, positionGeometry, positionWorld, cameraPosition, varying, color, Fn, select,
 } from 'three/tsl';
 import { palette } from './palette.js';
 import { shade } from './light.js';
@@ -43,9 +43,9 @@ function strip() {
 // at the centerline. Undivided (roadOff 0) the two halves simply meet at the centerline.
 function roadSide(u, ground, side) {
   const mat = new THREE.MeshBasicNodeMaterial();
-  const raw = u.roadOff.mul(side).add(positionLocal.x);
+  const raw = u.roadOff.mul(side).add(positionGeometry.x);
   const lateral = select(raw.mul(side).lessThan(0), float(0), raw);
-  const z = floor(cameraPosition.z).add(positionLocal.z); // strip z is in meters, packed toward the camera
+  const z = floor(cameraPosition.z).add(positionGeometry.z); // strip z is in meters, packed toward the camera
   const x = roadCenterX(u, z).add(lateral);
   const xz = vec2(x, z);
   mat.positionNode = vec3(x, ground(xz), z);

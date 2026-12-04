@@ -8,7 +8,7 @@
 // refreshed when the camera crosses a 200 m cell. Everything sits on the ground field.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec3, sin, cos, normalize, positionLocal, normalLocal, instanceIndex, varying, attributeArray, storage,
+  float, vec3, sin, cos, normalize, normalLocal, instanceIndex, varying, attributeArray, storage,
   Fn, positionWorld, cameraPosition, dot, max, pow, reflect, mix, smoothstep, select, int, vec2, positionGeometry, step,
   abs, floor, hash, uint, dFdx, dFdy, clamp, min, sign, array, faceDirection, length,
 } from 'three/tsl';
@@ -123,16 +123,16 @@ export function createFarmyards(u) {
     const GLYPH_ARR = array(GLYPHS.map((g) => uint(g)));
     const yaw = r0.w, c = cos(yaw), s = sin(yaw);
     const rot = (v) => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
-    let lp = positionLocal.mul(r1.xyz);
+    let lp = positionGeometry.mul(r1.xyz);
     // hedges: lumpy tops (crowns) and ragged sides from noise in world space
     const wpre = r0.xyz.add(rot(lp));
     const lump = gnoiseNode(int(7101), wpre.xz.div(4.5)).mul(0.5).add(gnoiseNode(int(7103), wpre.xz.div(1.6)).mul(0.25));
-    const top = smoothstep(0.3, 1, positionLocal.y.add(0.5));
+    const top = smoothstep(0.3, 1, positionGeometry.y.add(0.5));
     // crowns: lumps up to ~35% of the height on top; ragged sides (tree crowns stick out of the row by ~1.5 m)
-    const side = gnoiseNode(int(7109), wpre.xz.div(3.2).add(positionLocal.y.mul(2.3))).mul(1.6).mul(lumpsW);
-    lp = lp.add(vec3(0, lump.mul(r1.y).mul(0.35).mul(top).mul(lumpsW), positionLocal.z.sign().mul(side).mul(smoothstep(0.15, 0.5, positionLocal.y.add(0.5)))));
+    const side = gnoiseNode(int(7109), wpre.xz.div(3.2).add(positionGeometry.y.mul(2.3))).mul(1.6).mul(lumpsW);
+    lp = lp.add(vec3(0, lump.mul(r1.y).mul(0.35).mul(top).mul(lumpsW), positionGeometry.z.sign().mul(side).mul(smoothstep(0.15, 0.5, positionGeometry.y.add(0.5)))));
     // hedges: the row ends round off over its last ~10 m instead of standing as a sheer cut face
-    const endM = float(0.5).sub(abs(positionLocal.x)).mul(r1.x);
+    const endM = float(0.5).sub(abs(positionGeometry.x)).mul(r1.x);
     const taper = mix(float(1), smoothstep(0, 10, endM).mul(0.75).add(0.25), lumpsW);
     lp = vec3(lp.x, lp.y.mul(taper), lp.z.mul(mix(float(1), taper, lumpsW)));
     const wp = r0.xyz.add(rot(lp));

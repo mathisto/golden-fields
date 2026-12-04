@@ -5,7 +5,7 @@
 // Wires are ribbons with a minimum on-screen width so they stay one pixel at range instead of breaking up.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, uint, int, floor, mix, max, normalize, cross, length, positionLocal, instanceIndex,
+  float, vec2, vec3, uint, int, floor, mix, max, normalize, cross, length, instanceIndex,
   vertexIndex, cameraPosition, color, Fn, select, positionWorld, varying, positionGeometry, attributeArray, storage,
 } from 'three/tsl';
 import { shade } from './light.js';
@@ -32,8 +32,8 @@ export function createPowerLines(u) {
   {
     const b = baseOf(instanceIndex);
     const lean = extra(instanceIndex).xy;
-    const y = positionLocal.y.add(H / 2);
-    poleMat.positionNode = b.add(vec3(positionLocal.x.add(lean.x.mul(y)), y, positionLocal.z.add(lean.y.mul(y))));
+    const y = positionGeometry.y.add(H / 2);
+    poleMat.positionNode = b.add(vec3(positionGeometry.x.add(lean.x.mul(y)), y, positionGeometry.z.add(lean.y.mul(y))));
     // shade at positionWorld: a vertex-stage position here would rebuild the pole base (terrain, road curve) per pixel
     const vTint = varying(S0.element(instanceIndex).w);
     poleMat.colorNode = Fn(() => shade(u, wood.mul(vTint), normalize(vec3(positionGeometry.x, 0.2, positionGeometry.z)), positionWorld))();
@@ -45,7 +45,7 @@ export function createPowerLines(u) {
   const armMat = new THREE.MeshBasicNodeMaterial();
   {
     const b = baseOf(instanceIndex);
-    armMat.positionNode = b.add(vec3(0, H - 0.45, 0)).add(positionLocal);
+    armMat.positionNode = b.add(vec3(0, H - 0.45, 0)).add(positionGeometry);
     armMat.colorNode = Fn(() => shade(u, wood.mul(0.9), vec3(0, 1, 0), positionWorld))();
   }
   const armGeo = new THREE.BoxGeometry(ARM * 2 + 0.3, 0.11, 0.11);

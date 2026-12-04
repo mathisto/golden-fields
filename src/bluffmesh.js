@@ -6,7 +6,7 @@
 //   value        wall base darker than the crown (photo: upper crown ~1.7x the lower band)
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, int, cos, sin, mix, smoothstep, clamp, normalize, cross, dFdx, dFdy, select, positionLocal, length, step,
+  float, vec2, vec3, int, cos, sin, mix, smoothstep, clamp, normalize, cross, dFdx, dFdy, select, positionGeometry, length, step,
   positionWorld, instanceIndex, varying, color, Fn, attributeArray, storage, cameraPosition, faceDirection, If, Discard,
 } from 'three/tsl';
 import { gnoiseNode } from './noise-gpu.js';
@@ -47,10 +47,10 @@ export function createBluffShells(u, groundH) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); // the underside shows near the camera
   const a0 = rec0.element(instanceIndex), a1 = rec1.element(instanceIndex);
   const center = a0.xy, R = a0.z, id = a0.w, aspect = a1.x, rot = a1.y, H = a1.z;
-  const f = positionLocal.x;
-  const th = positionLocal.z.mul(Math.PI * 2);
-  const isTop = positionLocal.y.greaterThan(1.5);
-  const wallH = positionLocal.y.min(1); // wall rings: 1 at the crown edge, 0 on the ground
+  const f = positionGeometry.x;
+  const th = positionGeometry.z.mul(Math.PI * 2);
+  const isTop = positionGeometry.y.greaterThan(1.5);
+  const wallH = positionGeometry.y.min(1); // wall rings: 1 at the crown edge, 0 on the ground
   const edge = float(1).add(gnoiseNode(int(id).add(SALT), vec2(cos(th).mul(1.3).add(id.mul(0.37)), sin(th).mul(1.3))).mul(0.22));
   // the sides: crowns bulge out at mid height and overhang the stems, which stand slightly inside at the foot
   // sampled on the circle (cos, sin) so the noise is periodic in the angle: no seam at 0 / 2 pi

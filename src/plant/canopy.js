@@ -7,7 +7,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, int, uint, mix, step, clamp, dot, normalize, abs, pow, max, min, length, smoothstep, floor, hash, cos, sin,
-  uniform, cameraPosition, positionLocal, positionWorld, varying, color, Fn, select, fract, dFdx, dFdy, cross, If,
+  uniform, cameraPosition, positionGeometry, positionWorld, varying, color, Fn, select, fract, dFdx, dFdy, cross, If,
 } from 'three/tsl';
 import { palette } from '../palette.js';
 import { shade } from '../light.js';
@@ -62,8 +62,8 @@ export function createCanopy(u, groundH) {
   // below), where the plants stand
   const meshInner = float(0.3);
   const outer = float(6000);
-  const rf = positionLocal.x;
-  const af = positionLocal.z.mul(Math.PI * 2);
+  const rf = positionGeometry.x;
+  const af = positionGeometry.z.mul(Math.PI * 2);
   const rad = meshInner.mul(pow(outer.div(meshInner), rf));
   const xz = cameraPosition.xz.add(vec2(cos(af), sin(af)).mul(rad));
   const canopyH = mix(u.plantHeightMin, u.plantHeightMax, 0.5).mul(u.canopyLift);

@@ -3,7 +3,7 @@
 // rebuild geometry.
 import * as THREE from 'three/webgpu';
 import {
-  uniform, positionLocal, positionWorld, cameraPosition, vec2, vec3, float, int, mix, clamp, dot, varying,
+  uniform, positionGeometry, positionWorld, cameraPosition, vec2, vec3, float, int, mix, clamp, dot, varying,
   normalize, sin, exp, max, abs, pow, smoothstep, floor, length, hash, color, Fn, select, If, step,
 } from 'three/tsl';
 import { unitHeightNode } from './noise-gpu.js';
@@ -148,7 +148,7 @@ export function createWorld(params, renderer) {
   // the coarse (10 m) terrain sinks 2 m under the road strip, which draws the road zone at full resolution
   const Hmesh = (xz) => H(xz).sub(u.road.mul(2).mul(float(1).sub(smoothstep(22, 24.5, roadClear(u, xz)))));
   // the grid follows the camera, snapped to its 10 m quads so the vertex lattice stays world-aligned (no swimming)
-  const pxz = positionLocal.xz.add(u.terrainOrigin);
+  const pxz = positionGeometry.xz.add(u.terrainOrigin);
   mat.positionNode = vec3(pxz.x, Hmesh(pxz), pxz.y);
   const e = 1.0;
   const dhdx = H(pxz.add(vec2(e, 0))).sub(H(pxz.sub(vec2(e, 0)))).div(2 * e);
