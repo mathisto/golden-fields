@@ -16,7 +16,7 @@ import { KITS, TRACTOR, DAYCAB, LONGHOOD, HOPPER, DOLLY, TANK, POT, GRAIN, ENDDU
 import { MAT } from './cars/mesh.js';
 import { shade } from './light.js';
 import { hash2, unit2 } from './noise.js';
-import { roadCenterXcpu, groundYcpu, roadOffCpu } from './road.js';
+import { roadCenterXcpu, roadSlopeCpu, groundYcpu, roadOffCpu } from './road.js';
 import { GRID_NS, GRID_EW, GRID_RIM } from './landcover.js';
 import { valleyClearCpu } from './valley.js';
 import { records, adopt } from './instanced.js';
@@ -314,7 +314,7 @@ export const gridWake = (g) => GRID_KINDS[g.kind].s0; // initial plume sigma and
 function driverEye(p, v) {
   const dir = v.d === 0 ? 1 : -1, a0 = KINDS[v.kind].chain[0], heavy = TRACTORS[a0] !== undefined;
   const z = v.z - dir * (heavy ? 1.7 : 2.1); // cab-over-axle tractors sit further forward
-  const slope = (p.roadCurve * 2 * Math.PI / p.roadCurveLen) * Math.cos(2 * Math.PI * z / p.roadCurveLen);
+  const slope = roadSlopeCpu(p, z);
   const n = Math.hypot(slope, 1), hx = (slope * dir) / n, hz = dir / n;
   const x = roadCenterXcpu(p, z) - dir * (roadOffCpu(p) + (v.lane === 0 ? LANE : -LANE)) + hz * 0.37; // left of heading: (hz, -hx)
   return { x, z, hx, hz, h: heavy ? 2.45 : PRESET[a0][2] - 0.25 };
@@ -371,7 +371,7 @@ export function vehicleSources(p, t, cx, cz, R) {
   const out = [], heavyOf = (chain) => TRACTORS[chain[0]] !== undefined;
   for (const v of trafficAt(p, t, cx, cz, R)) {
     const dir = v.d === 0 ? 1 : -1, heavy = heavyOf(KINDS[v.kind].chain), z = v.z - dir * (heavy ? 6.5 : 2.4);
-    const slope = (p.roadCurve * 2 * Math.PI / p.roadCurveLen) * Math.cos(2 * Math.PI * z / p.roadCurveLen);
+    const slope = roadSlopeCpu(p, z);
     const x = roadCenterXcpu(p, z) - dir * (roadOffCpu(p) + (v.lane === 0 ? LANE : -LANE)); // z runs at speed (trafficAt)
     out.push({ id: 3e6 + (((v.id % 1e6) + 1e6) % 1e6), x, z, vx: v.speed * slope * dir, vz: v.speed * dir, heavy, kmh: v.speed * 3.6, gravel: false });
   }
@@ -654,7 +654,7 @@ export function createCars(u) {
       const pr = (k) => rnd(v.seed, v.id, k, 3);
       writeChain(v, KINDS[v.kind].chain, pr, 0.2 + 0.8 * pr(2), 0.5, (back, Lb) => {
         const zc = v.z - dir * (back + Lb / 2);
-        const slope = (p.roadCurve * 2 * Math.PI / p.roadCurveLen) * Math.cos(2 * Math.PI * zc / p.roadCurveLen);
+        const slope = roadSlopeCpu(p, zc);
         const x = roadCenterXcpu(p, zc) - dir * (off + (v.lane === 0 ? LANE : -LANE));
         const yaw = Math.atan2(slope * dir, dir);
         return [x, zc, yaw, Math.sin(yaw), Math.cos(yaw)];

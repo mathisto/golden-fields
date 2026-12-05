@@ -35,9 +35,12 @@ export function roadClearCpu(p, x, z) { return Math.max(Math.abs(roadDcpu(p, x, 
 export function roadCenterXcpu(p, z) {
   return p.roadX + p.roadCurve * Math.sin((2 * Math.PI * z) / p.roadCurveLen);
 }
+// dx/dz of the centerline at z: the road's heading
+export function roadSlopeCpu(p, z) {
+  return p.roadCurve * ((2 * Math.PI) / p.roadCurveLen) * Math.cos((2 * Math.PI * z) / p.roadCurveLen);
+}
 export function roadDcpu(p, x, z) {
-  const slope = p.roadCurve * ((2 * Math.PI) / p.roadCurveLen) * Math.cos((2 * Math.PI * z) / p.roadCurveLen);
-  return (x - roadCenterXcpu(p, z)) * Math.cos(Math.atan(slope));
+  return (x - roadCenterXcpu(p, z)) * Math.cos(Math.atan(roadSlopeCpu(p, z)));
 }
 function profileCpu(p, ad) {
   // relative to the terrain at the centerline
