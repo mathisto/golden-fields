@@ -3,7 +3,7 @@
 // into rings by their nearest distance to the camera. The GPU then draws only those tiles (see canola.js).
 import * as THREE from 'three/webgpu';
 import { roadClearCpu, groundYcpu } from '../road.js';
-import { cropAtCpu } from '../landcover.js';
+import { cropAtCpu, CROP } from '../landcover.js';
 
 export const TILE = 16; // plant cells per tile side (a power of 2, for the Bayer prefix order)
 export const MAX_TILES = 4096; // per ring
@@ -63,7 +63,8 @@ export function pickTiles(camera, p) {
         if (ok === undefined) {
           ok = true;
           // no canola plants in other crops' fields (fields are hundreds of meters wide, so four corners decide a tile)
-          if (cropAtCpu(p, wx0, wz0) && cropAtCpu(p, wx1, wz0) && cropAtCpu(p, wx0, wz1) && cropAtCpu(p, wx1, wz1)) ok = false;
+          const other = (x, z) => cropAtCpu(p, x, z) !== CROP.CANOLA;
+          if (other(wx0, wz0) && other(wx1, wz0) && other(wx0, wz1) && other(wx1, wz1)) ok = false;
           else if (p.road > 0.5) {
             // skip tiles that lie wholly inside the road zone (every plant there is masked anyway)
             const m = Math.max(roadClearCpu(p, wx0, wz0), roadClearCpu(p, wx1, wz0),

@@ -16,7 +16,7 @@ import {
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
-import { fieldAt, fieldsOfQuarterMemo, yardAt, yardAtCpu, Q, HAY, WINDROW, PASTURE } from './landcover.js';
+import { fieldAt, fieldsOfQuarterMemo, yardAt, yardAtCpu, Q, HAY, WINDROW, PASTURE, HAY_INSET } from './landcover.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { hash2, U32 } from './noise.js';
 import { groundYcpu } from './road.js';
@@ -39,9 +39,9 @@ export function balerPlan(p, f) {
   if (hash2(f.id % 1000003, 21, 5) / U32 >= BALER.share) return null;
   const alongX = f.ns === 0;
   const c0 = alongX ? f.z0 : f.x0, c1 = alongX ? f.z1 : f.x1;
-  const b0 = (alongX ? f.x0 : f.z0) + 12, b1 = (alongX ? f.x1 : f.z1) - 12;
+  const b0 = (alongX ? f.x0 : f.z0) + HAY_INSET, b1 = (alongX ? f.x1 : f.z1) - HAY_INSET;
   const lis = [];
-  for (let li = Math.ceil((c0 + 12) / WINDROW - 0.5); (li + 0.5) * WINDROW < c1 - 12; li++) lis.push(li);
+  for (let li = Math.ceil((c0 + HAY_INSET) / WINDROW - 0.5); (li + 0.5) * WINDROW < c1 - HAY_INSET; li++) lis.push(li);
   const L = b1 - b0 + Math.PI * BALER.R;
   const period = (lis.length * L) / BALER.v / BALER.busy;
   const off = (hash2(f.id % 1000003, 23, 7) / U32) * period;
@@ -56,9 +56,9 @@ export function cutterPlan(p, f) {
   if (hash2(f.id % 1000003, 25, 9) / U32 >= CUTTER.share) return null;
   const alongX = f.ns === 0;
   const c0 = alongX ? f.z0 : f.x0, c1 = alongX ? f.z1 : f.x1;
-  const b0 = (alongX ? f.x0 : f.z0) + 12, b1 = (alongX ? f.x1 : f.z1) - 12;
+  const b0 = (alongX ? f.x0 : f.z0) + HAY_INSET, b1 = (alongX ? f.x1 : f.z1) - HAY_INSET;
   const lis = [];
-  for (let li = Math.ceil((c0 + 12) / WINDROW - 0.5); (li + 0.5) * WINDROW < c1 - 12; li++) lis.push(li);
+  for (let li = Math.ceil((c0 + HAY_INSET) / WINDROW - 0.5); (li + 0.5) * WINDROW < c1 - HAY_INSET; li++) lis.push(li);
   const L = b1 - b0 + Math.PI * CUTTER.R;
   const period = (lis.length * L) / CUTTER.v / CUTTER.busy;
   const off = (hash2(f.id % 1000003, 27, 11) / U32) * period;
@@ -334,8 +334,8 @@ export function createHay(u, groundH) {
           // lines across the field; positions along each line from a per-line hash
           const alongX = f.ns === 0; // ns 0: windrows run along x at constant z
           const c0 = alongX ? f.z0 : f.x0, c1 = alongX ? f.z1 : f.x1;
-          const b0 = (alongX ? f.x0 : f.z0) + 12, b1 = (alongX ? f.x1 : f.z1) - 12;
-          for (let li = Math.ceil((c0 + 12) / WINDROW - 0.5), slot = 0; (li + 0.5) * WINDROW < c1 - 12; li++, slot++) {
+          const b0 = (alongX ? f.x0 : f.z0) + HAY_INSET, b1 = (alongX ? f.x1 : f.z1) - HAY_INSET;
+          for (let li = Math.ceil((c0 + HAY_INSET) / WINDROW - 0.5), slot = 0; (li + 0.5) * WINDROW < c1 - HAY_INSET; li++, slot++) {
             const c = (li + 0.5) * WINDROW;
             const rh = (s) => hash2(f.id % 1000003, li, s) / U32;
             let along = b0 + rh(1) * 110;

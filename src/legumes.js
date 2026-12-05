@@ -18,10 +18,9 @@ import { createCompactor } from './compact.js';
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
-import { fieldAt, yardAt, gridDist } from './landcover.js';
-import { roadClear, groundYcpu } from './road.js';
+import { fieldAt, plantsMayStand, CROP, CROP_H, cropIn } from './landcover.js';
+import { groundYcpu } from './road.js';
 import { frustumOf, gridInView } from './cull.js';
-import { sloughSD } from './slough.js';
 
 const CELL = 0.3;
 const N = 200; // cells per side (60 m)
@@ -29,11 +28,12 @@ const QUADS = 6;
 
 export function createLegumes(u, groundH) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
-  const NX = u.legumeNX ??= uniform(N, 'uint'); // columns drawn this frame (follow: the part in view)
+  const NX = uniform(N, 'uint'); // columns drawn this frame (follow: the part in view)
+  const X0 = uniform(0), Z0 = uniform(0); // m, the grid's corner (follow)
   // one cell of the grid, from its index (the compute pass asks whether it lives; the vertex shader builds it)
   function cellOf(inst) {
     const ix = int(inst.mod(NX)), iz = int(inst.div(NX));
-    const cx = int(floor(u.legumeX0.div(CELL).add(0.5))).add(ix), cz = int(floor(u.legumeZ0.div(CELL).add(0.5))).add(iz);
+    const cx = int(floor(X0.div(CELL).add(0.5))).add(ix), cz = int(floor(Z0.div(CELL).add(0.5))).add(iz);
     const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
     const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
     const dist = length(xz.sub(u.camPos.xz));
@@ -60,13 +60,11 @@ export function createLegumes(u, groundH) {
     const out = vec3(0, -10000, 0).toVar();
     If(pre, () => {
       const f = fieldAt(u, xz);
-      const isLentil = step(2.5, f.crop).mul(step(f.crop, 3.5));
-      const isPea = step(3.5, f.crop).mul(step(f.crop, 4.5));
-      const clear = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(yardAt(u, xz).lessThan(0.5))
-        .and(gridDist(xz).greaterThan(10.5)).and(sloughSD(u, xz).greaterThan(0)) /* not out over a slough's water and reeds */;
-      If(isLentil.add(isPea).greaterThan(0.5).and(clear), () => {
+      const isLentil = cropIn(f.crop, CROP.LENTILS, CROP.LENTILS);
+      const isPea = cropIn(f.crop, CROP.PEAS, CROP.PEAS);
+      If(isLentil.add(isPea).greaterThan(0.5).and(plantsMayStand(u, xz)), () => {
         const g = groundH(xz);
-        const top = mix(float(0.35), float(0.55), isPea).sub(smoothstep(14, 26, dist).mul(0.22));
+        const top = mix(float(CROP_H.lentils), float(CROP_H.peas), isPea).sub(smoothstep(14, 26, dist).mul(0.22));
         const size = mix(float(0.12), float(0.2), hq(3)).mul(mix(1, 1.25, isPea)).mul(widen);
         const w = windAt(u, xz, { h: 0.5, bands: 2 });
         const sway = vec3(w.dir.x, 0, w.dir.y).mul(min(w.speed.mul(w.speed).mul(0.004), 0.06))
@@ -155,7 +153,7 @@ export function createLegumes(u, groundH) {
   function follow(camera) {
     const c = camera.position, gx = Math.floor(c.x / CELL) * CELL - (N / 2) * CELL, gz = Math.floor(c.z / CELL) * CELL - (N / 2) * CELL;
     const g = P ? gridInView(frustumOf(camera, fr), c, gx, gz, CELL, N, 27, (x, z) => groundYcpu(P, x, z)) : { i0: 0, j0: 0, ni: N, nj: N };
-    u.legumeX0.value = gx + g.i0 * CELL; u.legumeZ0.value = gz + g.j0 * CELL;
+    X0.value = gx + g.i0 * CELL; Z0.value = gz + g.j0 * CELL;
     NX.value = Math.max(g.ni, 1); mesh.count = g.ni * g.nj;
   }
   function apply(p) { P = p; mesh.visible = p.legumes > 0.5 && p.plants > 0.5 && p.cropMix > 0; }

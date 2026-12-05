@@ -26,7 +26,8 @@ import { windAt } from '../wind.js';
 import { TILE, MAX_TILES } from './tiles.js';
 import { roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
-import { fieldAt, yardAt, gridDist, trackDist } from '../landcover.js';
+import { fieldAt, yardAt, gridRoad, trackDist, CROP } from '../landcover.js';
+import { GRID_CROP_EDGE } from '../grid.js';
 import { sloughSD } from '../slough.js';
 import { swaleSW } from '../swale.js';
 
@@ -97,7 +98,7 @@ function plantCore(u, groundH, src, id) {
     fade = fade.mul(step(u.bluffSkirt.add(r(105).mul(1.5)), bluffSD(u, xz)));
     // canola only grows in canola fields (landcover.js)
     const fld = fieldAt(u, xz);
-    fade = fade.mul(step(fld.crop, 0.5)).mul(float(1).sub(yardAt(u, xz)));
+    fade = fade.mul(step(fld.crop, CROP.CANOLA + 0.5)).mul(float(1).sub(yardAt(u, xz)));
     // the sprayer's wheel tracks: a 0.6 m crushed strip that the neighbors' branches close over, leaving a shadowed
     // crease 0.25-0.4 m wide (machinery 04, inferred): no plants in its middle, and the ones beside it lean in
     // (the record pass, which packs the lean into the record)
@@ -105,8 +106,9 @@ function plantCore(u, groundH, src, id) {
     const td = trackDist(u, xz, fld, sdS);
     trk = { td, f: fld };
     fade = fade.mul(step(r(108).mul(0.08).add(0.12), td));
-    // and off the grid roads and their ditches (10 m from the centerline)
-    fade = fade.mul(step(r(107).mul(1.5).add(10), gridDist(xz)).max(float(1).sub(u.gridRoads)));
+    // and off the grid roads and their ditches (GRID_CROP_EDGE from the centerline; gridRoad is far with gridRoads off and
+    // across a coulee, where the shell paints no road, as plantsMayStand)
+    fade = fade.mul(step(r(107).mul(1.5).add(GRID_CROP_EDGE), gridRoad(u, xz)));
     // and not in sloughs (a little bare margin around the reeds)
     fade = fade.mul(step(r(106).mul(1.2).add(0.5), sdS));
     // and not in a grassed swale (a ragged edge; swale.js)

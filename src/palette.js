@@ -39,4 +39,9 @@ export const palette = {
   aspenLeaf: 0x3d5a24,
   aspenLeafUnder: 0x8a9a62,
   aspenBark: 0xc9c9b4,
+  // greens and straws the near and far plant systems share (canopy, forage, fartufts, world's lawn); the straw itself is STRAW_AXIS[0] (landcover.js)
+  lawn: 0x56682f, // a farmyard's mown lawn
+  woodsFloor: 0x55702f, // the aspen woods' floor: understory in shade (canopy's shell, forage's mat)
+  understoryLeaf: 0x4c6e2a, // snowberry and rose leaves (UNVERIFIED)
+  cerealHead: 0xc8bd80, // bleached heads and tips of a seeded crop or grass (UNVERIFIED)
 };

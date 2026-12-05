@@ -30,17 +30,18 @@ const VPB = (SEG + 1) * 2; // verts per blade
 
 export function createDitchGrass(u, groundH) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
-  u.grassNA ??= uniform(NA, 'uint'); // rows drawn this frame: the ones in view (follow)
+  const grassNA = uniform(NA, 'uint'); // rows drawn this frame: the ones in view (follow)
+  const grassZ0 = uniform(0); // m, the first row along the road (camera-following, grid-snapped)
   // one tuft of the grid, from its index (the compute pass asks whether it lives; the vertex shader builds it)
   function tuft(inst) {
-    const ia = inst.mod(u.grassNA), ix = inst.div(u.grassNA);
+    const ia = inst.mod(grassNA), ix = inst.div(grassNA);
     // four verges: 0/1 outer left/right, 2/3 the median sides of the left/right carriageway (divided highway only)
     const vg = ix.div(uint(NX));
     const side = select(vg.mod(uint(2)).equal(uint(0)), float(-1), float(1));
     const innerV = vg.greaterThanEqual(uint(2));
     const k = ix.mod(uint(NX));
     // world-stable cell id along the road
-    const cz = int(floor(u.grassZ0.div(CELL).add(0.5))).add(int(ia)); // round: z0 is a multiple of CELL
+    const cz = int(floor(grassZ0.div(CELL).add(0.5))).add(int(ia)); // round: z0 is a multiple of CELL
     const hk = (salt) => hash(uint(cz).mul(73856093).bitXor(uint(ix).mul(19349663)).bitXor(uint(int(u.seed).add(salt)).mul(83492791)));
     const z = float(cz).add(hk(1)).mul(CELL);
     const dAbs = float(XS.gravelEnd + 0.3).add(float(k).add(hk(2)).mul(CELL));
@@ -145,9 +146,9 @@ export function createDitchGrass(u, groundH) {
       if (box.distanceToPoint(c) < 72 && fr.intersectsBox(box)) { lo = Math.min(lo, z); hi = Math.max(hi, z + 10); }
     }
     if (lo > hi) { mesh.count = 0; return; }
-    u.grassZ0.value = Math.floor(lo / CELL) * CELL;
-    u.grassNA.value = Math.min(NA, Math.ceil((hi - u.grassZ0.value) / CELL) + 1);
-    mesh.count = u.grassNA.value * NX * (off > 0 ? 4 : 2);
+    grassZ0.value = Math.floor(lo / CELL) * CELL;
+    grassNA.value = Math.min(NA, Math.ceil((hi - grassZ0.value) / CELL) + 1);
+    mesh.count = grassNA.value * NX * (off > 0 ? 4 : 2);
   }
   // the compaction to dispatch before the draw (world.follow)
   function computeNodes() { return mesh.visible && mesh.count ? comp.run(mesh.count) : []; }

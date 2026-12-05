@@ -15,11 +15,11 @@ import { shade } from './light.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
-import { fieldAt, fieldAtCpu, fieldRect, gridDist, gridRoad, gridRoadCpu, yardAt, cutHay, grassStraw, STRAW_AXIS } from './landcover.js';
+import { fieldAt, fieldAtCpu, fieldRect, gridRoad, gridRoadCpu, yardAt, cutHay, grassStraw, STRAW_AXIS, plantsMayStand, CROP, CROP_H, cropGE, cropLE, fieldTint } from './landcover.js';
+import { GRID_DITCH_IN, GRID_DITCH_OUT } from './grid.js';
 import { shellHeight } from './plant/canopy.js';
 import { cutDelta, isRipe } from './harvest.js';
 import { roadClear } from './road.js';
-import { sloughSD } from './slough.js';
 import { bluffSD } from './bluff.js';
 
 const N = 156; // cells per ring side
@@ -27,8 +27,8 @@ const RINGS = [[0.5, 20, 38], [1, 38, 76], [2, 76, 150], [4, 150, 300]]; // cell
 const VPT = 15; // five triangles
 
 export function createFarTufts(u, groundH) {
-  u.tuftFwd ??= uniform(new THREE.Vector2());
-  u.tuftZoom ??= uniform(1); // tan(15 deg) / tan(fov / 2)
+  const tuftFwd = uniform(new THREE.Vector2()); // the camera's heading on the ground (0: looking straight down)
+  const tuftZoom = uniform(1); // tan(15 deg) / tan(fov / 2)
   const M = N * N * RINGS.length;
   // per tuft, once a frame (compute): rec0 root (x, the shell's height, z) and height over it (0: no tuft), rec1 color,
   // rec2 the wind's bend
@@ -39,8 +39,8 @@ export function createFarTufts(u, groundH) {
     const cell = pickR(0);
     // through a long lens the rings sit at their effective distance (d / zoom), so a tuft keeps its size on screen; a
     // ring then reaches past its grid (N cells), which slides ahead along the view to cover the narrower wedge
-    const zr = u.tuftZoom.max(1);
-    const ahead = u.tuftFwd.mul(max(pickR(2).mul(zr).sub(cell.mul(N / 2)), 0));
+    const zr = tuftZoom.max(1);
+    const ahead = tuftFwd.mul(max(pickR(2).mul(zr).sub(cell.mul(N / 2)), 0));
     const cx = int(floor(u.camPos.x.add(ahead.x).div(cell))).sub(N / 2).add(int(local.mod(uint(N))));
     const cz = int(floor(u.camPos.z.add(ahead.y).div(cell))).sub(N / 2).add(int(local.div(uint(N))));
     return { ring, pickR, cell, cx, cz, zr };
@@ -50,8 +50,8 @@ export function createFarTufts(u, groundH) {
   const cLentils = color(palette.cropLentils), cPeas = color(palette.cropPeas);
   const cPasture = color(palette.cropPasture), cHay = color(palette.hayStanding), cNative = color(palette.nativeGrass);
   const strawAx = color(STRAW_AXIS[0]).sub(color(STRAW_AXIS[1]));
-  const cDitch = color(palette.ditchGreen), cDitchStraw = color(0xb0a468); // (as forage.js's ditch brome)
-  const cLeaf = color(0x4c6e2a), cLeafPale = color(0x5e7232), cLeafDark = color(0x3a5527); // (cLeaf as forage.js's understory)
+  const cDitch = color(palette.ditchGreen), cDitchStraw = color(STRAW_AXIS[0]); // (as forage.js's ditch brome)
+  const cLeaf = color(palette.understoryLeaf), cLeafPale = color(0x5e7232), cLeafDark = color(0x3a5527); // (cLeaf as forage.js's understory)
   const computeK = Fn(() => {
     const i = instanceIndex;
     const { ring, pickR, cell, cx, cz, zr } = cellOf(i);
@@ -62,23 +62,23 @@ export function createFarTufts(u, groundH) {
     recs[0].element(i).assign(vec4(0));
     // (the first ring still starts at 20 m, where the stems and blades end: scaled, it left a smooth gap past them)
     If(dist.greaterThanEqual(pickR(1).mul(select(ring.equal(uint(0)), float(1), zr)).mul(jit)).and(dist.lessThan(pickR(2).mul(zr).mul(jit)))
-      .and(dot(rel, u.tuftFwd).greaterThan(dist.mul(-0.3))), () => { // (not behind the camera; fwd is 0 looking straight down)
+      .and(dot(rel, tuftFwd).greaterThan(dist.mul(-0.3))), () => { // (not behind the camera; fwd is 0 looking straight down)
       const f = fieldAt(u, xz);
       const hay = cutHay(u, xz, f.hay, f.ns);
-      const native = f.crop.greaterThan(6.5);
+      const native = cropGE(f.crop, CROP.NATIVE);
       // wheat and durum too: their heads over the leaves past the stems' band (cereal.js, to 20-30 m), which ended
       // against a smooth shell
-      const flax = f.crop.greaterThan(4.5).and(f.crop.lessThan(5.5));
+      const flax = cropGE(f.crop, CROP.FLAX).and(cropLE(f.crop, CROP.FLAX));
       const ripe = isRipe(f), stubble = ripe.and(cutDelta(u, xz, fieldRect(u, xz), f).x.greaterThan(0)); // (harvest.js)
-      const cereal = f.crop.greaterThan(0.5).and(f.crop.lessThan(2.5)).and(stubble.not()).or(flax);
+      const cereal = cropGE(f.crop, CROP.WHEAT).and(cropLE(f.crop, CROP.DURUM)).and(stubble.not()).or(flax);
       // lentils and peas: their leaf tufts (legumes.js) end at 26 m, and past them the field was a smooth sheet
-      const legume = f.crop.greaterThan(2.5).and(f.crop.lessThan(4.5)), pea = f.crop.greaterThan(3.5);
-      const grass = f.crop.greaterThan(5.5).and(f.crop.lessThan(7.5)).and(native.or(hay.lessThan(1.5)))
+      const legume = cropGE(f.crop, CROP.LENTILS).and(cropLE(f.crop, CROP.PEAS)), pea = cropGE(f.crop, CROP.PEAS);
+      const grass = cropGE(f.crop, CROP.PASTURE).and(cropLE(f.crop, CROP.NATIVE)).and(native.or(hay.lessThan(1.5)))
         .and(native.not().or(hk(5).lessThan(0.5))).or(cereal).or(legume); // native bunchgrass: sparser
-      // a grid road's ditch (canopy.js paints it 4.5-11 m off the center; forage.js's brome stands in it to 25 m): past
+      // a grid road's ditch (canopy.js paints it from the gravel's edge to GRID_DITCH_OUT; forage.js's brome stands in it to 25 m): past
       // the blades it was a flat olive band along every grid road
       const gd = gridRoad(u, xz), outside = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(yardAt(u, xz).lessThan(0.5));
-      const ditch = gd.greaterThan(4.9).and(gd.lessThan(11)).and(outside);
+      const ditch = gd.greaterThan(GRID_DITCH_IN).and(gd.lessThan(GRID_DITCH_OUT)).and(outside);
       If(ditch, () => {
         const g = groundH(xz);
         recs[0].element(i).assign(vec4(xz.x, g.add(shellHeight(u, xz, f, dist).cropHE), xz.y, mix(0.15, 0.45, hk(8)).mul(float(1).sub(smoothstep(240, 300, dist.div(zr))))));
@@ -88,7 +88,7 @@ export function createFarTufts(u, groundH) {
       });
       // the valley woods' understory (forage.js's leaves end at 25 m): low mounds of shrub and sucker on the floor,
       // which canopy.js lifts dist * 0.004 + 6 cm; gone by ~190 m, where the shell starts rising to the crowns
-      const woods = f.crop.greaterThan(7.5).and(ditch.not()).and(outside).and(hk(5).lessThan(0.6)).and(bluffSD(u, xz).greaterThan(0));
+      const woods = cropGE(f.crop, CROP.WOODS).and(ditch.not()).and(outside).and(hk(5).lessThan(0.6)).and(bluffSD(u, xz).greaterThan(0));
       If(woods, () => {
         const g = groundH(xz).add(dist.mul(0.004)).add(0.06);
         recs[0].element(i).assign(vec4(xz.x, g, xz.y, mix(0.4, 1.0, hk(8)).mul(float(1).sub(smoothstep(150, 190, dist)))));
@@ -96,20 +96,19 @@ export function createFarTufts(u, groundH) {
         recs[1].element(i).assign(vec4(leaf.mul(mix(0.88, 1.12, hk(10))), cell.mul(0.75).mul(mix(0.7, 1.3, hk(6))).mul(2.5)));
         recs[2].element(i).assign(vec4(0, 0, 4, 0));
       });
-      If(ditch.not().and(grass).and(outside).and(gridDist(xz).greaterThan(10.5))
-        .and(sloughSD(u, xz).greaterThan(0)).and(bluffSD(u, xz).greaterThan(0)), () => {
+      If(ditch.not().and(grass).and(plantsMayStand(u, xz)).and(bluffSD(u, xz).greaterThan(0)), () => {
         const isHay = native.not().and(hay.greaterThan(0.5));
         const g = groundH(xz);
         const over = select(legume, mix(0.03, select(pea, float(0.12), float(0.08)), hk(8)), select(flax, mix(0.06, 0.15, hk(8)), select(cereal, mix(0.08, 0.22, hk(8)), select(isHay, mix(0.1, 0.3, hk(8)), select(native, mix(0.15, 0.4, hk(8)), mix(0.1, 0.32, hk(8)))))))
           .mul(float(1).sub(smoothstep(240, 300, dist.div(zr))));
         // the shell's color here: the field's kind and tint, and its dead-leaf share (footprint from the distance)
-        const kindC = select(legume, select(pea, cPeas, cLentils).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3)))), select(cereal, select(flax, cFlax, select(f.crop.lessThan(1.5), select(ripe, cRipe, cWheat), cDurum)).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3)))),
-          select(native, cNative, select(isHay, cHay, cPasture)))); // (a cereal takes the shell's own two-part field tint)
+        const kindC = select(legume, select(pea, cPeas, cLentils), select(cereal, select(flax, cFlax, select(cropLE(f.crop, CROP.WHEAT), select(ripe, cRipe, cWheat), cDurum)),
+          select(native, cNative, select(isHay, cHay, cPasture))));
         const knoll = g.sub(groundH(xz.add(vec2(70, 0))).add(groundH(xz.sub(vec2(70, 0)))).add(groundH(xz.add(vec2(0, 70)))).add(groundH(xz.sub(vec2(0, 70)))).mul(0.25));
         const straw = grassStraw(u, xz, dist.mul(dist).mul(3.06e-4).div(max(u.camPos.y.sub(g), 1)), {}, knoll).mul(select(cereal.or(legume), float(0), float(1)));
         const wnd = windAt(u, xz, { h: 0.4, bands: 2 });
-        recs[0].element(i).assign(vec4(xz.x, g.add(select(legume, select(pea, float(0.55), float(0.35)), select(flax, float(0.6), select(cereal, float(0.85), select(isHay, float(0.55), float(0.3)))))), xz.y, over));
-        recs[1].element(i).assign(vec4(kindC.mul(mix(0.88, 1.12, f.id)).add(strawAx.mul(straw)).max(0.005).mul(mix(0.92, 1.08, hk(7))), cell.mul(0.75).mul(mix(0.7, 1.3, hk(6))).mul(select(legume, float(2.5), float(1)))));
+        recs[0].element(i).assign(vec4(xz.x, g.add(select(legume, select(pea, float(CROP_H.peas), float(CROP_H.lentils)), select(flax, float(CROP_H.flax), select(cereal, select(ripe, float(CROP_H.ripe), float(CROP_H.cereal)), select(isHay, float(CROP_H.hay), float(CROP_H.grazed)))))), xz.y, over));
+        recs[1].element(i).assign(vec4(kindC.mul(fieldTint(f)).add(strawAx.mul(straw)).max(0.005).mul(mix(0.92, 1.08, hk(7))), cell.mul(0.75).mul(mix(0.7, 1.3, hk(6))).mul(select(legume, float(2.5), float(1)))));
         recs[2].element(i).assign(vec4(wnd.dir.mul(wnd.speed.mul(wnd.speed).mul(0.004).min(0.5)), select(legume, float(3), select(flax, float(2), select(cereal, float(1), float(0)))), 0));
       });
     });
@@ -157,7 +156,7 @@ export function createFarTufts(u, groundH) {
   const vC = varying(r1.xyz), flaxT = u.flaxBloom.mul(0.85).mul(select(vK.greaterThan(2.5), float(0), vK.sub(1).max(0)));
   const vShrubN = varying(normalize(sOut.mul(select(corner.equal(uint(0)), float(0), float(1))).add(vec3(camDir.x, 0.4, camDir.y).mul(0.7))));
   const vLeg = select(vK.greaterThan(2.5), float(1), float(0));
-  const cHead = color(0xc8bd80);
+  const cHead = color(palette.cerealHead);
   mat.colorNode = Fn(() => {
     const toCam = cameraPosition.sub(positionWorld);
     const V = toCam.div(length(toCam));
@@ -193,19 +192,19 @@ export function createFarTufts(u, groundH) {
   const dir = new THREE.Vector3();
   function follow(camera, p, renderer) {
     camera.getWorldDirection(dir);
-    u.tuftZoom.value = Math.tan(Math.PI / 12) / Math.tan((camera.fov * Math.PI) / 360);
+    tuftZoom.value = Math.tan(Math.PI / 12) / Math.tan((camera.fov * Math.PI) / 360);
     const l = Math.hypot(dir.x, dir.z);
-    u.tuftFwd.value.set(l > 0.3 ? dir.x / l : 0, l > 0.3 ? dir.z / l : 0);
+    tuftFwd.value.set(l > 0.3 ? dir.x / l : 0, l > 0.3 ? dir.z / l : 0);
     if (p) {
-      const k = [Math.round(camera.position.x / 25), Math.round(camera.position.z / 25), Math.round(u.tuftZoom.value * 4), p.seed, p.cropMix, p.valley, p.rail, p.gridRoads].join('|');
+      const k = [Math.round(camera.position.x / 25), Math.round(camera.position.z / 25), Math.round(tuftZoom.value * 4), p.seed, p.cropMix, p.valley, p.rail, p.gridRoads].join('|');
       if (k !== key) {
         key = k; near = false;
-        const st = 50 * Math.max(u.tuftZoom.value, 1); // (the rings reach out with the zoom)
+        const st = 50 * Math.max(tuftZoom.value, 1); // (the rings reach out with the zoom)
         for (let i = -5; i <= 5 && !near; i++) for (let j = -5; j <= 5 && !near; j++) {
           const c = fieldAtCpu(p, camera.position.x + i * st, camera.position.z + j * st).crop;
-          if (c > 0.5) near = true; // (8: the woods' understory)
+          if (c >= CROP.WHEAT) near = true; // (WOODS too: the woods' understory)
         }
-        if (gridRoadCpu(p, camera.position.x, camera.position.z) < 300 * Math.max(u.tuftZoom.value, 1)) near = true; // a grid road's ditch
+        if (gridRoadCpu(p, camera.position.x, camera.position.z) < 300 * Math.max(tuftZoom.value, 1)) near = true; // a grid road's ditch
       }
     }
     mesh.visible = on && near;

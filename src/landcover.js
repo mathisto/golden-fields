@@ -3,18 +3,30 @@
 // split north-south (20%) or east-west (20%); each field draws a crop by weight. CPU and GPU twins (same integer
 // hash), so tiles, plants and the far shell agree. The quarters east of the highway at the origin stay canola: the
 // golden views and the pixel metric are canola views.
-import { Fn, float, int, uint, vec2, vec3, vec4, floor, select, min, max, abs, step, fract, sin, smoothstep, mix, clamp, length, ceil } from 'three/tsl';
+import { Fn, float, int, uint, vec2, vec3, vec4, floor, select, min, max, abs, step, fract, sin, smoothstep, mix, clamp, length, ceil, hash } from 'three/tsl';
 import { valleyCpu, valleyAt, valleyClearCpu, valleyClear, roadCouleeClearCpu, roadCouleeClear } from './valley.js';
-import { roadCenterXcpu, roadCenterX } from './road.js';
+import { roadCenterXcpu, roadCenterX, roadClear } from './road.js';
+import { swaleSW } from './swale.js';
 import { hash2, U32, sstep } from './noise.js';
 import { hash2Node, gnoiseNode } from './noise-gpu.js';
 import { sloughSD, DRY } from './slough.js';
 
-import { Q, GRID_NS, GRID_EW, gridDistCpu, gridDist } from './grid.js';
+import { Q, GRID_NS, GRID_EW, gridDistCpu, gridDist, GRID_PLANT_EDGE } from './grid.js';
 export { Q };
 export const CROPS = ['canola', 'wheat', 'durum', 'lentils', 'peas', 'flax', 'pasture'];
-// cover classes the valley walls take instead of a crop (docs/research/valleys, lane 2)
-export const NATIVE = 7, WOODS = 8;
+// every crop code a field carries (fieldAt .crop); 7 and 8 are the cover classes the valley walls take instead of a
+// crop (docs/research/valleys, lane 2), and 7 is the rail right-of-way too
+export const CROP = { CANOLA: 0, WHEAT: 1, DURUM: 2, LENTILS: 3, PEAS: 4, FLAX: 5, PASTURE: 6, NATIVE: 7, WOODS: 8 };
+export const NATIVE = CROP.NATIVE, WOODS = CROP.WOODS;
+// GPU tests on a crop code node (codes are whole numbers: the half steps are the thresholds): code >= k, code <= k (bools),
+// and 1 or 0 for code >= k (cropFrom) and for lo <= code <= hi (cropIn)
+export const cropGE = (c, k) => c.greaterThan(k - 0.5);
+export const cropLE = (c, k) => c.lessThan(k + 0.5);
+export const cropFrom = (c, k) => step(k - 0.5, c); // 1 where code >= k
+export const cropIn = (c, lo, hi) => step(lo - 0.5, c).mul(step(c, hi + 0.5));
+// the height of each crop's shell over the ground, m (plant/canopy.js draws it, forage.js and fartufts.js root their
+// blades in it); canola's is the plantHeight params'. The grazed value is native grass's too
+export const CROP_H = { cereal: 0.85, ripe: 0.8, lentils: 0.35, peas: 0.55, flax: 0.6, grazed: 0.3, hay: 0.55, stubble: 0.08 };
 export const RAIL_ROW = 15; // m each side of the rail line kept in grass (docs/research/rail, lane 1: ~30 m right-of-way)
 const WEIGHTS = [0.34, 0.24, 0.14, 0.10, 0.06, 0.04, 0.08];
 const CUM = []; { let c = 0; for (const w of WEIGHTS) { c += w; CUM.push(c); } }
@@ -35,7 +47,7 @@ export function fieldAtCpu(p, x, z) {
   let crop = CROPS.length - 1;
   for (let i = 0; i < CUM.length; i++) if (r * CUM[CUM.length - 1] < CUM[i]) { crop = i; break; }
   const hero = qi >= 0 && qi <= 4 && qj >= -3 && qj <= 2;
-  if (hero || r >= p.cropMix) crop = 0; // cropMix 0 = all canola; also scales how many fields leave canola
+  if (hero || r >= p.cropMix) crop = CROP.CANOLA; // cropMix 0 = all canola; also scales how many fields leave canola
   const hs = hay(hash2(seed + 17, qi * 5 + sub, qj));
   const cv = valleyCoverCpu(p, x, z);
   if (cv >= 0) crop = cv;
@@ -67,13 +79,14 @@ export function valleyCoverCpu(p, x, z) {
 // Pasture and hay (docs/research/legumes/SYNTHESIS.md, lane 2): in July a forage field is grazed pasture, standing
 // hay, first cut lying in windrows, or baled. The state and the windrow direction come from one integer hash, so the
 // CPU (bales) and the GPU (shell, windrows) agree exactly. Shares are UNVERIFIED (lane 2 gives only the timing).
-export const PASTURE = 6;
+export const PASTURE = CROP.PASTURE;
 export const HAY = { pasture: 0, standing: 1, windrows: 2, baled: 3 };
 // wheat's hay slot (free: every hay reader is gated to pasture) says ripe: winter wheat, sown the fall before, ripens
 // in late July in southern Saskatchewan while the spring wheat is still green, and the combines start on it (Matt,
 // 2026-12-04). The share is AUTO, generous so harvest is in view; winter wheat is ~5% of the province's wheat
-export const WHEAT = 1, RIPE_SHARE = 0.3;
+export const WHEAT = CROP.WHEAT, RIPE_SHARE = 0.3;
 export const WINDROW = 9; // m between windrows: one swather pass (lane 3 sizes, UNVERIFIED)
+export const HAY_INSET = 12; // m: the windrows, tracks and bales stop this far inside a field's ends and sides
 function hay(h) {
   const v = (h >>> 1) / 2147483648;
   return { state: v < 0.35 ? 0 : v < 0.5 ? 1 : v < 0.75 ? 2 : 3, ns: h & 1, v };
@@ -170,7 +183,7 @@ function makeFieldFn(withCover) {
   let crop = float(CROPS.length - 1);
   for (let i = CUM.length - 2; i >= 0; i--) crop = select(rr.lessThan(CUM[i]), float(i), crop);
   const hero = qi.greaterThanEqual(0).and(qi.lessThanEqual(4)).and(qj.greaterThanEqual(-3)).and(qj.lessThanEqual(2));
-  crop = select(hero.or(r.greaterThanEqual(mixAmt)), float(0), crop);
+  crop = select(hero.or(r.greaterThanEqual(mixAmt)), float(CROP.CANOLA), crop);
   const id = float(hash2Node(s.add(13), qi.mul(5).add(sub), qj)).div(U32);
   // hay state and windrow direction (see hay() above): w = state + 4 * ns
   const hh = hash2Node(s.add(17), qi.mul(5).add(sub), qj);
@@ -198,6 +211,18 @@ export { GRID_NS, GRID_EW, gridDistCpu, gridDist } from './grid.js';
 export const GRID_RIM = 40;
 export function gridRoadCpu(p, x, z) { return p.gridRoads > 0.5 && valleyClearCpu(p, x, z, GRID_RIM) ? gridDistCpu(x, z) : 1e9; }
 export function gridRoad(u, xz) { return select(valleyClear(u, xz, GRID_RIM).and(u.gridRoads.greaterThan(0.5)), gridDist(xz), float(1e9)); }
+
+// Where the near plants may stand (a bool node): the one rule cereal, legumes, forage and the far tufts share with the
+// canola plants and the shell. Off the road and its verge, off a farm lot, past a grid road's ditch (gridRoad is far with
+// gridRoads off and across a coulee, where the shell paints no road: no bare strip there), out of a slough's water, and out
+// of a swale's grass. { swale: false } for forage, whose swale grass is its own kind; { yard } hands in a lot test the
+// caller already has.
+export function plantsMayStand(u, xz, { swale = true, yard = yardAt(u, xz).lessThan(0.5) } = {}) {
+  const ok = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(yard).and(gridRoad(u, xz).greaterThan(GRID_PLANT_EDGE)).and(sloughSD(u, xz).greaterThan(0));
+  if (!swale) return ok;
+  const sw = swaleSW(u, xz);
+  return ok.and(abs(sw.x).lessThan(sw.y.add(0.2)).and(sw.y.greaterThan(0.5)).not());
+}
 
 // 1 inside a farmyard lot (crops keep out), GPU twin of yardOfCpu
 const yardFn = Fn(({ xz, seed, dens, vz, vw, von, vd, vf, rx, ron, rp, mg }) => {
@@ -341,6 +366,11 @@ export function valleyWoods(xz, w) {
   return mix(smoothstep(0.35, 0.6, n), smoothstep(-0.7, -0.4, n), w.y).mul(w.x);
 }
 
+// the field's own tint, as the shell paints it (the near blades and the far tufts match it): two factors from its id
+export function fieldTint(f) {
+  return mix(0.88, 1.12, f.id).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3))));
+}
+
 // { crop (0 = canola), edge (m to the nearest field edge), id (0..1 per field) }
 // cover: false skips the valley-wall override (the far canopy's fragment blends its own smooth cover masks instead,
 // and the per-pixel valley evaluation cost ~0.9 ms at 5120x1440)
@@ -357,7 +387,7 @@ export function fieldAt(u, xz, { cover = true } = {}) {
 // round baler straddle it again when baling (the baler in the tractor's lines), so each windrow line carries a pair
 // of tracks per machine, joined at the
 // line ends by U-turn arcs of radius WINDROW/2 (hay.js balerAt: lines in order across the field, alternating
-// direction, b = 12 m inside the ends). Tracks exist where the machine has been: every line of a field already cut
+// direction, b = HAY_INSET inside the ends). Tracks exist where the machine has been: every line of a field already cut
 // (or baled), and in the field being cut (baled) the lines behind the machine (u.cutProg, u.baleProg).
 // Returns vec2(m to the nearest windrower track's center line, m to the nearest tractor or baler track's).
 const HAY_TREAD = { windrower: 3.0, baling: 2.0 }; // wheel centers (MacDon M1170 2.93-3.29 m, OPENED; tractor and baler ~2.0 m, UNVERIFIED)
@@ -365,8 +395,8 @@ export function hayTracks(u, xz, f, hay, sd = sloughSD(u, xz)) {
   const W = WINDROW, R = W / 2, ns = f.ns.greaterThan(0.5);
   const across = select(ns, xz.x, xz.y), along = select(ns, xz.y, xz.x);
   const rc = fieldRect(u, xz);
-  const c0 = select(ns, rc.x, rc.y), c1 = select(ns, rc.z, rc.w), b0 = select(ns, rc.y, rc.x).add(12), b1 = select(ns, rc.w, rc.z).sub(12);
-  const li0 = ceil(c0.add(12).div(W).sub(0.5)), li1 = ceil(c1.sub(12).div(W).sub(0.5)).sub(1);
+  const c0 = select(ns, rc.x, rc.y), c1 = select(ns, rc.z, rc.w), b0 = select(ns, rc.y, rc.x).add(HAY_INSET), b1 = select(ns, rc.w, rc.z).sub(HAY_INSET);
+  const li0 = ceil(c0.add(HAY_INSET).div(W).sub(0.5)), li1 = ceil(c1.sub(HAY_INSET).div(W).sub(0.5)).sub(1);
   const cl0 = li0.add(0.5).mul(W), nk = li1.sub(li0); // line slots 0..nk
   // passes: the line this point is on
   const li = clamp(floor(across.div(W)), li0, li1), cl = li.add(0.5).mul(W), dc = abs(across.sub(cl));

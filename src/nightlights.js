@@ -50,7 +50,7 @@ export function createNightLights(u) {
     // beacons: 30 flashes a minute, all in step (a pure function of the clock); ~0.4 s on with a quick fall
     const ph = fract(u.time.div(2));
     const flash = smoothstep(0.02, 0.0, ph).add(step(ph, 0.2).mul(smoothstep(0.2, 0.12, ph)));
-    const on = select(isBeacon, flash.min(1), float(1)).mul(u.nightLights);
+    const on = select(isBeacon, flash.min(1), float(1)).mul(u.photocell);
     const ap = u.atmo.aerial(ctr, cameraPosition);
     const pick = (k) => step(float(k).sub(0.5), kind).mul(step(kind, float(k).add(0.5)));
     let col = vec3(0), gain = float(0);
@@ -82,7 +82,7 @@ export function createNightLights(u) {
   function feedPools(camera, p) {
     // the lamps light the ground only once it is dark: against sunset light their pools are invisible (from -1 to -4 deg)
     const dk = Math.min(1, Math.max(0, (-1 - p.sunElevation) / 3)), dark = dk * dk * (3 - 2 * dk);
-    const on = p.nightLights > 0.5 ? Math.min(1, u.nightLights.value * 1.2) * dark : 0;
+    const on = p.nightLights > 0.5 ? Math.min(1, u.photocell.value * 1.2) * dark : 0;
     if (!u.poolA || on < 0.02) { if (u.poolN) u.poolN.value = 0; return; }
     const cx = camera.position.x, cz = camera.position.z;
     order.length = 0;
@@ -102,7 +102,7 @@ export function createNightLights(u) {
     stats.nearLamp = n ? [Math.round(lamps[order[0]][0]), Math.round(lamps[order[0]][2]), lamps[order[0]][3]] : null;
   }
   function follow(camera, p) {
-    group.visible = p.nightLights > 0.5 && u.nightLights.value > 0.001;
+    group.visible = p.nightLights > 0.5 && u.photocell.value > 0.001;
     if (!group.visible) { if (u.poolN) u.poolN.value = 0; return; }
     followLamps(camera, p);
     feedPools(camera, p);

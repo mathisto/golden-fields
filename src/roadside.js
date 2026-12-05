@@ -15,6 +15,7 @@ import {
 import { quadIndex } from './geom.js';
 import { shade } from './light.js';
 import { fieldsOfQuarterMemo, Q, PASTURE, HAY, GRID_EW, gridDistCpu } from './landcover.js';
+import { GRID_FENCE_ON_ROAD, GRID_POST_CLEAR } from './grid.js';
 import { groundYcpu, roadCenterXcpu, roadOffCpu } from './road.js';
 import { hash2, U32 } from './noise.js';
 import { roadCouleeClearCpu, valleyClearCpu } from './valley.js';
@@ -39,7 +40,7 @@ export function fenceSidesCpu(p, cx, cz, R) {
     if (f.hay !== HAY.pasture && h(1) > 0.6) continue; // grazed pasture always, hayland mostly
     const type = h(2) < 0.6 ? 0 : 1;
     // each side's inset: past the road allowance where it lies on a grid road, else just inside the line
-    const ins = (x, z) => (p.gridRoads > 0.5 && gridDistCpu(x, z) < 3 ? 12 : INSET);
+    const ins = (x, z) => (p.gridRoads > 0.5 && gridDistCpu(x, z) < GRID_FENCE_ON_ROAD ? 12 : INSET);
     const iW = ins(f.x0, (f.z0 + f.z1) / 2), iE = ins(f.x1, (f.z0 + f.z1) / 2), iS = ins((f.x0 + f.x1) / 2, f.z0), iN = ins((f.x0 + f.x1) / 2, f.z1);
     const c = [[f.x0 + iW, f.z0 + iS], [f.x1 - iE, f.z0 + iS], [f.x1 - iE, f.z1 - iN], [f.x0 + iW, f.z1 - iN]];
     // a side along Highway 1 follows the right-of-way edge instead (where the crop starts), curving with the road
@@ -215,7 +216,7 @@ export function createRoadside(u) {
           if (p.road > 0.5 && !onHwy && Math.abs(x - roadCenterXcpu(p, z)) < roadOff + p.fieldEdge + 1.5) { prev = null; continue; }
           // and no post on a grid road: a side's inset is chosen at its middle, so a road that runs along only part of
           // it (a T-junction) went through the fence corner
-          if (p.gridRoads > 0.5 && gridDistCpu(x, z) < 9) { prev = null; continue; }
+          if (p.gridRoads > 0.5 && gridDistCpu(x, z) < GRID_POST_CLEAR) { prev = null; continue; }
           const y = groundYcpu(p, x, z);
           const hk = (j) => hash2((f.id % 1000003) + e * 17 + j, k, 5) / U32;
           const brace = type === 0 && (k === 0 || k === Math.floor(L / sp) || Math.round(s) % 400 < sp);

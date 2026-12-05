@@ -97,10 +97,7 @@ export function createWorld(params, renderer) {
   u.floretSlots ??= uniform(24);
   u.camPos ??= uniform(new THREE.Vector3()); // the camera about to render, for compute passes
   u.roadOff ??= uniform(0); // m, carriageway offset (0 = undivided)
-  u.legumeX0 ??= uniform(0); u.legumeZ0 ??= uniform(0); // m, corner of the legume-tops grid
-  u.cerealX0 ??= uniform(0); u.cerealZ0 ??= uniform(0); // m, corner of the cereal-heads grid
   u.bluffShadowLen ??= uniform(20); // m, reach of bluff shadows on the canola
-  u.grassZ0 ??= uniform(0); // m, first ditch-grass row along the road (camera-following, grid-snapped)
   u.podSlots ??= uniform(8);
   u.rotorAngle ??= uniform(0);
   u.atmoCamR ??= uniform(6360.01); // km, camera radius for the atmosphere LUTs
@@ -128,6 +125,7 @@ export function createWorld(params, renderer) {
   u.cutProg ??= uniform(new THREE.Vector4(-1e9, 0, 1, 0));
   u.baleRect ??= uniform(new THREE.Vector4(0, 0, 0, 0)); // the nearest field being baled (hay.js, canopy.js)
   u.baleProg ??= uniform(new THREE.Vector4(-1e9, 0, 1, 0));
+  u.photocell ??= uniform(0); // 0 by day .. 1 once dark: the lights' photocell (sunTints; the nightLights param is a separate switch)
   u.nightFade ??= uniform(1); // 1 by day and at sunset, ~0 at night (sunTints): fades the flat palette share
   u.lightsOn ??= uniform(0); // 0 day .. 1 dusk: car lamps (sunTints)
   u.flaxBloom ??= uniform(0); // 0..1 flax flowers open (morning), from the sun's azimuth (sunTints)
@@ -167,7 +165,7 @@ export function createWorld(params, renderer) {
   // farmyards and rail towns: mown grass, not bare field (landcover yardAt, per vertex: lot edges are 10 m coarse)
   const yl = yardLocal(u, pxz);
   const vYard = varying(yl.x), vYardAB = varying(yl.yz), vNearYard = varying(yardAt(u, pxz, 10)); // (lot coordinates are linear in x and z: per vertex is exact)
-  const lawn = color(0x56682f);
+  const lawn = color(palette.lawn);
   const gravelC = mix(color(palette.gravel), vec3(0.5), 0.35).mul(0.85); // (the road shoulder color read pink as a whole yard)
   const forestFloor = color(0x2c3519);
   mat.colorNode = Fn(() => {
@@ -413,7 +411,7 @@ export function createWorld(params, renderer) {
     const s = Math.min(1, Math.max(0, (p.sunElevation + 2) / 27));
     // night: below the horizon the skylight floor and the flat palette share fade out (1 down to -0.5 deg, so sunset
     // views keep their look; about starlight by -12 deg)
-    { const x = Math.min(1, Math.max(0, (3 - p.sunElevation) / 5)); u.nightLights.value = x * x * (3 - 2 * x); }
+    { const x = Math.min(1, Math.max(0, (3 - p.sunElevation) / 5)); u.photocell.value = x * x * (3 - 2 * x); }
     // the moon: placed by params (phase 0 new .. 1 full), lit from the sun's side; its light falls faster than its
     // lit fraction (a quarter moon gives ~1/7 of full: lane 1); seen through the air (the ground's transmittance)
     {

@@ -25,7 +25,7 @@ const NC = 14; // small cards per plant: 4 leaf clusters, then flower spikes (ra
 const VPP = 8 + NC * 4; // verts per plant: a stem strip (8) and NC cards (4 each)
 
 export function createDitchFlowers(u, groundH) {
-  u.flowerZ0 ??= uniform(0);
+  const flowerZ0 = uniform(0); // m, the first plant along the road (camera-following)
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const inst = instanceIndex;
   const ia = inst.mod(uint(NA)), ix = inst.div(uint(NA));
@@ -33,7 +33,7 @@ export function createDitchFlowers(u, groundH) {
   const side = select(vg.mod(uint(2)).equal(uint(0)), float(-1), float(1));
   const innerV = vg.greaterThanEqual(uint(2));
   const k = ix.mod(uint(NX));
-  const cz = int(floor(u.flowerZ0.div(CELL).add(0.5))).add(int(ia));
+  const cz = int(floor(flowerZ0.div(CELL).add(0.5))).add(int(ia));
   const hk = (salt) => hash(uint(cz).mul(73856093).bitXor(uint(ix).mul(19349663)).bitXor(uint(int(u.seed).add(salt)).mul(83492791)));
   const z = float(cz).add(hk(1)).mul(CELL);
   const dAbs = float(D0).add(float(k).add(hk(2)).mul(CELL));
@@ -277,7 +277,7 @@ export function createDitchFlowers(u, groundH) {
   mesh.count = NA * NX * 4;
 
   function follow(camera) {
-    u.flowerZ0.value = Math.floor(camera.position.z / CELL) * CELL - (NA / 2) * CELL;
+    flowerZ0.value = Math.floor(camera.position.z / CELL) * CELL - (NA / 2) * CELL;
   }
   function apply(p) { mesh.visible = p.roadFlowers > 0 && p.road > 0.5 && p.ditchGrass > 0.5; }
   function dispose() { geo.dispose(); mat.dispose(); }

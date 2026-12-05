@@ -14,10 +14,9 @@ import { createCompactor } from './compact.js';
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
-import { fieldAt, fieldRect, yardAt, gridDist } from './landcover.js';
+import { fieldAt, fieldRect, plantsMayStand, CROP, cropGE, cropIn, cropFrom, fieldTint } from './landcover.js';
 import { cutDelta, isRipe } from './harvest.js';
-import { roadClear, groundYcpu } from './road.js';
-import { sloughSD } from './slough.js';
+import { groundYcpu } from './road.js';
 import { frustumOf, gridInView } from './cull.js';
 
 const CELL = 0.15;
@@ -28,11 +27,12 @@ const VPS = (SEG + 1) * 2;
 
 export function createCereal(u, groundH) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
-  const NX = u.cerealNX ??= uniform(N, 'uint'); // columns drawn this frame (follow: the part in view)
+  const NX = uniform(N, 'uint'); // columns drawn this frame (follow: the part in view)
+  const X0 = uniform(0), Z0 = uniform(0); // m, the grid's corner (follow)
   // one cell of the grid, from its index (the compute pass asks whether it lives; the vertex shader builds it)
   function cellOf(inst) {
     const ix = int(inst.mod(NX)), iz = int(inst.div(NX));
-    const cx = int(floor(u.cerealX0.div(CELL).add(0.5))).add(ix), cz = int(floor(u.cerealZ0.div(CELL).add(0.5))).add(iz);
+    const cx = int(floor(X0.div(CELL).add(0.5))).add(ix), cz = int(floor(Z0.div(CELL).add(0.5))).add(iz);
     const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
     const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
     const dist = length(xz.sub(u.camPos.xz));
@@ -66,12 +66,11 @@ export function createCereal(u, groundH) {
     If(pre, () => {
       const f = fieldAt(u, xz);
       const ripe = isRipe(f); // (none on stubble the combine has left: harvest.js)
-      const kindOk = step(0.5, f.crop).mul(step(f.crop, 2.5)).add(step(4.5, f.crop).mul(step(f.crop, 5.5))) // cereals, flax
+      const kindOk = cropIn(f.crop, CROP.WHEAT, CROP.DURUM).add(cropIn(f.crop, CROP.FLAX, CROP.FLAX)) // cereals, flax
         .mul(select(ripe.and(cutDelta(u, xz, fieldRect(u, xz), f).x.greaterThan(0)), float(0), float(1)));
-      const isFlax = step(4.5, f.crop);
-      const clear = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(yardAt(u, xz).lessThan(0.5))
-        .and(gridDist(xz).greaterThan(10.5)).and(sloughSD(u, xz).greaterThan(0)) /* not out over a slough's water and reeds */; // (stems inside a bluff stand under its shell: no test needed)
-      If(kindOk.greaterThan(0.5).and(clear), () => {
+      const isFlax = cropFrom(f.crop, CROP.FLAX);
+      // (stems inside a bluff stand under its shell: no test needed)
+      If(kindOk.greaterThan(0.5).and(plantsMayStand(u, xz)), () => {
         const g = groundH(xz);
         const hs = (salt) => hash(uint(cx).mul(2654435761).bitXor(uint(cz).mul(40503)).bitXor(s.mul(97)).add(uint(salt)));
         const off = vec2(hs(1).sub(0.5), hs(2).sub(0.5)).mul(CELL);
@@ -110,7 +109,7 @@ export function createCereal(u, groundH) {
         out.assign(p.add(perp.mul(sideW.mul(wid))));
         vFlaxP.assign(isFlax); vCropP.assign(select(ripe, float(-1), f.crop)); vFlowerP.assign(flower); vTP.assign(t);
         // the field's own tint, as the shell (plant/canopy.js) draws it
-        vTintP.assign(mix(0.88, 1.12, f.id).mul(mix(0.94, 1.06, hash(int(floor(f.id.mul(1e4))).add(3)))));
+        vTintP.assign(fieldTint(f));
         vNP.assign(normalize(cross(perp, tangent).add(perp.mul(sideW).mul(0.5))));
         vFarP.assign(smoothstep(endD.sub(16), endD.sub(3), dist));
       });
@@ -125,13 +124,13 @@ export function createCereal(u, groundH) {
   mat.colorNode = Fn(() => {
     // each crop's own green and its field's tint, the shell's (all three took wheat's: a durum field's stems stood as a
     // brighter yellow-green band ending in a line at ~25 m against its paler blue-green shell)
-    const stemC = select(vFlax.greaterThan(0.5), cFlax, select(vCrop.greaterThan(1.5), cDurum, select(vCrop.lessThan(0), cRipe, cWheat))).mul(vTintP); // (crop -1: ripe winter wheat)
+    const stemC = select(vFlax.greaterThan(0.5), cFlax, select(cropGE(vCrop, CROP.DURUM), cDurum, select(vCrop.lessThan(0), cRipe, cWheat))).mul(vTintP); // (crop -1: ripe winter wheat)
     const N0 = normalize(vN);
     const Nn = select(dot(N0, cameraPosition.sub(positionWorld)).lessThan(0), N0.negate(), N0);
     // heads: pale green-gold in wheat, bluer in durum, gray-green bolls in flax
     // July heads are still green (heading, not ripe): a little paler and yellower than the stems
     const headC = select(vFlax.greaterThan(0.5), stemC.mul(vec3(0.85, 0.95, 0.85)),
-      select(vCrop.greaterThan(1.5), stemC.mul(vec3(1.05, 1.08, 1.04)), stemC.mul(vec3(1.18, 1.12, 0.85))));
+      select(cropGE(vCrop, CROP.DURUM), stemC.mul(vec3(1.05, 1.08, 1.04)), stemC.mul(vec3(1.18, 1.12, 0.85))));
     // spikelets: alternating light and shade up the head (gone once they are under a pixel)
     const sp = vT.mul(48);
     const spFw = fwidth(sp);
@@ -167,7 +166,7 @@ export function createCereal(u, groundH) {
   function follow(camera) {
     const c = camera.position, gx = Math.floor(c.x / CELL) * CELL - (N / 2) * CELL, gz = Math.floor(c.z / CELL) * CELL - (N / 2) * CELL;
     const g = P ? gridInView(frustumOf(camera, fr), c, gx, gz, CELL, N, 31, (x, z) => groundYcpu(P, x, z)) : { i0: 0, j0: 0, ni: N, nj: N };
-    u.cerealX0.value = gx + g.i0 * CELL; u.cerealZ0.value = gz + g.j0 * CELL;
+    X0.value = gx + g.i0 * CELL; Z0.value = gz + g.j0 * CELL;
     NX.value = Math.max(g.ni, 1); mesh.count = g.ni * g.nj;
   }
   function apply(p) { P = p; mesh.visible = p.cereal > 0.5 && p.plants > 0.5 && p.cropMix > 0; }
