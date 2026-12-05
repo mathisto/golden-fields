@@ -620,63 +620,54 @@ export function createCars(u) {
       });
     };
     const heads = []; // lead bodies' headlamps: x, y, z, forward x, z (nightpool.js)
-    for (const v of list) {
-      const dir = v.d === 0 ? 1 : -1;
-      let back = 0; // distance from the vehicle's front to this body's front, along the road
-      const chain = KINDS[v.kind].chain;
-      const pr = (k) => rnd(v.seed, v.id, k, 3);
-      // paint for the leading body; trailers have their own fleet colors
-      const pc = paintOf(pr);
-      const dirt = 0.2 + 0.8 * pr(2);
-      for (let ci = 0; ci < chain.length && nb < MAXB; ci++) {
-        const a = chain[ci];
-        const P = PRESET[a];
-        const sz = TOWED.has(a) ? 1 : 0.97 + 0.06 * pr(10 + ci);
-        const Lb = P[0] * sz;
-        const zc = v.z - dir * (back + Lb / 2);
-        const slope = (p.roadCurve * 2 * Math.PI / p.roadCurveLen) * Math.cos(2 * Math.PI * zc / p.roadCurveLen);
-        const x = roadCenterXcpu(p, zc) - dir * (off + (v.lane === 0 ? LANE : -LANE));
-        const yaw = Math.atan2(slope * dir, dir);
-        const y = groundYcpu(p, x, zc);
-        A0[nb * 4] = x; A0[nb * 4 + 1] = y; A0[nb * 4 + 2] = zc; A0[nb * 4 + 3] = yaw;
-        A1[nb * 4] = a; A1[nb * 4 + 1] = sz; A1[nb * 4 + 2] = 0; A1[nb * 4 + 3] = 0;
-        if (ci === 0) heads.push([x + Math.sin(yaw) * Lb / 2, y, zc + Math.cos(yaw) * Lb / 2, Math.sin(yaw), Math.cos(yaw)]);
-        const col = a === ARCH.trailer ? TRAILER_PAINT[Math.floor(pr(20) * TRAILER_PAINT.length)]
-          : a === ARCH.hopper || a === ARCH.pup ? [0.62, 0.63, 0.62] : a === ARCH.rv || a === ARCH.reefer ? [0.86, 0.85, 0.82]
-          : a === ARCH.flatbed || a === ARCH.flatbedEmpty ? [0.2, 0.15, 0.1] : a === ARCH.dolly ? [0.55, 0.56, 0.55] : a >= ARCH.tankLead && a <= ARCH.tankSemi ? [0.82, 0.82, 0.8] : a === ARCH.endTandem || a === ARCH.endTridem ? (pr(21) < 0.5 ? [0.7, 0.7, 0.68] : [0.6, 0.61, 0.62])
-          : a === ARCH.belly ? [[0.7, 0.7, 0.68], [0.5, 0.06, 0.04], [0.7, 0.55, 0.08]][Math.floor(pr(21) * 3)] : pc; // flatbed: the oak deck
-        A1[nb * 4 + 3] = col === pc ? pc[3] : 0; A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = TOWED.has(a) ? dirt * 0.5 : dirt;
-        nb++;
-        // wheels: axles at the front overhang and the wheelbase (trucks: tandems)
-        wheelsOf(a, x, y, zc, yaw, Lb, P[1] * sz, v.s - back);
-        back += nextFront(a, chain[ci + 1], Lb, sz);
-      }
-    }
-    // grid-road vehicles: straight chains along the section lines
-    const gl = gridTrafficAt(p, t, cam.x, cam.z, Math.min(p.trafficRange, 4000));
-    for (const v of gl) {
-      const chain = GRID_KINDS[v.kind].chain;
-      const pr = (k) => rnd(v.seed, v.id, k, 5);
-      const pc = paintOf(pr);
-      const dirt = 0.5 + 0.5 * pr(2); // gravel roads: dusty
-      const yaw = Math.atan2(v.hx, v.hz);
-      const fx = v.hx, fz = v.hz, rx = -fz, rz = fx;
+    // One vehicle's chain of bodies into the instance records and its wheels. place(back, Lb) gives a body's center and
+    // heading: [x, z, yaw, forward x, forward z], `back` the distance from the vehicle's front to this body's front.
+    // colorOf(a, paint, pr) is the body's color (the paint itself for the leading body's own paint); towedDirt scales
+    // the dirt on towed bodies.
+    const writeChain = (v, chain, pr, dirt, towedDirt, place, colorOf) => {
+      const pc = paintOf(pr); // paint for the leading body; trailers have their own fleet colors
       let back = 0;
       for (let ci = 0; ci < chain.length && nb < MAXB; ci++) {
         const a = chain[ci], P = PRESET[a];
         const sz = TOWED.has(a) ? 1 : 0.97 + 0.06 * pr(10 + ci);
         const Lb = P[0] * sz;
-        const x = v.x - fx * (back + Lb / 2), z = v.z - fz * (back + Lb / 2);
+        const [x, z, yaw, fx, fz] = place(back, Lb);
         const y = groundYcpu(p, x, z);
         A0[nb * 4] = x; A0[nb * 4 + 1] = y; A0[nb * 4 + 2] = z; A0[nb * 4 + 3] = yaw;
         A1[nb * 4] = a; A1[nb * 4 + 1] = sz; A1[nb * 4 + 2] = 0; A1[nb * 4 + 3] = 0;
         if (ci === 0) heads.push([x + fx * Lb / 2, y, z + fz * Lb / 2, fx, fz]);
-        const col = a === ARCH.hopper ? [0.5, 0.42, 0.3] : pc;
-        A1[nb * 4 + 3] = col === pc ? pc[3] : 0; A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = dirt;
+        const col = colorOf(a, pc, pr);
+        A1[nb * 4 + 3] = col === pc ? pc[3] : 0; A2[nb * 4] = col[0]; A2[nb * 4 + 1] = col[1]; A2[nb * 4 + 2] = col[2]; A2[nb * 4 + 3] = TOWED.has(a) ? dirt * towedDirt : dirt;
         nb++;
+        // wheels: axles at the front overhang and the wheelbase (trucks: tandems)
         wheelsOf(a, x, y, z, yaw, Lb, P[1] * sz, v.s - back);
         back += nextFront(a, chain[ci + 1], Lb, sz);
       }
+    };
+    // highway vehicles: chains along the curving road; flatbed: the oak deck
+    const highwayColor = (a, pc, pr) => a === ARCH.trailer ? TRAILER_PAINT[Math.floor(pr(20) * TRAILER_PAINT.length)]
+      : a === ARCH.hopper || a === ARCH.pup ? [0.62, 0.63, 0.62] : a === ARCH.rv || a === ARCH.reefer ? [0.86, 0.85, 0.82]
+      : a === ARCH.flatbed || a === ARCH.flatbedEmpty ? [0.2, 0.15, 0.1] : a === ARCH.dolly ? [0.55, 0.56, 0.55] : a >= ARCH.tankLead && a <= ARCH.tankSemi ? [0.82, 0.82, 0.8] : a === ARCH.endTandem || a === ARCH.endTridem ? (pr(21) < 0.5 ? [0.7, 0.7, 0.68] : [0.6, 0.61, 0.62])
+      : a === ARCH.belly ? [[0.7, 0.7, 0.68], [0.5, 0.06, 0.04], [0.7, 0.55, 0.08]][Math.floor(pr(21) * 3)] : pc;
+    for (const v of list) {
+      const dir = v.d === 0 ? 1 : -1;
+      const pr = (k) => rnd(v.seed, v.id, k, 3);
+      writeChain(v, KINDS[v.kind].chain, pr, 0.2 + 0.8 * pr(2), 0.5, (back, Lb) => {
+        const zc = v.z - dir * (back + Lb / 2);
+        const slope = (p.roadCurve * 2 * Math.PI / p.roadCurveLen) * Math.cos(2 * Math.PI * zc / p.roadCurveLen);
+        const x = roadCenterXcpu(p, zc) - dir * (off + (v.lane === 0 ? LANE : -LANE));
+        const yaw = Math.atan2(slope * dir, dir);
+        return [x, zc, yaw, Math.sin(yaw), Math.cos(yaw)];
+      }, highwayColor);
+    }
+    // grid-road vehicles: straight chains along the section lines
+    const gl = gridTrafficAt(p, t, cam.x, cam.z, Math.min(p.trafficRange, 4000));
+    for (const v of gl) {
+      const pr = (k) => rnd(v.seed, v.id, k, 5);
+      const yaw = Math.atan2(v.hx, v.hz);
+      writeChain(v, GRID_KINDS[v.kind].chain, pr, 0.5 + 0.5 * pr(2), 1, // gravel roads: dusty
+        (back, Lb) => [v.x - v.hx * (back + Lb / 2), v.z - v.hz * (back + Lb / 2), yaw, v.hx, v.hz],
+        (a, pc) => a === ARCH.hopper ? [0.5, 0.42, 0.3] : pc);
     }
     stats.grid = gl.length;
     // headlights on the pavement (nightpool.js): the 12 nearest vehicles within 300 m, as the lights come on
