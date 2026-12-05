@@ -8,7 +8,7 @@ near/far siblings, hand-listed cache keys, `?? default` copies of state.js and c
 already shipped real drift (below). Plan: make the harness trustworthy first, then delete for free, then give each
 shared fact one home, then the structural splits.
 
-**Where the next session starts.** Phase 0, item T1. Before any refactor: full page reload, `fields.regress('save')`;
+**Where the next session starts.** Phase 0 is done (2414dc7) except T2 (open, below); Phase 1 next. Before any refactor: full page reload, `fields.regress('save')`;
 after it, full reload, `fields.regress()` must say `pass`. Commit each step on its own.
 
 **The check.** `fields.regress()` (c1f1a5d): 20 views from DEFAULTS, ~10 s, `pass` or the views that changed. A
@@ -20,7 +20,7 @@ on the train view was flaky once, so re-run a lone flag with `regress(undefined,
 | # | What | Evidence | Fix | Size |
 | --- | --- | --- | --- | --- |
 | T1 | Tree shadow map keeps the old casters after `fartrees.js` hot-reloads: silently wrong before/after shots (hit 2026-12-04) | `treeshadow.js:179` keys on `src.version`, not the object; a new farTrees reaches the same version at a still camera | in `update()`: `if (src !== lastSrc) { lastSrc = src; key = '' }` | S |
-| T2 | Same shot differs run to run: a few hundred ditch-grass pixels, 1-4 levels (Midday, GoldenHour, G1, the road views) | 8 shots in a row, live loop held: up to 8 hashes. Ruled out: compaction (bypassed: still varies), the live loop, wall clock, `Math.random`, atomics (none in src). `ditchGrass: 0` leaves 6 px | Unknown. Next: bypass `shade()` in ditchgrass (flat color), then its wind bend, to bisect inside the shader. Then `regress` can drop `noise` | ? |
+| T2 | Same shot differs run to run: a few hundred ditch-grass pixels, 1-4 levels (Midday, GoldenHour, G1, the road views) | 8 shots in a row, live loop held: up to 8 hashes. Ruled out: compaction (bypassed, and a ping-pong scan: still varies), the live loop, wall clock, `Math.random`, atomics (none in src), `shade()` and the color (a constant color still varies), the wind bend. So the blade *coverage* varies, not its color. `ditchGrass: 0` leaves 6 px | Unknown, time-boxed; `regress` classes it as `noise`. Next suspects: `vGrassN` written only inside `If(alive)` (an uninitialized varying), `groundH` precision, MSAA 4x resolve (`grade.js get(w, h, 4)`) | ? |
 | T3 | `rail.js` keeps the old ground after a `road.js` edit | it takes `H` (`makeGround`) as an argument but imports neither road.js nor treeshadow.js, so hot() reuses it | make the ground a hot object in `D` | S |
 | T4 | `DT` exists only because `u.treeSun` closes over module locals; a treeshadow.js edit rebuilds canopy, forage, tufts, trees | `treeshadow.js:103-114` vs its terrain half (`u.tsRT ??=`, survives reload) | `u.treeRT ??=`, `u.treeTex ??=`, `u.treeOrigin ??=`; delete `DT` | S |
 | T5 | Editing a DEFAULT in state.js does nothing on hot reload (only missing keys are filled) | `state.js:320-322`; `regress` uses DEFAULTS directly, `shot()` does not | adopt a changed default where the param still equals the old one | S |
