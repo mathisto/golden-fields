@@ -10,7 +10,8 @@ import {
 import { palette } from './palette.js';
 import { roadClear } from './road.js';
 import { gnoiseNode } from './noise-gpu.js';
-import { valleyCoverAt, yardLocal, yardAt, yardSurface } from './landcover.js';
+import { valleyCoverAt } from './landcover.js';
+import { yardLocal, yardAt, yardSurface } from './yards.js';
 import { shade } from './light.js';
 import { poolLight, headLight, addLamps } from './nightpool.js';
 
@@ -50,7 +51,7 @@ export function createTerrain(u, H) {
   // terrain pokes through the canopy, and in the field's colors it showed as hard-edged dark wedges
   const vWall = varying(vCover.y);
   const nativeG = color(palette.nativeGrass);
-  // farmyards and rail towns: mown grass, not bare field (landcover yardAt, per vertex: lot edges are 10 m coarse)
+  // farmyards and rail towns: mown grass, not bare field (yards.js yardAt, per vertex: lot edges are 10 m coarse)
   const yl = yardLocal(u, pxz);
   const vYard = varying(yl.x), vYardAB = varying(yl.yz), vNearYard = varying(yardAt(u, pxz, 10)); // (lot coordinates are linear in x and z: per vertex is exact)
   const lawn = color(palette.lawn);
@@ -76,7 +77,7 @@ export function createTerrain(u, H) {
     // the floor under the aspens: dark litter with brighter grass and sun flecks, faded out with distance
     const fl = gnoiseNode(int(u.seed).add(721), xz.div(3.7)).mul(0.6).add(gnoiseNode(int(u.seed).add(723), xz.div(0.9)).mul(0.4));
     const floorC = forestFloor.mul(mix(float(1), mix(0.7, 1.5, fl.mul(0.5).add(0.5)), float(1).sub(smoothstep(30, 200, dist))));
-    // a farm lot: gravel yard, mown lawn round the house, rank grass elsewhere (landcover yardSurface); towns stay lawn.
+    // a farm lot: gravel yard, mown lawn round the house, rank grass elsewhere (yards.js yardSurface); towns stay lawn.
     // In the quads across a lot's edge the lot is found per pixel, as the far canopy cuts it: blended between 10 m
     // vertices it left a strip of the dark ground under the crop showing round every lot (a brown rim from above)
     const yard = vYard.toVar(), yardAB = vYardAB.toVar();
@@ -119,7 +120,7 @@ export function createTerrain(u, H) {
       dry.assign(smoothstep(0.05, 0.55, gnoiseNode(int(u.seed).add(745), xz.div(16)).add(fl.mul(0.15))).mul(0.5));
       // gravel: loose stones (pale and dark pebbles a few centimeters across, faded by the footprint), the lane's two
       // wheel ruts packed darker with a grass strip between them, and weeds where nothing drives (the yard was flat
-      // beige paint, jq-a0). The lane is landcover's LANE: from a = -21 to 100 at b = 93, +-3.5 across
+      // beige paint, jq-a0). The lane is yards.js's LANE: from a = -21 to 100 at b = 93, +-3.5 across
       const pb = gnoiseNode(int(u.seed).add(761), xz.div(0.011)), pb2 = gnoiseNode(int(u.seed).add(767), xz.div(0.03));
       const peb = (n, a) => smoothstep(0.25, 0.55, n).mul(a).sub(smoothstep(-0.3, -0.6, n).mul(a));
       grav.assign(vec3(float(1).add(peb(pb, 0.28).mul(smoothstep(0.011, 0.003, fp))).add(peb(pb2, 0.12).mul(smoothstep(0.03, 0.008, fp)))));

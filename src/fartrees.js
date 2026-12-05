@@ -17,7 +17,8 @@ import { shade } from './light.js';
 import { groundYcpu, roadClearCpu, terrainKey } from './road.js';
 import { listBluffs, edgeCpu } from './bluff.js';
 import { beltsAt, BELT_SPECIES, beltPoint } from './shelterbelts.js';
-import { yardOfCpu, Q, YARD, townCpu, TOWN_SPACING, TOWN_HALF, TOWN_X1, valleyCoverSmoothCpu, gridRoadCpu } from './landcover.js';
+import { Q, valleyCoverSmoothCpu, gridRoadCpu } from './landcover.js';
+import { yardOfCpu, YARD, townCpu, TOWN_SPACING, TOWN_HALF, TOWN_X1 } from './yards.js';
 import { hash2, unit2, U32 } from './noise.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { valleyBandCpu, woodsReach, valleyClearCpu } from './valley.js';
@@ -45,7 +46,7 @@ export function yardRowTrees(y, fn) {
       // the even, identical cones read as a picket fence from the road
       const end = Math.min(a, YARD - a) / 12;
       if (r2 < 0.08 || r2 < 0.3 * (1 - end)) continue;
-      if (side && Math.abs(a - 93) < 7) continue; // the lane's gap (landcover LANE)
+      if (side && Math.abs(a - 93) < 7) continue; // the lane's gap (yards.js LANE)
       const la = a + (r - 0.5) * 2.6;
       const x = side ? y.ox + y.sx * d : y.ox + y.sx * la, z = side ? y.oz + y.sz * la : y.oz + y.sz * d;
       const H = h * (0.7 + 0.45 * r) * (0.75 + 0.25 * Math.min(end, 1));

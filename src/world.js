@@ -18,7 +18,7 @@ import { createDitchGrass } from './ditchgrass.js';
 import { createDitchFlowers } from './ditchflowers.js';
 import { createCars } from './cars.js';
 import { createPowerLines } from './powerlines.js';
-import { createSloughs } from './slough.js';
+import { createSloughs } from './sloughmesh.js';
 import { createFarmyards } from './farmyards.js';
 import { createCereal } from './cereal.js';
 import { createLegumes } from './legumes.js';

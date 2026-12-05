@@ -1,5 +1,5 @@
 // Farmyards (docs/research/landcover/02-farmyards-lines.md): the lived-in prairie. One yard on ~1 quarter in 10
-// (landcover.js yardOfCpu), a 170 m lot in a corner of the quarter:
+// (yards.js yardOfCpu), a 170 m lot in a corner of the quarter:
 //   shelterbelt  three rows along the lot's two outer sides, 5 m apart (PFRA farmstead rules): spruce 18 m outside,
 //                a deciduous row (poplar, elm, maple) 14 m, caragana 4.5 m inside; lumpy tops from noise
 //   bins         a row of 4-7 galvanized hopper bins (18-27 ft, roof 30-35 deg), one or two big flat-bottom bins
@@ -8,7 +8,8 @@
 // refreshed when the camera crosses a 200 m cell. Everything sits on the ground field.
 import * as THREE from 'three/webgpu';
 import { poolUniforms } from './nightpool.js';
-import { yardOfCpu, Q, townCpu, TOWN_SPACING, TOWN_HALF } from './landcover.js';
+import { Q } from './landcover.js';
+import { yardOfCpu, townCpu, TOWN_SPACING, TOWN_HALF } from './yards.js';
 import { valleyClearCpu } from './valley.js';
 import { groundYcpu, terrainKey } from './road.js';
 import { unit2 } from './noise.js';

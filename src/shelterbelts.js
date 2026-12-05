@@ -16,7 +16,8 @@ import {
 import { shade } from './light.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { hash2, U32 } from './noise.js';
-import { Q, GRID_NS, GRID_EW, yardOfCpu } from './landcover.js';
+import { Q, GRID_NS, GRID_EW } from './landcover.js';
+import { yardOfCpu } from './yards.js';
 import { groundYcpu, roadClearCpu, roadCenterXcpu, terrainKey } from './road.js';
 import { valleyClearCpu, roadCouleeClearCpu } from './valley.js';
 import { palette } from './palette.js';

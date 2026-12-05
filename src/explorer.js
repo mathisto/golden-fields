@@ -7,7 +7,8 @@
 // lazy raw chunks (import.meta.glob), so this works on the production build too and costs nothing until a click.
 import * as THREE from 'three/webgpu';
 import { groundYcpu, roadClearCpu, roadDcpu } from './road.js';
-import { fieldAtCpu, fieldsOfQuarterCpu, yardAtCpu, yardOfCpu, townCpu, gridRoadCpu, CROPS, CROP, NATIVE, PASTURE, HAY, RAIL_ROW, TOWN_X0, TOWN_X1, TOWN_HALF, TOWN_SPACING, TOWN_Z0 } from './landcover.js';
+import { fieldAtCpu, fieldsOfQuarterCpu, gridRoadCpu, CROPS, CROP, NATIVE, PASTURE, HAY, RAIL_ROW } from './landcover.js';
+import { yardAtCpu, yardOfCpu, townCpu, TOWN_X0, TOWN_X1, TOWN_HALF, TOWN_SPACING, TOWN_Z0 } from './yards.js';
 import { bluffSDcpu, listBluffs } from './bluff.js';
 import { listSloughs, basinSD } from './slough.js';
 import { beltsAt, BELT_SPECIES } from './shelterbelts.js';
@@ -49,7 +50,7 @@ const ENT = {
   pasture: { t: 'Pasture', s: 'Tame grass grazed short, with the rank tufts cattle leave. Near blades come from a camera-following grid; past 25 m the far tufts take over.',
     code: [['forage.js', 'createForage'], ['fartufts.js', 'createFarTufts']], docs: [R('legumes/02-flax-hay-pasture.md'), R('grass-far/01-look-and-render.md')], dec: /pasture|forage|grass/i },
   hay: { t: 'Hay field', s: 'Alfalfa and tame grass in July: standing, cut into windrows, or baled. Windrowers and balers work them on a closed-form schedule, so every windrow and bale is where the schedule says.',
-    code: [['hay.js', 'cutterPlan', 'balerPlan', 'baleDrops'], ['landcover.js', 'hayTracks', 'cutHay']], docs: [R('legumes/02-flax-hay-pasture.md'), R('machinery/SYNTHESIS.md')], dec: /\bhay\b|bale|windrow/i },
+    code: [['hay.js', 'cutterPlan', 'balerPlan', 'baleDrops'], ['tracks.js', 'hayTracks', 'cutHay']], docs: [R('legumes/02-flax-hay-pasture.md'), R('machinery/SYNTHESIS.md')], dec: /\bhay\b|bale|windrow/i },
   native: { t: 'Native grass', s: 'Native mixed-grass prairie: the rail right-of-way and the valley walls, never ploughed.',
     code: [['forage.js', 'createForage'], ['fartufts.js', 'createFarTufts'], ['landcover.js', 'valleyCoverCpu']], docs: [R('grass-far/01-look-and-render.md'), R('valleys/02-slopes-cover.md')], dec: /native|grass/i },
   woods: { t: 'Valley woods', s: 'Aspen woods on the north-facing valley walls, where the snow lies longest and the soil stays moist.',
@@ -65,9 +66,9 @@ const ENT = {
   turbine: { t: 'Wind turbine', s: 'A utility-scale turbine sized from Golden South near Assiniboia: 100 m hub. Each rotor faces the shared wind and turns at the rate its tip-speed ratio sets, capped at rated speed.',
     code: [['turbines.js', 'placeTurbines', 'rotorCpu', 'bladeAt']], docs: [R('turbines/01-look.md'), R('wind/SYNTHESIS.md')], dec: /turbine|rotor/i },
   yard: { t: 'Farmyard', s: 'A farmstead on about one quarter in ten: a house, a quonset, a machine shed, a row of hopper bins, inside a three-row shelterbelt.',
-    code: [['landcover.js', 'yardOfCpu', 'yardAtCpu'], ['farmyards.js', 'createFarmyards']], docs: [R('buildings/01-farm-buildings.md'), R('landcover/02-farmyards-lines.md'), R('buildings/02-procedural-materials.md')], dec: /yard|building|bin|quonset/i },
+    code: [['yards.js', 'yardOfCpu', 'yardAtCpu'], ['farmyards.js', 'createFarmyards']], docs: [R('buildings/01-farm-buildings.md'), R('landcover/02-farmyards-lines.md'), R('buildings/02-procedural-materials.md')], dec: /yard|building|bin|quonset/i },
   town: { t: 'Rail town', s: 'A small town on the CP line, every ~14 km, with its grain elevators beside the track.',
-    code: [['landcover.js', 'townCpu'], ['farmyards.js', 'createFarmyards']], docs: [R('rail/03-elevators.md'), R('buildings/01-farm-buildings.md')], dec: /town|elevator/i },
+    code: [['yards.js', 'townCpu'], ['farmyards.js', 'createFarmyards']], docs: [R('rail/03-elevators.md'), R('buildings/01-farm-buildings.md')], dec: /town|elevator/i },
   highway: { t: 'Highway 1', s: 'The Trans-Canada, four-lane divided: two carriageways across a depressed median. The road is a field the ground, the plants and the canopy all sample.',
     code: [['road.js', 'roadDcpu', 'groundYcpu'], ['roadmesh.js']], docs: [R('cars/01-highway1-traffic.md'), R('roadside/SYNTHESIS.md')], dec: /highway|road/i },
   ditch: { t: 'Highway ditch', s: 'The verge and ditch beside Highway 1: a mown strip by the shoulder, then tall grass and July wildflowers.',
@@ -85,7 +86,7 @@ const ENT = {
   combine: { t: 'Combine', s: 'A class 8 combine straight-cutting winter wheat with a 12.2 m draper header at 6 km/h: two headland rounds, then back-and-forth lands. Its reel, rotary screen and spreaders turn. Double-click to ride in the cab.',
     code: [['machinery.js', 'combine', 'machinesAround'], ['harvest.js', 'combinePlan', 'combineAt']], docs: [R('machinery/combine.md'), R('machinery/03-coverage-paths.md')], dec: /combine|harvest/i },
   sprayer: { t: 'Sprayer', s: 'A self-propelled sprayer on the tramlines with a 36.6 m boom. Double-click to ride.',
-    code: [['machinery.js', 'sprayer', 'machinesAround'], ['landcover.js', 'sprayLinesCpu']], docs: [R('machinery/SYNTHESIS.md'), R('machinery/02-machines.md'), R('machinery/04-wheel-tracks.md')], dec: /spray/i },
+    code: [['machinery.js', 'sprayer', 'machinesAround'], ['tracks.js', 'sprayLinesCpu']], docs: [R('machinery/SYNTHESIS.md'), R('machinery/02-machines.md'), R('machinery/04-wheel-tracks.md')], dec: /spray/i },
   cutter: { t: 'Windrower', s: 'A self-propelled windrower laying cut hay into windrows. Double-click to ride.',
     code: [['machinery.js', 'windrower', 'machinesAround'], ['hay.js', 'cutterPlan']], docs: [R('machinery/SYNTHESIS.md'), R('machinery/02-machines.md')], dec: /windrow/i },
   baler: { t: 'Tractor and baler', s: 'A tractor pulling a round baler down the windrows, dropping a net-wrapped bale every 90-150 m. Double-click to ride.',

@@ -17,7 +17,8 @@ import { shade } from './light.js';
 import { roadCenterXcpu, groundYcpu, roadOffCpu } from './road.js';
 import { unit2 } from './noise.js';
 import { gnoiseNode } from './noise-gpu.js';
-import { yardOfCpu, Q, YARD } from './landcover.js';
+import { Q } from './landcover.js';
+import { yardOfCpu, YARD } from './yards.js';
 
 const NPOLES = 60;
 const SEG = 10; // segments per wire per span

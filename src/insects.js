@@ -17,7 +17,8 @@ import {
 } from 'three/tsl';
 import { shade } from './light.js';
 import { groundYcpu, terrainKey } from './road.js';
-import { fieldAtCpu, yardOfCpu, Q, YARD, CROP } from './landcover.js';
+import { fieldAtCpu, Q, CROP } from './landcover.js';
+import { yardOfCpu, YARD } from './yards.js';
 import { listSloughs, sloughKey } from './slough.js';
 import { windClock, windProfileCpu } from './wind.js';
 import { unit2, sstep } from './noise.js';

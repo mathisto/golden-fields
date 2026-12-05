@@ -21,7 +21,8 @@ import { shade } from './light.js';
 import { windAt } from './wind.js';
 import { edgeCpu } from './bluff.js';
 import { terrainKey } from './road.js';
-import { yardOfCpu, Q } from './landcover.js';
+import { Q } from './landcover.js';
+import { yardOfCpu } from './yards.js';
 import { yardRowTrees, woodsAspens } from './fartrees.js';
 import { beltsAt, BELT_SPECIES } from './shelterbelts.js';
 

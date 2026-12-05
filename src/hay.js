@@ -16,7 +16,8 @@ import {
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
-import { fieldAt, fieldsOfQuarterMemo, yardAt, yardAtCpu, Q, HAY, WINDROW, PASTURE, HAY_INSET } from './landcover.js';
+import { fieldAt, fieldsOfQuarterMemo, Q, HAY, WINDROW, PASTURE, HAY_INSET } from './landcover.js';
+import { yardAt, yardAtCpu } from './yards.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { hash2, U32 } from './noise.js';
 import { groundYcpu, terrainKey } from './road.js';

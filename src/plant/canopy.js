@@ -15,7 +15,9 @@ import { poolUniforms, poolLight, addLamps } from '../nightpool.js';
 import { windAt } from '../wind.js';
 import { roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
-import { grassStraw, STRAW_AXIS, fieldRect, fieldAt, yardAt, yardLocal, YARD, LANE, gridRoad, WINDROW, trackDist, hayTracks, valleyWallAt, valleyWoods, cutHay, cutHayDist, CROP, CROP_H, cropLE, cropIn, fieldTint } from '../landcover.js';
+import { grassStraw, STRAW_AXIS, fieldRect, fieldAt, gridRoad, WINDROW, valleyWallAt, valleyWoods, CROP, CROP_H, cropLE, cropIn, fieldTint } from '../landcover.js';
+import { yardAt, yardLocal, YARD, LANE } from '../yards.js';
+import { trackDist, hayTracks, cutHay, cutHayDist } from '../tracks.js';
 import { GRID_GRAVEL, GRID_DITCH_OUT, GRID_DITCH_FADE, GRID_SHELL_RAMP, GRID_CROP_EDGE, GRID_WOODS_CLEAR } from '../grid.js';
 // pressed stubble in wheel tracks (machinery 04): half the crushed strip's width (m) and how much darker it reads,
 // 0.3 sqrt(ground pressure / 300 kPa): windrower ~150 kPa on 0.6 m tires, tractor ~130 on 0.48 m (AUTO rule)
@@ -198,7 +200,7 @@ function canopyColor(u, v, fFrag) {
   // forage by hay state (landcover.js): pasture, standing hay, or stubble once cut, with the wheel tracks pressed in
   const hayColor = ({ p, f, fsd }, fHay, sdK) => {
     let hayC = select(fHay.lessThan(0.5), cPasture, select(fHay.lessThan(1.5), cHayStanding, cStubble));
-    // wheel tracks in the cut hay (landcover hayTracks): pressed stubble, band-limited like the windrows (far away a
+    // wheel tracks in the cut hay (tracks.js hayTracks): pressed stubble, band-limited like the windrows (far away a
     // track pair averages to its area share); the heavier the machine per tire, the harder it presses (machinery 04)
     const ht = hayTracks(u, p.xz, f, fHay, sdK);
     const press = (d, hw, amt) => {

@@ -14,7 +14,8 @@ import {
   attributeArray, storage, instanceIndex, positionGeometry, cameraPosition, cameraProjectionMatrix, screenSize, uv,
 } from 'three/tsl';
 import { placeTurbines, MAX_TURBINES } from './turbines.js';
-import { yardOfCpu, townCpu, Q, YARD, TOWN_SPACING, TOWN_HALF } from './landcover.js';
+import { Q } from './landcover.js';
+import { yardOfCpu, townCpu, YARD, TOWN_SPACING, TOWN_HALF } from './yards.js';
 import { groundYcpu, terrainKey } from './road.js';
 import { unit2 } from './noise.js';
 

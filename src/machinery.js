@@ -3,7 +3,7 @@
 // the field's own lines, U-turns on the headland). The CPU lays out each machine near the camera as a handful of box
 // parts and wheels (instanced, shaped in the vertex shader like the rolling stock); thin parts (the sprayer boom)
 // are clamped to a pixel so they never shimmer.
-//   sprayer   a self-propelled high-clearance sprayer on a canola field's tramlines (landcover trackDist: the boom
+//   sprayer   a self-propelled high-clearance sprayer on a canola field's tramlines (tracks.js trackDist: the boom
 //             spacing and per-field phase, so its wheels run in the tracks the canopy already shows)
 import * as THREE from 'three/webgpu';
 import {
@@ -13,7 +13,8 @@ import {
 } from 'three/tsl';
 import { shade } from './light.js';
 import { groundYcpu } from './road.js';
-import { fieldsOfQuarterMemo, Q, BOOM, GAUGE, CORNER, sprayLinesCpu } from './landcover.js';
+import { fieldsOfQuarterMemo, Q } from './landcover.js';
+import { BOOM, GAUGE, CORNER, sprayLinesCpu } from './tracks.js';
 import { balerPlan, balerAt, lineAt, BALER, cutterPlan, cutterAt } from './hay.js';
 import { sloughCellCpu, basinSD, edgeCpu, DRY, sloughKey } from './slough.js';
 import { combinePlan, combineS, combineAt, COMBINE } from './harvest.js';
@@ -78,7 +79,7 @@ function basis(hx, hz, climb = 0, bank = 0) {
 
 // a machine goes around a slough, not through it: where its path (passes, U-turns, headland loop) enters the contour
 // DRY m outside a basin's outline (slough.js basinSD), it drives that contour on the shorter side to where the path
-// leaves it, as its wheel tracks show (landcover.trackDist rings it). The longer way costs no jump: progress is warped
+// leaves it, as its wheel tracks show (tracks.js trackDist rings it). The longer way costs no jump: progress is warped
 // evenly over a window around the detour (m = 1.5 x the stretch inside + 10 m before and after, each side shrunk so
 // neighbors' windows never overlap), so it runs at most ~1.3x faster there. The body's heading comes from the path
 // 3 m ahead and behind. The stretches are found once per field by walking its whole path (cached).
@@ -198,7 +199,7 @@ export function machinesAround(p, t, cx, cz, put) {
   if (!dark) eachField(p, cx, cz, RANGE, (f) => {
     if (!f.whole || f.crop !== CANOLA) return;
     if (h01(f.id | 0, 3, p.seed) > 0.12) return; // a sprayer works ~1 canola field in 8 at some point (AUTO)
-    // the field's spray lines (landcover sprayLinesCpu, as trackDist draws them): passes between the end headlands
+    // the field's spray lines (tracks.js sprayLinesCpu, as trackDist draws them): passes between the end headlands
     // joined by U-turns of radius BOOM/2 whose apex touches the innermost headland loop
     const { ns, H, c0, c1, a0, a1, cs } = sprayLinesCpu(f);
     if (cs.length < 2) return;

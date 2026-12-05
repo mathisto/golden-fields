@@ -4,6 +4,7 @@
 import { floor, abs, min } from 'three/tsl';
 
 export const Q = 805; // m, a quarter section
+export const SALT = 50021; // the land cover's hash salt: landcover.js (fields) and yards.js (lots, towns) draw from the one seed
 export const GRID_NS = 2 * Q, GRID_EW = 4 * Q;
 // Clearances, meters from a grid road's centerline. The gravel is 9 m wide, the ditch grass runs out past it, the crop
 // starts at ~10 m; each system draws its own edge, so the numbers below keep each system's own value (the pairs that
