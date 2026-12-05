@@ -4,6 +4,10 @@ Matt's brief (2026-12-02): keep polishing fields into the most beautiful, featur
 waiting on him. Decisions made on his behalf are logged in `docs/DECISIONS.md` (tag **AUTO**) so he can reverse them.
 Research and findings live in the knowledge base (`docs/KNOWLEDGE.md` indexes it).
 
+## Paused 2026-12-04 (Matt): code cleanup first
+
+No feature work until the cleanup in `docs/CLEANUP.md` is through (start: Phase 0, T1). Tracks below resume after.
+
 ## Direction from 2026-12-03 (Matt)
 
 Sound is paused. No new generators: polish what we have, first buildings and ordinary grass, above all from a

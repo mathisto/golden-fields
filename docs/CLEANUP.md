@@ -1,0 +1,104 @@
+# Code cleanup plan (2026-12-04)
+
+**TL;DR.** Matt paused feature work on 2026-12-04 to look hard at the code. Four read-only audits (ground and
+placement, vegetation, core and harness, movers and fauna) covered all of `src/` (21.3k lines, 77 files). Verdict:
+no rewrite. The design (one shared field sampled by every system, hot reload, deterministic shots, the compaction)
+holds up. The cost sits in one bug class, **the same fact written in two or more places**: CPU/GPU twins,
+near/far siblings, hand-listed cache keys, `?? default` copies of state.js and colors copied between files. It has
+already shipped real drift (below). Plan: make the harness trustworthy first, then delete for free, then give each
+shared fact one home, then the structural splits.
+
+**Where the next session starts.** Phase 0, item T1. Before any refactor: full page reload, `fields.regress('save')`;
+after it, full reload, `fields.regress()` must say `pass`. Commit each step on its own.
+
+**The check.** `fields.regress()` (c1f1a5d): 20 views from DEFAULTS, ~10 s, `pass` or the views that changed. A
+2-level shift in one color is caught. `noise` = at most 0.1% of pixels and 12 levels (see T2); a single `CHANGED`
+on the train view was flaky once, so re-run a lone flag with `regress(undefined, { only: [...] })` before believing it.
+
+## Phase 0: trust the loop (do first)
+
+| # | What | Evidence | Fix | Size |
+| --- | --- | --- | --- | --- |
+| T1 | Tree shadow map keeps the old casters after `fartrees.js` hot-reloads: silently wrong before/after shots (hit 2026-12-04) | `treeshadow.js:179` keys on `src.version`, not the object; a new farTrees reaches the same version at a still camera | in `update()`: `if (src !== lastSrc) { lastSrc = src; key = '' }` | S |
+| T2 | Same shot differs run to run: a few hundred ditch-grass pixels, 1-4 levels (Midday, GoldenHour, G1, the road views) | 8 shots in a row, live loop held: up to 8 hashes. Ruled out: compaction (bypassed: still varies), the live loop, wall clock, `Math.random`, atomics (none in src). `ditchGrass: 0` leaves 6 px | Unknown. Next: bypass `shade()` in ditchgrass (flat color), then its wind bend, to bisect inside the shader. Then `regress` can drop `noise` | ? |
+| T3 | `rail.js` keeps the old ground after a `road.js` edit | it takes `H` (`makeGround`) as an argument but imports neither road.js nor treeshadow.js, so hot() reuses it | make the ground a hot object in `D` | S |
+| T4 | `DT` exists only because `u.treeSun` closes over module locals; a treeshadow.js edit rebuilds canopy, forage, tufts, trees | `treeshadow.js:103-114` vs its terrain half (`u.tsRT ??=`, survives reload) | `u.treeRT ??=`, `u.treeTex ??=`, `u.treeOrigin ??=`; delete `DT` | S |
+| T5 | Editing a DEFAULT in state.js does nothing on hot reload (only missing keys are filled) | `state.js:320-322`; `regress` uses DEFAULTS directly, `shot()` does not | adopt a changed default where the param still equals the old one | S |
+| T6 | `regress` speed and trust | uploads and server-diffs every PNG; reload is manual | compare `pixelSha256` in the page, upload only mismatches; a `/__fields/reload` endpoint so it reloads itself | M |
+
+## Phase 1: free deletions (pixel-identical, all S)
+
+- **`?? default` on params state.js always defines: 73 sites**, 9 contradicting DEFAULTS (checked:
+  `world.js:464` `mesopic ?? 0` vs 0.6, `:485` `duskBlue ?? 0` vs 1, `:494` `adaptation ?? 0` vs 0.8, `:500`
+  `landDusk ?? 0` vs 1.1; also `storms ?? 0.6`, `dust windSpeed ?? 2`, `boids ?? 0`, `roadFlowers ?? 1` vs 0).
+- **Dead uniforms and duplicate creators:** `u.plantCols`, `u.poleZ0` (never read), `u.poolGain` (constant 1),
+  `u.sunElevationDeg` (= `u.sunElevation`); `cutRect/cutProg/baleRect/baleProg` created in hay.js and world.js,
+  `camGround` in sky.js and world.js; ~21 `u.<param> ??=` lines in 13 files that world.js's param loop already made.
+  Single-file frame uniforms (`cerealNX`, `forageNX`, `legumeNX`, `grassNA`, ...) become local consts.
+- **Dead exports, imports, no-ops:** listed per file in the audits (e.g. `road.js roadDist`, `valleyCpu().wall`,
+  `trains.js export { min, clamp, vec2 }`, `light.js export { abs }`, `hay.js CUTTER`, five unused kits.js
+  archetypes, `rail.js:156` select with identical branches, `rail.js:63 .mul(0)`, `treeshadow.js` duplicated camera
+  block :177/:199, double imports in world.js, sky.js, cereal.js, canopy.js).
+- **Copies of one helper:** `h01`/`hash01` x9 (= `hash2(c, a, b) / 2^32`), the CPU smoothstep x11, `U32` x20,
+  `mix32`/`toUnit`/`ribbon`/`stripIndex`/`quadIndex`/`templateGeometry` verbatim in canola.js and trees.js, the
+  strip-index loop x11. One home each in `noise.js` and a small `geom.js`.
+
+## Phase 2: one home per shared fact (the bug class)
+
+Real drift this class has already shipped:
+- **Hand-listed cache keys miss inputs** (all three CPU-side audits found it): `slough.js:429`, `bluffmesh.js:146`,
+  `crossings.js:175`, `shelterbelts.js:188`, `nightlights.js:113` and the fauna keys omit valley, rail, gridRoads or
+  terrain params their placement reads, so after a slider change sloughs, ducks, cattle, belts and lamps stay stale
+  until the camera moves a cell. Fix: export each CPU function's input keys next to it (as `FIELD_KEYS` does) or one
+  per-frame params signature; `TP` in treeshadow.js is the terrain list to move to road.js.
+- **Plant exclusions drifted:** cereal, legumes, forage and far tufts use an ungated `gridDist > 10.5` (a bare
+  strip with gridRoads off, and in coulee crossings) and cereal, legumes and far tufts skip the swale. Fix: one
+  `plantsMayStand(u, xz)` in landcover.js, and named grid-road widths (today 4.5, 4.9, 9, 10, 10.5, 11, 11.3, 14, 16).
+- **Field tint:** forage and far tufts apply one of the shell's two tint factors, so their blades differ from the
+  shell under them by up to 6% per field. Fix: `fieldTint(f)`.
+- **Valley woods:** two placement rules (aspens vs clumps: mask 0.5 vs 0.55, road `fieldEdge` vs 22, grid 14 vs 16,
+  heights 9+4h vs 9+5r) and the crown-base table twice in fartrees.js (`CB` array vs the shader `select` chain).
+- **Named constants missing:** crop codes (only WHEAT, PASTURE, NATIVE, WOODS named; ~75 bare `N.5` thresholds), crop
+  heights in three tables (canopy `cropH`, forage `sheet`, fartufts roots), colors copied by hand between near and far
+  systems (`0x4c6e2a`, `0x55702f`, `0xb0a468` = `STRAW_AXIS[0]`, `0x56682f` lawn, `0xc8bd80`), hay inset 12 in
+  landcover.js and hay.js, the valley centerline copied into lakes.js ("keep in step"), bluff and slough edge noise in
+  3-4 copies each, the road-curve 30 m baked into `valley.js:95` (yards can stand in the road coulee at roadCurve > 30).
+
+## Phase 3: structure (pixel-identical moves, M-L)
+
+- `world.js`: a `SYSTEMS` table (create, add, dispose, expose; the six implicit ordering rules as comments), the CPU
+  sky/light state (`apply`, `sunTints`, `twilightAdapt`, 160 lines) to `skystate.js`, the terrain material to
+  `terrain.js`. Shrinks it by ~250 lines and stops world.js edits rebuilding the ground shader.
+- Splits along real seams: `farmyards.js` (kit shader / ground shadow / placement), `landcover.js` (tracks.js,
+  yards.js), `slough.js` (sloughmesh.js, as bluff/bluffmesh), `boids.js` (measurement to boids-bars.js), `clouds.js`
+  storm impostor (only when storms come back on).
+- Shared plumbing where 3+ copies match: instanced records and mesh adoption (~30 files), the camera-following blade
+  grid (cereal, legumes, forage, cattails, ditch), pixel-footprint LOD (9), face normals (14), billboard glow (3).
+- Long single functions: canopy.js colorNode (215 lines), fartrees.js colorNode and follow (190, 180), hay.js plan and
+  follow clones, machinery `machinesAround` (five copies of one loop), cars.js follow (two chain writers).
+
+## Phase 4: comments
+
+Keep the rule and why it holds; move incident narration and ticket ids (jq-a0, jl-a5f, "it read as...") to commit
+messages, which already carry them. Wrap the ~130 lines over 200 characters, except data rows (GOLDEN, kits table).
+
+## Behavior bugs found (fix as fixes, not refactors: they change pixels)
+
+- `dust.js:145-148` sorts plumes far to near, then keeps the first `MAXS`: on overflow it drops the nearest.
+- `cars.js rideCam` re-implements `vehicleEyes` and skips its heading slope: the two eyes differ on curves.
+- The plant exclusions, field tint and woods rules above.
+- Unverified: `fieldAtCpu` is per field (at its center), the GPU field per point, so hay or machines may stand on a
+  valley wall or rail strip a field straddles.
+
+## Decisions for Matt
+
+1. `farTrees = 0` (the old far-tree mode) lives in six files with uncoordinated factors. Delete it?
+2. Comment history: move incident narration out of the code into commits (Phase 4)?
+3. Behavior fixes in this pass, or only pixel-identical cleanup first?
+
+## Leave alone (all four audits agree these are the design working)
+
+hot.js, compact.js and cull.js, the shot and grade paths, panel.js rows (all keys and ranges check out), near/far/shell
+versions of one crop (only their shared constants drift), the worklet mixer's no-imports rule, kits.js as a catalogue,
+the separate GPU hash families (changing one breaks every golden), and the CPU/GPU twins checked and found in step:
+wind, harvest, swale, road ground, noise.
