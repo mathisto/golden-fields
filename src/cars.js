@@ -248,10 +248,9 @@ export function rideCam(p, t) {
     }
   }
   if (!best) return null;
-  const { me } = best, a0 = KINDS[me.kind].chain[0], heavy = TRACTORS[a0] !== undefined;
-  const z = me.z - (heavy ? 1.7 : 2.1); // eye behind the bumper (cab-over-axle tractors sit further forward)
-  const x = roadCenterXcpu(p, z) - (roadOffCpu(p) + (me.lane === 0 ? LANE : -LANE)) + 0.37; // the left seat
-  return { cam: { x, z, h: heavy ? 2.45 : PRESET[a0][2] - 0.25, yaw: 180, pitch: -1 }, gap: +(best.ahead.z - me.z).toFixed(1), kind: me.kind, ahead: best.ahead.kind };
+  const { me } = best, { x, z, hx, hz, h } = driverEye(p, me); // the eye behind the bumper, the left seat (vehicleEyes')
+  return { cam: { x, z, h, yaw: 180 + (Math.atan2(hx, hz) * 180) / Math.PI, pitch: -1 }, // yaw 180 looks +z: along the road's slope
+    gap: +(best.ahead.z - me.z).toFixed(1), kind: me.kind, ahead: best.ahead.kind };
 }
 
 // ---------- the grid roads (docs/research/dust/SYNTHESIS.md): gravel section-line roads, a stream per road and
@@ -307,17 +306,24 @@ export function gridRearAt(g, t, tb) {
 export const gridDust = (g) => GRID_KINDS[g.kind].dust * (g.v / 22);
 export const gridWake = (g) => GRID_KINDS[g.kind].s0; // initial plume sigma and height, m (dust/04: ~0.85x vehicle height)
 
+// The driver's eye of a highway vehicle v (trafficAt): the seat's x and z, the heading (hx, hz: the road curve's slope
+// at the eye) and the eye's height above the ground under it. One home for vehicleEyes and rideCam.
+function driverEye(p, v) {
+  const dir = v.d === 0 ? 1 : -1, a0 = KINDS[v.kind].chain[0], heavy = TRACTORS[a0] !== undefined;
+  const z = v.z - dir * (heavy ? 1.7 : 2.1); // cab-over-axle tractors sit further forward
+  const slope = (p.roadCurve * 2 * Math.PI / p.roadCurveLen) * Math.cos(2 * Math.PI * z / p.roadCurveLen);
+  const n = Math.hypot(slope, 1), hx = (slope * dir) / n, hz = dir / n;
+  const x = roadCenterXcpu(p, z) - dir * (roadOffCpu(p) + (v.lane === 0 ? LANE : -LANE)) + hz * 0.37; // left of heading: (hz, -hx)
+  return { x, z, hx, hz, h: heavy ? 2.45 : PRESET[a0][2] - 0.25 };
+}
+
 // Driver's eyes for the ride camera (main.js, double-click a vehicle): every vehicle within R of (cx, cz), its stable
 // key, the eye (absolute y) in the left seat behind the windshield, and the heading. Pure, like the traffic.
 export function vehicleEyes(p, t, cx, cz, R) {
   const out = [];
   for (const v of trafficAt(p, t, cx, cz, R)) {
-    const dir = v.d === 0 ? 1 : -1, a0 = KINDS[v.kind].chain[0], heavy = TRACTORS[a0] !== undefined;
-    const z = v.z - dir * (heavy ? 1.7 : 2.1); // cab-over-axle tractors sit further forward
-    const slope = (p.roadCurve * 2 * Math.PI / p.roadCurveLen) * Math.cos(2 * Math.PI * z / p.roadCurveLen);
-    const n = Math.hypot(slope, 1), hx = (slope * dir) / n, hz = dir / n;
-    const x = roadCenterXcpu(p, z) - dir * (roadOffCpu(p) + (v.lane === 0 ? LANE : -LANE)) + hz * 0.37; // left of heading: (hz, -hx)
-    out.push({ key: `h${v.id}`, x, y: groundYcpu(p, x, z) + (heavy ? 2.45 : PRESET[a0][2] - 0.25), z, hx, hz, len: chainLen(KINDS[v.kind].chain) });
+    const { x, z, hx, hz, h } = driverEye(p, v);
+    out.push({ key: `h${v.id}`, x, y: groundYcpu(p, x, z) + h, z, hx, hz, len: chainLen(KINDS[v.kind].chain) });
   }
   for (const g of gridTrafficAt(p, t, cx, cz, Math.min(R, 4000))) {
     const a0 = GRID_KINDS[g.kind].chain[0], heavy = TRACTORS[a0] !== undefined, back = heavy ? 1.7 : 2.1;

@@ -29,6 +29,8 @@ const RANGE = 5500;
 
 // shadow casters per kind: the crown's base as a share of the height (as the card draws it) and its opacity
 const CB = [0.42, 0.3, 0.3, 0.06, 0.05, 0.16], OP = [0.8, 0.8, 0.8, 0.92, 0.9, 0.85], SHCAP = 40000;
+// a per-kind table as a shader value: nested selects on the kind (a float), the last entry the else
+const kindTable = (tab, k) => tab.slice(0, -1).reduceRight((rest, v, i) => select(k.lessThan(i + 0.5), float(v), rest), float(tab[tab.length - 1]));
 
 // a farmyard's three shelterbelt rows along the lot's two outer sides (farmyards.js): spruce outside, the deciduous
 // row (elm, ash), caragana inside. fn(x, z, H, crown width, kind, r) per tree; trees.js builds the deciduous row's real
@@ -54,10 +56,23 @@ export function yardRowTrees(y, fn) {
   }
 }
 
-// the valley woods' real aspens: trees.js draws them near the camera, and every one casts its own crown's shadow
-// here (the clumps' closed canopy stands only where the mask passes 0.55 and 22 m off the road, so trunks at the
-// woods' edges stood in sun under their own crowns). A 7 m jittered grid within R of (cx, cz) where the mask is at
-// least 0.5; fn(x, z, H, k, dist, woods) returns false to stop
+// The valley woods' one placement rule, shared by the real aspens (trees.js draws them near the camera; each casts its
+// own crown's shadow) and the far canopy's clumps (their LOD): a tree or clump stands only where the woods mask is
+// at least WOODS.mask, clear of the highway (fieldEdge), the rail line and the grid roads, 9-13 m tall. Returns the
+// mask there, or 0 where nothing stands.
+export const WOODS = { mask: 0.5, railClear: 25, gridClear: 14, h0: 9, hRange: 4 };
+export const woodsHeight = (h) => WOODS.h0 + WOODS.hRange * h; // h: a 0..1 hash
+export function woodsAt(p, x, z) {
+  const w = valleyCoverSmoothCpu(p, x, z).woods;
+  if (w < WOODS.mask) return 0;
+  if (p.road > 0.5 && roadClearCpu(p, x, z) < p.fieldEdge) return 0; // (the road coulee's walls carry woods right down to the pavement)
+  if (p.rail > 0.5 && Math.abs(x - p.railX) < WOODS.railClear) return 0;
+  if (gridRoadCpu(p, x, z) < WOODS.gridClear) return 0; // nor a grid road down a coulee wall
+  return w;
+}
+
+// the valley woods' real aspens (woodsAt's rule): a 7 m jittered grid within R of (cx, cz); fn(x, z, H, k, dist, woods)
+// returns false to stop
 const ihash = (x) => { let h = Math.imul(x ^ 0x9e3779b9, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 export function woodsAspens(p, cx, cz, R, fn) {
   if (!(p.valley > 0.5) || valleyBandCpu(p, cx, cz) >= woodsReach(p) + R) return; // wherever the far crowns can stand
@@ -68,11 +83,9 @@ export function woodsAspens(p, cx, cz, R, fn) {
     const x = (gi + (ihash(k) - 0.5) * 0.8) * G, z = (gj + (ihash(k + 5) - 0.5) * 0.8) * G;
     const dist = Math.hypot(x - cx, z - cz);
     if (dist > R) continue;
-    const w = valleyCoverSmoothCpu(p, x, z).woods;
-    if (w < 0.5) continue;
-    if (p.road > 0.5 && roadClearCpu(p, x, z) < p.fieldEdge) continue;
-    if (gridRoadCpu(p, x, z) < 14) continue;
-    if (fn(x, z, 9 + 4 * ihash(k + 9), k, dist, w) === false) return;
+    const w = woodsAt(p, x, z);
+    if (!w) continue;
+    if (fn(x, z, woodsHeight(ihash(k + 9)), k, dist, w) === false) return;
   }
 }
 
@@ -123,7 +136,7 @@ export function createFarTrees(u) {
       const uv = vUV;
       const k = vKind;
       const isCone = step(2.5, k).mul(step(k, 3.5));
-      const cb = select(k.lessThan(0.5), float(0.42), select(k.lessThan(2.5), float(0.3), select(k.lessThan(3.5), float(0.06), select(k.lessThan(4.5), float(0.05), float(0.16))))); // crown base (belt spruce are skirted to the ground; the woods' edge is leafy nearly to the ground)
+      const cb = kindTable(CB, k); // crown base (belt spruce are skirted to the ground; the woods' edge is leafy nearly to the ground)
       // crown space: x in radii, y in radii from the crown's middle
       const rh = vRH;
       const midY = cb.add(float(1).sub(cb).mul(0.5));
@@ -285,18 +298,14 @@ export function createFarTrees(u) {
         const gx = Math.round(x0 / G) + i, gz = Math.round(z0 / G) + j;
         const r = unit2(8811, gx, gz);
         const x = gx * G + (r - 0.5) * 14, z = gz * G + (unit2(8813, gx, gz) - 0.5) * 14; // nearly the whole cell: +/-5 m showed the grid's rows
-        if (wAt(x, z) < 0.55) continue;
-        // not on the highway (the road coulee's walls carry woods right down to the pavement) nor on the rail line
-        if (p.road > 0.5 && roadClearCpu(p, x, z) < 22) continue;
-        if (p.rail > 0.5 && Math.abs(x - p.railX) < 25) continue;
-        if (gridRoadCpu(p, x, z) < 16) continue; // nor on a grid road down a coulee wall
+        if (!woodsAt(p, x, z)) continue;
         out.push([x, z, r, groundYcpu(p, x, z)]); // its ground height once, here
       }
     }
     return out;
   }
   function sampleWoods(p, cx, cz) {
-    const kk = [Math.round(cx / 400), Math.round(cz / 400), p.seed, p.valley, p.valleyZ, p.valleyWidth, p.valleyDepth, p.valleyFloor, p.road, p.roadX, p.roadCurve, p.roadCurveLen, p.roadDivided, p.rail, p.railX, p.hillWavelength, p.gridRoads].join('|');
+    const kk = [Math.round(cx / 400), Math.round(cz / 400), p.seed, p.valley, p.valleyZ, p.valleyWidth, p.valleyDepth, p.valleyFloor, p.road, p.roadX, p.roadCurve, p.roadCurveLen, p.roadDivided, p.rail, p.railX, p.hillWavelength, p.gridRoads, p.fieldEdge].join('|');
     if (kk === wKey) return;
     wKey = kk;
     const ck = kk.slice(kk.indexOf('|', kk.indexOf('|') + 1) + 1);
@@ -445,7 +454,7 @@ export function createFarTrees(u) {
     // valley woods: clumps of a few aspens each (a wider, lumpier crown), from beyond the real woods' 140 m
     sampleWoods(p, camera.position.x, camera.position.z);
     for (const [x, z, r, y] of woods) {
-      const H = 9 + 5 * r;
+      const H = woodsHeight(r);
       put(x, z, H, H * (0.3 + 0.1 * unit2(5, Math.round(x), Math.round(z))), 5, r, 140, y); // wide clumps that close the canopy (from 60 m they read as cardboard cutouts when seen from above)
     }
     stats.woods = woods.length;

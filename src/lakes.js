@@ -10,15 +10,14 @@
 // the clouds were in the water under the trestle, the trestle was not).
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, uint, sin, max, pow, dot, normalize, reflect, mix, length, select, color, Fn, instanceIndex, vertexIndex,
+  float, vec2, vec3, uint, max, pow, dot, normalize, reflect, mix, length, select, color, Fn, instanceIndex, vertexIndex,
   positionWorld, cameraPosition, reflector, screenUV, screenSize, step, abs, clamp, fwidth, min,
 } from 'three/tsl';
 import { displayKnee } from './atmosphere.js';
 import { waveSlope } from './waves.js';
 import { windAt } from './wind.js';
+import { valleyCenterZ, valleyZcCpu, CENTER_AMP } from './valley.js';
 
-const TAU = Math.PI * 2;
-const K1 = TAU / 7400, A1 = 260, P1 = 0.9, K2 = TAU / 2300, A2 = 70, P2 = 2.3; // valley.js centerline (keep in step)
 const SEG = 40, N = 300; // 12 km of strip around the camera
 
 export const REFLECT_LAYER = 1;
@@ -34,7 +33,7 @@ export function createLakes(u) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const i = float(instanceIndex), corner = vertexIndex.toUint();
   const x = u.lakeX0.add(i.add(float(corner.mod(uint(2))))).mul(SEG);
-  const zc = u.valleyZ.add(sin(x.mul(K1).add(P1)).mul(A1)).add(sin(x.mul(K2).add(P2)).mul(A2));
+  const zc = valleyCenterZ(u.valleyZ, x);
   const side = float(corner.div(uint(2))).mul(2).sub(1);
   const half = u.valleyFloor.mul(0.5).add(90);
   const y = u.valleyDepth.negate().add(0.6);
@@ -47,7 +46,7 @@ export function createLakes(u) {
     const V = toCam.div(dist);
     // wind waves (waves.js), sized by the 10 m wind and the fetch: the open water upwind, across the strip to its
     // upwind shore (the valley's ~1 km) and at most 5 km along it
-    const zcP = u.valleyZ.add(sin(p.x.mul(K1).add(P1)).mul(A1)).add(sin(p.x.mul(K2).add(P2)).mul(A2));
+    const zcP = valleyCenterZ(u.valleyZ, p.x);
     const halfW = u.valleyFloor.mul(0.5).add(90), wz = u.windVec.y;
     const fetch = min(select(wz.greaterThan(0), p.z.sub(zcP.sub(halfW)), zcP.add(halfW).sub(p.z)).div(max(abs(wz), 1e-3)), 5000);
     const wv = waveSlope(u, p.xz, windAt(u, p.xz, { h: 10, bands: 2 }).speed, fetch, length(fwidth(p.xz)));
@@ -98,10 +97,10 @@ export function createLakes(u) {
   const box = new THREE.Box3(), frustum = new THREE.Frustum(), pv = new THREE.Matrix4();
   function follow(camera, p) {
     u.lakeX0.value = Math.floor(camera.position.x / SEG) - N / 2;
-    const cx = camera.position.x, zc = p.valleyZ + Math.sin(cx * K1 + P1) * A1 + Math.sin(cx * K2 + P2) * A2;
+    const cx = camera.position.x, zc = valleyZcCpu(p, cx);
     const y = -p.valleyDepth + 0.6, half = p.valleyFloor / 2 + 90;
-    box.min.set(cx - SEG * N / 2, y - 1, p.valleyZ - A1 - A2 - half);
-    box.max.set(cx + SEG * N / 2, y + 1, p.valleyZ + A1 + A2 + half);
+    box.min.set(cx - SEG * N / 2, y - 1, p.valleyZ - CENTER_AMP - half);
+    box.max.set(cx + SEG * N / 2, y + 1, p.valleyZ + CENTER_AMP + half);
     frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     // from the prairie the floor, 120 m down, hides behind the rim past ~1.5 km from the water; higher up, farther
     const reach = half + 1500 + Math.max(0, camera.position.y - y - 150) * 10;

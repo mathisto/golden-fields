@@ -26,7 +26,8 @@ const COULEE_S = 1100, COULEE_LEN = 800; // spacing along the valley, reach beyo
 const SALT = 70001;
 
 // ---------- CPU twin ----------
-function valleyZcCpu(p, x) { return p.valleyZ + A1 * Math.sin(K1 * x + P1) + A2 * Math.sin(K2 * x + P2); }
+export const CENTER_AMP = A1 + A2; // the centerline's largest swing from valleyZ
+export function valleyZcCpu(p, x) { return p.valleyZ + A1 * Math.sin(K1 * x + P1) + A2 * Math.sin(K2 * x + P2); }
 function lakeCpu(p, x, roadCx) {
   const n = 0.5 + 0.35 * Math.sin(x / 5200 + 1.3) + 0.2 * Math.sin(x / 2100 + 4.1);
   return sstep(0.62, 0.78, n) * sstep(500, 800, Math.abs(x - roadCx));
@@ -90,16 +91,18 @@ export function valleyClearCpu(p, x, z, margin = 120) { return valleyBandCpu(p, 
 export function roadCouleeClearCpu(p, x, z, margin = 120) {
   if (!(p.valley > 0.5) || !(p.road > 0.5)) return true;
   const reach = p.valleyFloor / 2 + (1.2 * p.valleyDepth) / GRADE + 50;
-  return valleyBandCpu(p, x, z) > reach || Math.abs(x - p.roadX) > ROAD_HALF + ROAD_SIDE + 30 + margin;
+  return valleyBandCpu(p, x, z) > reach || Math.abs(x - p.roadX) > ROAD_HALF + ROAD_SIDE + p.roadCurve + margin;
 }
 
 // ---------- GPU twin ----------
+// the centerline z at x (valleyZcCpu's twin); z0 the valleyZ uniform or node. lakes.js reads it too.
+export const valleyCenterZ = (z0, x) => float(z0).add(sin(x.mul(K1).add(P1)).mul(A1)).add(sin(x.mul(K2).add(P2)).mul(A2));
 // vec4(P, floorY, d, lake); vp = (Z0, depth, width, floor), on = valley on, roadCx, roadOn
 const valleyFn = Fn(({ xz, seed, vp, on, roadCx, roadOn }) => {
   const out = vec4(1, 0, 1e9, 0).toVar();
   If(on.greaterThan(0.5), () => {
     const x = xz.x, z = xz.y;
-    const zc = vp.x.add(sin(x.mul(K1).add(P1)).mul(A1)).add(sin(x.mul(K2).add(P2)).mul(A2));
+    const zc = valleyCenterZ(vp.x, x);
     const zp = cos(x.mul(K1).add(P1)).mul(A1 * K1).add(cos(x.mul(K2).add(P2)).mul(A2 * K2));
     const d = z.sub(zc).div(sqrt(zp.mul(zp).add(1)));
     const u = abs(d);
@@ -145,18 +148,18 @@ function step01(x) { return select(x.greaterThan(0.5), float(1), float(0)); }
 // GPU twin of valleyBandCpu; u: the uniforms or an object of nodes with the same fields
 export function valleyClear(u, xz, margin = 120) {
   const p = vec2(xz);
-  const zc = float(u.valleyZ).add(sin(p.x.mul(K1).add(P1)).mul(A1)).add(sin(p.x.mul(K2).add(P2)).mul(A2));
+  const zc = valleyCenterZ(u.valleyZ, p.x);
   const zp = cos(p.x.mul(K1).add(P1)).mul(A1 * K1).add(cos(p.x.mul(K2).add(P2)).mul(A2 * K2));
   const band = abs(p.y.sub(zc)).div(sqrt(zp.mul(zp).add(1)));
   return band.greaterThan(float(u.valleyWidth).mul(0.5).add(margin)).or(float(u.valley).lessThan(0.5));
 }
 export function roadCouleeClear(u, xz, margin = 120) {
   const p = vec2(xz);
-  const zc = float(u.valleyZ).add(sin(p.x.mul(K1).add(P1)).mul(A1)).add(sin(p.x.mul(K2).add(P2)).mul(A2));
+  const zc = valleyCenterZ(u.valleyZ, p.x);
   const zp = cos(p.x.mul(K1).add(P1)).mul(A1 * K1).add(cos(p.x.mul(K2).add(P2)).mul(A2 * K2));
   const band = abs(p.y.sub(zc)).div(sqrt(zp.mul(zp).add(1)));
   const reach = float(u.valleyFloor).mul(0.5).add(float(u.valleyDepth).mul(1.2 / GRADE)).add(50);
-  return band.greaterThan(reach).or(abs(p.x.sub(u.roadX)).greaterThan(ROAD_HALF + ROAD_SIDE + 30 + margin))
+  return band.greaterThan(reach).or(abs(p.x.sub(u.roadX)).greaterThan(float(u.roadCurve ?? 30).add(ROAD_HALF + ROAD_SIDE + margin)))
     .or(float(u.valley).lessThan(0.5)).or(float(u.road).lessThan(0.5));
 }
 export function valleyAt(u, xz, roadCx) {
