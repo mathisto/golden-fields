@@ -2,9 +2,9 @@
 // shader reads, the mesh that draws them, and the camera-following square grid of the plant systems (cereal, legumes,
 // forage, cattails).
 import * as THREE from 'three/webgpu';
-import { float, vec2, int, uint, hash, floor, length, uniform, attributeArray, storage, instanceIndex } from 'three/tsl';
+import { float, vec2, int, uint, hash, floor, length, select, uniform, attributeArray, storage, instanceIndex } from 'three/tsl';
 import { frustumOf, gridInView } from './cull.js';
-import { groundYcpu } from './road.js';
+import { groundYcpu, roadCenterX } from './road.js';
 
 // one record of a vec4 buffer, read-only, for this instance
 export const recordAt = (buf, cap) => storage(buf, 'vec4', cap).toReadOnly().element(instanceIndex);
@@ -68,4 +68,22 @@ export function squareGrid(CELL, N, home = {}) {
       mesh.count = g.ni * g.nj;
     },
   };
+}
+
+// One cell of a road-space grid along the highway's verges (ditchgrass, ditchflowers): `na` rows along the road from z0
+// (a multiple of CELL), NX cells across each of four verges (vg: 0/1 outer left/right, 2/3 the median sides of the
+// left/right carriageway, divided highway only), the first d0 m from the centerline. Jittered, world-stable per cell and seed.
+export function vergeCell(u, inst, { na, NX, CELL, z0, d0 }) {
+  const ia = inst.mod(na), ix = inst.div(na);
+  const vg = ix.div(uint(NX));
+  const side = select(vg.mod(uint(2)).equal(uint(0)), float(-1), float(1));
+  const innerV = vg.greaterThanEqual(uint(2));
+  const k = ix.mod(uint(NX));
+  const cz = int(floor(z0.div(CELL).add(0.5))).add(int(ia)); // round: z0 is a multiple of CELL
+  const hk = (salt) => hash(uint(cz).mul(73856093).bitXor(uint(ix).mul(19349663)).bitXor(uint(int(u.seed).add(salt)).mul(83492791)));
+  const z = float(cz).add(hk(1)).mul(CELL);
+  const dAbs = float(d0).add(float(k).add(hk(2)).mul(CELL));
+  const lateral = select(innerV, u.roadOff.sub(dAbs), u.roadOff.add(dAbs));
+  const xz = vec2(roadCenterX(u, z).add(side.mul(lateral)), z);
+  return { ix, vg, innerV, cz, hk, z, dAbs, lateral, xz };
 }

@@ -13,12 +13,12 @@ import {
   uniform, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, If, varyingProperty,
 } from 'three/tsl';
 import { stripIndex, templateGeometry } from './geom.js';
-import { shaderMesh } from './instanced.js';
+import { shaderMesh, vergeCell } from './instanced.js';
 import { faceCamera } from './shading.js';
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
-import { roadCenterX, XS, roadCenterXcpu, roadOffCpu, groundYcpu } from './road.js';
+import { XS, roadCenterXcpu, roadOffCpu, groundYcpu } from './road.js';
 import { frustumOf } from './cull.js';
 import { createCompactor } from './compact.js';
 import { gnoiseNode } from './noise-gpu.js';
@@ -36,19 +36,7 @@ export function createDitchGrass(u, groundH) {
   const grassZ0 = uniform(0); // m, the first row along the road (camera-following, grid-snapped)
   // one tuft of the grid, from its index (the compute pass asks whether it lives; the vertex shader builds it)
   function tuft(inst) {
-    const ia = inst.mod(grassNA), ix = inst.div(grassNA);
-    // four verges: 0/1 outer left/right, 2/3 the median sides of the left/right carriageway (divided highway only)
-    const vg = ix.div(uint(NX));
-    const side = select(vg.mod(uint(2)).equal(uint(0)), float(-1), float(1));
-    const innerV = vg.greaterThanEqual(uint(2));
-    const k = ix.mod(uint(NX));
-    // world-stable cell id along the road
-    const cz = int(floor(grassZ0.div(CELL).add(0.5))).add(int(ia)); // round: z0 is a multiple of CELL
-    const hk = (salt) => hash(uint(cz).mul(73856093).bitXor(uint(ix).mul(19349663)).bitXor(uint(int(u.seed).add(salt)).mul(83492791)));
-    const z = float(cz).add(hk(1)).mul(CELL);
-    const dAbs = float(XS.gravelEnd + 0.3).add(float(k).add(hk(2)).mul(CELL));
-    const lateral = select(innerV, u.roadOff.sub(dAbs), u.roadOff.add(dAbs));
-    const xz = vec2(roadCenterX(u, z).add(side.mul(lateral)), z);
+    const { ix, innerV, cz, hk, dAbs, lateral, xz } = vergeCell(u, inst, { na: grassNA, NX, CELL, z0: grassZ0, d0: XS.gravelEnd + 0.3 });
     // verge only: up to a ragged line just under the canola edge
     const inVerge = select(innerV, lateral.greaterThan(0.2), dAbs.lessThan(u.fieldEdge.add(hk(3).sub(0.3).mul(0.8))))
       .and(u.road.greaterThan(0.5)).and(u.ditchGrass.greaterThan(0.5));

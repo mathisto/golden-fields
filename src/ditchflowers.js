@@ -13,10 +13,10 @@ import {
   vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, fract, abs, Discard, If, uniform, fwidth, varyingProperty,
 } from 'three/tsl';
 import { stripIndex, templateGeometry } from './geom.js';
-import { shaderMesh } from './instanced.js';
+import { shaderMesh, vergeCell } from './instanced.js';
 import { shade } from './light.js';
 import { windAt } from './wind.js';
-import { roadCenterX, XS } from './road.js';
+import { XS } from './road.js';
 
 const CELL = 0.6;
 const NA = 500; // along the road (300 m)
@@ -29,17 +29,7 @@ export function createDitchFlowers(u, groundH) {
   const flowerZ0 = uniform(0); // m, the first plant along the road (camera-following)
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const inst = instanceIndex;
-  const ia = inst.mod(uint(NA)), ix = inst.div(uint(NA));
-  const vg = ix.div(uint(NX));
-  const side = select(vg.mod(uint(2)).equal(uint(0)), float(-1), float(1));
-  const innerV = vg.greaterThanEqual(uint(2));
-  const k = ix.mod(uint(NX));
-  const cz = int(floor(flowerZ0.div(CELL).add(0.5))).add(int(ia));
-  const hk = (salt) => hash(uint(cz).mul(73856093).bitXor(uint(ix).mul(19349663)).bitXor(uint(int(u.seed).add(salt)).mul(83492791)));
-  const z = float(cz).add(hk(1)).mul(CELL);
-  const dAbs = float(D0).add(float(k).add(hk(2)).mul(CELL));
-  const lateral = select(innerV, u.roadOff.sub(dAbs), u.roadOff.add(dAbs));
-  const xz = vec2(roadCenterX(u, z).add(side.mul(lateral)), z);
+  const { ix, vg, innerV, cz, hk, z, dAbs, lateral, xz } = vergeCell(u, inst, { na: uint(NA), NX, CELL, z0: flowerZ0, d0: D0 });
   const inVerge = select(innerV, lateral.greaterThan(1), dAbs.lessThan(u.fieldEdge.sub(0.6)))
     .and(u.road.greaterThan(0.5)).and(u.roadFlowers.greaterThan(0));
   // bands along the road: smooth value noise in 1D (cheap hashes, no gnoise per vertex), per verge
