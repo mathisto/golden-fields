@@ -48,9 +48,9 @@ ditches keep far tufts to 300 m (a flat olive band past 25 m); real trunks take 
 Checked and fine: yards and bins at 600 m, 1 km and 2 km (also through a 2-3 deg lens, midday and golden hour);
 the highway verge past the ditch grass. Open, in order:
 1. The valley woods from the highway: done (dcdc224): the floor off the terrain and understory green, a closed
-   canopy's shadow and sky occlusion, and the flat share of `lighting` hidden with the sky under trees. Open: an
-   understory you can see (shrubs and suckers 0.5-2 m: SYNTHESIS "understory ring", deferred), so the floor is not
-   a smooth dark sheet; the real aspens (7 m grid) and the shadow clumps (15 m) are still separate lists, so a few
+   canopy's shadow and sky occlusion, and the flat share of `lighting` hidden with the sky under trees. The understory
+   (35fb765): leafy shrub and sucker clumps to 25 m (`forage.js` kind 7), leaf mounds to 190 m (`fartufts.js`).
+   Open: the mounds read as tall grass more than shrubs at 30-60 m (one green, spiky); the real aspens (7 m grid) and the shadow clumps (15 m) are still separate lists, so a few
    trunks stand in sunlit gaps the crowns over them would close.
 2. Spruce cards from inside a yard row (~5 m) still show flat; a real spruce (trunk and whorls of branch cards)
    in `trees.js` is the fix if the camera goes there.
