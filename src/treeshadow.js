@@ -25,10 +25,14 @@ import { terrainCpu } from './road.js';
 const SIZE = 4096, SPAN = 8192, CAP = 40000, STEP = 512, TS = 1024;
 
 export function createTreeShadow(u, groundH) {
-  const rt = new THREE.RenderTarget(SIZE, SIZE, { format: THREE.RGFormat, type: THREE.UnsignedByteType, depthBuffer: false });
+  // the map, its texture node and its corner live on u (as the terrain's below), so the materials that sample them
+  // (u.treeSun, u.treeAmb) survive this module's hot reload without rebuilding with it
+  u.treeRT ??= new THREE.RenderTarget(SIZE, SIZE, { format: THREE.RGFormat, type: THREE.UnsignedByteType, depthBuffer: false });
+  const rt = u.treeRT;
   rt.texture.minFilter = rt.texture.magFilter = THREE.LinearFilter;
   rt.texture.generateMipmaps = false;
-  const origin = uniform(new THREE.Vector2(-1e7, -1e7)); // m, the map's corner (far away until drawn)
+  u.treeOrigin ??= uniform(new THREE.Vector2(-1e7, -1e7)); // m, the map's corner (far away until drawn)
+  const origin = u.treeOrigin;
   const arr = [0, 1].map(() => attributeArray(CAP, 'vec4'));
   const [c0, c1] = arr.map((a) => storage(a.value, 'vec4', CAP).toReadOnly().element(instanceIndex));
   // c0 (x, ground y, z, height), c1: crowns (radius, crown base share, opacity, 0; 2 in a closed canopy, the valley
@@ -100,7 +104,8 @@ export function createTreeShadow(u, groundH) {
   cam.up.set(0, 0, -1); // screen up is -z: the map's rows run with z
 
   // receivers: 1 in sun, down to the crown's transmission in its shadow; 1 outside the map
-  const tex = texture(rt.texture);
+  u.treeTex ??= texture(rt.texture);
+  const tex = u.treeTex;
   u.treeSun = (xz) => {
     const uv = vec2(xz).sub(origin).div(SPAN);
     const inside = step(0, uv.x).mul(step(uv.x, 1)).mul(step(0, uv.y)).mul(step(uv.y, 1));
@@ -166,7 +171,7 @@ export function createTreeShadow(u, groundH) {
     stats.terrainDraws++; stats.terrainCpuMs = +(performance.now() - t0).toFixed(1);
   }
 
-  let key = '';
+  let key = '', lastSrc = null;
   const cc = new THREE.Color();
   const stats = { casters: 0, draws: 0, terrainDraws: 0, terrainCpuMs: 0 };
   // casters: [x, y, z, H, R, cb, opacity] crowns from fartrees, [cx, y, cz, H, R, aspect, rot] bluffs; version bumps on change
@@ -176,6 +181,8 @@ export function createTreeShadow(u, groundH) {
     const s = u.sunDir.value;
     cam.position.set(ox + SPAN / 2, 3000, oz + SPAN / 2); cam.lookAt(ox + SPAN / 2, 0, oz + SPAN / 2); cam.updateMatrixWorld();
     updateTerrain(renderer, ox, oz, s, p);
+    // a hot-reloaded fartrees.js hands a new casters object that reaches the same version: redraw for it
+    if (src !== lastSrc) { lastSrc = src; key = ''; }
     const k = [ox, oz, src.version, s.x.toFixed(3), s.y.toFixed(3), s.z.toFixed(3), p.trees, p.farTrees].join('|');
     if (k === key) return;
     key = k;
@@ -207,6 +214,6 @@ export function createTreeShadow(u, groundH) {
     renderer.setClearColor(cc, ca);
     stats.casters = n; stats.draws++;
   }
-  function dispose() { rt.dispose(); plane.dispose(); mat.dispose(); tPlane.geometry.dispose(); tMat.dispose(); } // (u.tsRT stays: materials sample it)
+  function dispose() { plane.dispose(); mat.dispose(); tPlane.geometry.dispose(); tMat.dispose(); } // (u.treeRT and u.tsRT stay: materials sample them)
   return { update, dispose, stats, rt };
 }

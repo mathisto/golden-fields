@@ -146,9 +146,12 @@ export function createWorld(params, renderer) {
   poolUniforms(u);
   const mat = new THREE.MeshBasicNodeMaterial();
   // height and normal from the GPU height field, per vertex (central differences, 1 m)
-  const H = makeGround(u); // terrain with the road prism cut in
+  // terrain with the road prism cut in: a cached system holds this closure, so it is a dep (rail.js imports none of
+  // road.js, and kept the old ground through a road.js edit)
+  const ground = hot(makeGround, [u], () => ({ fn: makeGround(u), dispose() {} }));
+  D.push(ground);
+  const H = ground.fn;
   const treeShadow = hot(createTreeShadow, D, () => createTreeShadow(u, H)); // u.treeSun(xz): trees' shadows on the ground
-  const DT = [...D, treeShadow]; // receivers of u.treeSun rebuild with it (a cached one would sample a disposed map)
   // the coarse (10 m) terrain sinks 2 m under the road strip, which draws the road zone at full resolution
   const Hmesh = (xz) => H(xz).sub(u.road.mul(2).mul(float(1).sub(smoothstep(22, 24.5, roadClear(u, xz)))));
   // the grid follows the camera, snapped to its 10 m quads so the vertex lattice stays world-aligned (no swimming)
@@ -261,7 +264,7 @@ export function createWorld(params, renderer) {
   // --- canola ---
   const canola = hot(createCanola, D, () => createCanola(u, H));
   scene.add(canola.group);
-  const canopy = hot(createCanopy, DT, () => createCanopy(u, H));
+  const canopy = hot(createCanopy, D, () => createCanopy(u, H));
   canopy.mesh.name = 'far-canopy';
   scene.add(canopy.mesh);
   const road = hot(createRoad, D, () => createRoad(u, H));
@@ -274,8 +277,8 @@ export function createWorld(params, renderer) {
   const yards = hot(createFarmyards, D, () => createFarmyards(u, H));
   const cereal = hot(createCereal, D, () => createCereal(u, H));
   const legumes = hot(createLegumes, D, () => createLegumes(u, H));
-  const forage = hot(createForage, DT, () => createForage(u, H));
-  const tufts = hot(createFarTufts, DT, () => createFarTufts(u, H));
+  const forage = hot(createForage, D, () => createForage(u, H));
+  const tufts = hot(createFarTufts, D, () => createFarTufts(u, H));
   const cattails = hot(createCattails, D, () => createCattails(u, H));
   const cattailsFar = hot(createCattailsFar, D, () => createCattailsFar(u, H));
   const hay = hot(createHay, D, () => createHay(u, H));
@@ -325,7 +328,7 @@ export function createWorld(params, renderer) {
   scene.add(farTrees.group);
   const turbines = hot(createTurbines, D, () => createTurbines(u));
   scene.add(turbines.group);
-  const trees = hot(createTrees, DT, () => createTrees(u)); // (trunks take u.treeSun)
+  const trees = hot(createTrees, D, () => createTrees(u)); // (trunks take u.treeSun)
   scene.add(trees.group);
   const bluffs = hot(createBluffShells, D, () => createBluffShells(u, H));
   scene.add(bluffs.mesh);
@@ -565,7 +568,7 @@ export function createWorld(params, renderer) {
 
   function dispose() {
     mat.dispose();
-    for (const sys of [skyDome, ditch, flowers, cars, power, sloughs, yards, cereal, legumes, hay, lakes, rail, trains, birds, boids, insects, forage, tufts, cattails, cattailsFar, machines, dust, nightLights, roadside, crossings, belts, cattle, fowl, farTrees, treeShadow, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo]) release(sys);
+    for (const sys of [skyDome, ditch, flowers, cars, power, sloughs, yards, cereal, legumes, hay, lakes, rail, trains, birds, boids, insects, forage, tufts, cattails, cattailsFar, machines, dust, nightLights, roadside, crossings, belts, cattle, fowl, farTrees, treeShadow, canola, canopy, road, turbines, trees, bluffs, myClouds, myAtmo, ground]) release(sys);
   }
 
   // passes that must run before the scene renders at a given size (the half-resolution clouds); every render path

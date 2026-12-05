@@ -354,18 +354,25 @@ export function createBridge(app) {
   // regress('save') shoots the regression set as reg-base-<view>.png; regress() shoots reg-now-<view> and diffs each
   // against its base: a refactor is proven when every view is identical. Each view starts from DEFAULTS (a slider
   // Matt left moved would fail every view). Run it after a full reload: a hot reload can leave another module's
-  // state stale (the shadow map kept fartrees' old casters), so hmr > 0 is reported. 'noise': a few hundred pixels
+  // state stale, so a page with hot reloads behind it returns trusted: false. 'noise': a few hundred pixels
   // a level or two off, which the same shot shows run to run (the ditch grass, cause unknown: docs/CLEANUP.md)
   async function regress(mode, { size = 'half', only } = {}) {
     const save = mode === 'save', res = {};
     for (const [k, [golden, cam, set]] of Object.entries(REGRESS)) {
       if (only && !only.includes(k)) continue;
-      const s = await shot(`reg-${save ? 'base' : 'now'}-${k}`, { golden, cam, size, set: { ...DEFAULTS, ...GOLDEN[golden].set, ...set } });
-      res[k] = save ? s.pixelSha256.slice(0, 12) : await diff(`reg-base-${k}`, `reg-now-${k}`)
-        .then((d) => (d.identical ? 'identical' : d.changedShare <= 1e-3 && d.maxDiff <= 12 ? `noise ${d.changedPixels}px` : `CHANGED ${(d.changedShare * 100).toFixed(2)}% max ${d.maxDiff}`));
+      const opts = { golden, cam, size, set: { ...DEFAULTS, ...GOLDEN[golden].set, ...set } };
+      if (save) { res[k] = (await shot(`reg-base-${k}`, opts)).pixelSha256.slice(0, 12); continue; }
+      // the base's hash from its JSON: a matching view is never uploaded or diffed (~4x faster when all pass)
+      const base = await fetch(`/.scratch/shots/reg-base-${k}.json`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null));
+      const { px, m } = await withOpts(opts, () => measure(opts));
+      if (base && m.pixelSha256 === base.pixelSha256) { res[k] = 'identical'; continue; }
+      m.name = `reg-now-${k}`; await upload(m.name, m, px);
+      const d = await diff(`reg-base-${k}`, m.name);
+      res[k] = d.changedShare <= 1e-3 && d.maxDiff <= 12 ? `noise ${d.changedPixels}px` : `CHANGED ${(d.changedShare * 100).toFixed(2)}% max ${d.maxDiff}`;
     }
     const bad = save ? [] : Object.keys(res).filter((k) => res[k].startsWith('CHANGED'));
-    return { mode: save ? 'saved' : bad.length ? `CHANGED: ${bad.join(', ')}` : 'pass', hmr: app.hmr.count, views: res };
+    // a hot-reloaded page can hold stale state in a cached system: only a fresh page's verdict counts
+    return { mode: save ? 'saved' : bad.length ? `CHANGED: ${bad.join(', ')}` : 'pass', trusted: app.hmr.count === 0, views: res };
   }
 
   // diff('a', 'b'): changed pixels between two shots already on disk, plus a heatmap PNG.

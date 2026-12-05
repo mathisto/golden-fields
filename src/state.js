@@ -318,8 +318,11 @@ function fromURL() {
 }
 
 export const state = (window.__fieldsState ??= fromURL());
-// new params added during a session appear with their defaults on the next hot reload
-for (const [k, v] of Object.entries(DEFAULTS)) if (!(k in state.params)) state.params[k] = v;
+// on a hot reload, new params appear with their defaults, and a changed default replaces the old one wherever the
+// param still held it (an edited default used to wait for "Reset all", while regress() already used it)
+const oldDefaults = window.__fieldsDefaults ?? DEFAULTS;
+for (const [k, v] of Object.entries(DEFAULTS)) if (!(k in state.params) || (state.params[k] === oldDefaults[k] && v !== oldDefaults[k])) state.params[k] = v;
+window.__fieldsDefaults = DEFAULTS;
 
 let urlTimer = 0;
 export function syncURL() {
