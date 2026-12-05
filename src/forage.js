@@ -25,7 +25,7 @@ import { windAt } from './wind.js';
 import { fieldAt, fieldAtCpu, gridRoad, gridRoadCpu, Q, grassStraw, STRAW_AXIS, plantsMayStand, CROP, CROP_H, cropGE, cropLE, fieldTint } from './landcover.js';
 import { yardLocal, yardSurface, yardOfCpu, YARD } from './yards.js';
 import { cutHay } from './tracks.js';
-import { GRID_DITCH_IN, GRID_DITCH_BLADES_OUT, GRID_DITCH_PROBE } from './grid.js';
+import { GRID_DITCH_IN, GRID_DITCH_OUT, GRID_DITCH_PROBE } from './grid.js';
 import { swaleSW, swaleCpu } from './swale.js';
 import { roadClear, terrainKey } from './road.js';
 import { shellHeight } from './plant/canopy.js';
@@ -76,7 +76,7 @@ export function createForage(u, groundH) {
       const swale = abs(swv.x).lessThan(swv.y.add(0.3)).and(swv.y.greaterThan(0.5)).and(clear);
       // a grid road's ditch (canopy.js paints it from the gravel's edge to the crop): brome from the ground (kind 6)
       const gd = gridRoad(u, xz);
-      const gridDitch = gd.greaterThan(GRID_DITCH_IN).and(gd.lessThan(GRID_DITCH_BLADES_OUT)).and(inYard.not()).and(roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)));
+      const gridDitch = gd.greaterThan(GRID_DITCH_IN).and(gd.lessThan(GRID_DITCH_OUT)).and(inYard.not()).and(roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)));
       // the valley woods' floor (crop WOODS): the understory, snowberry, rose and suckers in clumps ~1-2 m across
       // with low forbs between (kind 7; research trees/05, valleys/02)
       const woods = cropGE(f.crop, CROP.WOODS).and(clear);

@@ -16,20 +16,11 @@ noise, f9ee6b5 (woods rule, centerline, road curve, ride eye), a4aac03 (plant ru
 (world.js, skystate.js, terrain.js), 2a786dd (farmyards split, machinery, hay), a7f3f5a (long functions), f084f01
 (landcover and slough splits), 3a5615a and 5ee7469 (instanced.js, shading.js); Phase 4 c8cd265.
 
-**Left, each small and filed here.**
-- T2: run-to-run nondeterminism (below). `regress` classes it as `noise`; a lone flag (once max 24 on town, once max
-  13 on yardFar) passes on re-run.
-- Grid-road distances that mean one thing with two values: the ditch's outer edge is 11 in the shell and far tufts
-  but 11.3 in forage's blades; the crop edge is 10 for canola and the shell hole but 10.5 for the near plants
-  (`grid.js` names them all). Unifying changes pixels: Matt's call which wins.
-- The road-curve slope (`roadCurve * 2pi / ...`) is written in `road.js`, cars.js `vehicleSources` and `createCars`.
-- yardkit.js `kinds[name]` still exposes `a0..a2` because farmyards.js uploads through them; store the `records` on
-  the kind and use `upload()`.
-- ditchgrass.js and ditchflowers.js share a road-space grid (`tuft`, `hk`) that `squareGrid` does not cover; one
-  helper for the two of them.
-- `CROP_H.cereal` 0.85 and insects.js's 0.95 cereal height are different facts today (insects fly above the heads);
-  check whether insects should read CROP_H plus a margin.
-- The `dust.js` bug below is fixed (48d2d88).
+**Leftovers cleared (2026-12-04, late).** c39e883 road-curve slope in one home (`roadSlopeCpu`); 63c6f6d yardkit
+records on the kind; aeb67bb `vergeCell` for the ditch pair; 0a2b3f0 insects' cereal top is the heads' top (cereal.js
+0.88-1.06), a different fact from `CROP_H.cereal`, now said so; the grid-road pairs take the shell's values (ditch 11,
+crop 10: AUTO in DECISIONS, behavior commit). The `dust.js` bug was fixed in 48d2d88. Still open: T2 (below), classed
+as `noise` by `regress`; HEAD's own floor is ~1.1-1.2k px on midday and 0.3-0.6k on golden at half size.
 
 **Process.** Before any refactor: full page reload, `fields.regress('save')`; after it, full reload,
 `fields.regress()` must say `pass`. Commit each step on its own. Reload by `location.reload()` and wait ~20 s; edit

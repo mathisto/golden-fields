@@ -360,7 +360,7 @@ function canopyColor(u, v, fFrag) {
     // pixel and selecting cost ~7 ms of the M1 Max's frame in Midday at 5120x1440)
     const c0 = vec3(0).toVar();
     If(cropLE(px.f.crop, CROP.CANOLA), () => { c0.assign(canolaColor(px)); }).Else(() => { c0.assign(otherCropColor(px)); });
-    // grid roads: 9 m of gravel, then grassy ditches out to 10 m (band-limited edges)
+    // grid roads: 9 m of gravel, then grassy ditches out to GRID_DITCH_OUT (band-limited edges)
     const gravelM = smoothstep(float(GRID_GRAVEL).add(fwG), float(GRID_GRAVEL).sub(fwG), gd);
     const ditchM = smoothstep(float(GRID_DITCH_FADE).add(fwG), float(GRID_DITCH_OUT).sub(fwG), gd); // (over the bank where the shell rises to the crop)
     const { swM, swC } = swaleMask(px);

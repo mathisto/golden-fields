@@ -11,7 +11,7 @@ import { hash2, U32, sstep } from './noise.js';
 import { hash2Node, gnoiseNode } from './noise-gpu.js';
 import { sloughSD } from './slough.js';
 
-import { Q, SALT, GRID_NS, GRID_EW, gridDistCpu, gridDist, GRID_PLANT_EDGE } from './grid.js';
+import { Q, SALT, GRID_NS, GRID_EW, gridDistCpu, gridDist, GRID_CROP_EDGE } from './grid.js';
 import { yardAt } from './yards.js';
 export { Q };
 export const CROPS = ['canola', 'wheat', 'durum', 'lentils', 'peas', 'flax', 'pasture'];
@@ -188,7 +188,7 @@ export function gridRoad(u, xz) { return select(valleyClear(u, xz, GRID_RIM).and
 // of a swale's grass. { swale: false } for forage, whose swale grass is its own kind; { yard } hands in a lot test the
 // caller already has.
 export function plantsMayStand(u, xz, { swale = true, yard = yardAt(u, xz).lessThan(0.5) } = {}) {
-  const ok = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(yard).and(gridRoad(u, xz).greaterThan(GRID_PLANT_EDGE)).and(sloughSD(u, xz).greaterThan(0));
+  const ok = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(yard).and(gridRoad(u, xz).greaterThan(GRID_CROP_EDGE)).and(sloughSD(u, xz).greaterThan(0));
   if (!swale) return ok;
   const sw = swaleSW(u, xz);
   return ok.and(abs(sw.x).lessThan(sw.y.add(0.2)).and(sw.y.greaterThan(0.5)).not());
