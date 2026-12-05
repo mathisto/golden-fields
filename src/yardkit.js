@@ -113,7 +113,7 @@ export function createYardKit(u, group) {
     // roof: double-sided (under the rake overhang its underside shows), shingles or seams. gable: rec2.w is the eave
     // height under it (not hedge lumps), so wall-height cues (siding phase, windows, foundation, grime) carry on up
     const rec = records(cap, 3);
-    const [a0, a1, a2] = rec.attrs, [r0, r1, r2] = rec.at;
+    const [r0, r1, r2] = rec.at;
     const mat = new THREE.MeshBasicNodeMaterial({ side: roof ? THREE.DoubleSide : THREE.FrontSide });
     // box: rec2.w is the axis its roof's ridge runs along (1: local x, 2: local z, 0: eaves all round), so the walls
     // under the gable ends take no eave shadow
@@ -593,7 +593,7 @@ export function createYardKit(u, group) {
     })();
     const mesh = shaderMesh(geo, mat, `yard-${name}`);
     group.add(mesh);
-    kinds[name] = { mesh, a0, a1, a2, cap, n: 0 };
+    kinds[name] = { mesh, rec, cap, n: 0 };
   }
   const box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, 0.5, 0);
   const quon = new THREE.CylinderGeometry(1, 1, 1, 18, 1, false, 0, Math.PI); // the +x half...
@@ -615,7 +615,7 @@ export function createYardKit(u, group) {
     const k = kinds[name];
     if (k.n >= k.cap) return;
     const i = k.n++;
-    const A0 = k.a0.value.array, A1 = k.a1.value.array, A2 = k.a2.value.array;
+    const [A0, A1, A2] = k.rec.arrays();
     A0[i * 4] = x; A0[i * 4 + 1] = groundYcpu(p, x, z) + yOff; A0[i * 4 + 2] = z; A0[i * 4 + 3] = yaw;
     A1[i * 4] = sx; A1[i * 4 + 1] = sy; A1[i * 4 + 2] = sz; A1[i * 4 + 3] = metal;
     A2[i * 4] = rgb[0]; A2[i * 4 + 1] = rgb[1]; A2[i * 4 + 2] = rgb[2]; A2[i * 4 + 3] = lumps;

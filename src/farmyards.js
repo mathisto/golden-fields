@@ -285,7 +285,7 @@ export function createFarmyards(u, groundH) {
     }
     stats.towns = towns;
     for (const kd of Object.values(kinds)) {
-      for (const a of [kd.a0, kd.a1, kd.a2]) a.value.needsUpdate = true;
+      kd.rec.upload();
       kd.mesh.count = kd.n;
       kd.mesh.visible = kd.n > 0;
     }
