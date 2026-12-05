@@ -23,7 +23,7 @@ import { windAt } from './wind.js';
 import { fieldAt, fieldAtCpu, yardLocal, yardSurface, gridRoad, gridRoadCpu, yardOfCpu, Q, YARD, cutHay, grassStraw, STRAW_AXIS, plantsMayStand, CROP, CROP_H, cropGE, cropLE, fieldTint } from './landcover.js';
 import { GRID_DITCH_IN, GRID_DITCH_BLADES_OUT, GRID_DITCH_PROBE } from './grid.js';
 import { swaleSW, swaleCpu } from './swale.js';
-import { roadClear, groundYcpu } from './road.js';
+import { roadClear, groundYcpu, terrainKey } from './road.js';
 import { frustumOf, gridInView } from './cull.js';
 import { shellHeight } from './plant/canopy.js';
 
@@ -174,7 +174,7 @@ export function createForage(u, groundH) {
     X0.value = gx + g.i0 * CELL; Z0.value = gz + g.j0 * CELL;
     NX.value = Math.max(g.ni, 1); mesh.count = g.ni * g.nj;
     if (p) {
-      const k = [Math.round(camera.position.x / 4), Math.round(camera.position.z / 4), p.seed, p.cropMix, p.valley, p.rail, p.road, p.farmDensity, p.swaleShare, p.swaleWidth, p.gridRoads].join('|');
+      const k = [Math.round(camera.position.x / 4), Math.round(camera.position.z / 4), terrainKey(p), p.farmDensity, p.farmyards].join('|');
       if (k !== key) {
         key = k; near = false;
         for (let i = -3; i <= 3 && !near; i++) for (let j = -3; j <= 3 && !near; j++)

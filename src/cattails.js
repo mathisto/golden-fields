@@ -20,7 +20,7 @@ import { stripIndex } from './geom.js';
 import { createCompactor } from './compact.js';
 import { shade } from './light.js';
 import { windAt } from './wind.js';
-import { sloughSD, listSloughs } from './slough.js';
+import { sloughSD, listSloughs, sloughKey } from './slough.js';
 import { groundYcpu } from './road.js';
 import { frustumOf } from './cull.js';
 
@@ -137,7 +137,7 @@ export function createCattails(u, groundH, tier = 0) {
   function follow(camera, p) {
     const c = camera.position, gx = Math.floor(c.x / CELL) * CELL - (N / 2) * CELL, gz = Math.floor(c.z / CELL) * CELL - (N / 2) * CELL;
     if (p) {
-      const k = [Math.round(c.x / 10), Math.round(c.z / 10), p.seed, p.sloughs, p.sloughCell, p.sloughDensity, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
+      const k = [Math.round(c.x / 10), Math.round(c.z / 10), sloughKey(p)].join('|');
       if (k !== key) {
         key = k;
         listSloughs(p, c.x, c.z, R1 + 110, found);

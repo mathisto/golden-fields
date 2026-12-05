@@ -16,7 +16,7 @@ const fh = (f, k) => fr(Math.fround((f.id / U32) * k));
 
 // the field's plan: { state: 'work' | 'done' | 'standing', ... } or null when it is not ripe wheat
 export function combinePlan(p, f) {
-  if (f.crop !== WHEAT || f.hay !== 1) return null;
+  if (!f.whole || f.crop !== WHEAT || f.hay !== 1) return null;
   const h = fh(f, 13.7);
   if (h >= COMBINE.share) return { state: h < COMBINE.share + COMBINE.done ? 'done' : 'standing' };
   return { state: 'work', ...layout(f.ns, [f.x0, f.z0, f.x1, f.z1]), off: fh(f, 29.3) };

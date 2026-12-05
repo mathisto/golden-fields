@@ -188,7 +188,7 @@ export function machinesAround(p, t, cx, cz, put) {
   const s0 = Math.floor((cz - RANGE) / Q), s1 = Math.floor((cz + RANGE) / Q);
   if (!dark) for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
     for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
-      if (f.crop !== CANOLA) continue;
+      if (!f.whole || f.crop !== CANOLA) continue;
       if (h01(f.id | 0, 3, p.seed) > 0.12) continue; // a sprayer works ~1 canola field in 8 at some point (AUTO)
       // the field's spray lines (landcover sprayLinesCpu, as trackDist draws them): passes between the end headlands
       // joined by U-turns of radius BOOM/2 whose apex touches the innermost headland loop
@@ -276,7 +276,7 @@ export function machinesAround(p, t, cx, cz, put) {
     for (let qi = q0p; qi <= q1p; qi++) for (let qj = s0p; qj <= s1p; qj++) {
       if (Math.hypot((qi + 0.5) * Q - cx, (qj + 0.5) * Q - cz) > PR + Q) continue;
       for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
-        if (f.crop !== CANOLA || h01(f.id | 0, 11, p.seed) > 0.015) continue;
+        if (!f.whole || f.crop !== CANOLA || h01(f.id | 0, 11, p.seed) > 0.015) continue;
         // passes along the field's long side; the order skips m passes so every turn is a wide semicircle
         const ns = (f.z1 - f.z0) >= (f.x1 - f.x0);
         const c0 = ns ? f.x0 : f.z0, c1 = ns ? f.x1 : f.z1, a0 = (ns ? f.z0 : f.x0) - EXT, a1 = (ns ? f.z1 : f.x1) + EXT;

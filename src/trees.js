@@ -20,6 +20,7 @@ import { palette } from './palette.js';
 import { shade } from './light.js';
 import { windAt } from './wind.js';
 import { edgeCpu } from './bluff.js';
+import { terrainKey } from './road.js';
 import { yardOfCpu, Q } from './landcover.js';
 import { yardRowTrees, woodsAspens } from './fartrees.js';
 import { beltsAt, BELT_SPECIES } from './shelterbelts.js';
@@ -520,7 +521,7 @@ export function createTrees(u) {
     if (p.treeLayout < 0.5) return; // the bluff edge band (follow) owns the records
     // T1 layouts: one tree at the origin, or a row of 10 (contact sheet); seeds from treeSeed
     const n = p.treeLayout < 1.5 ? 1 : 10;
-    const key = `${n}|${p.treeSeed}|${p.seed}|${p.hillAmp}|${p.hillWavelength}|${p.road}`;
+    const key = `${n}|${p.treeSeed}|${terrainKey(p)}`;
     if (key !== layoutKey) {
       layoutKey = key;
       const a = recAttr.value.array;
@@ -546,8 +547,8 @@ export function createTrees(u) {
     if (p.treeLayout >= 0.5 || p.trees < 0.5) return;
     const R = p.treeRange;
     const cx = Math.round(camera.position.x / 25) * 25, cz = Math.round(camera.position.z / 25) * 25;
-    const key = ['edge', cx, cz, R, p.seed, bluffList.length, bluffList[0]?.id, p.bluffEdgeHeight, p.treeSpacing,
-      p.hillAmp, p.hillWavelength, p.valley, p.valleyZ, p.valleyDepth, p.valleyWidth, p.valleyFloor, p.farmyards, p.farmDensity].join('|');
+    const key = ['edge', cx, cz, R, p.seed, bluffList.length, bluffList[0]?.id, terrainKey(p), p.bluffEdgeHeight, p.treeSpacing,
+      p.shelterbelts, p.farmyards, p.farmDensity].join('|');
     if (key === layoutKey) return;
     layoutKey = key;
     const a = recAttr.value.array;

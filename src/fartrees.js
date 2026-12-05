@@ -14,7 +14,7 @@ import {
   positionWorld, fract, fwidth, sqrt, color, Loop, int, If, Discard, atan, floor,
 } from 'three/tsl';
 import { shade } from './light.js';
-import { groundYcpu, roadClearCpu } from './road.js';
+import { groundYcpu, roadClearCpu, terrainKey } from './road.js';
 import { listBluffs, edgeCpu } from './bluff.js';
 import { beltsAt, BELT_SPECIES, beltPoint } from './shelterbelts.js';
 import { yardOfCpu, Q, YARD, townCpu, TOWN_SPACING, TOWN_HALF, TOWN_X1, valleyCoverSmoothCpu, gridRoadCpu } from './landcover.js';
@@ -305,10 +305,10 @@ export function createFarTrees(u) {
     return out;
   }
   function sampleWoods(p, cx, cz) {
-    const kk = [Math.round(cx / 400), Math.round(cz / 400), p.seed, p.valley, p.valleyZ, p.valleyWidth, p.valleyDepth, p.valleyFloor, p.road, p.roadX, p.roadCurve, p.roadCurveLen, p.roadDivided, p.rail, p.railX, p.hillWavelength, p.gridRoads, p.fieldEdge].join('|');
+    const ck = [terrainKey(p), p.fieldEdge].join('|');
+    const kk = [Math.round(cx / 400), Math.round(cz / 400), ck].join('|');
     if (kk === wKey) return;
     wKey = kk;
-    const ck = kk.slice(kk.indexOf('|', kk.indexOf('|') + 1) + 1);
     if (ck !== chKey) { chunks.clear(); chKey = ck; }
     woods.length = 0;
     if (!(p.valley > 0.5)) return;
@@ -333,11 +333,11 @@ export function createFarTrees(u) {
     group.visible = p.trees > 0.5;
     if (!group.visible) return;
     const cx = Math.round(camera.position.x / 150) * 150, cz = Math.round(camera.position.z / 150) * 150;
-    const kk = [cx, cz, p.seed, p.bluffs, p.bluffCell, p.bluffDensity, p.bluffRMin, p.bluffRMax, p.bluffElong, p.treeHeightMin,
-      p.treeHeightMax, p.shelterbelts, p.farmyards, p.farmDensity, p.road, p.roadX, p.valley, p.rail, p.railX, p.treeRange, p.hillAmp, p.treeCrownWidth, p.fieldEdge].join('|');
+    const gk = [terrainKey(p), p.bluffs, p.bluffCell, p.bluffDensity, p.bluffRMin, p.bluffRMax, p.bluffElong, p.treeHeightMin,
+      p.treeHeightMax, p.shelterbelts, p.farmyards, p.farmDensity, p.treeRange, p.treeCrownWidth, p.fieldEdge].join('|');
+    const kk = [cx, cz, gk].join('|');
     if (kk === key) return;
     key = kk;
-    const gk = kk.slice(kk.indexOf('|', kk.indexOf('|') + 1) + 1) + '|' + [p.hillWavelength, p.valleyZ, p.valleyWidth, p.valleyDepth, p.valleyFloor, p.roadCurve, p.roadCurveLen, p.roadDivided].join('|');
     if (gk !== gyKey || gy.size > 400000) { gy.clear(); bluffTrees.clear(); gyKey = gk; }
     const groundAt = (x, z) => {
       const k = x + ',' + z; // exact: a rounded key could hand one tree another's height (history-dependent shots)

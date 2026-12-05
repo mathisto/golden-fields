@@ -7,7 +7,7 @@
 // lazy raw chunks (import.meta.glob), so this works on the production build too and costs nothing until a click.
 import * as THREE from 'three/webgpu';
 import { groundYcpu, roadClearCpu, roadDcpu } from './road.js';
-import { fieldAtCpu, fieldsOfQuarterCpu, yardAtCpu, yardOfCpu, townCpu, gridRoadCpu, CROPS, NATIVE, PASTURE, HAY, RAIL_ROW, TOWN_X0, TOWN_X1, TOWN_HALF, TOWN_SPACING, TOWN_Z0 } from './landcover.js';
+import { fieldAtCpu, fieldsOfQuarterCpu, yardAtCpu, yardOfCpu, townCpu, gridRoadCpu, CROPS, CROP, NATIVE, PASTURE, HAY, RAIL_ROW, TOWN_X0, TOWN_X1, TOWN_HALF, TOWN_SPACING, TOWN_Z0 } from './landcover.js';
 import { bluffSDcpu, listBluffs } from './bluff.js';
 import { listSloughs, basinSD } from './slough.js';
 import { beltsAt, BELT_SPECIES } from './shelterbelts.js';
@@ -196,7 +196,7 @@ function classify(p, x, z, belts) {
   if (p.valley > 0.5 && groundYcpu(p, x, z) < lakeLevelCpu(p)) return 'lake';
   if (f.crop !== PASTURE && f.crop < NATIVE) { const sw = swaleCpu(p, x, z); if (sw.d < sw.hw) return 'swale'; }
   if (f.crop === PASTURE && f.hay !== HAY.pasture) return 'hay';
-  if (f.crop === 1 && f.hay === 1) return 'ripe';
+  if (f.crop === CROP.WHEAT && f.hay === 1) return 'ripe';
   return CROP_KIND[f.crop] ?? 'native';
 }
 function inTown(p, x, z) {
@@ -207,7 +207,7 @@ function inTown(p, x, z) {
 // ---------- live numbers for the picked thing ----------
 function fieldRect(p, x, z) {
   const f = fieldAtCpu(p, x, z);
-  return fieldsOfQuarterCpu(p, Math.floor(x / Q), Math.floor(z / Q)).find((r) => r.id === f.id) ?? null;
+  return fieldsOfQuarterCpu(p, Math.floor(x / Q), Math.floor(z / Q)).find((r) => r.id === f.id && x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1) ?? null; // (the rail splits a field: same id each side)
 }
 function live(app, sel) {
   const p = app.state.params, t = app.state.t, c = app.state.cam;

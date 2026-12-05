@@ -159,7 +159,7 @@ export function roadCouleeClear(u, xz, margin = 120) {
   const zp = cos(p.x.mul(K1).add(P1)).mul(A1 * K1).add(cos(p.x.mul(K2).add(P2)).mul(A2 * K2));
   const band = abs(p.y.sub(zc)).div(sqrt(zp.mul(zp).add(1)));
   const reach = float(u.valleyFloor).mul(0.5).add(float(u.valleyDepth).mul(1.2 / GRADE)).add(50);
-  return band.greaterThan(reach).or(abs(p.x.sub(u.roadX)).greaterThan(float(u.roadCurve ?? 30).add(ROAD_HALF + ROAD_SIDE + margin)))
+  return band.greaterThan(reach).or(abs(p.x.sub(u.roadX)).greaterThan(float(u.roadCurve).add(ROAD_HALF + ROAD_SIDE + margin)))
     .or(float(u.valley).lessThan(0.5)).or(float(u.road).lessThan(0.5));
 }
 export function valleyAt(u, xz, roadCx) {

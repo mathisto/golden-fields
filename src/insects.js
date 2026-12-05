@@ -17,7 +17,7 @@ import {
 } from 'three/tsl';
 import { shade } from './light.js';
 import { groundYcpu, terrainKey } from './road.js';
-import { fieldAtCpu, yardOfCpu, Q, YARD } from './landcover.js';
+import { fieldAtCpu, yardOfCpu, Q, YARD, CROP } from './landcover.js';
 import { listSloughs, sloughKey } from './slough.js';
 import { windClock, windProfileCpu } from './wind.js';
 import { unit2, sstep } from './noise.js';
@@ -191,10 +191,11 @@ export function createInsects(u) {
     const y = yardOfCpu(p, Math.floor(x / Q), Math.floor(z / Q));
     const inYard = y && (x - y.ox) * y.sx >= 0 && (x - y.ox) * y.sx <= YARD && (z - y.oz) * y.sz >= 0 && (z - y.oz) * y.sz <= YARD;
     // canola in bloom draws them most; flax and forage some; cereals and pulses little; none in yards
-    const wB = inYard ? 0.15 : f.crop === 0 ? 1 : f.crop === 5 || f.crop === 6 || f.crop === 7 ? 0.55 : f.crop === 8 ? 0 : 0.2;
-    const wBee = inYard ? 0.1 : f.crop === 0 ? 1 : f.crop === 6 || f.crop === 5 ? 0.35 : 0.05;
-    const top = f.crop === 0 ? (p.plantHeightMin + p.plantHeightMax) / 2 : f.crop <= 2 ? 0.95 : f.crop === 5 ? 0.6 : 0.4;
-    c = { wB, wBee, top, g: groundYcpu(p, x, z), sulph: f.crop === 6 || f.crop === 7 ? 0.55 : 0.3 };
+    const cr = f.crop;
+    const wB = inYard ? 0.15 : cr === CROP.CANOLA ? 1 : cr === CROP.FLAX || cr === CROP.PASTURE || cr === CROP.NATIVE ? 0.55 : cr === CROP.WOODS ? 0 : 0.2;
+    const wBee = inYard ? 0.1 : cr === CROP.CANOLA ? 1 : cr === CROP.PASTURE || cr === CROP.FLAX ? 0.35 : 0.05;
+    const top = cr === CROP.CANOLA ? (p.plantHeightMin + p.plantHeightMax) / 2 : cr <= CROP.DURUM ? 0.95 : cr === CROP.FLAX ? 0.6 : 0.4;
+    c = { wB, wBee, top, g: groundYcpu(p, x, z), sulph: cr === CROP.PASTURE || cr === CROP.NATIVE ? 0.55 : 0.3 };
     memo.set(k, c);
     if (memo.size > 6000) memo.clear();
     return c;

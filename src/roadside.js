@@ -16,7 +16,7 @@ import { quadIndex } from './geom.js';
 import { shade } from './light.js';
 import { fieldsOfQuarterMemo, Q, PASTURE, HAY, GRID_EW, gridDistCpu } from './landcover.js';
 import { GRID_FENCE_ON_ROAD, GRID_POST_CLEAR } from './grid.js';
-import { groundYcpu, roadCenterXcpu, roadOffCpu } from './road.js';
+import { groundYcpu, roadCenterXcpu, roadOffCpu, terrainKey } from './road.js';
 import { hash2, U32 } from './noise.js';
 import { roadCouleeClearCpu, valleyClearCpu } from './valley.js';
 
@@ -192,7 +192,7 @@ export function createRoadside(u) {
     group.visible = p.fences > 0.5;
     if (!group.visible) return;
     const cx = Math.round(camera.position.x / 40) * 40, cz = Math.round(camera.position.z / 40) * 40;
-    const kk = [cx, cz, p.seed, p.cropMix, p.hay, p.road, p.roadX, p.roadCurve, p.roadCurveLen, p.roadDivided, p.roadMedian, p.hillAmp, p.valley].join('|');
+    const kk = [cx, cz, terrainKey(p), p.hay, p.fieldEdge].join('|');
     if (kk === key) return;
     key = kk;
     const P0 = pa[0].value.array, P1 = pa[1].value.array, W0 = wa[0].value.array, W1 = wa[1].value.array;

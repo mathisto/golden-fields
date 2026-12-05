@@ -19,8 +19,8 @@ import { palette } from './palette.js';
 import { fieldAt, fieldsOfQuarterMemo, yardAt, yardAtCpu, Q, HAY, WINDROW, PASTURE, HAY_INSET } from './landcover.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { hash2, U32 } from './noise.js';
-import { groundYcpu } from './road.js';
-import { sloughSD, sloughSDCpu, listSloughs, basinSD, DRY } from './slough.js';
+import { groundYcpu, terrainKey } from './road.js';
+import { sloughSD, sloughSDCpu, listSloughs, basinSD, DRY, sloughKey } from './slough.js';
 
 const SEG = 1; // m per windrow segment (lumps along the row need it)
 const NL = 34, NS = 300; // lines and segments per direction (~150 m around the camera)
@@ -35,7 +35,7 @@ const BALE_DRY = DRY; // m from a slough's reed edge: the windrows (and so the b
 // bales of a baled field sit (the same per-line hash), at the moment the baler passes that point.
 export const BALER = { v: 2.8, R: WINDROW / 2, share: 0.5, busy: 0.6 }; // 10 km/h (UNVERIFIED)
 export function balerPlan(p, f) {
-  if (f.crop !== PASTURE || f.hay !== HAY.windrows) return null;
+  if (!f.whole || f.crop !== PASTURE || f.hay !== HAY.windrows) return null; // (whole: no valley rim across it)
   if (hash2(f.id % 1000003, 21, 5) / U32 >= BALER.share) return null;
   const alongX = f.ns === 0;
   const c0 = alongX ? f.z0 : f.x0, c1 = alongX ? f.z1 : f.x1;
@@ -52,7 +52,7 @@ export function balerPlan(p, f) {
 // gives up to 29 km/h in the field). Behind it the field is stubble and windrows (canopy.js cutHay, the ribbons).
 const CUTTER = { v: 4.2, R: WINDROW / 2, share: 0.5, busy: 0.6 };
 export function cutterPlan(p, f) {
-  if (f.crop !== PASTURE || f.hay !== HAY.standing) return null;
+  if (!f.whole || f.crop !== PASTURE || f.hay !== HAY.standing) return null;
   if (hash2(f.id % 1000003, 25, 9) / U32 >= CUTTER.share) return null;
   const alongX = f.ns === 0;
   const c0 = alongX ? f.z0 : f.x0, c1 = alongX ? f.z1 : f.x1;
@@ -315,7 +315,7 @@ export function createHay(u, groundH) {
       } else u.cutRect.value.set(0, 0, 0, 0);
     }
     const cx = Math.round(camera.position.x / 200) * 200, cz = Math.round(camera.position.z / 200) * 200;
-    const kk = [cx, cz, p.seed, p.cropMix, p.hay, p.hillAmp, p.hillWavelength, p.road, p.roadDivided, p.sloughs, p.sloughCell, p.sloughDensity, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
+    const kk = [cx, cz, p.hay, sloughKey(p)].join('|');
     if (kk === key) return;
     key = kk;
     let n = 0, fields = 0;
@@ -326,7 +326,7 @@ export function createHay(u, groundH) {
       for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
         for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
           const pl = balerPlan(p, f);
-          if (f.crop !== PASTURE || (f.hay !== HAY.baled && !pl)) continue;
+          if (!f.whole || f.crop !== PASTURE || (f.hay !== HAY.baled && !pl)) continue;
           const fx = (f.x0 + f.x1) / 2, fz = (f.z0 + f.z1) / 2;
           if (Math.hypot(fx - cx, fz - cz) > BALE_R + Q) continue;
           fields++;

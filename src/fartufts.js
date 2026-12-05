@@ -19,7 +19,7 @@ import { fieldAt, fieldAtCpu, fieldRect, gridRoad, gridRoadCpu, yardAt, cutHay, 
 import { GRID_DITCH_IN, GRID_DITCH_OUT } from './grid.js';
 import { shellHeight } from './plant/canopy.js';
 import { cutDelta, isRipe } from './harvest.js';
-import { roadClear } from './road.js';
+import { roadClear, terrainKey } from './road.js';
 import { bluffSD } from './bluff.js';
 
 const N = 156; // cells per ring side
@@ -196,7 +196,7 @@ export function createFarTufts(u, groundH) {
     const l = Math.hypot(dir.x, dir.z);
     tuftFwd.value.set(l > 0.3 ? dir.x / l : 0, l > 0.3 ? dir.z / l : 0);
     if (p) {
-      const k = [Math.round(camera.position.x / 25), Math.round(camera.position.z / 25), Math.round(tuftZoom.value * 4), p.seed, p.cropMix, p.valley, p.rail, p.gridRoads].join('|');
+      const k = [Math.round(camera.position.x / 25), Math.round(camera.position.z / 25), Math.round(tuftZoom.value * 4), terrainKey(p)].join('|');
       if (k !== key) {
         key = k; near = false;
         const st = 50 * Math.max(tuftZoom.value, 1); // (the rings reach out with the zoom)

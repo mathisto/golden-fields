@@ -17,7 +17,7 @@
 // and REC floats per record: [id, kind, x, y, z, vx, vy, vz, dB SPL at 1 m, freq (aspen: taps per second), on - t,
 // off - t, height above ground, a (aeolian: Q; aspen: flutter Hz)]. Positions are at world time t; the mixer moves them on by velocity.
 import { windAtCpu, windClock, windDirCpu, windProfileCpu } from '../wind.js';
-import { fieldAtCpu, fieldMemoFrame, gridDistCpu, NATIVE, WOODS, PASTURE } from '../landcover.js';
+import { fieldAtCpu, fieldMemoFrame, gridDistCpu, CROP, NATIVE, WOODS, PASTURE } from '../landcover.js';
 import { beltsAt, beltPoint } from '../shelterbelts.js';
 import { roadDcpu, roadOffCpu, roadCenterXcpu, XS, groundYcpu } from '../road.js';
 import { fenceSidesCpu } from '../roadside.js';
@@ -177,7 +177,7 @@ function worldEmitters(p, clock, cam, out, t) {
     const gBee = (e <= 0 ? 0 : 0.1 + 0.9 * sstep(6, 22, e)) * sstep(11, 8, U);
     if (gBee > 0.01) for (let k = 0; k < 4; k++) {
       const a = TAU * (k + 0.5) / 4, x = cam.x + 2 * Math.cos(a), z = cam.z + 2 * Math.sin(a);
-      if (fieldAtCpu(p, cam.x + 12 * Math.cos(a), cam.z + 12 * Math.sin(a)).crop !== 0) continue;
+      if (fieldAtCpu(p, cam.x + 12 * Math.cos(a), cam.z + 12 * Math.sin(a)).crop !== CROP.CANOLA) continue;
       out.push({ id: 16.76e6 + k, kind: 'buzz', t, x, z, h: 1.2, db: p.beeLevel - 1.4 + 10 * Math.log10(gBee), freq: 230 * (0.95 + 0.1 * h01(k, 3, 911)), a: 0 });
     }
     // crickets at dusk and night in grass and the ditches (B16): one male per hashed 20 m cell, chirping at Dolbear's
@@ -259,7 +259,7 @@ function worldEmitters(p, clock, cam, out, t) {
       if (r(4) < 0.12) sing(8, (i * 31337 + j * 7331) >>> 0, (i + r(5)) * C, (j + r(6)) * C, 0.3);
       const key = (i * 40503 + j * 9973) >>> 0, at = (k) => [(i + r(k)) * C, (j + r(k + 1)) * C], fa = (q) => fieldAtCpu(p, q[0], q[1]);
       const pl = at(7), fl = fa(pl); // UNVERIFIED densities: territories per 200 m cell
-      if (fl.crop >= 0 && fl.crop < PASTURE && r(9) < 0.3) sing(16, key, pl[0], pl[1], 0.2);
+      if (fl.crop >= CROP.CANOLA && fl.crop < PASTURE && r(9) < 0.3) sing(16, key, pl[0], pl[1], 0.2);
       const ps = at(10), fs = fa(ps), ditch = p.road > 0.5 && Math.abs(Math.abs(roadDcpu(p, ps[0], ps[1])) - roadOffCpu(p)) < p.fieldEdge + 6;
       if (r(12) < (fs.crop === PASTURE || fs.crop === NATIVE ? 0.45 : ditch ? 0.4 : 0)) sing(17, key, ps[0], ps[1], 0.6);
       const pv = at(13);
@@ -355,9 +355,9 @@ function kindAt(p, x, z) {
     if (d < p.fieldEdge) return KIND.grass;
   }
   const f = fieldAtCpu(p, x, z);
-  if (f.crop === 0) return KIND.canola;
-  if (f.crop <= 2) return KIND.cereal;
-  if (f.crop <= 5) return KIND.pulse;
+  if (f.crop === CROP.CANOLA) return KIND.canola;
+  if (f.crop <= CROP.DURUM) return KIND.cereal;
+  if (f.crop <= CROP.FLAX) return KIND.pulse;
   if (f.crop === PASTURE) return f.hay >= 2 ? KIND.stubble : KIND.grass;
   if (f.crop === NATIVE) return KIND.grass;
   if (f.crop === WOODS) return KIND.woods;

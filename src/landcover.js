@@ -102,13 +102,27 @@ export function townCpu(p, k) {
   return { k, zc, x0: p.railX + TOWN_X0, x1: p.railX + TOWN_X1, z0: zc - TOWN_HALF, z1: zc + TOWN_HALF, id: hash2(p.seed + SALT + 223, k, 5) };
 }
 
-// The fields of one quarter with their rectangles (for CPU placement: bales)
+// The fields of one quarter with their rectangles (for CPU placement: bales, machines). The rail right-of-way splits
+// a field it crosses in two (twin of fieldRect). fieldAtCpu is read at the center and spread over the rectangle, so
+// `whole` says the center's kind holds across it: a 5 x 5 sample grid shows no valley cover (wall, lake floor:
+// crop >= NATIVE) where the center has none. Machine paths and hay lines skip a field that is not whole.
 export function fieldsOfQuarterCpu(p, qi, qj) {
   const m = hash2(p.seed + SALT, qi, qj) / U32;
   const x0 = qi * Q, z0 = qj * Q, h = Q / 2;
-  const rects = m < 0.6 ? [[0, 0, Q, Q]] : m < 0.8 ? [[0, 0, Q, h], [0, h, Q, Q]] : [[0, 0, h, Q], [h, 0, Q, Q]];
-  return rects.map(([a, b, c, d]) => ({ x0: x0 + a, z0: z0 + b, x1: x0 + c, z1: z0 + d,
-    ...fieldAtCpu(p, x0 + (a + c) / 2, z0 + (b + d) / 2) }));
+  const rects = (m < 0.6 ? [[0, 0, Q, Q]] : m < 0.8 ? [[0, 0, Q, h], [0, h, Q, Q]] : [[0, 0, h, Q], [h, 0, Q, Q]])
+    .map(([a, b, c, d]) => [x0 + a, z0 + b, x0 + c, z0 + d]);
+  const rw = p.railX - RAIL_ROW, re = p.railX + RAIL_ROW;
+  const cut = p.rail > 0.5 ? rects.flatMap(([a, b, c, d]) => (a < re && c > rw ? [[a, b, rw, d], [re, b, c, d]].filter((r) => r[2] > r[0]) : [[a, b, c, d]])) : rects;
+  return cut.map(([a, b, c, d]) => {
+    const f = { x0: a, z0: b, x1: c, z1: d, ...fieldAtCpu(p, (a + c) / 2, (b + d) / 2) };
+    const cover = f.crop >= NATIVE;
+    let whole = true;
+    for (let i = 0; i < 5 && whole; i++) for (let j = 0; j < 5 && whole; j++) {
+      if ((valleyCoverCpu(p, f.x0 + ((f.x1 - f.x0) * i) / 4, f.z0 + ((f.z1 - f.z0) * j) / 4) >= 0) !== cover) whole = false;
+    }
+    f.whole = whole;
+    return f;
+  });
 }
 export function cropAtCpu(p, x, z) { return fieldAtCpu(p, x, z).crop; }
 // The same, memoized per quarter for the systems that scan many quarters every frame (machinery, birds, hay). The
@@ -225,7 +239,7 @@ export function plantsMayStand(u, xz, { swale = true, yard = yardAt(u, xz).lessT
 }
 
 // 1 inside a farmyard lot (crops keep out), GPU twin of yardOfCpu
-const yardFn = Fn(({ xz, seed, dens, vz, vw, von, vd, vf, rx, ron, rp, mg }) => {
+const yardFn = Fn(({ xz, seed, dens, vz, vw, von, vd, vf, rx, rc, ron, rp, mg }) => {
   const qi = int(floor(xz.x.div(Q))), qj = int(floor(xz.y.div(Q)));
   const s = seed.add(SALT + 101);
   const h = float(hash2Node(s, qi, qj)).div(U32);
@@ -239,7 +253,7 @@ const yardFn = Fn(({ xz, seed, dens, vz, vw, von, vd, vf, rx, ron, rp, mg }) => 
     .or(ix.greaterThan(mg.negate().add(LANE[0])).and(ix.lessThan(0)).and(abs(iz.sub(LANE[1])).lessThan(mg.add(LANE[2])))); // the lane out
   const lotC = vec2(select(east, float(Q - INSET - YARD / 2), float(INSET + YARD / 2)).add(float(qi).mul(Q)),
     select(north, float(Q - INSET - YARD / 2), float(INSET + YARD / 2)).add(float(qj).mul(Q)));
-  const vu = { valleyZ: vz, valleyWidth: vw, valley: von, valleyDepth: vd, valleyFloor: vf, roadX: rx, road: ron };
+  const vu = { valleyZ: vz, valleyWidth: vw, valley: von, valleyDepth: vd, valleyFloor: vf, roadX: rx, roadCurve: rc, road: ron };
   const clear = valleyClear(vu, lotC, 150).and(roadCouleeClear(vu, lotC, 120))
     .and(rp.y.lessThan(0.5).or(abs(lotC.x.sub(rp.x)).greaterThan(YARD / 2 + 60)));
   // rail towns: the lot is grass too (townCpu)
@@ -252,9 +266,9 @@ const yardFn = Fn(({ xz, seed, dens, vz, vw, von, vd, vf, rx, ron, rp, mg }) => 
   // vec3(1 inside a lot, then the farm lot's own coordinates: meters in from its outer corner; in a town -999 and
   // meters north of its center (its streets, world.js))
   return vec3(select(farm.or(town), float(1), float(0)), select(farm, ix, float(-999)), select(farm, iz, select(town, xz.y.sub(tzc), float(-999))));
-}, { xz: 'vec2', seed: 'int', dens: 'float', vz: 'float', vw: 'float', von: 'float', vd: 'float', vf: 'float', rx: 'float', ron: 'float', rp: 'vec2', mg: 'float', return: 'vec3' });
+}, { xz: 'vec2', seed: 'int', dens: 'float', vz: 'float', vw: 'float', von: 'float', vd: 'float', vf: 'float', rx: 'float', rc: 'float', ron: 'float', rp: 'vec2', mg: 'float', return: 'vec3' });
 // (mg grows every lot by that many meters: the terrain's per-vertex test for 'a lot edge crosses this quad')
-export function yardLocal(u, xz, mg = 0) { return yardFn({ xz: vec2(xz), seed: int(u.seed), dens: u.farmDensity, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, vd: u.valleyDepth, vf: u.valleyFloor, rx: u.roadX, ron: u.road, rp: vec2(u.railX, u.rail), mg: float(mg) }); }
+export function yardLocal(u, xz, mg = 0) { return yardFn({ xz: vec2(xz), seed: int(u.seed), dens: u.farmDensity, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, vd: u.valleyDepth, vf: u.valleyFloor, rx: u.roadX, rc: u.roadCurve, ron: u.road, rp: vec2(u.railX, u.rail), mg: float(mg) }); }
 export function yardAt(u, xz, mg = 0) { return yardLocal(u, xz, mg).x; }
 // What covers a farm lot where nothing is built, from its coordinates (yardLocal .yz; the layout is farmyards.js):
 // vec2(gravel, mown lawn), each 0..1 with ragged edges; the rest is rank, unmown grass. Gravel is the working yard
@@ -292,9 +306,14 @@ export function fieldRect(u, xz) {
   const m = float(hash2Node(int(u.seed).add(SALT), int(qx), int(qz))).div(U32);
   const lx = xz.x.sub(qx.mul(Q)), lz = xz.y.sub(qz.mul(Q));
   const hNS = m.greaterThanEqual(0.6).and(m.lessThan(0.8)), hEW = m.greaterThanEqual(0.8);
-  return vec4(qx.mul(Q).add(select(hEW.and(lx.greaterThanEqual(Q / 2)), float(Q / 2), float(0))),
+  const x0 = qx.mul(Q).add(select(hEW.and(lx.greaterThanEqual(Q / 2)), float(Q / 2), float(0)));
+  const x1 = qx.mul(Q).add(select(hEW.and(lx.lessThan(Q / 2)), float(Q / 2), float(Q)));
+  // the rail right-of-way splits a field it crosses in two (twin of fieldsOfQuarterCpu)
+  const cut = u.rail.greaterThan(0.5).and(x0.lessThan(u.railX.add(RAIL_ROW))).and(x1.greaterThan(u.railX.sub(RAIL_ROW)));
+  const west = xz.x.lessThan(u.railX);
+  return vec4(select(cut.and(west.not()), u.railX.add(RAIL_ROW), x0),
     qz.mul(Q).add(select(hNS.and(lz.greaterThanEqual(Q / 2)), float(Q / 2), float(0))),
-    qx.mul(Q).add(select(hEW.and(lx.lessThan(Q / 2)), float(Q / 2), float(Q))),
+    select(cut.and(west), u.railX.sub(RAIL_ROW), x1),
     qz.mul(Q).add(select(hNS.and(lz.lessThan(Q / 2)), float(Q / 2), float(Q))));
 }
 // sd: the keep-out slough distance at xz when the caller has it (sloughSD)
