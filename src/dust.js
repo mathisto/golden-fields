@@ -9,9 +9,8 @@
 // surfaces; thinning toward the ground under it (no depth read); segments sorted far to near on the CPU.
 import * as THREE from 'three/webgpu';
 import {
-  float, int, vec2, vec3, sin, cos, max, min, abs, mix, exp, sqrt, sign, normalize, cross, dot, length, smoothstep,
+  float, int, vec2, vec3, sin, max, min, abs, mix, exp, sign, normalize, cross, dot, length, smoothstep,
   select, Fn, varying, attributeArray, storage, instanceIndex, positionGeometry, positionWorld, cameraPosition,
-  clamp,
 } from 'three/tsl';
 import { gridTrafficAt, gridRearAt, gridDust, gridWake } from './cars.js';
 import { groundYcpu } from './road.js';
@@ -105,11 +104,11 @@ export function createDust(u) {
   const stats = { plumes: 0, segments: 0, near: null }; // near: the closest dusty vehicle [x, z, heading x, z]
   const segs = [];
   function follow(camera, p, t, windVec) {
-    const k = p.dust ?? 1; // 0..1: a wet road (PM10 ~ moisture^-0.2) to bone dry
+    const k = p.dust; // 0..1: a wet road (PM10 ~ moisture^-0.2) to bone dry
     group.visible = k > 0.01 && p.traffic > 0.5 && p.gridRoads > 0.5;
     if (!group.visible) return;
     const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
-    const W = 1.6 * (p.windSpeed ?? 2); // m/s at a few meters (UNVERIFIED ratio)
+    const W = 1.6 * p.windSpeed; // m/s at a few meters (UNVERIFIED ratio)
     const wx = (windVec?.x ?? 0) * W, wz = (windVec?.y ?? 0) * W;
     segs.length = 0;
     let plumes = 0, nd = Infinity;
@@ -143,8 +142,9 @@ export function createDust(u) {
       }
     }
     segs.sort((a, b) => b[8] - a[8]); // far to near
+    if (segs.length > MAXS) segs.splice(0, segs.length - MAXS); // over the buffer: drop the farthest, keep the nearest
     const A0 = arr[0].value.array, A1 = arr[1].value.array, A2 = arr[2].value.array;
-    const n = Math.min(segs.length, MAXS);
+    const n = segs.length;
     for (let i = 0; i < n; i++) {
       const s = segs[i];
       A0[i * 4] = s[0]; A0[i * 4 + 1] = s[1]; A0[i * 4 + 2] = s[2]; A0[i * 4 + 3] = s[3];
