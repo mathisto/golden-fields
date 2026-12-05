@@ -1,6 +1,6 @@
 // Plumbing shared by the instanced systems: the vec4 record buffers the CPU (or a compute pass) writes and the vertex
 // shader reads, the mesh that draws them, and the camera-following square grid of the plant systems (cereal, legumes,
-// forage, cattails). Each helper is the code its systems had copied; the node graphs and buffer layouts are unchanged.
+// forage, cattails).
 import * as THREE from 'three/webgpu';
 import { float, vec2, int, uint, hash, floor, length, uniform, attributeArray, storage, instanceIndex } from 'three/tsl';
 import { frustumOf, gridInView } from './cull.js';

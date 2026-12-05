@@ -1,5 +1,4 @@
-// Fragment and vertex shading helpers shared by the systems that draw their own geometry. Each is the expression its
-// systems had copied (same node graph, same order of operations).
+// Fragment and vertex shading helpers shared by the systems that draw their own geometry.
 import { float, max, length, normalize, cross, dot, select, dFdx, dFdy, vec3, cameraPosition, cameraProjectionMatrix, screenSize, positionGeometry } from 'three/tsl';
 
 // the flat normal of the surface being drawn, from the derivatives of its world position p

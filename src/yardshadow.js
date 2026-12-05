@@ -8,7 +8,7 @@ import { groundYcpu } from './road.js';
 import { records, shaderMesh } from './instanced.js';
 
 export function createYardShadow(u, groundH, group) {
-  // Ground shadows of the buildings (the yards had none: every building stood pasted on the ground, jq-a1). Each
+  // Ground shadows of the buildings. Each
   // caster is a simple solid in its own frame: 0 a box (half extents hx, hz, from yb up to h) under a gable prism
   // (ridge along x, rise, overhang), 1 an upright cylinder (radius hx, yb..h: a hopper bin shows daylight under it),
   // 2 a quonset's arch (half length hx, radius hz). A quad draped on the ground covers the caster's footprint swept

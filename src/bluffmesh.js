@@ -62,8 +62,8 @@ export function createBluffShells(u, groundH) {
   // its top drops a little, becoming the dark interior behind them (per instance, by the nearest edge's distance)
   const dNear = length(center.sub(u.camPos.xz)).sub(R.mul(aspect));
   const edgeTrees = float(1).sub(step(0.5, u.treeLayout)).mul(step(0.5, u.trees));
-  // (only from about eye level: from above the crowns the grove needs its full canopy, or it reads as a ring of trees
-  // around a sunken middle)
+  // (only from about eye level: from above, the grove needs its full canopy, or the shell shows a ring of trees around a
+  // sunken middle)
   const camUp = cameraPosition.y.sub(groundH(center)).div(H);
   const near = smoothstep(u.treeRange, u.treeRange.mul(0.85), dNear).mul(edgeTrees);
   const nearEye = near.mul(smoothstep(2.5, 1.2, camUp)); // the lift to the crown base
@@ -113,17 +113,17 @@ export function createBluffShells(u, groundH) {
     // crowns catch light, hollows between them stay dark; per-crown tint variation
     const tint = mix(float(0.78), float(1.15), vLump.mul(0.5).add(0.5));
     // a canopy seen from outside is mostly shadowed interior leaves: its effective albedo is far below one leaf's
-    // T4: up close the interior reads as shadowed foliage, not a wall: leaf-cluster mottling at ~0.6 and ~2 m,
+    // up close the interior reads as shadowed foliage, not a wall: leaf-cluster mottling at ~0.6 and ~2 m,
     // with sunlit flecks, faded out with distance (beyond ~80 m it is sub-pixel anyway)
     const near = float(1).sub(smoothstep(20, 80, length(p.sub(cameraPosition))));
     const m1 = gnoiseNode(int(id).add(SALT + 31), p.xz.add(vec2(p.y.mul(0.7), p.y.mul(-0.4))).div(0.6));
     const m2 = gnoiseNode(int(id).add(SALT + 37), vec2(p.x.add(p.z), p.y).div(2.1));
     const fleck = smoothstep(0.35, 0.55, m1.mul(0.7).add(m2.mul(0.5)));
     const mott = mix(float(1), mix(float(0.55), float(1.9), fleck), near);
-    // (near the camera the shell is the inner canopy behind the edge trees' sunlit crowns: lighter, or it reads as a
+    // (near the camera the shell is the inner canopy behind the edge trees' sunlit crowns: lighter, or it is a
     // black band between them)
     // (under the far crowns of fartrees.js the shell is only the stand's lower band, stems and shrub skirt: at the whole
-    // crown's value it was so dark that haze turned it a blue-black slab under green crowns at 1 km)
+    // crown's value haze turns it a blue-black slab under green crowns at 1 km)
     const fill = float(3);
     const cc = leaf.mul(mix(float(u.bluffBaseDark), float(1), band)).mul(tint).mul(u.bluffValue).mul(mott).mul(vNear.mul(0.8).add(1)).mul(fill);
     // the underside: shaded leaves lit by what comes through and around the canopy

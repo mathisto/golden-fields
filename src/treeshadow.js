@@ -1,8 +1,8 @@
-// Tree shadows on the ground. Trees cast nothing, so a shelterbelt or a bluff stood on sunlit ground on every side
-// (jq-s3: the yard's belt rows over bright grass). A world-space sun-occlusion map, 4096^2 over 8.2 km (2 m texels)
-// around the camera, redrawn when the casters, the sun or the window change: each caster is a quad over its footprint
-// swept along the sun, drawn straight into the map; each texel casts a ray toward the sun from the ground and takes
-// the chord through the caster's solid, and the map keeps the max (overlapping crowns do not darken twice). Casters:
+// Tree shadows on the ground. Trees cast nothing themselves, so without this a shelterbelt or a bluff stands on sunlit
+// ground on every side. A world-space sun-occlusion map, 4096^2 over 8.2 km (2 m texels) around the camera, redrawn
+// when the casters, the sun or the window change: each caster is a quad over its footprint swept along the sun, drawn
+// straight into the map; each texel casts a ray toward the sun from the ground and takes the chord through the
+// caster's solid, and the map keeps the max (overlapping crowns do not darken twice). Casters:
 // every tree position fartrees.js knows (bluff edges and insides, belt rows, yard rows, town trees; near the camera
 // too, where the real trees stand on the same rows) as an ellipsoid crown, and each bluff's interior canopy as an
 // elliptic cylinder inside its outline. Ground receivers (terrain, crop shell, pasture blades) take
@@ -89,9 +89,9 @@ export function createTreeShadow(u, groundH) {
       const rS = R.mul(R).mul(ry).pow(1 / 3);
       const aoCrown = dc.y.div(L).max(0).mul(rS.mul(rS).div(L.mul(L))).mul(1.6).mul(vC1.z).min(0.5);
       const aoBluff = smoothstep(1.25, 0.8, length(lo)).mul(0.6);
-      // a closed canopy's crown (the valley woods, crowns touching): under it ~15-25% of the sky shows, and the leaves pass some green light (0.72, UNVERIFIED: the
-      // usual canopy-openness range for closed broadleaf stands); one crown's worth (at most 0.5, the map keeps the max)
-      // left the woods' floor and trunks lit by half the sky, a park lawn under white poles
+      // a closed canopy's crown (the valley woods, crowns touching): under it ~15-25% of the sky shows, and the leaves
+      // pass some green light (0.72, UNVERIFIED: the usual canopy-openness range for closed broadleaf stands); one
+      // crown's worth (at most 0.5, the map keeps the max) would leave the woods' floor and trunks lit by half the sky
       const closed = vC1.w.greaterThan(1.5);
       const aoC = select(closed, max(aoCrown, smoothstep(R.mul(1.3), R.mul(0.7), length(P.xz)).mul(0.72)), aoCrown);
       return vec4(select(vC1.w.lessThan(0.5).or(closed), crown, bluff), select(vC1.w.lessThan(0.5).or(closed), aoC, aoBluff), 0, 1);

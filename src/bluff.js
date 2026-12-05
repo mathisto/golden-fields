@@ -126,7 +126,8 @@ const sdFn = Fn(({ n, vz, vw, von, rp, xz, seed, S, density, rMin, rMax, elong, 
 // signed distance to the nearest bluff edge (m, negative inside), as a node
 export function bluffSD(u, xz) {
   return sdFn({
-    n: u.cells4, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, rp: vec2(u.railX, u.rail), xz: vec2(xz), seed: int(u.seed), S: u.bluffCell, density: u.bluffDensity, rMin: u.bluffRMin, rMax: u.bluffRMax,
+    n: u.cells4, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, rp: vec2(u.railX, u.rail), xz: vec2(xz), seed: int(u.seed),
+    S: u.bluffCell, density: u.bluffDensity, rMin: u.bluffRMin, rMax: u.bluffRMax,
     elong: u.bluffElong, hillWl: u.hillWavelength, road: u.road, roadX: u.roadX, curve: u.roadCurve,
     curveLen: u.roadCurveLen, edgeMin: u.fieldEdge.add(12), on: u.bluffs, off: u.roadOff,
   });

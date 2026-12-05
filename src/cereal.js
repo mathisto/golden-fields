@@ -32,21 +32,21 @@ export function createCereal(u, groundH) {
   function cellOf(inst) {
     const { ix, iz, cx, cz, hk, xz, dist } = grid.cell(u, inst);
     const keep = select(dist.lessThan(10), float(1), select(dist.lessThan(20), float(0.5), float(0.25)));
-    // the cheap tests first; the field lookup, the ground, the wind and the stem only for cells that pass them (every
-    // one of the 160k cells ran the whole shader, field lookup included, even in a view with no cereal at all)
+    // the cheap tests first; the field lookup, the ground, the wind and the stem only for cells that pass them (160k
+    // cells, so the full shader must not run for all of them)
     // each stem ends at its own distance (20-30 m), so the stems thin out instead of stopping in a line
     const endD = mix(20, 30, hk(9));
     const pre = hk(3).lessThan(keep).and(dist.lessThan(endD)).and(u.cereal.greaterThan(0.5));
     return { ix, iz, cx, cz, hk, xz, dist, keep, endD, pre };
   }
-  // only the cells that pass the cheap test are drawn (compact.js): the rest ran every vertex of a dead tuft
+  // only the cells that pass the cheap test are drawn (compact.js): the rest would run every vertex of a dead tuft
   const comp = createCompactor(N * N, (i) => cellOf(i).pre);
   const { ix, iz, cx, cz, hk, xz, dist, keep, endD, pre } = cellOf(comp.ids.element(instanceIndex));
   const widen = sqrt(float(1).div(keep));
   const vid = vertexIndex.toUint();
   const s = vid.div(uint(VPS)), v = vid.mod(uint(VPS));
   // rows up the stem: two on the stem, then the head from 62% to the tip (a spindle: full width at rows 2-3, narrow
-  // at the tip); with even rows the head was a wedge from a third of the way up, and every one read as a green bar
+  // at the tip)
   const row = float(v.div(uint(2)));
   const tRow = select(row.lessThan(0.5), float(0), select(row.lessThan(1.5), float(0.5), select(row.lessThan(2.5), float(0.64),
     select(row.lessThan(3.5), float(0.9), float(1)))));
@@ -71,8 +71,7 @@ export function createCereal(u, groundH) {
         const off = vec2(hs(1).sub(0.5), hs(2).sub(0.5)).mul(CELL);
         // crop top: wheat ~0.95 m, flax ~0.6 m; the shell sits at 0.85 / 0.6; draw the top 0.3 m
         // toward the edge of the grid the stems sink into the shell, so there is no band where they end
-        // (from each stem's own end: on one 18-30 m ramp the stems ending at 20-25 m still stood ~0.15 m over the shell
-        // and the band ended in a fringe of heads)
+        // (the ramp starts at each stem's own end, so no fringe of heads stands over the shell)
         const sink = smoothstep(endD.sub(10), endD, dist).mul(0.36);
         const top = mix(float(0.88), float(1.06), hs(3)).mul(mix(1, 0.7, isFlax)).sub(sink);
         const y0 = top.sub(0.32);
@@ -83,8 +82,8 @@ export function createCereal(u, groundH) {
         const base = vec3(xz.x.add(off.x), g.add(y0), xz.y.add(off.y));
         const L = top.sub(y0);
         const flower = isFlax.mul(step(hs(8), 0.65)).mul(u.flaxBloom);
-        // a flowering flax stem: a thin stalk to 88%, the flower between the top two rows (with the head's rows the
-        // strip widened from stalk to flower over a long segment, a green cone under every flower)
+        // a flowering flax stem: a thin stalk to 88%, the flower between the top two rows (the head's rows would widen
+        // the strip over a long segment: a green cone under every flower)
         const tF = select(row.lessThan(0.5), float(0), select(row.lessThan(1.5), float(0.5), select(row.lessThan(2.5), float(0.88),
           select(row.lessThan(3.5), float(0.9), float(1)))));
         const t = select(flower.greaterThan(0.5), tF, tRow);
@@ -117,8 +116,7 @@ export function createCereal(u, groundH) {
   const cWheat = color(palette.cropWheat), cDurum = color(palette.cropDurum), cFlax = color(palette.cropFlax), cBloom = color(palette.flaxBloom);
   const cRipe = color(palette.cropWheatRipe);
   mat.colorNode = Fn(() => {
-    // each crop's own green and its field's tint, the shell's (all three took wheat's: a durum field's stems stood as a
-    // brighter yellow-green band ending in a line at ~25 m against its paler blue-green shell)
+    // each crop's own green and its field's tint, the shell's
     const stemC = select(vFlax.greaterThan(0.5), cFlax, select(cropGE(vCrop, CROP.DURUM), cDurum, select(vCrop.lessThan(0), cRipe, cWheat))).mul(vTintP); // (crop -1: ripe winter wheat)
     const N0 = normalize(vN);
     const Nn = faceCamera(N0, positionWorld);
@@ -131,7 +129,7 @@ export function createCereal(u, groundH) {
     const spFw = fwidth(sp);
     const spike = mix(mix(float(1).add(step(0.5, fract(sp)).sub(0.5).mul(0.14)), float(1), smoothstep(0.3, 0.7, spFw)), float(1), vFlax);
     const hC = headC.mul(mix(float(1), spike, vHead));
-    // a flax flower: five round petals around a pale eye, cut out of the top two rows (it was a widened square)
+    // a flax flower: five round petals around a pale eye, cut out of the top two rows
     const fy = vT.sub(0.95).div(0.05), fx = vSide;
     const rr = length(vec2(fx, fy));
     const petals = float(0.75).add(cos(atan(fy, fx).mul(5)).mul(0.2));
@@ -140,7 +138,7 @@ export function createCereal(u, groundH) {
     const c = mix(mix(stemC.mul(mix(0.6, 0.9, vT)), hC, vHead), mix(cBloom, vec3(0.92, 0.9, 0.7), step(rr, 0.18)), inFlower.mul(step(0.9, vT)));
     // toward where the stems end (20-30 m) they take on the shell's look: the heads' pale sheen at a grazing view and an
     // upward normal, so they melt into it instead of ending as a green band against a paler field
-    // (over each stem's own last ~15 m: on one 12-28 m ramp the stems ending first were still their own darker green)
+    // (over each stem's own last ~15 m)
     const far = vFarP;
     const shellC = mix(stemC, vec3(0.6, 0.64, 0.4), 0.34);
     const Nf = normalize(mix(Nn, vec3(0, 1, 0), far));

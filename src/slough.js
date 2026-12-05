@@ -36,14 +36,14 @@ export function sloughCellCpu(p, ci, cj) {
   if (p.road > 0.5 && roadClearCpu(p, cx, cz) < R * aspect + p.fieldEdge + 10) return null;
   if (!valleyClearCpu(p, cx, cz, R * aspect + 60)) return null; // none in the valley (valley.js)
   if (p.rail > 0.5 && Math.abs(cx - p.railX) < R * aspect + 25) return null; // none on the rail line
-  // nor on a grid road (one ran into a basin's margin and stopped there): 4.5 m of gravel, ditches to 10, then 5 clear
+  // nor on a grid road (it would run into the basin's margin and stop there): 4.5 m of gravel, ditches to 10, then 5 clear
   if (p.gridRoads > 0.5 && gridDistCpu(cx, cz) < R * aspect + 15) return null;
   // July state (docs/research/wet-lows/SYNTHESIS.md): 0 open water, 1 wet meadow (no water), 2 dry basin (mud, a
   // foxtail ring, sometimes a salt rim); wetter cells (lower moist) lean toward open water
   const st = r(7) + 0.3 * moist - 0.25 * (R - 15) / 40; // (bigger basins are the more permanent ones)
   const open = p.sloughOpen, meadow = p.sloughMeadow, cropped = p.sloughCropped;
-  // 3: cropped through (the canola runs across it, late, thin and greener: "dark green wet depressions inside the
-  // yellow", Matt's aerial reference); no slough mesh, the crop shell paints it
+  // 3: cropped through (the canola runs across it, late, thin and greener: dark green wet depressions inside the
+  // yellow, in the aerial reference); no slough mesh, the crop shell paints it
   const state = st < open ? 0 : st < open + meadow ? 1 : st < open + meadow + cropped ? 3 : 2;
   const salt = state === 2 && r(8) < 0.3 ? 1 : 0;
   return { cx, cz, R, aspect, rot, id: hash2(seed + 99991, ci, cj) % 65521, state, salt };
@@ -51,7 +51,7 @@ export function sloughCellCpu(p, ci, cj) {
 export function edgeCpu(id, th) { return 1 + 0.18 * gnoise(SALT + id, Math.cos(th) * 1.6 + id * 0.31, Math.sin(th) * 1.6); }
 // GPU twin of edgeCpu: the outline's noise factor at angle th for basin id (cell test, mesh vertices and the mirror)
 export const edgeNode = (id, th) => float(1).add(gnoiseNode(int(id).add(SALT), vec2(cos(th).mul(1.6).add(float(id).mul(0.31)), sin(th).mul(1.6))).mul(0.18));
-// the reed belt's width round the rim, +-35% in bays and points ~10 m apart (a belt of one width made the water's edge
+// the reed belt's width round the rim, +-35% in bays and points ~10 m apart (a belt of one width would make the water's edge
 // one clean line parallel to the shore): inside a basin, distances are scaled by this so every user of the belt's
 // sloughReed meters (mesh, cattails, mirror, birds) sees the same wavy water line
 function reedKCpu(id, th) { return 1 / (1 + 0.35 * gnoise(SALT + 11 + id, Math.cos(th) * 3.2 + id * 0.53, Math.sin(th) * 3.2)); }
@@ -157,7 +157,8 @@ export function sloughCellSD(u, xz, { cropped = false } = {}) {
 // basin (the shell's late-green patches); otherwise to any other basin (keep-outs)
 export function sloughSD(u, xz, { openOnly = false, cropped = false } = {}) {
   return sdFn({
-    n: u.cells4, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, rp: vec3(u.railX, u.rail, u.gridRoads), xz: vec2(xz), seed: int(u.seed), S: u.sloughCell, density: u.sloughDensity, hillWl: u.hillWavelength,
+    n: u.cells4, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, rp: vec3(u.railX, u.rail, u.gridRoads), xz: vec2(xz),
+    seed: int(u.seed), S: u.sloughCell, density: u.sloughDensity, hillWl: u.hillWavelength,
     road: u.road, roadX: u.roadX, curve: u.roadCurve, curveLen: u.roadCurveLen, edgeMin: u.fieldEdge.add(10),
     off: u.roadOff, on: u.sloughs, sh: vec4(u.sloughOpen, u.sloughMeadow, u.sloughCropped, float(cropped ? 2 : openOnly ? 1 : 0)),
   });

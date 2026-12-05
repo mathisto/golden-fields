@@ -218,7 +218,9 @@ function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
         // slow deep beats in bursts, long glides
         const gate = sstep(-0.1, 0.3, Math.sin(TAU * 0.35 * t + TAU * r(9)));
         const ph = TAU * 3.4 * t + TAU * r(10);
-        put(x, y, z, GULL, vx + mv[0] - mv[2] * back - mv[3] * side, gyv + 1.4 * 0.7 * Math.cos(0.7 * t + TAU * r(8)), vz + mv[1] - mv[3] * back + mv[2] * side, roll, gate * 0.6 * Math.sin(ph) + (1 - gate) * 0.08, gate * 0.75 * Math.sin(ph - 0.5) - (1 - gate) * 0.1, 0, bid(GULL, f.id, f.id >> 8, 0), m ? 0 : count);
+        put(x, y, z, GULL, vx + mv[0] - mv[2] * back - mv[3] * side, gyv + 1.4 * 0.7 * Math.cos(0.7 * t + TAU * r(8)),
+          vz + mv[1] - mv[3] * back + mv[2] * side, roll, gate * 0.6 * Math.sin(ph) + (1 - gate) * 0.08,
+          gate * 0.75 * Math.sin(ph - 0.5) - (1 - gate) * 0.1, 0, bid(GULL, f.id, f.id >> 8, 0), m ? 0 : count);
         gulls++;
       }
     }
@@ -253,7 +255,8 @@ function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
         const hs = Math.sin(Math.PI * s), y = ground(p, x, z) + 0.5 + (9 + 6 * r(5)) * Math.pow(hs, 0.7) + q(3);
         const vy = (9 + 6 * r(5)) * 0.7 * Math.pow(Math.max(hs, 1e-3), -0.3) * Math.PI * Math.cos(Math.PI * s) / Dur;
         const ph = TAU * 6 * t + TAU * q(4);
-        put(x, y, z, DUCK, dx * de, vy + (leadsOnly ? slopeRate(p, x, z, dx * de, dz * de) : 0), dz * de, 0, 0.65 * Math.sin(ph), 0.85 * Math.sin(ph - 0.5), 0, bid(DUCK, b.id, b.id >> 8, 0), m ? 0 : nGroup);
+        put(x, y, z, DUCK, dx * de, vy + (leadsOnly ? slopeRate(p, x, z, dx * de, dz * de) : 0), dz * de, 0,
+          0.65 * Math.sin(ph), 0.85 * Math.sin(ph - 0.5), 0, bid(DUCK, b.id, b.id >> 8, 0), m ? 0 : nGroup);
         ducks++;
       }
     }
@@ -276,7 +279,7 @@ function bank(vx, vz, ax, az) {
   const rx = -vz / l, rz = vx / l; // right of the heading (forward x up)
   return Math.atan2(ax * rx + az * rz, G);
 }
-// sound ids, 6e6-9e6, packed (a hash collided: two swallows on one id, its voice jumping between them each snapshot):
+// sound ids, 6e6-9e6, packed:
 // unique while a and b each span under 256 values around the listener (grid cells; a field's or slough's 16-bit id)
 // and c < 9
 const bid = (k, a, b, c) => 6e6 + k * 6e5 + ((a & 255) * 256 + (b & 255)) * 9 + c;

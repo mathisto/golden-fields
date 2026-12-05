@@ -70,7 +70,6 @@ function roadSide(u, ground, side) {
     const dist = length(cameraPosition.sub(p));
     const aa = max(dist.mul(0.0015), 0.01); // line edge softness grows with distance
     const band = (a, b) => smoothstep(a.sub(aa), a.add(aa), ad).mul(float(1).sub(smoothstep(b.sub(aa), b.add(aa), ad)));
-    // per-0.25 m speckle for asphalt and gravel texture
     // two-scale speckle (6 cm and 25 cm), faded out with distance so it never shimmers
     const cell = floor(p.xz.div(0.06));
     const cellB = floor(p.xz.div(0.25));
@@ -96,8 +95,8 @@ function roadSide(u, ground, side) {
     const fh = hash(int(fcell.x).mul(19349663).bitXor(int(fcell.y).mul(83492791)).add(7));
     const dotR = length(fract(fq).sub(0.5));
     const isFlower = step(0.965, fh).mul(float(1).sub(step(0.16, dotR)));
-    // (smooth mottling, not the asphalt's hashed 25 cm cells, which tiled the ground between the grass tufts; and
-    // darker up close, where the eye looks down past the blades to shaded thatch)
+    // (smooth mottling, not the asphalt's hashed cells, which would tile; darker up close, where the eye looks down
+    // past the blades to shaded thatch)
     const nG = gnoiseNode(int(1721), p.xz.div(0.45)).mul(0.6).add(gnoiseNode(int(1723), p.xz.div(1.7)).mul(0.4));
     const thatch = mix(float(0.62), float(1), smoothstep(6, 30, dist));
     const g0 = mix(verge, ditch, wet.mul(0.7).add(0.3)).mul(mix(0.8, 1.15, nG.mul(0.5).add(0.5))).mul(thatch);

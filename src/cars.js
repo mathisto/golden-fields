@@ -31,7 +31,9 @@ const ARCH = {
   reefer: 10, daycab: 11, flatbed: 12, flatbedEmpty: 13, longhood: 14, longday: 15, dolly: 16,
   tankLead: 17, tankPup: 18, tankSemi: 19, pot: 20, grain: 21, endTandem: 22, endTridem: 23, belly: 24,
 };
-const TOWED = new Set([ARCH.trailer, ARCH.hopper, ARCH.rv, ARCH.pup, ARCH.reefer, ARCH.flatbed, ARCH.flatbedEmpty, ARCH.dolly, ARCH.tankLead, ARCH.tankPup, ARCH.tankSemi, ARCH.pot, ARCH.endTandem, ARCH.endTridem, ARCH.belly]);
+const TOWED = new Set([
+  ARCH.trailer, ARCH.hopper, ARCH.rv, ARCH.pup, ARCH.reefer, ARCH.flatbed, ARCH.flatbedEmpty, ARCH.dolly, ARCH.tankLead,
+  ARCH.tankPup, ARCH.tankSemi, ARCH.pot, ARCH.endTandem, ARCH.endTridem, ARCH.belly]);
 // powered heavy units: tractors, and the straight grain truck (no fifth wheel; single steer wheels, the heavy sound)
 const TRACTORS = { [ARCH.tractor]: TRACTOR, [ARCH.daycab]: DAYCAB, [ARCH.longhood]: LONGHOOD, [ARCH.longday]: LONGHOOD, [ARCH.grain]: GRAIN };
 // per archetype: [length, width, height, truck wheel radius] in m (the shapes live in the kits)
@@ -102,8 +104,7 @@ const KINDS = [
   { w: 0.0027, chain: [ARCH.daycab, ARCH.belly] },
   { w: 0.0038, chain: [ARCH.grain] }, // straight grain truck, 1 per 100 in July (13 recommends 2, harvest-heavy)
 ];
-// chains hang from hitches: the next body's front is this tractor's fifth wheel less the trailer's kingpin distance
-// (08-truck-anatomy; replaces a fixed 0.9 m overlap that put the sleeper inside the trailer)
+// chains hang from hitches: the next body's front is this tractor's fifth wheel less the trailer's kingpin distance (08-truck-anatomy)
 const PIN = { [ARCH.trailer]: 0.91, [ARCH.reefer]: 0.91, [ARCH.flatbed]: 0.91, [ARCH.flatbedEmpty]: 0.91, [ARCH.hopper]: 0.762, [ARCH.pup]: HOPPER.pin,
   [ARCH.tankLead]: TANK.lead.pin, [ARCH.tankPup]: TANK.pup.pin, [ARCH.tankSemi]: TANK.semi.pin, [ARCH.pot]: POT.pin,
   [ARCH.endTandem]: ENDDUMP.pin, [ARCH.endTridem]: ENDDUMP.pin, [ARCH.belly]: BELLY.pin }; // Super B kingpin settings (Doepker, 13 section 1, OPENED)
@@ -136,8 +137,8 @@ function axlesOf(a, Lb, sz) {
 const chainLen = (chain) => chain.reduce((acc, c, i) => acc + nextFront(c, chain[i + 1], PRESET[c][0]), 0);
 const KCUM = []; { let c = 0; for (const k of KINDS) { c += k.w; KCUM.push(c); } }
 // paint (linear display colors), weights after North American 2025 popularity (lane 1): white 30, black 20,
-// gray 21, silver 9, blue 9, red 7. Albedos from lane 7's table (Guenther et al. measured fits): white 0.70 (it was
-// 0.80, above the measured 0.61), black 0.010 (its look is the clear coat's reflection); the fifth column is the
+// gray 21, silver 9, blue 9, red 7. Albedos from lane 7's table (Guenther et al. measured fits): white 0.70,
+// black 0.010 (its look is the clear coat's reflection); the fifth column is the
 // metallic broad lobe under the coat (silver 0.19 over a 0.08 base, blue 0.05); gray varies per vehicle (pr 3, 4)
 const PAINT = [
   [0.70, 0.70, 0.68, 0.30, 0], [0.010, 0.011, 0.012, 0.20, 0], [0.26, 0.27, 0.28, 0.21, 0], [0.08, 0.08, 0.085, 0.09, 0.19],
@@ -212,8 +213,8 @@ function trafficAt(p, t, camX, camZ, R) {
 }
 
 // ---------- the garage (p.garage = k parks kind k - 1 alone, more than the kind count parks the whole row): one of each
-// kind parked in a row on the near lane, fronts toward +z, 8 m apart,
-// for side, front and plan looks at a proportion edit (overhaul phase 0). garageCam frames one of them. ----------
+// kind parked in a row on the near lane, fronts toward +z, 8 m apart, for side, front and plan looks at a
+// proportion edit. garageCam frames one of them. ----------
 function garageRow() {
   let z = 0;
   return KINDS.map((k, kind) => { const v = { tk: 0, kind, id: kind * 4, seed: 977 + kind, lane: 0, d: 0, z, s: 0, speed: 0 }; z -= chainLen(k.chain) + 8; return v; });
@@ -395,7 +396,7 @@ export function createCars(u) {
   const pA = PRE.element(uint(r1.x)), sc = r1.y;
   const f = vec3(sin(r0.w), 0, cos(r0.w)), rgt = vec3(f.z.negate(), 0, f.x);
 
-  // ---------- part-kit bodies (overhaul lead review v2): every kit archetype in one mesh, one indirect draw per
+  // ---------- part-kit bodies: every kit archetype in one mesh, one indirect draw per
   // archetype bucket; records copied per bucket from the body records each frame ----------
   const kitArch = Object.keys(KITS).map(Number), kitRange = {}, kitLamps = {};
   const kg = new THREE.BufferGeometry();
@@ -645,7 +646,8 @@ export function createCars(u) {
     // highway vehicles: chains along the curving road; flatbed: the oak deck
     const highwayColor = (a, pc, pr) => a === ARCH.trailer ? TRAILER_PAINT[Math.floor(pr(20) * TRAILER_PAINT.length)]
       : a === ARCH.hopper || a === ARCH.pup ? [0.62, 0.63, 0.62] : a === ARCH.rv || a === ARCH.reefer ? [0.86, 0.85, 0.82]
-      : a === ARCH.flatbed || a === ARCH.flatbedEmpty ? [0.2, 0.15, 0.1] : a === ARCH.dolly ? [0.55, 0.56, 0.55] : a >= ARCH.tankLead && a <= ARCH.tankSemi ? [0.82, 0.82, 0.8] : a === ARCH.endTandem || a === ARCH.endTridem ? (pr(21) < 0.5 ? [0.7, 0.7, 0.68] : [0.6, 0.61, 0.62])
+      : a === ARCH.flatbed || a === ARCH.flatbedEmpty ? [0.2, 0.15, 0.1] : a === ARCH.dolly ? [0.55, 0.56, 0.55]
+      : a >= ARCH.tankLead && a <= ARCH.tankSemi ? [0.82, 0.82, 0.8] : a === ARCH.endTandem || a === ARCH.endTridem ? (pr(21) < 0.5 ? [0.7, 0.7, 0.68] : [0.6, 0.61, 0.62])
       : a === ARCH.belly ? [[0.7, 0.7, 0.68], [0.5, 0.06, 0.04], [0.7, 0.55, 0.08]][Math.floor(pr(21) * 3)] : pc;
     for (const v of list) {
       const dir = v.d === 0 ? 1 : -1;

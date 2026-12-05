@@ -1,4 +1,4 @@
-// Harvest (Matt, 2026-12-04): combines straight-cut the ripe winter wheat (landcover RIPE_SHARE). A field's id says
+// Harvest: combines straight-cut the ripe winter wheat (landcover RIPE_SHARE). A field's id says
 // whether a combine works it, has finished it, or has not started; where the combine is at time t is a closed-form
 // schedule, so the CPU places the machine (machinery.js) and every shader asks the same schedule whether the crop at
 // a point is cut yet (cutDelta): stubble behind the header, standing wheat ahead, on every field at any distance.

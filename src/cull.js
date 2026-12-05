@@ -1,5 +1,5 @@
 // The camera's frustum, for CPU culling of the camera-centered systems (research perf/01-visibility 6.1: the camera
-// sees 14-24% of the azimuth, and the verge grass, sloughs and cattails drew all 360 degrees)
+// sees 14-24% of the azimuth)
 import * as THREE from 'three/webgpu';
 
 const M = new THREE.Matrix4();
@@ -12,7 +12,7 @@ export function frustumOf(camera, out = new THREE.Frustum()) {
 // The part of a camera-centered n x n grid of `cell` m cells (corner x0, z0) that can show: blocks of n/8 cells within
 // `reach` of the camera and in the frustum, their ground from yAt(x, z), plants up to `top` m above it. Returns the
 // bounding rectangle of the blocks that pass, in cells: { i0, j0, ni, nj } (ni * nj = 0 when none does). The grid
-// systems draw only that rectangle: cereal, legumes and forage drew their whole square (most of it behind the camera).
+// systems draw only that rectangle: the whole square is mostly behind the camera.
 const box = new THREE.Box3();
 export function gridInView(fr, c, x0, z0, cell, n, reach, yAt, top = 3) {
   const B = 8;

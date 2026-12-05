@@ -114,13 +114,19 @@ export function createNightLights(u) {
     const [A] = rec.arrays();
     let n = 0, beacons = 0, yards = 0, town = 0;
     lamps.length = 0;
-    const add = (x, y, z, k) => { if (n < MAXL) { A[n * 4] = x; A[n * 4 + 1] = y; A[n * 4 + 2] = z; A[n * 4 + 3] = k; n++; if (k > 0 && k < 4) lamps.push([x, y, z, k]); } }; // (yard and street lamps light pools on the ground)
+    // (yard and street lamps, kinds 1-3, light pools on the ground)
+    const add = (x, y, z, k) => {
+      if (n < MAXL) { A[n * 4] = x; A[n * 4 + 1] = y; A[n * 4 + 2] = z; A[n * 4 + 3] = k; n++; if (k > 0 && k < 4) lamps.push([x, y, z, k]); }
+    };
     // beacons on the edge turbines' nacelles
     const nt = placeTurbines({ ...p, turbineRange: Math.max(p.turbineRange, RANGE) }, cx, cz, tb, lit);
     const midTower = p.hubHeight + p.rotorDiameter / 2 > 150;
     for (let i = 0; i < nt; i++) if (lit[i]) {
       add(tb[i * 4], tb[i * 4 + 1] + p.hubHeight + 3, tb[i * 4 + 2], 0); beacons++;
-      if (midTower) for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2 + tb[i * 4 + 3] * 6; add(tb[i * 4] + Math.cos(a) * 1.95, tb[i * 4 + 1] + p.hubHeight / 2, tb[i * 4 + 2] + Math.sin(a) * 1.95, 4); }
+      if (midTower) for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * Math.PI * 2 + tb[i * 4 + 3] * 6;
+        add(tb[i * 4] + Math.cos(a) * 1.95, tb[i * 4 + 1] + p.hubHeight / 2, tb[i * 4 + 2] + Math.sin(a) * 1.95, 4);
+      }
     }
     // yard lights: a pole near the middle of the lot, 9 m up
     if (p.farmyards > 0.5) {

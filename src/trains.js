@@ -66,7 +66,6 @@ export function trainEyes(p, t, cz, range) {
 // locomotive box, its handrails and a hopper box, each carrying its shape in `lq` and its `part` (0 locomotive, 1
 // hopper, 2 handrail); a part that is not the instance's kind collapses to a point. An ES44AC is a full-width frame with
 // a walkway on top, a long hood about 2 m wide on it, the cab at the front full width and a low short nose ahead of it
-// (as one deformed box with a shallow inward bend it read as a box car with hooked door lines)
 const DECK = 0.17; // walkway over the frame: (1.75 - 1.15) / (4.7 - 1.15)
 // per row along: [z, top (0..1; DECK collapses the row onto the walkway), width (0..1 of W)]
 const LZ = [[-0.5, DECK, 0.68], [-0.47, DECK, 0.68], [-0.47, 0.92, 0.68], ...Array.from({ length: 11 }, (_, i) => [-0.47 + (i + 1) * 0.72 / 12, 0.92, 0.68]),
@@ -101,8 +100,7 @@ function bodyTemplate() {
   }
   // the old cylindrical government hopper (lane 2: cylindrical steel, four bottom hoppers, 59 ft): the box's cross
   // section mapped onto a circle 3.3 m across from the frame line to the roof, four trapezoid pockets between the trucks
-  // pulled down to ~0.55 m over the rail and narrowed toward their gates (a box with a rounded roof and sloped ends read
-  // as a slab on a post, its ribs bent along the slopes)
+  // pulled down to ~0.55 m over the rail and narrowed toward their gates
   const hb = new THREE.BoxGeometry(1, 1, 1, 8, 8, 40), HP = hb.attributes.position, hq = new Float32Array(HP.count * 3);
   for (let i = 0; i < HP.count; i++) {
     const x = HP.getX(i), y = HP.getY(i), z = HP.getZ(i), l = Math.hypot(x, y);
@@ -149,7 +147,7 @@ export function createTrains(u) {
         .mul(float(1).sub(smoothstep(0.15, 0.4, fwidth(vQ.z.mul(16)))));
       const grime = smoothstep(0.5, 0.05, vQ.y).mul(0.35);
       let col = vPaint.mul(float(1).sub(rib)).mul(float(1).sub(grime));
-      // the hopper's roof: a dark running board along the top over the hatches (without it a cylinder read as a tank car)
+      // the hopper's roof: a dark running board along the top over the hatches (it keeps the cylinder from reading as a tank car)
       col = mix(col, vec3(0.16, 0.15, 0.14), float(1).sub(vLoco).mul(step(abs(vQ.x), 0.09)).mul(step(0.93, vQ.y)));
       // locomotives: a white band along the hood, the windshield on the cab's front wall over the nose, a yellow/black
       // band on the hood's rear wall
@@ -161,7 +159,7 @@ export function createTrains(u) {
       col = mix(col, mix(vec3(0.05), vec3(0.85, 0.7, 0.1), stripes), rear);
       col = mix(col, vec3(0.03, 0.035, 0.04), glass);
       // the long hood's doors (dark seams every ~1.3 m below the band), the cab's side windows, the radiator grille at
-      // the rear top (a locomotive read as a red box)
+      // the rear top
       const hoodZ = step(vQ.z, 0.24).mul(step(-0.46, vQ.z));
       const seam = step(0.9, abs(vQ.z.mul(17).fract().sub(0.5)).mul(2)).mul(step(DECK + 0.03, vQ.y)).mul(step(vQ.y, 0.5)).mul(hoodZ);
       const sideWin = step(0.27, vQ.z).mul(step(vQ.z, 0.38)).mul(step(0.66, vQ.y)).mul(step(vQ.y, 0.86)).mul(step(0.45, abs(vQ.x)));
@@ -185,8 +183,7 @@ export function createTrains(u) {
   bodies.name = 'train-bodies';
 
   // ---------- trucks: two per vehicle, and a fuel tank between a locomotive's ----------
-  // (three instances per vehicle; the third is the locomotive's fuel tank, hidden under a hopper. Without it the sky
-  // showed between a locomotive's trucks and the body floated over them, R1)
+  // (three instances per vehicle; the third is the locomotive's fuel tank, hidden under a hopper)
   const truckMat = new THREE.MeshBasicNodeMaterial();
   {
     const vi = instanceIndex.div(uint(3)), k = instanceIndex.mod(uint(3));
@@ -219,7 +216,7 @@ export function createTrains(u) {
       const bar = step(0.4, vQ.y.add(0.5)).mul(step(vQ.y.add(0.5), 0.72));
       const frameBar = bar.mul(side);
       // only the parts are solid: wheels, the side frame, the bolster and springs at the middle, the top under the
-      // body; the rest is air (a solid box read as a black block with wheels painted on, the ballast hidden behind it)
+      // body; the rest is air, so the ballast shows between
       const bolster = step(abs(vQ.z), select(vAx.greaterThan(2.5), float(0.06), float(0.1))).mul(step(0.3, vQ.y.add(0.5)));
       const endF = step(0.45, abs(vQ.z)).mul(float(1).sub(side));
       const topF = step(0.45, vQ.y).mul(float(1).sub(side)).mul(float(1).sub(endF)).mul(step(abs(vQ.z), 0.12)); // the bolster across

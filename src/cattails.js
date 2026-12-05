@@ -1,7 +1,7 @@
 // Cattails on the slough rims (docs/research/landcover/01-crop-mosaic.md: open water, a deep-marsh belt of cattail
 // and bulrush, then sedges and wet meadow; docs/research/wetlands/01-waterfowl.md: "the cattail rim sells it"). The
 // slough mesh (slough.js) draws the reed belt as a smooth band rising to ~1.6 m at the water: from a few tens of
-// meters it read as a flat green plate around the pond (W1). This stands blades out of it near the camera, with the
+// meters it looks like a flat green plate around the pond. This stands blades out of it near the camera, with the
 // ditch grass's recipe:
 //   leaves   long flat straps 1-2 cm wide, tallest at the water (up to ~2.3 m), shorter toward the outer edge where
 //            sedges take over (greener, finer); stiff, so the wind leans them less than grass
@@ -26,7 +26,7 @@ import { groundYcpu } from './road.js';
 import { frustumOf } from './cull.js';
 
 // tier 0: the near grid (0.38 m cells, ~130 m across, thinned to 65 m); tier 1: a far fringe 60-200 m on 1.2 m cells,
-// one tuft per cell, whose tips stand out of the belt's smooth top (past 65 m the band alone read as a clean bank)
+// one tuft per cell, whose tips stand out of the belt's smooth top (past 65 m the band alone looks like a clean bank)
 const TIERS = [{ cell: 0.38, n: 344, r0: 0, r1: 65 }, { cell: 1.2, n: 340, r0: 60, r1: 200 }];
 const BLADES = 5;
 const SEG = 5;
@@ -44,7 +44,7 @@ export function createCattails(u, groundH, tier = 0) {
     const pre = hk(3).lessThan(keep).and(dist.lessThan(R1)).and(dist.greaterThan(float(R0).add(hk(11).mul(5)))).and(u.cattails.greaterThan(0.5));
     return { ix, iz, cx, cz, hk, xz, dist, keep, pre };
   }
-  // only the cells that pass the cheap test are drawn (compact.js): the rest ran every vertex of a dead tuft
+  // only the cells that pass the cheap test are drawn (compact.js): the rest would run every vertex of a dead tuft
   const comp = createCompactor(N * N, (i) => cellOf(i).pre);
   const { ix, iz, cx, cz, hk, xz, dist, keep, pre } = cellOf(comp.ids.element(instanceIndex));
   const widen = sqrt(float(1).div(keep));
@@ -121,8 +121,8 @@ export function createCattails(u, groundH, tier = 0) {
   const mesh = shaderMesh(geo, mat, tier ? 'cattails-far' : 'cattails');
 
   // the grid covers only the bounding rectangle of the open-water rims in reach and in the frustum (CPU list of the
-  // sloughs around the camera, redone when the camera crosses a 10 m cell). The whole square, both tiers, was 14 M
-  // vertices a frame with any pond within 310 m, nearly all of them dead tufts (M1 Max: 2-8 ms at any size)
+  // sloughs around the camera, redone when the camera crosses a 10 m cell). The whole square, both tiers, is 14 M
+  // vertices a frame, nearly all of them dead tufts
   let on = false, key = '';
   const found = [], fr = new THREE.Frustum(), box = new THREE.Box3();
   function follow(camera, p) {

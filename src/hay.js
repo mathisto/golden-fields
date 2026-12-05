@@ -152,7 +152,7 @@ export function createHay(u, groundH) {
     const alive = f.crop.equal(float(PASTURE)).and(isRows).and(f.ns.equal(want))
       .and(f.edge.greaterThan(10)).and(u.hay.greaterThan(0.5)).and(baled.not())
       .and(sloughSD(u, mid).greaterThan(DRY)) // they stop where the windrower drove round the slough (machinery.js dry)
-      .and(yardAt(u, mid).lessThan(0.5)); // and none across a farmyard's or a town's lot (R3: a hay ridge over the town lawn)
+      .and(yardAt(u, mid).lessThan(0.5)); // and none across a farmyard's or a town's lot
     // a windrow wanders a little and its crest is lumpy (rake and swather), all from noise along the row
     const n1 = gnoiseNode(int(811).add(k.mul(7)), vec2(a.div(6), c.mul(0.13)));
     const n2 = gnoiseNode(int(823), vec2(a.div(1.7), c.mul(0.29)));
@@ -189,8 +189,7 @@ export function createHay(u, groundH) {
     })();
     // ragged feet: loose stalks thin out toward the edges
     wMat.opacityNode = Fn(() => {
-      // two scales: clumps (~0.4 m) and single stalks (~0.1 m), faded to the clumps once a stalk is under a pixel; one
-      // scale read as even teeth through a long lens
+      // two scales: clumps (~0.4 m) and single stalks (~0.1 m), faded to the clumps once a stalk is under a pixel
       const sa = vAlong.mul(9.5), fwA = clamp(abs(dFdx(sa)).add(abs(dFdy(sa))), 0, 1);
       const rag = gnoiseNode(int(839), vec2(vAlong.mul(2.3), vSeed)).mul(0.6)
         .add(gnoiseNode(int(841), vec2(sa, vSeed.add(0.5))).mul(float(0.4).mul(float(1).sub(fwA)))).mul(0.5).add(0.5);

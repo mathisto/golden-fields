@@ -64,23 +64,22 @@ export function createFarTufts(u, groundH) {
     const rel = xz.sub(u.camPos.xz), dist = length(rel);
     const jit = hk(3).sub(0.5).mul(0.3).add(1); // ring edges dithered +-15% per cell
     recs[0].element(i).assign(vec4(0));
-    // (the first ring still starts at 20 m, where the stems and blades end: scaled, it left a smooth gap past them)
+    // (the first ring stays at 20 m, where the stems and blades end; scaled, a smooth gap would open past them)
     If(dist.greaterThanEqual(pickR(1).mul(select(ring.equal(uint(0)), float(1), zr)).mul(jit)).and(dist.lessThan(pickR(2).mul(zr).mul(jit)))
       .and(dot(rel, tuftFwd).greaterThan(dist.mul(-0.3))), () => { // (not behind the camera; fwd is 0 looking straight down)
       const f = fieldAt(u, xz);
       const hay = cutHay(u, xz, f.hay, f.ns);
       const native = cropGE(f.crop, CROP.NATIVE);
-      // wheat and durum too: their heads over the leaves past the stems' band (cereal.js, to 20-30 m), which ended
-      // against a smooth shell
+      // wheat and durum too: their heads over the leaves past the stems' band (cereal.js, to 20-30 m)
       const flax = cropGE(f.crop, CROP.FLAX).and(cropLE(f.crop, CROP.FLAX));
       const ripe = isRipe(f), stubble = ripe.and(cutDelta(u, xz, fieldRect(u, xz), f).x.greaterThan(0)); // (harvest.js)
       const cereal = cropGE(f.crop, CROP.WHEAT).and(cropLE(f.crop, CROP.DURUM)).and(stubble.not()).or(flax);
-      // lentils and peas: their leaf tufts (legumes.js) end at 26 m, and past them the field was a smooth sheet
+      // lentils and peas: their leaf tufts (legumes.js) end at 26 m, so these continue past them
       const legume = cropGE(f.crop, CROP.LENTILS).and(cropLE(f.crop, CROP.PEAS)), pea = cropGE(f.crop, CROP.PEAS);
       const grass = cropGE(f.crop, CROP.PASTURE).and(cropLE(f.crop, CROP.NATIVE)).and(native.or(hay.lessThan(1.5)))
         .and(native.not().or(hk(5).lessThan(0.5))).or(cereal).or(legume); // native bunchgrass: sparser
-      // a grid road's ditch (canopy.js paints it from the gravel's edge to GRID_DITCH_OUT; forage.js's brome stands in it to 25 m): past
-      // the blades it was a flat olive band along every grid road
+      // a grid road's ditch (canopy.js paints it from the gravel's edge to GRID_DITCH_OUT; forage.js's brome stands in
+      // it to 25 m): past the blades it would be a flat olive band along every grid road
       const gd = gridRoad(u, xz), outside = roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)).and(yardAt(u, xz).lessThan(0.5));
       const ditch = gd.greaterThan(GRID_DITCH_IN).and(gd.lessThan(GRID_DITCH_OUT)).and(outside);
       If(ditch, () => {
@@ -103,7 +102,11 @@ export function createFarTufts(u, groundH) {
       If(ditch.not().and(grass).and(plantsMayStand(u, xz)).and(bluffSD(u, xz).greaterThan(0)), () => {
         const isHay = native.not().and(hay.greaterThan(0.5));
         const g = groundH(xz);
-        const over = select(legume, mix(0.03, select(pea, float(0.12), float(0.08)), hk(8)), select(flax, mix(0.06, 0.15, hk(8)), select(cereal, mix(0.08, 0.22, hk(8)), select(isHay, mix(0.1, 0.3, hk(8)), select(native, mix(0.15, 0.4, hk(8)), mix(0.1, 0.32, hk(8)))))))
+        const over = select(legume, mix(0.03, select(pea, float(0.12), float(0.08)), hk(8)),
+          select(flax, mix(0.06, 0.15, hk(8)),
+          select(cereal, mix(0.08, 0.22, hk(8)),
+          select(isHay, mix(0.1, 0.3, hk(8)),
+          select(native, mix(0.15, 0.4, hk(8)), mix(0.1, 0.32, hk(8)))))))
           .mul(float(1).sub(smoothstep(240, 300, dist.div(zr))));
         // the shell's color here: the field's kind and tint, and its dead-leaf share (footprint from the distance)
         const kindC = select(legume, select(pea, cPeas, cLentils), select(cereal, select(flax, cFlax, select(cropLE(f.crop, CROP.WHEAT), select(ripe, cRipe, cWheat), cDurum)),
@@ -111,8 +114,12 @@ export function createFarTufts(u, groundH) {
         const knoll = g.sub(groundH(xz.add(vec2(70, 0))).add(groundH(xz.sub(vec2(70, 0)))).add(groundH(xz.add(vec2(0, 70)))).add(groundH(xz.sub(vec2(0, 70)))).mul(0.25));
         const straw = grassStraw(u, xz, dist.mul(dist).mul(3.06e-4).div(max(u.camPos.y.sub(g), 1)), {}, knoll).mul(select(cereal.or(legume), float(0), float(1)));
         const wnd = windAt(u, xz, { h: 0.4, bands: 2 });
-        recs[0].element(i).assign(vec4(xz.x, g.add(select(legume, select(pea, float(CROP_H.peas), float(CROP_H.lentils)), select(flax, float(CROP_H.flax), select(cereal, select(ripe, float(CROP_H.ripe), float(CROP_H.cereal)), select(isHay, float(CROP_H.hay), float(CROP_H.grazed)))))), xz.y, over));
-        recs[1].element(i).assign(vec4(kindC.mul(fieldTint(f)).add(strawAx.mul(straw)).max(0.005).mul(mix(0.92, 1.08, hk(7))), cell.mul(0.75).mul(mix(0.7, 1.3, hk(6))).mul(select(legume, float(2.5), float(1)))));
+        recs[0].element(i).assign(vec4(xz.x, g.add(select(legume, select(pea, float(CROP_H.peas), float(CROP_H.lentils)),
+          select(flax, float(CROP_H.flax),
+          select(cereal, select(ripe, float(CROP_H.ripe), float(CROP_H.cereal)),
+          select(isHay, float(CROP_H.hay), float(CROP_H.grazed)))))), xz.y, over));
+        recs[1].element(i).assign(vec4(kindC.mul(fieldTint(f)).add(strawAx.mul(straw)).max(0.005).mul(mix(0.92, 1.08, hk(7))),
+          cell.mul(0.75).mul(mix(0.7, 1.3, hk(6))).mul(select(legume, float(2.5), float(1)))));
         recs[2].element(i).assign(vec4(wnd.dir.mul(wnd.speed.mul(wnd.speed).mul(0.004).min(0.5)), select(legume, float(3), select(flax, float(2), select(cereal, float(1), float(0)))), 0));
       });
     });
@@ -129,7 +136,10 @@ export function createFarTufts(u, groundH) {
   const shrub = r2.z.greaterThan(3.5);
   const hi = (salt) => hash(uint(cx).mul(2654435761).bitXor(uint(cz).mul(40503)).bitXor(ring.mul(97)).add(uint(salt)));
   const spoke = select(corner.equal(uint(1)), tri, tri.add(uint(1)));
-  const ang = float(spoke).mul(Math.PI / 5), rag = select(corner.equal(uint(0)), float(0), mix(0.72, 1.05, hash(uint(cx).mul(2654435761).bitXor(uint(cz).mul(40503)).bitXor(ring.mul(97)).bitXor(spoke.mul(7919)).add(uint(17)))));
+  const ang = float(spoke).mul(Math.PI / 5),
+    rag = select(corner.equal(uint(0)), float(0),
+    mix(0.72, 1.05, hash(uint(cx).mul(2654435761).bitXor(uint(cz).mul(40503))
+    .bitXor(ring.mul(97)).bitXor(spoke.mul(7919)).add(uint(17)))));
   const camDir = Fn(() => { const d = u.camPos.xz.sub(r0.xz); return d.div(max(length(d), 1)); })();
   const sPerp = vec2(camDir.y.negate(), camDir.x);
   const sOut = vec3(sPerp.x.mul(ang.cos()), ang.sin(), sPerp.y.mul(ang.cos()));
@@ -156,7 +166,7 @@ export function createFarTufts(u, groundH) {
     return out;
   })();
   const vT = varying(select(shrub, ang.sin().mul(rag), select(tip, float(1), float(0)))), vK = varying(r2.z), vCer = vK.min(1);
-  // flax in bloom: green stems, the flowers on top (the whole spike blue read as blue-gray blades near)
+  // flax in bloom: green stems, the flowers on top
   const vC = varying(r1.xyz), flaxT = u.flaxBloom.mul(0.85).mul(select(vK.greaterThan(2.5), float(0), vK.sub(1).max(0)));
   const vShrubN = varying(normalize(sOut.mul(select(corner.equal(uint(0)), float(0), float(1))).add(vec3(camDir.x, 0.4, camDir.y).mul(0.7))));
   const vLeg = select(vK.greaterThan(2.5), float(1), float(0));
@@ -166,29 +176,31 @@ export function createFarTufts(u, groundH) {
     const V = toCam.div(length(toCam));
     // darker than the shell at the foot (the gap between tufts), paler at the tip; a seeded crop's heads stand
     // closer and more even than bunchgrass (less contrast)
-    // (a cereal's also take the shell's sheen at a grazing view, the heads paling it toward vec3(0.6, 0.64, 0.4) by
-    // ~0.2 as canopy.js does: in its plain color the far field went ~25% darker than the shell it stood in)
+    // (a cereal's also take the shell's sheen at a grazing view, paling toward vec3(0.6, 0.64, 0.4) by ~0.2 as
+    // canopy.js does: in its plain color the far field would be ~25% darker than the shell it stands in)
     const pale = vec3(0.6, 0.64, 0.4);
     const c0 = mix(mix(vC, mix(vC, pale, 0.15), vCer).mul(mix(0.72, 0.9, vCer)), mix(mix(vC, mix(vC, pale, 0.3), vCer), cFlaxBloom, flaxT).mul(mix(1.15, 1.06, vCer)), vT);
     // a legume mound: the shaded interior at the foot (as the shell under legumes.js's tufts), its own leaves on top
     const cL = mix(mix(vC.mul(0.62), vC.mul(1.04), vT), c0, float(1).sub(vLeg));
     const c = mix(cL, cHead, smoothstep(5, 0.5, V.y.mul(57.3)).mul(0.12).mul(float(1).sub(vCer))); // the shell's pale lift toward the horizon (grass only)
-    // (a cereal's heads are lit as the shell under them, up: leaning toward the camera, they went paler than it with
-    // the sun behind the camera and darker against it)
+    // (a cereal's heads are lit as the shell under them, up: a camera-leaning normal would pale them with the sun
+    // behind the camera and darken them against it)
     // a shrub's leaves: ~15 cm clusters, dark gaps into the bush between them, a few lit; flat by ~150 m
     const ln = gnoiseNode(int(7411), vec2(positionWorld.x.add(positionWorld.z), positionWorld.y).mul(6.5));
     const mott = mix(float(1), mix(0.55, 1, smoothstep(-0.45, -0.1, ln)).mul(mix(1, 1.15, smoothstep(0.3, 0.6, ln))),
       smoothstep(150, 90, length(toCam)).mul(select(vK.greaterThan(3.5), float(1), float(0))));
     const Ng = normalize(vec3(0, 1, 0).add(vec3(V.x, 0, V.z).mul(float(0.3).mul(float(1).sub(vCer)))));
-    return shade(u, c.mul(mott), select(vK.greaterThan(3.5), normalize(vShrubN), Ng), positionWorld, { translucent: 0.3, hemi: 0, sunMul: u.treeSun(positionWorld.xz), ambMul: u.treeAmb(positionWorld.xz) });
+    return shade(u, c.mul(mott), select(vK.greaterThan(3.5), normalize(vShrubN), Ng),
+      positionWorld, { translucent: 0.3, hemi: 0,
+      sunMul: u.treeSun(positionWorld.xz), ambMul: u.treeAmb(positionWorld.xz) });
   })();
 
   const geo = templateGeometry(VPT, null); // (not indexed)
   const mesh = shaderMesh(geo, mat, 'far-tufts');
   mesh.count = M;
 
-  // drawn only when a forage, cereal or pulse field or the right-of-way lies within 250 m: an 11x11 CPU probe of the field map at
-  // 50 m, redone when the camera crosses a 25 m cell
+  // drawn only when a forage, cereal or pulse field or the right-of-way lies within 250 m: an 11x11 CPU probe of the field map
+  // at 50 m, redone when the camera crosses a 25 m cell
   let on = false, near = false, key = '';
   const dir = new THREE.Vector3();
   function follow(camera, p, renderer) {

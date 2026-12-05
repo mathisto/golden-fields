@@ -137,7 +137,7 @@ export function createShelterbelts(u) {
     const kf = float(k);
     const sx = select(kf.lessThan(3), float(-1), float(1));
     const ax = abs(kf.sub(3)); // 3 at the ground .. 0 at the crown
-    // a rounded crown, not a roof ridge (a ridge read as gables along the row)
+    // a rounded crown, not a roof ridge (a ridge would read as gables along the row)
     const xw = select(ax.greaterThan(2.5), Wc.mul(0.75), select(ax.greaterThan(1.5), Wc, select(ax.greaterThan(0.5), Wc.mul(0.7), float(0))));
     const yh = select(ax.greaterThan(2.5), float(-0.3), select(ax.greaterThan(1.5), HcT.mul(0.45), select(ax.greaterThan(0.5), HcT.mul(0.95), HcT)));
     const across = x0.add(sx.mul(xw));
@@ -149,7 +149,9 @@ export function createShelterbelts(u) {
       const p = positionWorld;
       const N = normalize(mix(faceCamera(faceNormal(p), p), normalize(vN), 0.5));
       // dark at the foot and inside, lighter at the sunlit crown; species tints
-      const tint = select(vSp.lessThan(0.5), vec3(...BELT_SPECIES[0].tint), select(vSp.lessThan(1.5), vec3(...BELT_SPECIES[1].tint), select(vSp.lessThan(2.5), vec3(...BELT_SPECIES[2].tint), vec3(...BELT_SPECIES[3].tint))));
+      const tint = select(vSp.lessThan(0.5), vec3(...BELT_SPECIES[0].tint),
+        select(vSp.lessThan(1.5), vec3(...BELT_SPECIES[1].tint),
+          select(vSp.lessThan(2.5), vec3(...BELT_SPECIES[2].tint), vec3(...BELT_SPECIES[3].tint))));
       const ao = mix(0.45, 1, smoothstep(0.0, 0.9, vH));
       // leaf clusters: two octaves of noise on the wall (sunlit tufts and dark holes), faded once sub-pixel
       const q = vec2(p.z.add(p.x), p.y).div(1.6);

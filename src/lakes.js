@@ -6,8 +6,7 @@
 // ripples that fade with distance, haze from the atmosphere. On top, a planar mirror (three's reflector: the scene
 // drawn again from the camera mirrored in the water plane, half resolution, Lengyel's oblique clip): only the
 // things worth seeing in a lake (world.js marks them with layer 1: terrain, trestle, trains, trees, buildings,
-// turbines, poles) are drawn into it, and where it holds nothing the analytic sky and clouds stay (Matt, 2026-12-04:
-// the clouds were in the water under the trestle, the trestle was not).
+// turbines, poles) are drawn into it, and where it holds nothing the analytic sky and clouds stay.
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, max, pow, dot, normalize, reflect, mix, length, select, color, Fn, instanceIndex, vertexIndex,
@@ -69,7 +68,7 @@ export function createLakes(u) {
     // the mirror: looked up where the eye ray reflects, nudged by the ripples; it already carries its own haze along
     // the whole reflected path, so it mixes in after the water's
     // (at a grazing angle ripples stretch a reflection up and down far more than sideways: a sideways nudge as wide
-    // as the trestle's leg spacing scrambled its legs)
+    // as the trestle's leg spacing would scramble its legs)
     const ruv = screenUV.flipX().add(vec2(clamp(sC.mul(-0.01), -0.0015, 0.0015), clamp(sA.mul(0.04), -0.006, 0.006)));
     // four taps a mirror texel apart: what the mirror holds there, and its coverage, so a lattice (the trestle at a
     // grazing angle) blends into the sky instead of a binary hit-or-sky speckle

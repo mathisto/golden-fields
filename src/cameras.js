@@ -18,8 +18,8 @@ export const GOLDEN = {
   Sunset: { preset: 'Sunset', label: 'Sunset: the sun on the northwest horizon under broken cumulus, rays', cam: { x: 22, z: 0, h: 1.5, yaw: 125, pitch: 3 }, t: 0, set: { seed: 1, sunElevation: 1, sunAzimuth: 305, cloudCover: 0.5, rays: 1 } },
   StormNight: { preset: 'Stormy night', label: 'Stormy night: a thunderstorm 36 km north-northwest lit by its lightning', cam: { x: 22, z: 0, h: 1.6, yaw: 167, pitch: 8 }, t: 13201.7, set: { seed: 1, storms: 1, sunElevation: -14, sunAzimuth: 250, cloudCover: 0.2 } },
   // Road views: the road runs along z through x = 0, traffic toward -z keeps right, so the passenger window
-  // (the photos' viewpoint) looks toward +x, which is yaw -90. Since the divided highway (median 30 m) the -z
-  // carriageway is centered at x = +19.7, so the road views sit 19.7 m further out than their two-lane originals.
+  // (the photos' viewpoint) looks toward +x, which is yaw -90. The divided highway (median 30 m) centers the -z
+  // carriageway at x = +19.7, so the road views' x carries that 19.7 m offset (x = 22: a window over its outer lane).
   G1: { label: 'G1 car window: ditch, then canola 20 m to the horizon', cam: { x: 22.0, z: 0, h: 1.35, yaw: -90, pitch: -1.5 }, t: 0, set: { plantLayout: 3, road: 1 } },
   G2: { label: 'G2 far band 500 m-2 km, near-horizontal', cam: { x: 22.0, z: 0, h: 1.35, yaw: -70, pitch: -0.3 }, t: 0, set: { plantLayout: 3, road: 1 } },
   G3: { label: 'G3 ditch edge, 2 m from the canola, looking down ~38 deg', cam: { x: 36.7, z: 0, h: 1.7, yaw: -90, pitch: -38 }, t: 0, set: { plantLayout: 3, road: 1 } },
@@ -107,7 +107,7 @@ export function applyCamera(camera, cam, params, aspect) {
   camera.rotation.order = 'YXZ';
   camera.rotation.set((cam.pitch * Math.PI) / 180, (cam.yaw * Math.PI) / 180, 0);
   if (aspect) camera.aspect = aspect;
-  // vertical fov, but a view narrower than 16:9 keeps 16:9's horizontal span (a 4:3 window was a telephoto slit)
+  // vertical fov, but a view narrower than 16:9 keeps 16:9's horizontal span (a 4:3 window would be a telephoto slit)
   const t = Math.tan((params.fov * Math.PI) / 360);
   camera.fov = camera.aspect < 16 / 9 ? (360 / Math.PI) * Math.atan((t * 16) / 9 / camera.aspect) : params.fov;
   camera.updateProjectionMatrix();

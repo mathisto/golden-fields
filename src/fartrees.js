@@ -1,5 +1,5 @@
-// Distant trees as crowns, not walls (Matt, 2026-12-02: "green lumps on the horizon"). Beyond the real trees' range
-// every aspen bluff, field shelterbelt and farmyard tree row was a smooth shell or a flat wall; a 10 m crown 2 km off
+// Distant trees as crowns, not walls. Beyond the real trees' range every aspen bluff, field shelterbelt and farmyard
+// tree row would be a smooth shell or a flat wall; a 10 m crown 2 km off
 // is still ~13 px wide at 5120, so the skyline must break into crowns with sky between their tops.
 // One camera-facing quad per tree (cylindrical: trunks stay vertical), placed by the CPU where those shells stand:
 // around each bluff's edge and sparsely inside, along each belt's rows, along each yard's three rows. The fragment
@@ -46,7 +46,7 @@ export function yardRowTrees(y, fn) {
     for (const side of [0, 1]) {
       const r = unit2(5, y.id + side * 17 + Math.round(d), Math.round(a)), r2 = unit2(11, y.id + side * 29 + Math.round(d), Math.round(a));
       // a planted row a few decades on: some trees lost (gaps), uneven heights, the rows thinning toward their ends;
-      // the even, identical cones read as a picket fence from the road
+      // even, identical cones would read as a picket fence from the road
       const end = Math.min(a, YARD - a) / 12;
       if (r2 < 0.08 || r2 < 0.3 * (1 - end)) continue;
       if (side && Math.abs(a - 93) < 7) continue; // the lane's gap (yards.js LANE)
@@ -108,18 +108,18 @@ function farTreeColor(u, v, cAspen) {
       const c = fract(sin(sd.mul(13.1).add(fi.mul(37.7))).mul(9631.3));
       const lr = mix(0.42, 0.62, c);
       const lx = a.sub(0.5).mul(float(2).sub(lr.mul(2))).mul(0.9);
-      // (kept inside the card: a lobe past its top edge was cut flat, a lid on the crown)
+      // (kept inside the card: a lobe past its top edge would be cut flat, a lid on the crown)
       const ly = b.sub(0.5).mul(halfH.mul(2).sub(lr.mul(2)).max(0)).add(select(fi.lessThan(0.5), halfH.sub(lr).mul(0.7), float(0)))
         .min(cardTop.sub(lr.mul(1.15)));
       const d = vec2(cx.sub(lx), cy.sub(ly));
       // a ragged lobe: its radius wobbles with the angle (leaf clusters sticking out), not a sphere's clean edge
       const ang = atan(d.y, d.x);
-      // near, finer clusters break the rim too (a smooth arc read as a green hill at ~150 m)
+      // near, finer clusters break the rim too (a smooth arc looks like a green hill at ~150 m)
       const wob = sin(ang.mul(5).add(c.mul(20))).mul(0.08).add(sin(ang.mul(9).add(a.mul(30))).mul(0.05)).add(1)
         .add(sin(ang.mul(17).add(c.mul(50))).mul(0.05).add(sin(ang.mul(31).add(a.mul(70))).mul(0.035)).mul(nearDet));
       const r = length(d).div(lr.mul(wob));
-      // (edges about a pixel wide: at +-1.5 px a lobe on a crown ~5 px in radius was mostly partial coverage, and
-      // alpha to coverage dithered whole crowns into a halftone)
+      // (edges about a pixel wide: at +-1.5 px a lobe on a crown ~5 px in radius is mostly partial coverage, which
+      // alpha to coverage dithers into a halftone)
       const inside = smoothstep(float(1).add(fw.mul(0.6).div(lr)), float(1).sub(fw.mul(0.6).div(lr)), r);
       const z = sqrt(max(float(1).sub(r.mul(r)), 0)).mul(lr).add(c.mul(0.2)); // depth toward us
       If(inside.greaterThan(0.01).and(z.greaterThan(best)), () => {
@@ -140,7 +140,7 @@ function farTreeColor(u, v, cAspen) {
     const tierFw = fwidth(tierN);
     const tier = mix(float(1).sub(fract(tierN).mul(0.22)), float(0.89), smoothstep(0.25, 0.5, tierFw));
     // each side its own outline: a few long branches out and gaps where some died, the leader a thin spire (a clean
-    // cone, the same on both sides and on every tree, read as cut paper through a long lens)
+    // cone, the same on both sides and on every tree, looks like cut paper through a long lens)
     const sideK = select(cx.lessThan(0), float(0), float(2.3));
     const wob = sin(coneT.mul(7).add(sd.mul(31)).add(sideK)).mul(0.13).add(sin(coneT.mul(16).add(sd.mul(17)).add(sideK.mul(1.7))).mul(0.07)).add(1);
     const spire = mix(float(1), float(0.55), smoothstep(0.82, 0.97, coneT));
@@ -148,7 +148,7 @@ function farTreeColor(u, v, cAspen) {
     const rag = fract(sin(uv.y.mul(57.0).add(sd.mul(9.1))).mul(4375.5)).mul(0.25);
     // near (a tier over ~2 px): the tiers broken into sprays by noise, clumps longer than tall along the branches,
     // with dark holes between them that open to the sky toward the silhouette (one wandering shade line per tier,
-    // continuous across the tree, read as wavy cloth at 25 m; regular cells as shingles)
+    // continuous across the tree, looks like wavy cloth at 25 m; regular cells like shingles)
     const tierD = float(1).sub(smoothstep(0.25, 0.5, tierFw)).mul(isCone);
     const sy = tierN.add(abs(cx).mul(0.8)); // the sprays droop toward their tips
     const sv = float(0.5).toVar(), clumpS = float(1).toVar(), grain = float(0).toVar();
@@ -168,8 +168,8 @@ function farTreeColor(u, v, cAspen) {
   // leaf clusters inside the lobes (and near, a third octave), shading the clumps and the gaps between them
   const leafClusters = ({ sd, cx, cy, fw, nearDet, isCone, isTrunk }) => {
     // leaf clusters inside the lobes: two octaves of crossed sines (~10 and ~20 per radius), shading the clumps and
-    // the gaps between them, so a crown 20-60 px across is foliage, not a flat rounded shape (Matt's grove at
-    // ~400 m); gone once a clump is under ~1.5 px
+    // the gaps between them, so a crown 20-60 px across is foliage, not a flat rounded shape; gone
+    // once a clump is under ~1.5 px
     const s1 = sd.mul(17.3), s2 = sd.mul(29.1);
     const cl = sin(cx.mul(9.1).add(cy.mul(3.3)).add(s1)).mul(sin(cy.mul(8.7).sub(cx.mul(2.9)).add(s2))).mul(0.6)
       .add(sin(cx.mul(19.7).sub(cy.mul(6.1)).add(s2)).mul(sin(cy.mul(18.3).add(cx.mul(5.3)).add(s1))).mul(0.4));
@@ -177,7 +177,7 @@ function farTreeColor(u, v, cAspen) {
     // and near, a third octave (~40 per radius): single leaf clusters and the dark gaps between them
     const cl3 = float(0).toVar();
     If(nearDet.greaterThan(0.001).and(isCone.lessThan(0.5)), () => { // only near deciduous crowns pay for it
-      // (warped: a plain product of sines tiled as an egg crate)
+      // (warped: a plain product of sines tiles as an egg crate)
       const wu = cx.add(sin(cy.mul(11.3).add(s2)).mul(0.09)).add(sin(cy.mul(23.1).add(s1)).mul(0.04));
       const wv = cy.add(sin(cx.mul(12.7).add(s1)).mul(0.09)).add(sin(cx.mul(25.3).sub(s2)).mul(0.04));
       // round clusters on a staggered, jittered grid (~13 per radius), lit on top, dark gaps between them
@@ -193,7 +193,7 @@ function farTreeColor(u, v, cAspen) {
 
   return Fn(() => {
     // the per-crown seed, quantized: as an interpolated varying it differs by a few ULP from pixel to pixel, and the
-    // lobe hashes (sin x 43758) blow that up into lobes jumping per pixel: whole crowns drew as a random stipple
+    // lobe hashes (sin x 43758) blow that up into lobes jumping per pixel (a random stipple)
     const sd = floor(vSeed.mul(4096).add(0.5)).div(4096);
     const uv = vUV;
     const k = vKind;
@@ -212,7 +212,7 @@ function farTreeColor(u, v, cAspen) {
     const crownCov = mix(cov, coneCov, isCone);
     // far away the lobes are sub-pixel: one soft ellipse instead
     // (the ellipse grows from the crown's middle as the lobes shrink, crisp-edged: blending it in by a partial
-    // weight left the gaps between lobes half covered, which alpha to coverage dithered into a halftone screen)
+    // weight leaves the gaps between lobes half covered, which alpha to coverage dithers into a halftone screen)
     const far = smoothstep(0.08, 0.2, fw);
     const ell = smoothstep(far.add(fw.mul(0.6)), far.sub(fw.mul(0.6)), length(vec2(cx, cy.div(halfH.max(0.6))))).mul(step(0.001, far));
     const crown = max(crownCov, ell.mul(float(1).sub(isCone)));
@@ -224,7 +224,7 @@ function farTreeColor(u, v, cAspen) {
     const alpha = max(crown, trunk).mul(vFade);
     If(alpha.lessThan(0.02), () => { Discard(); });
     // world normal of the lobe (billboard frame: x right, y up, z toward the camera); cones lean outward
-    // a round cone (two flat halves met at a hard seam down every spruce: paper through a long lens)
+    // a round cone (two flat halves would meet at a hard seam down every spruce)
     const ncx = cx.div(coneR.max(1e-3)).clamp(-1, 1);
     const nCone = vec3(ncx.mul(0.85), 0.45, float(1).sub(ncx.mul(ncx)).max(0).sqrt().mul(0.85).add(0.1));
     const nl = normalize(mix(mix(nrm, vec3(0, 0.3, 1), far.mul(0.6)), nCone, isCone));
@@ -232,12 +232,11 @@ function farTreeColor(u, v, cAspen) {
     // color by kind with per-tree variation; darker toward the crown's base and its inside
     const leaf = select(k.lessThan(0.5).or(k.greaterThan(4.5)), cAspen, select(k.lessThan(1.5), cAspen.mul(vec3(0.95, 0.95, 0.85)),
       select(k.lessThan(2.5), cAspen.mul(vec3(1.05, 1.08, 0.9)), select(k.lessThan(3.5), cAspen.mul(vec3(0.42, 0.53, 0.6)), cAspen.mul(vec3(0.9, 1.0, 0.8))))));
-    // the real aspens' sunlit yellow-green, varying tree to tree; less self-shadow (it read as one dark lump), the
-    // tops lit by the sky
+    // the real aspens' sunlit yellow-green, varying tree to tree; less self-shadow, the tops lit by the sky
     const vari = mix(0.85, 1.3, sd);
     const ao = mix(0.7, 1, smoothstep(-1.2, 0.8, cy)).mul(mix(0.85, 1, nl.z)).mul(float(1).add(max(nl.y, 0).mul(0.25)));
     // in the crown's shade (the real trees' trunks take their crown's shadow): fully lit, the aspens' white trunks under a
-    // bluff at 300-600 m stood as a row of pale pickets
+    // bluff at 300-600 m would stand as a row of pale pickets
     const bark = select(k.lessThan(0.5).or(k.greaterThan(4.5)), vec3(0.62, 0.6, 0.52), vec3(0.16, 0.14, 0.12)).mul(0.5);
     const isTrunk = trunk.mul(float(1).sub(crown));
     const clump = leafClusters({ sd, cx, cy, fw, nearDet, isCone, isTrunk });
@@ -274,7 +273,7 @@ export function createFarTrees(u) {
     const cu = float(vid.mod(uint(2))).mul(2).sub(1), cv = float(vid.div(uint(2)));
     const halfW = R.mul(1.18).mul(grow);
     // the card stands at the crown's front (one radius toward the camera), not through the trunk: a belt wall or bluff
-    // shell as wide as the crown otherwise hid everything but the tops poking over it
+    // shell as wide as the crown would otherwise hide everything but the tops poking over it
     // Seen from the air the card tilts back toward the camera about the crown's middle (a spherical billboard), so
     // a crown seen from above is a crown, not an edge-on sliver; level views keep the upright card and its trunk.
     const center = root.add(vec3(0, H.mul(0.65), 0));
@@ -282,7 +281,7 @@ export function createFarTrees(u) {
     const upv = normalize(cross(n3, rgt));
     const pos = center.add(n3.mul(R)).add(rgt.mul(cu.mul(halfW))).add(upv.mul(cv.mul(1.04).sub(0.65).mul(H).mul(grow)));
     // the near hand-over: each crown switches on whole at its own distance between near + 5 and near + 50 m (an
-    // alpha fade dithered them into gray ghosts over the real trees)
+    // alpha fade would dither them into gray ghosts over the real trees)
     const fadeIn = select(near.lessThan(1), float(1), step(near.add(5).add(seed.mul(45)), dist)); // near 0: always
     mat.positionNode = select(fadeIn.greaterThan(0.001), pos, vec3(0, -1e5, 0));
     const vUV = varying(vec2(cu.mul(1.18), cv.mul(1.04))); // x in crown radii, y in tree heights
@@ -303,7 +302,7 @@ export function createFarTrees(u) {
   // mask is high, within 4 km; sampled only when the camera moves 400 m (valleyCoverSmoothCpu is not cheap)
   const woods = []; let wKey = '';
   // chunks of 480 m, each sampled once (until a valley param changes); moving only samples the chunks coming into
-  // range (re-sampling the whole 7 km window every 400 m of travel was a ~100 ms hitch)
+  // range (re-sampling the whole 7 km window every 400 m of travel is a ~100 ms hitch)
   const CH = 480, chunks = new Map(); let chKey = '';
   function woodsChunk(p, qx, qz) {
     const out = [];
@@ -311,7 +310,7 @@ export function createFarTrees(u) {
     const bandMax = woodsReach(p);
     const wAt = (x, z) => valleyCoverSmoothCpu(p, x, z).woods;
     // The walls with woods reach past the main band: side coulees ~1.8 km from the centerline, and the road coulee
-    // ~3 km along the highway (its woods had no crowns). So: a 60 m coarse pass, then the 15 m grid only inside
+    // ~3 km along the highway. So: a 60 m coarse pass, then the 15 m grid only inside
     // coarse cells that touch woods (the mask changes over ~100 m).
     if (valleyBandCpu(p, qx * CH + CH / 2, qz * CH + CH / 2) > bandMax + CH) return out;
     for (let a = 0; a < CH / C; a++) for (let b = 0; b < CH / C; b++) {
@@ -321,7 +320,7 @@ export function createFarTrees(u) {
       for (let i = 0; i < C / G; i++) for (let j = 0; j < C / G; j++) {
         const gx = Math.round(x0 / G) + i, gz = Math.round(z0 / G) + j;
         const r = unit2(8811, gx, gz);
-        const x = gx * G + (r - 0.5) * 14, z = gz * G + (unit2(8813, gx, gz) - 0.5) * 14; // nearly the whole cell: +/-5 m showed the grid's rows
+        const x = gx * G + (r - 0.5) * 14, z = gz * G + (unit2(8813, gx, gz) - 0.5) * 14; // nearly the whole cell: +/-5 m would show the grid's rows
         if (!woodsAt(p, x, z)) continue;
         out.push([x, z, r, groundYcpu(p, x, z)]); // its ground height once, here
       }
@@ -350,7 +349,7 @@ export function createFarTrees(u) {
   const bl = [];
   let key = '';
   // ground heights by tree position, kept across refreshes (the same trees recur as the camera moves; the lookups
-  // were most of a ~70 ms refresh every 150 m of travel); cleared when the world's params change
+  // would be most of a ~70 ms refresh every 150 m of travel); cleared when the world's params change
   const gy = new Map(); let gyKey = '';
   const bluffTrees = new Map();
   // The pieces of a refresh, each putting the trees of one source; ctx = { p, camera, cx, cz, put, nearReal, groundAt }.
@@ -431,7 +430,7 @@ export function createFarTrees(u) {
   function putTowns(ctx) {
     const { p, cx, cz, put } = ctx;
     // rail towns (farmyards.js lays out the houses): a prairie town from the road is a clump of old elms, ash and
-    // poplars with the elevators standing over it; its two shelterbelts were 9-10 m walls with nothing above them
+    // poplars with the elevators standing over it; without them its two shelterbelts are 9-10 m walls with nothing above them
     if (p.rail > 0.5) {
       const k0 = Math.floor((cz - RANGE - TOWN_HALF) / TOWN_SPACING) - 1, k1 = Math.ceil((cz + RANGE + TOWN_HALF) / TOWN_SPACING) + 1;
       for (let k = k0; k <= k1; k++) {
@@ -462,7 +461,7 @@ export function createFarTrees(u) {
     sampleWoods(p, camera.position.x, camera.position.z);
     for (const [x, z, r, y] of woods) {
       const H = woodsHeight(r);
-      put(x, z, H, H * (0.3 + 0.1 * unit2(5, Math.round(x), Math.round(z))), 5, r, 140, y); // wide clumps that close the canopy (from 60 m they read as cardboard cutouts when seen from above)
+      put(x, z, H, H * (0.3 + 0.1 * unit2(5, Math.round(x), Math.round(z))), 5, r, 140, y); // wide clumps that close the canopy (from 60 m they look like cardboard cutouts seen from above)
     }
     stats.woods = woods.length;
   }
@@ -489,8 +488,14 @@ export function createFarTrees(u) {
     const put = (x, z, H, R, kind, seed, near, y) => {
       const d = Math.hypot(x - camera.position.x, z - camera.position.z);
       // every tree is a shadow caster (treeshadow.js), the near ones too (the real trees stand on the same rows)
-      if (d < 4400 && nc < SHCAP) { const j = nc++ * 8; cr[j] = x; cr[j + 1] = y ?? groundAt(x, z); cr[j + 2] = z; cr[j + 3] = H; cr[j + 4] = kind === 5 ? Math.max(R, 12) : R; cr[j + 5] = CB[kind]; cr[j + 6] = OP[kind]; cr[j + 7] = kind === 5 ? 2 : 0; } // (2: a closed canopy's crown; the woods' clumps stand on a 15 m grid, so their shadows close only at ~12 m (the clumps sit ~19 m apart), where
-      // the real aspens under them (trees.js, a 7 m grid) meet: at the cards' 3-5 m the floor was sunlit between ovals)
+      // (flag 2: a closed canopy's crown. The woods' clumps stand on a 15 m grid, so their shadows close only at ~12 m (the
+      // clumps sit ~19 m apart), where the real aspens under them (trees.js, a 7 m grid) meet; at the cards' 3-5 m the
+      // floor is sunlit between ovals)
+      if (d < 4400 && nc < SHCAP) {
+        const j = nc++ * 8;
+        cr[j] = x; cr[j + 1] = y ?? groundAt(x, z); cr[j + 2] = z; cr[j + 3] = H;
+        cr[j + 4] = kind === 5 ? Math.max(R, 12) : R; cr[j + 5] = CB[kind]; cr[j + 6] = OP[kind]; cr[j + 7] = kind === 5 ? 2 : 0;
+      }
       if (n >= MAXT) return;
       if (d > RANGE || d < near - 5) return;
       const i = n * 4;

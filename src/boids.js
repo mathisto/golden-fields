@@ -210,9 +210,8 @@ export function createBoids(u, H) {
     const p = Pb.element(gi), v = Vb.element(gi);
     const vis = float(lid).lessThan(fl2.y).and(p.w.lessThan(0.5)).and(p.y.greaterThan(Sb.element(gi).w.add(0.9)));
     const q = (c) => hash(fl3.w.toUint().mul(131).add(lid.toUint().mul(7)).add(c));
-    // flap bursts and glides (~1.2 Hz), the glide on spread wings swept back a little, as starlings do (it was a full fold
-    // to a dart, snapping in and out about once a second: the flock convulsed). The 12 Hz beat fades toward its mean
-    // pose when a frame spans too much of a cycle (uBlur): a sharp wing at a random phase each frame twitches
+    // flap bursts and glides (~1.2 Hz), the glide on spread wings swept back a little, as starlings do. The 12 Hz beat fades toward its
+    // mean pose when a frame spans too much of a cycle (uBlur): a sharp wing at a random phase each frame twitches
     const gate = smoothstep(-0.5, 0.2, sin(uT.mul(TAU).mul(q(7).mul(0.3).add(1.1)).add(q(8).mul(TAU)))).mul(uBlur);
     const ph = uT.mul(TAU * 12).add(q(9).mul(TAU));
     const th1 = gate.mul(0.7).mul(sin(ph)).add(0.04);

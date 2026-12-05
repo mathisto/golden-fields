@@ -59,8 +59,8 @@ export function boxValue(rgba, width, height, box) {
   return { lum: n ? +(lum / n / 255).toFixed(4) : 0, median: `#${hex(med(rs))}${hex(med(gs))}${hex(med(bs))}` };
 }
 
-// Reference crops on Matt's photos (reference/drive/, never committed). The original boxes were lost, so these
-// were rebuilt 2026-12-01 from a row-by-row profile: band interiors, full width. Expected from the README:
+// Reference crops on Matt's photos (reference/drive/, never committed). From a row-by-row profile:
+// band interiors, full width. Expected from the README:
 // distant 97-98%, near 0-45%, mid between.
 const PHOTO_CROPS = [
   { id: 'p1-distant', photo: 1, kind: 'distant', box: [0, 0.695, 1, 0.73] },

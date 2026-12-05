@@ -59,7 +59,7 @@ export function fieldAtCpu(p, x, z) {
 // bush", OPENED): north-facing walls (south of the centerline) are aspen woods with a few grassy openings; south-
 // facing walls are native grass with wooded draws here and there. The steep band is where the valley profile P (0
 // floor .. 1 prairie) is between 4% and 96%; coulees and the road coulee fall inside it too.
-// (two finer terms ragged the patch edges: the clearings were perfect ovals; keep the GPU copies below in step)
+// (the two finer terms rag the patch edges, so the clearings are not ovals; keep the GPU copies below in step)
 function coverPatch(x, z) {
   return 0.5 * Math.sin(x / 310 + z / 170) + 0.5 * Math.sin(x / 97 - z / 131) + 0.2 * Math.sin(x / 37 + z / 53) + 0.12 * Math.sin(x / 23 - z / 29);
 }
@@ -69,8 +69,8 @@ function coverPatchNode(xz) {
 }
 export function valleyCoverCpu(p, x, z) {
   const v = valleyCpu(p, x, z, roadCenterXcpu(p, z));
-  // the marshy floor around a lake: no crop (the floor only, P <= 0.04: P is 1 on the plain past the rim too, and a lake
-  // stretch turned the plain native out to the coulees' reach, ~850 m past the rim)
+  // the marshy floor around a lake: no crop (the floor only, P <= 0.04: P is 1 on the plain past the rim too, and the
+  // lake stretch reaches ~850 m past it)
   if (!(v.P > 0.04 && v.P < 0.96)) return v.lake > 0.03 && v.P <= 0.04 ? NATIVE : -1;
   const n = coverPatch(x, z);
   return (v.d < 0 ? n > -0.55 : n > 0.45) ? WOODS : NATIVE;
@@ -82,8 +82,8 @@ export function valleyCoverCpu(p, x, z) {
 export const PASTURE = CROP.PASTURE;
 export const HAY = { pasture: 0, standing: 1, windrows: 2, baled: 3 };
 // wheat's hay slot (free: every hay reader is gated to pasture) says ripe: winter wheat, sown the fall before, ripens
-// in late July in southern Saskatchewan while the spring wheat is still green, and the combines start on it (Matt,
-// 2026-12-04). The share is AUTO, generous so harvest is in view; winter wheat is ~5% of the province's wheat
+// in late July in southern Saskatchewan while the spring wheat is still green, and the combines start on it. The share
+// is AUTO, generous so harvest is in view; winter wheat is ~5% of the province's wheat
 export const WHEAT = CROP.WHEAT, RIPE_SHARE = 0.3;
 export const WINDROW = 9; // m between windrows: one swather pass (lane 3 sizes, UNVERIFIED)
 export const HAY_INSET = 12; // m: the windrows, tracks and bales stop this far inside a field's ends and sides
@@ -165,7 +165,9 @@ function makeFieldFn(withCover) {
     const n = coverPatchNode(xz);
     const woods = select(v.d.lessThan(0), n.greaterThan(-0.55), n.greaterThan(0.45));
     const onWall = v.P.greaterThan(0.04).and(v.P.lessThan(0.96));
-    cropV = select(onWall, select(woods, float(WOODS), float(NATIVE)), select(v.lake.greaterThan(0.03).and(v.P.lessThanEqual(0.04)), float(NATIVE), crop)); // (and no crop on the lake floor, not the plain past the rim: plants poked through the water)
+    // no crop on the lake floor (not the plain past the rim), or plants poke through the water
+    cropV = select(onWall, select(woods, float(WOODS), float(NATIVE)),
+      select(v.lake.greaterThan(0.03).and(v.P.lessThanEqual(0.04)), float(NATIVE), crop));
   }
   cropV = select(rp.y.greaterThan(0.5).and(abs(xz.x.sub(rp.x)).lessThan(RAIL_ROW)), float(NATIVE), cropV); // rail right-of-way
   const ripe = select(cropV.equal(float(WHEAT)).and(hv.lessThan(RIPE_SHARE)), float(1), float(0)); // ripe winter wheat (HAY note)

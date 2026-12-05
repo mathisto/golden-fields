@@ -82,8 +82,8 @@ export async function getGPU() {
     });
     return mod;
   };
-  // a JS exception while building a node graph (THREE.TSL) never reaches WGSL: three logs it and drops the draws, and a
-  // whole kit vanished with shaderErrors empty. Report those here too
+  // a JS exception while building a node graph (THREE.TSL) never reaches WGSL: three logs it and drops the draws, leaving
+  // shaderErrors empty. Report those here too
   const consoleError = console.error.bind(console);
   console.error = (...a) => {
     const msg = a.map(String).join(' ');
@@ -113,8 +113,8 @@ export async function getGPU() {
 }
 
 // A material that reads the frame drawn so far (viewportSharedTexture: the slough mirror) makes three end the scene
-// pass, copy, and begin it again with the same timestamp writes, so the GPU timer kept only the part after the copy
-// (G1 read 19 ms for 37). The pass begun again writes only its end: the timer spans the whole pass, copy included.
+// pass, copy, and begin it again with the same timestamp writes, so the GPU timer would keep only the part after the copy.
+// The pass begun again writes only its end: the timer spans the whole pass, copy included.
 function wholePassTimer(renderer) {
   const be = renderer.backend;
   if (be.__wholePassTimer) return;

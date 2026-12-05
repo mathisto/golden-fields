@@ -78,14 +78,12 @@ export function createDust(u) {
     mat.colorNode = shaded();
     mat.opacityNode = Fn(() => {
       const s = vS, r2 = Math.SQRT2;
-      // the plume's edge heaves in lumps two to four of its widths long (a fixed width read as a flat-topped curtain)
+      // the plume's edge heaves in lumps two to four of its widths long (a fixed width would be a flat-topped curtain)
       const heave = gnoiseNode(int(1223), vec2(vTrail.div(s.mul(3)), vAge.mul(0.02))).mul(0.35).add(1);
       const se = s.mul(heave);
       const across = exp(vV.mul(vV).div(se.mul(se).mul(-2)));
       const win = erf(vLp.mul(0.5).sub(vU).div(s.mul(r2))).add(erf(vLp.mul(0.5).add(vU).div(s.mul(r2)))).mul(0.5);
       // billows: round lumps the plume's own size and a third of it, riding with the dust and slowly churning with age
-      // (the along scale was a fixed 3-9 m against an across scale of sigma: on an old, wide plume they were vertical
-      // streaks under a flat top)
       const n = gnoiseNode(int(1201), vec2(vTrail.div(s.mul(1.4)), vV.div(s.mul(1.4)).add(vAge.mul(0.04)))).mul(0.6)
         .add(gnoiseNode(int(1213), vec2(vTrail.div(s.mul(0.5)), vV.div(s.mul(0.5)).sub(vAge.mul(0.07)))).mul(0.4));
       const tau = vD.mul(across).mul(win).mul(vPath).div(s.mul(Math.sqrt(2 * Math.PI))).mul(n.mul(0.85).add(1).max(0.1));
@@ -135,7 +133,11 @@ export function createDust(u) {
         const m = 0.65 * Math.exp(-a / 3.5) + 0.35 * Math.exp(-a / 30);
         const fade = Math.min(1, Math.max(0, (AGE - a) / 10));
         const dens = D0 * k * e * m * fade;
-        if (dens > 0.002) segs.push([cur.x, cur.y, cur.z, sg, prev.x, prev.y, prev.z, dens, Math.hypot((cur.x + prev.x) / 2 - cx, (cur.y + prev.y) / 2 - cy, (cur.z + prev.z) / 2 - cz), Math.min(cur.gy, prev.gy), g.v * tb, a]);
+        if (dens > 0.002) {
+          segs.push([cur.x, cur.y, cur.z, sg, prev.x, prev.y, prev.z, dens,
+            Math.hypot((cur.x + prev.x) / 2 - cx, (cur.y + prev.y) / 2 - cy, (cur.z + prev.z) / 2 - cz),
+            Math.min(cur.gy, prev.gy), g.v * tb, a]);
+        }
         prev = cur;
       }
     }

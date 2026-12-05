@@ -1,6 +1,6 @@
 // The audio engine (docs/research/sound/SYNTHESIS.md, M0). One AudioContext per page, kept on window across hot
 // reloads like the GPU device. It starts on the first click or key (browsers forbid sound before a gesture), fades
-// in, and "M" toggles mute. Every page load starts muted (Matt, 2026-12-02); the listening gain is a per-browser
+// in, and "M" toggles mute. Every page load starts muted; the listening gain is a per-browser
 // preference, never world state. All sound is made in the mixer worklet;
 // an edit to src/audio/worklet/ swaps in a new versioned mixer with a 30 ms crossfade (vite.config.js sends the
 // event), with no page reload. listen() renders offline for audio shots, the twin of pixel shots.
@@ -66,7 +66,7 @@ export function createAudio(app) {
   addEventListener('pointerdown', onGesture);
   addEventListener('keydown', onKey);
   // worklet edits arrive as one event. Register on every run of this module: Vite drops a module's old listeners
-  // when it re-executes (a guard here once left the page with no listener after an edit to analyze.js)
+  // when it re-executes
   A.onWorklet = () => { A.n++; if (A.ctx) swap(app.state.params.seed).catch((e) => console.warn('[fields] mixer swap', e)); };
 
   return {
@@ -90,7 +90,7 @@ export function createAudio(app) {
       state: A.ctx?.state ?? 'not started', muted: A.muted, mixer: 'mixer@' + A.n, isolated: self.crossOriginIsolated,
       ...(A.ctx?.playbackStats && { underruns: A.ctx.playbackStats.underrunEvents, latencyMs: +(A.ctx.playbackStats.averageLatency * 1000).toFixed(1) }),
     }),
-    // play the probe live (Matt's ear, level checks): probe({kind: 'sine', freq: 1000, db: 60}) or probe(null)
+    // play the probe live (level checks by ear): probe({kind: 'sine', freq: 1000, db: 60}) or probe(null)
     probe: (p = null) => { A.voice?.node.port.postMessage({ probe: p }); return !!A.voice; },
     // live point emitters: emit(spec) adds one (same fields as listen's emit; positions at world time spec.t, default
     // now) and returns its id; emit(null) clears them all
@@ -123,7 +123,7 @@ export function createAudio(app) {
 export async function listen(app, name, { secs = 4, probe = null, kind = null, bed = true, emit = [], hdr = false, head = false } = {}) {
   const frames = Math.round(secs * SR), steps = Math.ceil(frames / STEP);
   const { params, t, cam } = app.state;
-  const emitters = emit.map((e, i) => ({ id: i + 1, t, ...e })), stride = snapFloats(Math.min(512, emitters.length + 256)); // + room for the world's own (64 dropped the highest ids)
+  const emitters = emit.map((e, i) => ({ id: i + 1, t, ...e })), stride = snapFloats(Math.min(512, emitters.length + 256)); // + room for the world's own (64 would drop the highest ids)
   const timeline = new Float32Array(steps * stride);
   for (let i = 0; i < steps; i++) {
     const f = timeline.subarray(i * stride, (i + 1) * stride);
@@ -145,7 +145,9 @@ export async function listen(app, name, { secs = 4, probe = null, kind = null, b
   chans.forEach((c, i) => pcm.set(new Uint8Array(c.buffer, c.byteOffset, c.byteLength), i * frames * 4));
   const out = {
     name, secs, sampleRate: SR, t: app.state.t, golden: app.state.golden, cam: { ...app.state.cam }, probe,
-    kind, bed, emit: emitters.length, world: bed ? timeline[EH] - emitters.length : 0, worldKinds: bed ? [...new Set(Array.from({ length: timeline[EH] }, (_, i) => timeline[EH + 16 + i * 16 + 1]))] : [], ...m, pcmSha256: await sha256(pcm), voices: (probe ? 1 : 0) + (bed === true ? 14 : 0) + timeline[EH], beds: bed ? 1 : 0,
+    kind, bed, emit: emitters.length, world: bed ? timeline[EH] - emitters.length : 0,
+    worldKinds: bed ? [...new Set(Array.from({ length: timeline[EH] }, (_, i) => timeline[EH + 16 + i * 16 + 1]))] : [],
+    ...m, pcmSha256: await sha256(pcm), voices: (probe ? 1 : 0) + (bed === true ? 14 : 0) + timeline[EH], beds: bed ? 1 : 0,
     usPerQuantum: +((renderMs * 1000) / (frames / 128)).toFixed(1), ms: { render: +renderMs.toFixed(1), analyze: +analyzeMs.toFixed(1) },
     spec: [spec.width, spec.height],
   };

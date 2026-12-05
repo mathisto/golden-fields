@@ -61,12 +61,12 @@ export function createDitchGrass(u, groundH) {
     const wet = smoothstep(XS.backTop, XS.ditchEnd, dAbs).mul(smoothstep(XS.gravelEnd, XS.ditchStart, dAbs));
     return { ix, cz, xz, alive, widen, wet };
   }
-  // only the living tufts are drawn (compact.js): ~80% are thinned away by distance, and each ran its 70 vertices
+  // only the living tufts are drawn (compact.js): ~80% are thinned away by distance, and a dead tuft would still run its 70 vertices
   const comp = createCompactor(NA * NX * 4, (i) => tuft(i).alive);
   const { ix, cz, xz, alive, widen, wet } = tuft(comp.ids.element(instanceIndex));
 
   // blade within the tuft (the ground, the wind and the blade shape run only for living tufts: ~80% of the 86k
-  // tufts are thinned away by distance, and their vertices ran the whole shader; M1 lost 0.7 ms to this)
+  // tufts are thinned away by distance)
   const vNp = varyingProperty('vec3', 'vGrassN');
   mat.positionNode = Fn(() => {
   const out = vec3(0, -10000, 0).toVar();
@@ -82,7 +82,7 @@ export function createDitchGrass(u, groundH) {
   const off = vec2(cos(ang), sin(ang)).mul(hb(2).mul(0.12));
   const base = root.add(vec3(off.x, 0, off.y));
   // clumps: tall groups with tall (low-frequency noise, 3-11 m; adopted in the grass plan, never built), and a few seed
-  // stalks standing over the rest; per-blade randomness alone averaged into one flat top along the whole verge
+  // stalks standing over the rest; per-blade randomness alone averages into one flat top along the verge
   const clump = gnoiseNode(int(u.seed).add(331), xz.div(3.5)).mul(0.6).add(gnoiseNode(int(u.seed).add(333), xz.div(11)).mul(0.4));
   const stalk = select(hb(9).lessThan(0.06), mix(float(1.3), float(1.7), hb(10)), float(1));
   const tall = mix(0.3, 0.75, hb(3)).mul(mix(1, 1.35, wet)).mul(u.grassHeight.div(0.6)).mul(clump.mul(0.4).add(1)).mul(stalk);
@@ -127,8 +127,8 @@ export function createDitchGrass(u, groundH) {
   const mesh = shaderMesh(geo, mat, 'ditch-grass');
 
   // only the rows whose 10 m stretch of verge is in the frustum and within the 70 m the tufts live, and the median
-  // verges only on a divided highway: all four verges 140 m round the camera were 6 M vertices a frame, most of them
-  // dead tufts behind the camera or the whole lot with the camera away from the road (M1 Max: 6-9 ms at any size)
+  // verges only on a divided highway: all four verges 140 m round the camera are 6 M vertices a frame, most of them
+  // dead tufts behind the camera or away from the road
   let P = null;
   const fr = new THREE.Frustum(), box = new THREE.Box3();
   function follow(camera) {

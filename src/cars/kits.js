@@ -1,4 +1,4 @@
-// Vehicle kits (overhaul, docs/research/cars/SYNTHESIS.md lead review v2): one generator per archetype, built once
+// Vehicle kits (docs/research/cars/SYNTHESIS.md lead review v2): one generator per archetype, built once
 // at load into a shared mesh (cars.js draws each archetype as an indirect bucket). Dimensions are the research
 // numbers (05-fleet-silhouettes, 08-truck-anatomy); origin at the body's center on the ground, front at +z.
 import { Builder, MAT, LAMP, box, lamp, sheet, lathe, panel, loft } from './mesh.js';
@@ -8,9 +8,18 @@ const FWD = [0, 0, 1], BACK = [0, 0, -1];
 // white L at each upper corner), on a face at z looking back
 const rearTape = (B, hw, ybar, zBar, top, z, wBar) => {
   for (let x = -wBar, k = 0; x < wBar - 0.05; x += 0.3, k++) box(B, [x + 0.15, ybar, zBar], [0.145, 0.025, 0.004], { b: 0, mat: k % 2 ? MAT.tape : MAT.tapeRed });
-  for (const sx of [-1, 1]) { box(B, [sx * (hw - 0.22), top, z], [0.15, 0.025, 0.004], { b: 0, mat: MAT.tape }); box(B, [sx * (hw - 0.045), top - 0.2, z], [0.025, 0.15, 0.004], { b: 0, mat: MAT.tape }); }
+  for (const sx of [-1, 1]) {
+    box(B, [sx * (hw - 0.22), top, z], [0.15, 0.025, 0.004], { b: 0, mat: MAT.tape });
+    box(B, [sx * (hw - 0.045), top - 0.2, z], [0.025, 0.15, 0.004], { b: 0, mat: MAT.tape });
+  }
 };
-const markers = (B, hw, y, zf, zr) => { for (const sx of [-1, 1]) for (const [z, k] of [[zf - 0.35, LAMP.amber], [(zf + zr) / 2, LAMP.amber], [zr + 0.35, LAMP.red]]) lamp(B, [sx * (hw + 0.02), y, z], [0.012, 0.03, 0.05], k, [sx, 0, 0], 0.005); };
+const markers = (B, hw, y, zf, zr) => {
+  for (const sx of [-1, 1]) {
+    for (const [z, k] of [[zf - 0.35, LAMP.amber], [(zf + zr) / 2, LAMP.amber], [zr + 0.35, LAMP.red]]) {
+      lamp(B, [sx * (hw + 0.02), y, z], [0.012, 0.03, 0.05], k, [sx, 0, 0], 0.005);
+    }
+  }
+};
 
 // 53 ft dry van (Utility/Great Dane class): 16.15 x 2.59 x 4.11 m, floor ~1.2 m, flat front with 0.12 m corners,
 // kingpin 0.91 m behind the nose, landing gear 2.67 m behind the pin, tandem centered 3.2 m from the rear (Canada's
@@ -275,7 +284,9 @@ function hopper(lead = true) {
   }
   // corner clearance lamps up front on the lead; side markers, amber at the front and middle, red at the rear
   if (lead) for (const x of [-hw + 0.08, hw - 0.08]) lamp(B, [x, yt - 0.05, Z(0) + 0.02], [0.04, 0.025, 0.02], LAMP.amber, FWD, 0.005);
-  for (const sx of [-1, 1]) for (const [d, k, y] of lead ? [[0.35, LAMP.amber, 1.45], [5.8, LAMP.amber, 1.45], [11.4, LAMP.red, 1.15]] : [[0.35, LAMP.amber, 1.45], [4.6, LAMP.amber, 1.45], [8.8, LAMP.red, 1.45]])
+  for (const sx of [-1, 1]) for (const [d, k, y] of lead
+    ? [[0.35, LAMP.amber, 1.45], [5.8, LAMP.amber, 1.45], [11.4, LAMP.red, 1.15]]
+    : [[0.35, LAMP.amber, 1.45], [4.6, LAMP.amber, 1.45], [8.8, LAMP.red, 1.45]])
     lamp(B, [sx * (hw + 0.03), y, Z(d)], [0.012, 0.03, 0.05], k, [sx, 0, 0], 0.005);
   return B;
 }
@@ -610,7 +621,10 @@ function rv() {
   for (const sx of [-1, 1]) lamp(B, [sx * (hw - 0.2), 0.8, Z(L) - 0.01], [0.13, 0.06, 0.02], LAMP.tail, BACK);
   for (const sx of [-1, 1]) lamp(B, [sx * (hw + 0.01), 0.95, Z((a0 + a1) / 2)], [0.012, 0.03, 0.03], LAMP.amber, [sx, 0, 0], 0);
   // tongue: two rails converging on the coupler, the jack, two propane bottles and their cover, safety chains
-  for (const sx of [-1, 1]) for (let i = 0; i < 6; i++) { const t = (i + 0.5) / 6; box(B, [sx * 0.55 * t, 0.5, Z(0.1 + (d0 - 0.1) * t)], [0.045, 0.06, (d0 - 0.1) / 12 + 0.02], { b: 0.01, mat: MAT.under }); }
+  for (const sx of [-1, 1]) for (let i = 0; i < 6; i++) {
+    const t = (i + 0.5) / 6;
+    box(B, [sx * 0.55 * t, 0.5, Z(0.1 + (d0 - 0.1) * t)], [0.045, 0.06, (d0 - 0.1) / 12 + 0.02], { b: 0.01, mat: MAT.under });
+  }
   box(B, [0, 0.5, Z(0.1)], [0.06, 0.06, 0.12], { b: 0.02, mat: MAT.under });
   lathe(B, [0, 0.25, Z(0.55)], [[0.035, 0], [0.035, 0.6]], { axis: 'y', seg: 8, mat: MAT.alu });
   for (const sx of [-1, 1]) lathe(B, [sx * 0.19, 0.56, Z(0.85)], [[0.12, 0], [0.16, 0.08], [0.16, 0.45], [0.1, 0.56], [0.04, 0.6]], { axis: 'y', seg: 12, mat: MAT.panel });
@@ -707,8 +721,8 @@ function lightVehicle(sp) {
       side: inR(sp.side, d), top: inR(sp.top, d), bed, crease: sp.creases.includes(d) };
   });
   loft(B, st);
-  // wheel tubs: the loft leaves each arch open, so the far side's canola showed through above the tires; a dark
-  // liner across the body inside the tires closes it
+  // wheel tubs: the loft leaves each arch open, so the far side shows through above the tires; a dark liner
+  // across the body inside the tires closes it
   for (const a of sp.axles) {
     const ra = sp.r + 0.06;
     box(B, [0, sp.r + ra / 2, Z(a)], [lin(sp.w, a) - 0.26, ra / 2, ra], { b: 0.02, mat: MAT.under });
@@ -738,7 +752,7 @@ function lightVehicle(sp) {
   return B;
 }
 
-// archetype -> generator (ARCH ids from cars.js); the kit covers only these, the old tube draws the rest
+// archetype -> generator (ARCH ids from cars.js)
 export const KITS = { 0: () => lightVehicle(LIGHT[0]), 1: () => lightVehicle(LIGHT[1]), 2: () => lightVehicle(LIGHT[2]),
   3: () => lightVehicle(LIGHT[3]), 4: () => lightVehicle(LIGHT[4]), 5: () => tractor(), 6: () => van53(), 7: () => hopper(true), 8: () => rv(), 9: () => hopper(false),
   10: () => van53({ reefer: true }), 11: () => tractor({ day: true }), 12: () => flatbed(), 13: () => flatbed({ load: false }), 14: () => longhood(), 15: () => longhood({ sleeper: false }), 16: () => dolly(), 17: () => tanker('lead'), 18: () => tanker('pup'), 19: () => tanker('semi'), 20: () => pot(), 21: () => grainTruck(), 22: () => endDump('tandem'), 23: () => endDump('tridem'), 24: () => bellyDump() };

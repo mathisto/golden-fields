@@ -82,16 +82,21 @@ const yardFn = Fn(({ xz, seed, dens, vz, vw, von, vd, vf, rx, rc, ron, rp, mg })
   return vec3(select(farm.or(town), float(1), float(0)), select(farm, ix, float(-999)), select(farm, iz, select(town, xz.y.sub(tzc), float(-999))));
 }, { xz: 'vec2', seed: 'int', dens: 'float', vz: 'float', vw: 'float', von: 'float', vd: 'float', vf: 'float', rx: 'float', rc: 'float', ron: 'float', rp: 'vec2', mg: 'float', return: 'vec3' });
 // (mg grows every lot by that many meters: the terrain's per-vertex test for 'a lot edge crosses this quad')
-export function yardLocal(u, xz, mg = 0) { return yardFn({ xz: vec2(xz), seed: int(u.seed), dens: u.farmDensity, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, vd: u.valleyDepth, vf: u.valleyFloor, rx: u.roadX, rc: u.roadCurve, ron: u.road, rp: vec2(u.railX, u.rail), mg: float(mg) }); }
+export function yardLocal(u, xz, mg = 0) {
+  return yardFn({
+    xz: vec2(xz), seed: int(u.seed), dens: u.farmDensity, vz: u.valleyZ, vw: u.valleyWidth, von: u.valley, vd: u.valleyDepth,
+    vf: u.valleyFloor, rx: u.roadX, rc: u.roadCurve, ron: u.road, rp: vec2(u.railX, u.rail), mg: float(mg)
+  });
+}
 export function yardAt(u, xz, mg = 0) { return yardLocal(u, xz, mg).x; }
 // What covers a farm lot where nothing is built, from its coordinates (yardLocal .yz; the layout is farmyards.js):
 // vec2(gravel, mown lawn), each 0..1 with ragged edges; the rest is rank, unmown grass. Gravel is the working yard
 // in front of the machine shed, the bins and the quonset, with the lane in from the grid road; the lawn is
-// round the house. From above the lot was one mown green plane with a crisp rim (a game board).
+// round the house.
 export const yardSurface = Fn(([ab]) => {
   const box = (c, h, r) => { const d = abs(ab.sub(vec2(c[0], c[1]))).sub(vec2(h[0], h[1])); return length(max(d, 0)).add(min(max(d.x, d.y), 0)).sub(r); };
-  // (a 0.5 m octave and a narrow ramp: the gravel's edge is ragged and crisp, grass tufts biting into it; a 1.6 m ramp
-  // over 6 m noise was a smear meters wide at eye height, jq-a0)
+  // (a 0.5 m octave and a narrow ramp: the gravel's edge is ragged and crisp, grass tufts biting into it; a wide ramp
+  // over coarse noise smears meters wide at eye height)
   const n = gnoiseNode(int(7301), ab.div(6)).mul(2.5).add(gnoiseNode(int(7303), ab.div(1.8)).mul(0.8)).add(gnoiseNode(int(7305), ab.div(0.5)).mul(0.45));
   const g = min(min(box([102, 128], [54, 26], 8), box([110, 80], [26, 14], 6)), box([39.5, LANE[1]], [60.5, LANE[2]], 1)).add(n);
   const l = box([62, 62], [22, 22], 10).add(n.mul(1.5));

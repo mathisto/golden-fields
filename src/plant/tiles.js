@@ -83,7 +83,7 @@ export function pickTiles(camera, p) {
     }
   }
   // front to back (research canola-pixels 02, experiment 1): the compute pass keeps list order, so nearer plants draw
-  // first and the depth test rejects the hidden ones before they shade; scan order drew far-first when looking -z
+  // first and the depth test rejects the hidden ones before they shade
   for (const l of lists) {
     const n = l.count, key = order.subarray(0, n); // distance in 1/256 m and the index in one key: a native sort
     for (let i = 0; i < n; i++) key[i] = Math.min(Math.round(l.data[i * 4 + 2] * 256), 1048575) * MAX_TILES + i;

@@ -2,8 +2,8 @@
 // from just inside the plant ring to the horizon. It draws no plants; it shades what a canola canopy looks like
 // from far away, from the same wind field the near plants bend to, so a gust crossing the seam stays one gust.
 //   coverage  how much of a pixel is flower: high at grazing angles, lower looking down (the photo lesson)
-//   tilt      canopy lean toward/away from the viewer changes coverage and brightness; the SIGN is undecided
-//             (spike S8), so tiltEffect is a signed slider
+//   tilt      canopy lean toward/away from the viewer changes coverage and brightness; the SIGN is undecided,
+//             so tiltEffect is a signed slider
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, int, mix, step, clamp, dot, normalize, abs, pow, max, min, exp, length, smoothstep, floor, hash, cos,
@@ -28,7 +28,7 @@ import { cutDelta, isRipe, COMBINE } from '../harvest.js';
 import { sloughSD, sloughCellSD, DRY } from '../slough.js';
 import { swaleSW } from '../swale.js';
 
-const NR = 280; // rings, log-spaced from 0.3 m (96 drew the valley woods' 11 m rise as 170 m sawteeth at 2 km)
+const NR = 280; // rings, log-spaced from 0.3 m (96 rings draw the valley woods' 11 m rise as 170 m sawteeth at 2 km)
 const NA = 384; // segments around
 
 function annulus() {
@@ -51,7 +51,7 @@ function annulus() {
 // field's edge it slopes down). forage.js roots the grid ditch's blades in it.
 export function shellHeight(u, xz, fv, rad) {
   const canopyH = mix(u.plantHeightMin, u.plantHeightMax, 0.5).mul(u.canopyLift);
-  // the shell sits at the crop's top: canola as before, others at their July height (UNVERIFIED, lane 1)
+  // the shell sits at the crop's top: canola's own, others at their July height (UNVERIFIED, lane 1)
   const fvHay = cutHay(u, xz, fv.hay, fv.ns);
   // (each field's shell slopes down toward its edge over about two vertex spacings, rings ~3.6% of the radius apart)
   const edgeW = rad.mul(0.07).add(1.5);
@@ -65,14 +65,14 @@ export function shellHeight(u, xz, fv, rad) {
         // forage: grazed pasture, standing hay, cut fields a stubble (CROP_H)
         select(fvHay.lessThan(0.5), float(CROP_H.grazed), select(fvHay.lessThan(1.5), standH, float(CROP_H.stubble))))))));
   // each field's shell slopes down toward its edge over about two vertex spacings (rings ~3.6% of the radius apart):
-  // a step in height between two fields, set per vertex on this polar mesh, rose along the boundary as a row of
-  // triangles (canola against cut hay drew a sawtooth from the road)
+  // a step in height between two fields, set per vertex on this polar mesh, would rise along the boundary as a row of
+  // triangles
   // a grid road and its ditch lie on the ground, the crop rising past them over the same ramp (held at the crop's
-  // height, the gravel stood a meter up beside canola and rolled with the edge ramp: jd-canola2)
+  // height, the gravel would stand a meter up beside canola and roll with the edge ramp)
   // (not to the ground: the terrain grid lies there; a floor 6 cm up near, the crop's own height by ~250 m, where a
   // meter is under a pixel from eye height)
   // a farm lot is an edge too: the shell slopes down to it over the same ramp (cut sheer at the lot line, from above
-  // the gap under it drew a dark rim round every lot, jg-a2)
+  // the gap under it would show as a dark rim round every lot)
   const yl = yardLocal(u, xz, 25);
   const lotD = select(yl.x.greaterThan(0.5).and(yl.y.greaterThan(-900)),
     min(max(max(float(-8).sub(yl.y), yl.y.sub(YARD)), max(float(-8).sub(yl.z), yl.z.sub(YARD))),
@@ -83,7 +83,7 @@ export function shellHeight(u, xz, fv, rad) {
 }
 
 // (the floor around a lake rises and falls about its level, as marsh: native cover there, not canola, whose stripes
-// showed through the water from the air)
+// would show through the water from the air)
 const lakeNative = (w) => max(w.x, smoothstep(0.03, 0.12, w.z));
 
 // The shell's per-pixel color, split by what each part computes and run in this order: pixelFrame (view, wind, pixel
@@ -112,14 +112,14 @@ function canopyColor(u, v, fFrag) {
     const V = toCam.div(dist);
     const grazing = float(1).sub(abs(dot(V, N)));
     const w = windAt(u, p.xz, { bands: 2 }); // per pixel: the two large gust bands are what reads at range
-    // gusts only: the 4 m canopy wave (ungated here, with two bands) drew regular stripes over every field from the
+    // gusts only: the 4 m canopy wave (ungated here, with two bands) would draw regular stripes over every field from the
     // air, which the drone film's aerials never show (inspiration: Kentucky film); the plants keep it up close
     const sp = w.mean.mul(w.gust);
     const theta = sp.mul(sp).mul(u.bendGain).min(1.2);
     const toViewer = normalize(cameraPosition.xz.sub(p.xz));
     const lean = dot(w.dir, toViewer).mul(theta); // + when the canopy leans toward the viewer
     // a gust's own bend past the mean wind's lean: the heads silver as it passes, seen from any side. The lean alone
-    // is zero looking across the wind: there the far cereal stood still (0.8 levels RMS over 8 s from the road; 6.5
+    // is zero looking across the wind: there the far cereal would stand still (0.8 levels RMS over 8 s from the road; 6.5
     // with this at 1). Looking downwind the lean already moved it ~3.5
     const gustBend = theta.sub(w.mean.mul(w.mean).mul(u.bendGain).min(1.2));
     const cov = clamp(mix(u.canopyCovDown, float(1), pow(grazing, 3)).add(lean.mul(u.tiltEffect)), 0, 1);
@@ -147,11 +147,11 @@ function canopyColor(u, v, fFrag) {
     const n16 = gnoiseNode(int(u.seed).add(611), p.xz.div(1.6)), n7 = gnoiseNode(int(u.seed).add(613), p.xz.div(7));
     const mott = n16.mul(0.6).add(n7.mul(0.4));
     // (a crop seen edge-on shows its head tops, which even out: at full strength the 1.6 m mottle, squeezed by the
-    // grazing view, drew a durum field as horizontal streaks; grass keeps it)
+    // grazing view, would draw a durum field as horizontal streaks; grass keeps it)
     const cropy = float(1).sub(pick(CROP.PASTURE)).sub(pick(CROP.NATIVE)).sub(pick(CROP.WOODS));
     const mot = float(1).add(mott.mul(0.35).mul(float(1).sub(smoothstep(40, 300, dist))).mul(float(1).sub(pow(grazing, 2).mul(0.6).mul(cropy))));
     // a cropped-through wet low: the crop there was seeded late (or drowned out and reseeded), so it is shorter, thinner
-    // and still green with few flowers; greener toward the middle (wet-lows lane 1; Matt's aerial reference)
+    // and still green with few flowers; greener toward the middle (wet-lows lane 1; reference aerials)
     const lowW = smoothstep(3, -10, vCropSD).mul(float(1).sub(smoothstep(1200, 2000, dist)));
     return { hv, n16, n7, mott, cropy, mot, lowW };
   };
@@ -168,7 +168,7 @@ function canopyColor(u, v, fFrag) {
     const tipShare = smoothstep(5, 0.5, V.y.mul(57.3)).mul(0.12);
     const strawAx = cStrawTip.sub(cHayStanding); // green leaf to cured litter
     // grass: its patches are the dead-leaf share (landcover grassStraw), faded by the pixel's footprint, not distance:
-    // the 40-300 m distance fade had left 50-250 m one smooth olive, and looking down it holds further
+    // a 40-300 m distance fade would leave 50-250 m one smooth olive, and looking down the footprint holds further
     const patchNoise = () => ({ n28: gnoiseNode(int(u.seed).add(621), p.xz.div(28)), n85: gnoiseNode(int(u.seed).add(623), p.xz.div(85)) });
     const strawAt = ({ n28, n85 }) => grassStraw(u, p.xz, fpx, { n16, n7, n28, n85 }, vKnoll);
     const grassTone = (c, hotA, straw) => mix(c.add(strawAx.mul(straw)).max(0.005).mul(float(1).add(hotA)).add(cHayStanding.mul(vec3(1, 1, 0.6)).mul(glow)), cHead, tipShare);
@@ -179,7 +179,7 @@ function canopyColor(u, v, fFrag) {
   const canolaColor = ({ p, dist, grazing, lean, cov, fsd, hv, mot, lowW }) => {
     // flower-cluster texture near, averaging out with distance (cells become sub-pixel)
     const wdt = clamp(dist.mul(0.012), 0.04, 0.5);
-    // (within ~15 m the plants normally cover the shell; where they stop short, at field edges, the 9 cm cells drew a
+    // (within ~15 m the plants normally cover the shell; where they stop short, at field edges, the 9 cm cells would draw a
     // hard checkerboard: there the cells fade to their mean coverage, under a soft mottle)
     const nearM = smoothstep(15, 5, dist);
     const soft = gnoiseNode(int(u.seed).add(617), p.xz.div(0.7)).mul(0.25);
@@ -207,7 +207,10 @@ function canopyColor(u, v, fFrag) {
       const dd = d.min(10), fwd = select(d.lessThan(10), fsd, float(0)); // (the clamp's derivative: none past 10 m)
       return mix(smoothstep(float(hw).add(fwd), float(hw).sub(fwd).max(0), dd), float((4 * hw) / WINDROW), clamp(fwd.div(hw * 4), 0, 1)).mul(amt);
     };
-    const pressed = clamp(press(ht.x, HAY_TRACK.windrower.hw, HAY_TRACK.windrower.dark).mul(select(fHay.greaterThan(2.5), float(0.7), float(1))) /* a few days older under the baled field's regrowth */.add(press(ht.y, HAY_TRACK.baler.hw, HAY_TRACK.baler.dark)), 0, 1);
+    // (the windrower's tracks are a few days older under the baled field's regrowth)
+    const pressed = clamp(press(ht.x, HAY_TRACK.windrower.hw, HAY_TRACK.windrower.dark)
+      .mul(select(fHay.greaterThan(2.5), float(0.7), float(1)))
+      .add(press(ht.y, HAY_TRACK.baler.hw, HAY_TRACK.baler.dark)), 0, 1);
     hayC = hayC.mul(float(1).sub(pressed.mul(float(1).sub(vVC.y))));
     return hayC;
   };
@@ -215,11 +218,13 @@ function canopyColor(u, v, fFrag) {
   // each crop's flat color, the flax bloom, and the windrows over the hay
   const cropColors = ({ p, dist, grazing, f, fwX, fwZ, hv, pick }, hayC, fHay, sdK) => {
     // flax in bloom: a pale blue sheet in the morning that thickens toward grazing angles (the flowers sit on top)
-    // (the bloom as an area color only beyond the flowers cereal.js draws, ~25 m: nearer, the sheet under them read as
+    // (the bloom as an area color only beyond the flowers cereal.js draws, ~25 m: nearer, the sheet under them would look like
     // pale blue water, speckled by the 9 cm cells)
     const flaxC = mix(cFlax, cFlaxBloom, u.flaxBloom.mul(mix(0.15, 0.65, pow(grazing, 2))).mul(mix(0.6, 1.4, hv)).mul(smoothstep(14, 40, dist)));
     const cropC = cWheat.mul(pick(CROP.WHEAT)).add(cDurum.mul(pick(CROP.DURUM))).add(cLentils.mul(pick(CROP.LENTILS))).add(cPeas.mul(pick(CROP.PEAS)))
-      .add(flaxC.mul(pick(CROP.FLAX))).add(hayC.mul(pick(CROP.PASTURE))).add(cNative.mul(pick(CROP.NATIVE))).add(cNative.mul(pick(CROP.WOODS))); // NATIVE, WOODS: the rail right-of-way (valley cover blends below)
+      // NATIVE, WOODS: the rail right-of-way (valley cover blends below)
+      .add(flaxC.mul(pick(CROP.FLAX))).add(hayC.mul(pick(CROP.PASTURE)))
+      .add(cNative.mul(pick(CROP.NATIVE))).add(cNative.mul(pick(CROP.WOODS)));
     // windrows: 1.5 m ribbons of drying hay every WINDROW m along the field (headlands left clear), band-limited
     // like the tramlines; far away they average to their area share. Baled fields keep a faint trace of them.
     const sW = select(f.ns.greaterThan(0.5), p.x, p.z).div(WINDROW);
@@ -256,14 +261,14 @@ function canopyColor(u, v, fFrag) {
   };
 
   // under the near stems (cereal.js, out to 20-30 m) the shell is the shaded lower canopy, not the sunlit heads' sheen:
-  // it showed between the stems as pale sand, and the stems ended against a paler band
+  // else it shows between the stems as pale sand, and the stems end against a paler band
   // (peas and lentils the same under their leaf tufts, legumes.js to 26 m, with lumps of deeper shade at the leaf
-  // clusters' scale: a flat sheet in the leaves' own color read as cutouts pasted on a carpet)
+  // clusters' scale: a flat sheet in the leaves' own color would look like cutouts pasted on a carpet)
   const nearStemShade = ({ p, dist, fpx, pick }, cereal, cutF) => {
     const pulse = pick(CROP.LENTILS).add(pick(CROP.PEAS));
     const leafy = gnoiseNode(int(u.seed).add(631), p.xz.div(0.22)).mul(smoothstep(0.5, 0.2, fpx.div(0.22)));
     // and the mass itself as leaflets (~1.5 x 0.6 cm, one turned per 3 cm cell, pale on the shaded interior), gone
-    // once a cell is under ~4 px: between the tufts the near shell was a smooth blur
+    // once a cell is under ~4 px: between the tufts the near shell would be a smooth blur
     const lc = p.xz.div(0.03), lcell = floor(lc), lf = fract(lc).sub(0.5);
     const lh = hash(int(lcell.x).mul(73856093).bitXor(int(lcell.y).mul(19349663)).add(int(u.seed).mul(5)));
     const la = lh.mul(6.283), lca = cos(la), lsa = sin(la);
@@ -272,7 +277,7 @@ function canopyColor(u, v, fFrag) {
     const lpx = fpx.div(0.03 * 0.18);
     const leaflet = smoothstep(lpx, lpx.negate(), ld).mul(smoothstep(0.3, 0.18, fpx.div(0.03))).mul(pick(CROP.LENTILS)); // (peas are semi-leafless)
     return cereal.mul(select(cutF, float(0), float(1))).mul(smoothstep(32, 12, dist)).mul(0.4)
-      // (past the tufts, a share of that shade fades out to 150 m: the field's mean stepped ~18 levels paler at 26 m)
+      // (past the tufts, a share of that shade fades out to 150 m: the field's mean would step ~18 levels paler at 26 m)
       .add(pulse.mul(mix(smoothstep(150, 26, dist).mul(0.16), leafy.mul(0.25).add(0.42).mul(float(1).sub(leaflet.mul(0.6))), smoothstep(30, 12, dist))));
   };
 
@@ -289,7 +294,7 @@ function canopyColor(u, v, fFrag) {
     const weed = smoothstep(float(2).add(fwE), float(0.5), f.edge).mul(clamp(float(1).sub(fwE.div(6)), 0, 1)).mul(float(1).sub(pick(CROP.NATIVE)).sub(pick(CROP.WOODS)));
     // and the field-scale patchwork that stays at any distance (patches 20-100 m: soil, moisture, grazing): pastures
     // and native grass strongly, greener where grazed short and wet, straw where dry and rank; crops faintly. Past the
-    // fine mottle's fade a pasture was one flat olive plane to the horizon
+    // fine mottle's fade a pasture would be one flat olive plane to the horizon
     const pn = patchNoise();
     const patchN = pn.n28.mul(0.6).add(pn.n85.mul(0.4));
     const grassy = pick(CROP.PASTURE).add(pick(CROP.NATIVE)).add(pick(CROP.WOODS));
@@ -297,7 +302,7 @@ function canopyColor(u, v, fFrag) {
     const hot = hotE.mul(select(pick(CROP.PASTURE).lessThan(0.5), float(0.03), select(fHay.lessThan(0.5), float(0.08), select(fHay.lessThan(1.5), float(0.2), float(0.03)))));
     const cereal = cropIn(f.crop, CROP.WHEAT, CROP.DURUM).add(pick(CROP.FLAX));
     // cereals ripen unevenly: knolls (thin, dry soil) turn first, paler and yellower, lows and wet patches stay green
-    // (landcover lane 3; lane 1: barley turns #8FA64A -> #B6B462). Past the near stems a cereal field was one flat
+    // (landcover lane 3; lane 1: barley turns #8FA64A -> #B6B462). Past the near stems a cereal field would be one flat
     // olive plane to the horizon
     const ripe = smoothstep(-1, 1, vKnoll.mul(0.45).add(patchN.mul(0.8)));
     cropC = mix(cropC, mix(cropC.mul(vec3(0.88, 1.02, 0.84)), mix(cropC, vec3(0.66, 0.64, 0.38), 0.35), ripe), cereal);
@@ -308,7 +313,9 @@ function canopyColor(u, v, fFrag) {
     const sheenC = mix(cropC, headC, pow(grazing, 2).mul(0.6));
     const under = nearStemShade(px, cereal, cutF);
     const patchC = mix(sheenC.mul(float(1).add(patchN.mul(0.08))).mul(mot), grassTone(sheenC, hot, straw), grassy);
-    const otherC = mix(patchC.mul(float(1).sub(under)).mul(tint).mul(float(1).add(lean.mul(u.tiltSheen).mul(1.5)).add(gustBend.mul(u.gustSheen).mul(cereal))).mul(float(1).sub(tram)), cWeed, weed.mul(0.6));
+    const otherC = mix(patchC.mul(float(1).sub(under)).mul(tint)
+      .mul(float(1).add(lean.mul(u.tiltSheen).mul(1.5)).add(gustBend.mul(u.gustSheen).mul(cereal)))
+      .mul(float(1).sub(tram)), cWeed, weed.mul(0.6));
     return mix(otherC, otherC.mul(vec3(0.8, 1.02, 0.72)).mul(mot), lowW.mul(0.85));
   };
 
@@ -327,7 +334,7 @@ function canopyColor(u, v, fFrag) {
 
   // native grass on the walls: patchy at every distance (grass mottling at ~30 and ~9 m), with dark clumps of
   // buckbrush and wolf willow (UNVERIFIED shares); a flat tan sheet otherwise beyond ~300 m
-  // (soft and low-contrast: hard dark blobs foreshortened on a wall read as camouflage)
+  // (soft and low-contrast: hard dark blobs foreshortened on a wall would look like camouflage)
   const nativeCover = ({ p, hotE, patchNoise, strawAt, grassTone }) => {
     const shrub = smoothstep(0.2, 0.6, gnoiseNode(int(u.seed).add(737), p.xz.div(16)));
     return mix(grassTone(cNative, hotE.mul(0.03), strawAt(patchNoise())), cNative.mul(vec3(0.66, 0.76, 0.56)), shrub.mul(0.55));
@@ -340,7 +347,7 @@ function canopyColor(u, v, fFrag) {
     const lumpT = gnoiseNode(int(u.seed).add(707), p.xz.div(22));
     const woodsC = cWoods.mul(u.bluffValue).mul(mix(0.55, 1.35, crown.mul(0.5).add(0.5))).mul(mix(0.8, 1.15, lumpT.mul(0.5).add(0.5)));
     // near, the shell is the floor under the real crowns: the understory (rose, snowberry, grass; research trees/05)
-    // in their shade, not the canopy seen from above (that dark leaf color read as a black floor)
+    // in their shade, not the canopy seen from above (that dark leaf color would make a black floor)
     const floorC = cFloor.mul(mix(0.75, 1.2, crown.mul(0.5).add(0.5))).mul(mix(0.85, 1.1, lumpT.mul(0.5).add(0.5)));
     return mix(woodsC, floorC, vFloor);
   };
@@ -349,8 +356,8 @@ function canopyColor(u, v, fFrag) {
     const px = pixelFrame();
     Object.assign(px, mottling(px), grassLook(px));
     const { p, dist, N, dpx, dpy, gd, fwG, mot } = px;
-    // one crop per pixel: the canola and the other crops each compute only their own look (all of it ran for every
-    // pixel and was then selected: ~7 ms of the M1 Max's frame in Midday at 5120x1440)
+    // one crop per pixel: the canola and the other crops each compute only their own look (running all of it for every
+    // pixel and selecting cost ~7 ms of the M1 Max's frame in Midday at 5120x1440)
     const c0 = vec3(0).toVar();
     If(cropLE(px.f.crop, CROP.CANOLA), () => { c0.assign(canolaColor(px)); }).Else(() => { c0.assign(otherCropColor(px)); });
     // grid roads: 9 m of gravel, then grassy ditches out to 10 m (band-limited edges)
@@ -362,17 +369,20 @@ function canopyColor(u, v, fFrag) {
     // masks that raise the woods in the vertex stage)
     const vcf = vec2(valleyWoods(p.xz, vVW), lakeNative(vVW));
     If(vcf.y.greaterThan(0.001), () => { c0.assign(mix(c0, nativeCover(px), vcf.y)); });
-    // (the grid road over all of it, down a coulee wall too: the cover blended over it, and the road melted away)
+    // (the grid road over all of it, down a coulee wall too: else the cover blends over it and the road melts away)
     const wd = vcf.x.mul(float(1).sub(ditchM));
     If(wd.greaterThan(0.001), () => { c0.assign(mix(c0, woodsCover(px), wd)); });
     // (the highway verge's floor, a third of the way to ditch green: ditchGreen alone is a blade color, lit through; as a
-    // floor it was a near-black plane beside the field, jd-verge)
+    // floor it would be a near-black plane beside the field)
     c0.assign(mix(c0, mix(color(palette.pasture), cWeed, 0.35).mul(mot), ditchM));
     c0.assign(mix(c0, cGravel.mul(mot), gravelM));
     const nF = normalize(cross(dpx, dpy));
     const nWoods = normalize(mix(select(nF.y.lessThan(0), nF.negate(), nF), vec3(0, 1, 0), 0.35));
     const Nc = normalize(mix(N, nWoods, wd.mul(0.8).mul(float(1).sub(vFloor))));
-    return addLamps(shade(u, c0, Nc, p, { translucent: wd.mul(0.25).mul(float(1).sub(vFloor)), sunMul: u.treeSun(p.xz), ambMul: u.treeAmb(p.xz) }), poolLight(u, p, Nc), c0); // yard-light pools at night
+    // yard-light pools at night
+    return addLamps(shade(u, c0, Nc, p, { translucent: wd.mul(0.25).mul(float(1).sub(vFloor)),
+      sunMul: u.treeSun(p.xz), ambMul: u.treeAmb(p.xz) }),
+      poolLight(u, p, Nc), c0);
   })();
 }
 
@@ -382,14 +392,14 @@ export function createCanopy(u, groundH) {
   // starts under the outer plants as a dense canopy floor (our near plants are sparser than a real canopy and
   // would show bare ground at grazing angles); the plants' flower tops stand on it
   // as the camera climbs, the plants thin out (3D LOD) and the shell closes in underneath
-  const hAbove = max(cameraPosition.y.sub(u.camGround), 0); // a uniform: per pixel it cost a whole terrain fbm
+  const hAbove = max(cameraPosition.y.sub(u.camGround), 0); // a uniform: per pixel it would cost a whole terrain fbm
   const innerFlat = u.lodR2.mul(u.canopyInner);
   // from above, the plant rings thin to their sparse survivors (rings use 3D distance), so the shell comes in much
   // sooner than the geometry alone says: x2.5 on the height closes the bare disk under a flying camera
   const hk = hAbove.mul(2.5);
   const inner = max(innerFlat.mul(innerFlat).sub(hk.mul(hk)), 0.25).sqrt();
   // the mesh reaches in to 0.3 m: other crops have no plants, so their shell covers the near ground too (at 2 m it
-  // left a dark disc around the camera in wheat, durum, flax...); canola fields cut it out inside `inner` (opacity
+  // would leave a dark disc around the camera in wheat, durum, flax...); canola fields cut it out inside `inner` (opacity
   // below), where the plants stand
   const meshInner = float(0.3);
   const outer = float(6000);
@@ -408,7 +418,7 @@ export function createCanopy(u, groundH) {
   // (no woods on a grid road crossing a coulee wall)
   const vc = vec2(valleyWoods(xz, vw).mul(smoothstep(GRID_CROP_EDGE, GRID_WOODS_CLEAR, gridRoad(u, xz))), lakeNative(vw));
   // the wall mask is smooth over hundreds of meters: the fragment interpolates it instead of re-evaluating the valley,
-  // and redraws the woods patches from it per pixel (interpolated, they were sawteeth between the coarse vertices)
+  // and redraws the woods patches from it per pixel (interpolated, they would be sawteeth between the coarse vertices)
   const vVW = varying(vw);
   // the swale (swale.js), signed meters and half-width, per vertex; none past 1.6 km (under a pixel there)
   const vSwale = varying(select(rad.lessThan(1600), swaleSW(u, xz), vec2(1e4, 0)));
@@ -416,20 +426,20 @@ export function createCanopy(u, groundH) {
   const vCropSD = varying(sloughCellSD(u, xz, { cropped: true }));
   const vVC = { y: lakeNative(vVW) };
   // the woods are a crown shell with nothing under it (real aspens stand only within treeRange): from above it reads
-  // as a forest, but from below (down in a coulee, looking up at its wall) the sky showed between the slope and the
+  // as a forest, but from below (down in a coulee, looking up at its wall) the sky would show between the slope and the
   // crowns, as dark ribbons hanging in the air. So the crowns settle onto the slope where the camera looks up at them
-  // more steeply than ~2 deg (the ribbons were 5-15 deg up); far woods on a rim keep their skyline.
+  // more steeply than ~2 deg (the ribbons sit 5-15 deg up); far woods on a rim keep their skyline.
   const h0 = H(xz);
   const upSlope = h0.add(woodsH).sub(cameraPosition.y).div(max(rad, 1));
   // and near the camera, where the woods' crowns stand (real aspens to 140 m, the far crowns past it), the shell is
-  // the forest floor under them: lifted, its smooth slope showed as a dark green band under the crowns (V1); the
+  // the forest floor under them: lifted, its smooth slope would show as a dark green band under the crowns; the
   // crowns, their trunks and the shade between them read as the forest edge
-  // (and as the other floors, never on the ground itself: at 0 the terrain grid came through in dark blotches)
+  // (and as the other floors, never on the ground itself: at 0 the terrain grid comes through in dark blotches)
   const woodsLift = woodsH.mul(float(1).sub(smoothstep(0.02, 0.06, upSlope))).mul(smoothstep(160, 320, rad)).max(rad.mul(0.004).add(0.06));
   const vFloor = varying(float(1).sub(smoothstep(160, 320, rad))); // 1 where the shell is the woods' floor
   // each field's shell slopes down toward its edge over about two vertex spacings (rings ~3.6% of the radius apart):
-  // a step in height between two fields, set per vertex on this polar mesh, rose along the boundary as a row of
-  // triangles (canola against cut hay drew a sawtooth from the road)
+  // a step in height between two fields, set per vertex on this polar mesh, would rise along the boundary as a row of
+  // triangles
   const cropHV = mix(mix(cropHE, float(0.35), vc.y), woodsLift, vc.x);
   const y = h0.add(cropHV);
   mat.positionNode = vec3(xz.x, y, xz.y);
@@ -450,13 +460,16 @@ export function createCanopy(u, groundH) {
   // (the swale's grass keeps its shell near the camera, where the canola plants stand around it)
   const canolaHole = step(fFrag.crop, CROP.CANOLA + 0.5).mul(step(hDist, inner)).mul(float(1).sub(vVC.y))
     .mul(float(1).sub(step(gridRoad(u, positionWorld.xz), GRID_CROP_EDGE)));
-  // a mask (0 or 1), so it discards before the color is shaded (as opacity + alphaTest it ran after the whole color:
+  // a mask (0 or 1), so it discards before the color is shaded (as opacity + alphaTest it would run after the whole color:
   // research canola-pixels 01 TL;DR 5)
   mat.maskNode = Fn(() => {
-    // (the swale from the per-vertex varying: calling it here again put its noise in the fragment shader)
+    // (the swale from the per-vertex varying: calling it here again would put its noise in the fragment shader)
     const hole = canolaHole.mul(float(1).sub(step(abs(vSwale.x), vSwale.y.add(0.6)).mul(step(0.5, vSwale.y))));
     return float(1).sub(u.road.mul(float(1).sub(step(u.fieldEdge, roadClear(u, positionWorld.xz)))))
-      .mul(step(0, bluffSD(u, positionWorld.xz))).mul(step(0, sloughSD(u, positionWorld.xz))).mul(float(1).sub(hole)).mul(float(1).sub(yardAt(u, positionWorld.xz))) // and none inside bluffs or sloughs
+      // and none inside bluffs or sloughs
+      .mul(step(0, bluffSD(u, positionWorld.xz)))
+      .mul(step(0, sloughSD(u, positionWorld.xz)))
+      .mul(float(1).sub(hole)).mul(float(1).sub(yardAt(u, positionWorld.xz)))
       .greaterThan(0.5);
   })();
   const mesh = new THREE.Mesh(annulus(), mat);

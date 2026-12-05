@@ -4,7 +4,7 @@
 //
 // Every helper here is a real WGSL function (Fn with a layout), emitted once per shader and called. Plain JS
 // helpers get pasted inline at every call site by TSL, which made the terrain vertex shader alone 219 KB of WGSL
-// and hot reloads that touch lighting take ~3 s to compile (2026-12-02).
+// and hot reloads that touch lighting take ~3 s to compile.
 import { DataTexture, RedFormat, UnsignedByteType, RepeatWrapping, LinearFilter } from 'three/webgpu';
 import { Fn, uint, int, float, floor, cos, sin, vec2, vec3, length, If, mix, texture } from 'three/tsl';
 import { MASK_RES, MASK_SPAN, PLAIN_W0, PLAIN_W1, plainMaskGrid } from './noise.js';

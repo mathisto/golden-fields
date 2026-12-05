@@ -25,7 +25,7 @@ function cirrusDensity(u, xz) {
   const p = xz.sub(drift);
   // streaks: stretched along the wind
   const along = dot(p, u.cloudVec), across = dot(p, vec2(u.cloudVec.y.negate(), u.cloudVec.x));
-  // soft wisps: three octaves (a fourth drew hair-thin lines that read as scratches near the horizon), a wide ramp
+  // soft wisps: three octaves (a fourth adds hair-thin scratches near the horizon), a wide ramp
   const q = vec2(along.div(9000), across.div(2600));
   const n = fbmNode(seed.add(4242), q.add(fbmNode(seed.add(77), q.mul(0.7), 2).mul(0.6)), 3).mul(0.5).add(0.5);
   // cirrus comes in patches (a sheet of wisps here, clear sky there), not an even hatching over the whole sky
@@ -71,8 +71,8 @@ export function createSky(u) {
     { const f = atmo.fog(cameraPosition, dir, float(20000)); col = col.mul(f.T).add(f.L.mul(u.skyGain).mul(float(1).sub(f.T))); }
     col = u.clouds.overSky(col);
     const out = displayKnee(col, 0.75, auSeen.mul(u.clouds.cloudT())).toVar();
-    // Below the horizon, past the edge of the land meshes (~4-6 km), the dome showed the dark under-sky as a navy band
-    // at the horizon (a sea, from the air: the horizon is ~39 km off at 120 m). There, the far land: where the ray
+    // Below the horizon, past the edge of the land meshes (~4-6 km), the dark under-sky would show as a navy band
+    // at the horizon (the horizon is ~39 km off at 120 m). There, the far land: where the ray
     // meets the ground (the Earth's curvature lowers it d^2 / 2R), a patchwork of canola gold and greens on the survey
     // scale, lit and hazed by the same shade() as every surface, so it melts into the horizon.
     If(dir.y.lessThan(0), () => {

@@ -37,7 +37,7 @@ export function createLegumes(u, groundH) {
     const pre = hk(3).lessThan(keep).and(dist.lessThan(26)).and(u.legumes.greaterThan(0.5));
     return { ix, iz, cx, cz, hk, xz, dist, keep, pre };
   }
-  // only the cells that pass the cheap test are drawn (compact.js): the rest ran every vertex of a dead tuft
+  // only the cells that pass the cheap test are drawn (compact.js): the rest would run every vertex of a dead tuft
   const comp = createCompactor(N * N, (i) => cellOf(i).pre);
   const { ix, iz, cx, cz, hk, xz, dist, keep, pre } = cellOf(comp.ids.element(instanceIndex));
   const widen = sqrt(float(1).div(keep));
@@ -102,7 +102,7 @@ export function createLegumes(u, groundH) {
     const fl = mix(vec3(0.72, 0.74, 0.82), vec3(0.85, 0.86, 0.82), vPea);
     const p = vUV, lt = lentilTile(p);
     const flowerD = select(vPea.greaterThan(0.5),
-      length(p.sub(vec2(vQ.mul(1.2).sub(0.6), fract(vQ.mul(7.1)).mul(1.2).sub(0.6)))).sub(0.08), // ~2.5 cm (at 0.16, 5-8 cm: confetti)
+      length(p.sub(vec2(vQ.mul(1.2).sub(0.6), fract(vQ.mul(7.1)).mul(1.2).sub(0.6)))).sub(0.08), // ~2.5 cm
       select(lt.w.lessThan(0.3), length(lt.xy.sub(vec2(0, -0.9))).sub(0.22), float(1)));
     const isFl = step(flowerD, 0).mul(step(0.55, vQ));
     return shade(u, mix(c, fl, isFl), Nn, positionWorld, { translucent: 0.4, hemi: 0 });

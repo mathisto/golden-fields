@@ -71,9 +71,8 @@ export function createInsects(u) {
     const chord = select(kind.greaterThan(2.5), float(0.28), select(kind.greaterThan(1.5), float(0.55), float(1.15))); // butterfly: fore + hind wing ~0.58 span deep (Pieris rapae)
     const wl = Rt.mul(sg.mul(s).mul(cos(th)).mul(span).mul(0.5)).add(Ut.mul(s.mul(sin(th)).mul(span).mul(0.5)))
       .add(F.mul(q.z.mul(chord).mul(span).mul(0.5)));
-    // body: one ribbon along the forward axis, turned to face the camera (two crossed quads drew every lobe twice: a
-    // bee's head read as a plus sign); the second body quad collapses. A darner's thorax sits on the wings' hinge, its
-    // abdomen trailing behind (the body was centered on the hinge, the wings on the abdomen)
+    // body: one ribbon along the forward axis, turned to face the camera (two crossed quads would draw every lobe
+    // twice); the second body quad collapses. A darner's thorax sits on the wings' hinge, its abdomen trailing behind
     const bw = select(kind.greaterThan(2.5), float(0.06), float(0.16)).mul(body).mul(float(1).sub(upright));
     const across = normalize(cross(F, cameraPosition.sub(r0.xyz)));
     const bl = across.mul(q.x.mul(bw)).add(F.mul(q.z.sub(select(kind.greaterThan(2.5), float(0.3), float(0))).mul(body)));
@@ -119,10 +118,10 @@ export function createInsects(u) {
       const drag = min(e(0.5, 0.18, 0.52, 0.16), e(0.5, -0.18, 0.5, 0.18));
       const beeW = e(0.5, 0.05, 0.5, 0.38);
       const shp = select(darner.greaterThan(0.5), drag, select(bee.greaterThan(0.5), beeW, bfly));
-      // signed across (abs per vertex put both body edges at 1: every body fragment was discarded). A butterfly's
+      // signed across (abs per vertex would put both body edges at 1 and discard every body fragment). A butterfly's
       // body: one thin ellipse, ~3.5 mm at the thorax. A bee: head, a round fuzzy thorax and an oval banded abdomen
       // (a worker ~4 mm across, 12-15 mm long); a darner: the thorax ~8 mm across behind a big-eyed head and a long
-      // abdomen half as wide, ~3-4 mm, swelling slightly at its base (Anax junius, 68-80 mm). Each was one ellipse
+      // abdomen half as wide, ~3-4 mm, swelling slightly at its base (Anax junius, 68-80 mm)
       const lobe = (c0, hl, w) => length(vec2(vX.div(w), vC.sub(c0).div(hl)));
       const mBee = min(min(lobe(0.43, 0.07, 0.5), lobe(0.23, 0.14, 0.8)), lobe(-0.19, 0.3, 0.95));
       const ac = abs(vC);
@@ -154,7 +153,7 @@ export function createInsects(u) {
       const bodyC = select(vK.lessThan(1.5), vec3(0.1, 0.1, 0.09), select(vK.lessThan(2.5), beeBody, darnerBody));
       const c = select(vW.greaterThan(0.5), wingC, bodyC);
       // the body is round: its normal turns toward the across axis with the distance from the middle (a flat quad
-      // lit as one tone read as a sliver)
+      // lit as one tone is a sliver)
       const mm = m.min(1), Nb = normalize(N.mul(sqrt(float(1).sub(mm.mul(mm)).max(0.05))).add(vAx.mul(select(vX.lessThan(0), mm.negate(), mm))));
       return shade(u, c, select(vW.greaterThan(0.5), N, Nb), p, { translucent: select(vW.greaterThan(0.5), float(0.5), float(0.15)) });
     })();

@@ -9,7 +9,7 @@ import { celestialFrame } from './stars.js';
 
 export function applySky(u, p, t) {
   u.sunElevationDeg.value = p.sunElevation;
-  // duskLit (opt-in, Matt's call): the flat palette share of `lighting` is a daytime stylization; as the sun drops
+  // duskLit (opt-in): the flat palette share of `lighting` is a daytime stylization; as the sun drops
   // under ~10 deg it keeps the land and the trees lit like noon under a dim red sky. duskLit blends the effective
   // lighting toward 1 (all shaded light) by sunset. CPU only: no shader change, and 0 leaves every view as it was.
   if (p.duskLit > 0) { const x = Math.min(1, Math.max(0, (10 - p.sunElevation) / 9.5));
@@ -109,8 +109,8 @@ function sunTints(u, p) {
   return ad;
 }
 
-// the engine's twilight sky luminance against the sun at the horizon (log10), measured at G1 from the LUT sky
-// after the fp16 fix (2026-12-02); Schlyter's clear-sky illuminance gives -4.97 at -12 deg (research/twilight/01)
+// the engine's twilight sky luminance against the sun at the horizon (log10), measured at G1 from the LUT sky;
+// Schlyter's clear-sky illuminance gives -4.97 at -12 deg (research/twilight/01)
 function twilightAdapt(p) {
   const e = p.sunElevation, k = p.adaptation;
   if (!(k > 0) || e >= 0) return { on: false, A: 1, rel: 1, land: 1, landX: 1 };

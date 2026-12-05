@@ -63,9 +63,8 @@ export function trackDist(u, xz, f, sd = sloughSD(u, xz)) {
 
 // Wheel tracks in cut hay (machinery research 04): the windrower straddles the windrow it lays, and the tractor and
 // round baler straddle it again when baling (the baler in the tractor's lines), so each windrow line carries a pair
-// of tracks per machine, joined at the
-// line ends by U-turn arcs of radius WINDROW/2 (hay.js balerAt: lines in order across the field, alternating
-// direction, b = HAY_INSET inside the ends). Tracks exist where the machine has been: every line of a field already cut
+// of tracks per machine, joined at the line ends by U-turn arcs of radius WINDROW/2 (hay.js balerAt: lines in order
+// across the field, alternating direction, b = HAY_INSET inside the ends). Tracks exist where the machine has been: every line of a field already cut
 // (or baled), and in the field being cut (baled) the lines behind the machine (u.cutProg, u.baleProg).
 // Returns vec2(m to the nearest windrower track's center line, m to the nearest tractor or baler track's).
 const HAY_TREAD = { windrower: 3.0, baling: 2.0 }; // wheel centers (MacDon M1170 2.93-3.29 m, OPENED; tractor and baler ~2.0 m, UNVERIFIED)

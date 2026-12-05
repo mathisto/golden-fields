@@ -87,7 +87,7 @@ function basis(hx, hz, climb = 0, bank = 0) {
 // 3 m ahead and behind. The stretches are found once per field by walking its whole path (cached).
 // ponytail: one basin per stretch (the entry's); two basins overlapping on a path would ring only the first.
 const detours = new Map();
-let detourKey = ''; // the detours read the sloughs, so any param they read clears the cache (it was keyed by field alone)
+let detourKey = ''; // the detours read the sloughs, so any param they read clears the cache
 // path(s) -> [x, z, hx, hz] | null for s in [0, S]; f bounds the search for basins
 function pathDetours(p, key, path, S, f) {
   const sk = sloughKey(p);
@@ -102,7 +102,11 @@ function pathDetours(p, key, path, S, f) {
     }
   if (bs.length) {
     const STEP = 2, sdOf = (s, b) => { const q = path(s); return q ? basinSD(b, q[0], q[1]) - DRY : 1; };
-    const root = (lo, hi, b) => { const in0 = sdOf(lo, b) < 0; for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if ((sdOf(mid, b) < 0) === in0) lo = mid; else hi = mid; } return (lo + hi) / 2; };
+    const root = (lo, hi, b) => {
+      const in0 = sdOf(lo, b) < 0;
+      for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if ((sdOf(mid, b) < 0) === in0) lo = mid; else hi = mid; }
+      return (lo + hi) / 2;
+    };
     let open = null;
     for (let s = 0; s <= S;) {
       const q = path(s);
@@ -363,7 +367,7 @@ export function createMachinery(u) {
     boxMat.positionNode = p0.xyz.add(Rv.mul(local.x)).add(Uv.mul(local.y)).add(Fv.mul(local.z));
     // thin parts keep their real share of the pixel they are widened to (the median of the three axis ratios: a rod
     // thins, a plate seen face on keeps its strength); at full strength a 6 cm boom 500 m off drew seven times its width.
-    // (packed into vS's w: one more varying broke the pipeline, and with it every pass after it, the crops among them)
+    // (packed into vS's w: one more varying breaks the pipeline)
     const rt = p1.xyz.div(sz);
     const vQ = varying(q), vK = varying(kind), vC = varying(p2.xyz), vS = varying(vec4(p1.xyz, max(min(rt.x, rt.y), min(max(rt.x, rt.y), rt.z))));
     boxMat.opacityNode = vS.w.mul(1.3).min(1);
@@ -538,7 +542,11 @@ export function createMachinery(u) {
       let x = 1.5;
       for (const [len, d] of WING) {
         truss(sg * x, sg * (x + len), d, roll, sg * 1.5);
-        if (nearB) { const c = Math.cos(roll), sn = Math.sin(roll), px = sg * 1.5 + (sg * x - sg * 1.5) * c; part(m, px, boomY + d / 2 + (sg * x - sg * 1.5) * sn, boomZ, 0.08, d, bw, 0, boomC.map((v) => v * 0.7), 1, [[c, sn, 0], [-sn, c, 0]]); } // hinge
+        if (nearB) { // hinge
+          const c = Math.cos(roll), sn = Math.sin(roll), px = sg * 1.5 + (sg * x - sg * 1.5) * c;
+          part(m, px, boomY + d / 2 + (sg * x - sg * 1.5) * sn, boomZ, 0.08, d, bw, 0, boomC.map((v) => v * 0.7), 1,
+            [[c, sn, 0], [-sn, c, 0]]);
+        }
         x += len;
       }
     }
@@ -548,7 +556,7 @@ export function createMachinery(u) {
   function plane(m, paint) {
     const dark = [0.12, 0.12, 0.13];
     // the fuselage full depth from the cowl back past the cockpit, then a boom tapering to the tail, its top line
-    // straight and its belly rising (one box to the fin read as a flying crate); the canopy stands up behind the hopper
+    // straight and its belly rising; the canopy stands up behind the hopper
     part(m, 0, 0, 2.3, 1.25, 1.5, 3.6, 0, paint); // fuselage: engine, hopper, cockpit
     part(m, 0, 0, -2.35, 1.25, 1.5, 5.7, 0, paint, 0.32); // tail boom
     part(m, 0, 0.05, 4.4, 1.15, 1.25, 1.2, 0, dark); // cowling
@@ -570,8 +578,7 @@ export function createMachinery(u) {
     for (const sx of [-0.98, 0.98]) { wheel(m, sx, -1.1, 0.95, 0.55); wheel(m, sx, 1.7, 0.6, 0.38); }
     part(m, 0, 1.15, 0.9, 1.0, 1.05, 2.5, 0, paint); // hood
     part(m, 0, 0.9, -0.4, 1.1, 0.6, 1.6, 0, dark); // transmission
-    // the cab as the sprayer's: a painted lower body to the fenders, glass above it on every side (glass only at the
-    // sides, recessed front and back, read as a yellow box with one window)
+    // the cab as the sprayer's: a painted lower body to the fenders, glass above it on every side
     part(m, 0, 1.75, -0.95, 1.55, 0.5, 1.6, 0, paint); // cab body
     part(m, 0, 2.51, -0.95, 1.6, 1.12, 1.65, 1, paint); // cab glass, corner posts in paint
     part(m, 0, 3.13, -0.95, 1.75, 0.12, 1.85, 0, [0.85, 0.85, 0.82]); // roof

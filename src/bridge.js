@@ -93,7 +93,7 @@ export function createBridge(app) {
     const snap = { params: { ...state.params }, cam: { ...state.cam }, golden: state.golden, t: state.t };
     if (opts.golden) applyGolden(state, opts.golden);
     if (opts.cam) {
-      // also the URL's array form [x, z, h, yaw, pitch] (an array was silently ignored)
+      // also the URL's array form [x, z, h, yaw, pitch]
       const c = Array.isArray(opts.cam) ? { x: opts.cam[0], z: opts.cam[1], h: opts.cam[2], yaw: opts.cam[3], pitch: opts.cam[4] } : opts.cam;
       Object.assign(state.cam, c); state.golden = null;
     }
@@ -210,7 +210,7 @@ export function createBridge(app) {
       app.world.follow(cam);
       const computeMs = (await renderer.resolveTimestampsAsync(THREE.TimestampQuery.COMPUTE)) ?? null;
       // CPU per frame: the world's apply + follow (what the live loop runs before it renders), median of 12; the
-      // GPU numbers below cannot see it (a 6 ms tile picker hid behind a 5 ms GPU frame)
+      // GPU numbers below cannot see it
       const cpu = [];
       for (let i = 0; i < 12; i++) {
         const t0 = performance.now();
@@ -233,7 +233,7 @@ export function createBridge(app) {
           if (i >= 2 && d !== undefined) ms.push(d); // skip warm-up frames (pipeline compile)
         }
         // wall clock: frames back to back until the queue drains. Apple GPUs overlap passes, and the timestamp sum
-        // can read over the true frame time (Matt's HUD: GPU 99 ms at 51 fps)
+        // can read over the true frame time
         const dev = renderer.backend.device, t0 = performance.now();
         for (let i = 0; i < 8; i++) renderOnly(renderer, app.world.scene, cam, w, h);
         await dev.queue.onSubmittedWorkDone();
@@ -273,8 +273,6 @@ export function createBridge(app) {
     });
   }
 
-  // compileStats(): build a throwaway world with fresh materials and time how long its pipelines take to compile,
-  // plus the generated WGSL size per material. The number to watch when shaders get slow to hot reload.
   // shader(name): the generated WGSL of a mesh in the live world (vertex and fragment), to diff materials
   async function shader(name) {
     const cam = new THREE.PerspectiveCamera();
@@ -287,9 +285,9 @@ export function createBridge(app) {
   }
 
   // compileStats(): WGSL size per material of the live world, and how long compiling its scene takes now (cached
-  // pipelines make that small; hot-reload timings are in status().hmr). It measures the live world in place: a
-  // second world would share the hot-cached systems and steal their meshes from the live scene (scene.add moves an
-  // object), which once left the view black.
+  // pipelines make that small; hot-reload timings are in status().hmr): the number to watch when shaders get slow
+  // to hot reload. It measures the live world in place: a second world would share the hot-cached systems and steal
+  // their meshes from the live scene (scene.add moves an object).
   async function compileStats({ sizes = true } = {}) {
     const w = app.world;
     const cam = new THREE.PerspectiveCamera();
@@ -404,7 +402,9 @@ export function createBridge(app) {
     explore: (x, y) => app.explorer.pick(x, y),
     boids: (what, set = {}) => {
       if (what === 'bars') return app.world.boids?.probe(renderer).then((o) => o.median);
-      if (what === 'list') return app.world.boids?.probe(renderer).then((o) => o.filter((r) => r.at).map((r) => ({ slot: r.slot, at: r.at, up: r.up, tEp: r.tEp, axes: r.axes, polar: r.polar }))); // per flock
+      if (what === 'list') // per flock
+        return app.world.boids?.probe(renderer).then((o) => o.filter((r) => r.at)
+          .map((r) => ({ slot: r.slot, at: r.at, up: r.up, tEp: r.tEp, axes: r.axes, polar: r.polar })));
       // boids('replay'): time a full replay of the live flocks and return the bars; boids('replay', {param: value})
       // replays with those overrides (the live params are untouched; the next live frame marks the flocks dirty)
       const p = { ...state.params, ...set }, cam = new THREE.PerspectiveCamera();
@@ -423,7 +423,24 @@ export function createBridge(app) {
       }
       return app.world.boids?.replay(renderer, cam, p, state.t, () => app.world.apply(p, state.t));
     },
-    status: () => ({ hmr: app.hmr, isolated: self.crossOriginIsolated, audio: app.audio?.status(), frame: app.frameStats(), golden: state.golden, t: state.t, cam: { ...state.cam }, wind: { ...app.world.wind, rpm: app.world.turbines.stats.rpm, hubWind: app.world.turbines.stats.hubWind, near: app.world.turbines.stats.near }, ...systemStats('cars'), yards: app.world.yards?.stats.yards, yardKitsFull: app.world.yards?.stats.full, legs: app.world.yards?.stats.legs, houses: app.world.yards?.stats.houses, ...systemStats('hay', 'trains', 'birds', 'boids', 'machines', 'dust', 'nightLights', 'roadside', 'crossings', 'belts', 'cattle', 'fowl', 'insects', 'farTrees', 'treeShadow'), storms: (app.world.storms?.() || []).map((s) => [Math.round(s.x), Math.round(s.z), Math.round(s.d / 1000), +s.stage.toFixed(2)]), grid: app.world.cars?.stats.grid, sloughs: (app.world.sloughs?.list || []).slice(0, 3).map((b) => [Math.round(b.cx), Math.round(b.cz), Math.round(b.R)]), ...systemStats('power'), drySlough: (() => { const c = state.cam, d = (app.world.sloughs?.list || []).filter((b) => b.state === 2).sort((a, b) => Math.hypot(a.cx - c.x, a.cz - c.z) - Math.hypot(b.cx - c.x, b.cz - c.z))[0]; return d && [Math.round(d.cx), Math.round(d.cz), Math.round(d.R)]; })(), shaderErrors: window.__fieldsShaderErrors || [], worldError: window.__fieldsWorldError ?? null, hmrError: window.__fieldsHmrError ?? null }),
+    status: () => ({
+      hmr: app.hmr, isolated: self.crossOriginIsolated, audio: app.audio?.status(), frame: app.frameStats(),
+      golden: state.golden, t: state.t, cam: { ...state.cam },
+      wind: { ...app.world.wind, rpm: app.world.turbines.stats.rpm, hubWind: app.world.turbines.stats.hubWind, near: app.world.turbines.stats.near },
+      ...systemStats('cars'), yards: app.world.yards?.stats.yards, yardKitsFull: app.world.yards?.stats.full,
+      legs: app.world.yards?.stats.legs, houses: app.world.yards?.stats.houses,
+      ...systemStats('hay', 'trains', 'birds', 'boids', 'machines', 'dust', 'nightLights', 'roadside', 'crossings', 'belts', 'cattle', 'fowl', 'insects', 'farTrees', 'treeShadow'),
+      storms: (app.world.storms?.() || []).map((s) => [Math.round(s.x), Math.round(s.z), Math.round(s.d / 1000), +s.stage.toFixed(2)]),
+      grid: app.world.cars?.stats.grid,
+      sloughs: (app.world.sloughs?.list || []).slice(0, 3).map((b) => [Math.round(b.cx), Math.round(b.cz), Math.round(b.R)]),
+      ...systemStats('power'),
+      drySlough: (() => {
+        const c = state.cam, d = (app.world.sloughs?.list || []).filter((b) => b.state === 2)
+          .sort((a, b) => Math.hypot(a.cx - c.x, a.cz - c.z) - Math.hypot(b.cx - c.x, b.cz - c.z))[0];
+        return d && [Math.round(d.cx), Math.round(d.cz), Math.round(d.R)];
+      })(),
+      shaderErrors: window.__fieldsShaderErrors || [], worldError: window.__fieldsWorldError ?? null,
+      hmrError: window.__fieldsHmrError ?? null }),
     step: (dt = 1 / 60) => app.step(dt),
     help: () => `fields bridge:
   set({param: value})        params: ${Object.keys(state.params).join(', ')}

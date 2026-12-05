@@ -48,14 +48,14 @@ export function createTerrain(u, H) {
   const vCover = valleyCoverAt(u, pxz);
   const vWoods = varying(vCover.x);
   // the valley walls' native grass, as the far canopy draws it: where the two meshes cross on a steep wall the
-  // terrain pokes through the canopy, and in the field's colors it showed as hard-edged dark wedges
+  // terrain pokes through the canopy, and in the field's colors it would show as hard-edged dark wedges
   const vWall = varying(vCover.y);
   const nativeG = color(palette.nativeGrass);
   // farmyards and rail towns: mown grass, not bare field (yards.js yardAt, per vertex: lot edges are 10 m coarse)
   const yl = yardLocal(u, pxz);
   const vYard = varying(yl.x), vYardAB = varying(yl.yz), vNearYard = varying(yardAt(u, pxz, 10)); // (lot coordinates are linear in x and z: per vertex is exact)
   const lawn = color(palette.lawn);
-  const gravelC = mix(color(palette.gravel), vec3(0.5), 0.35).mul(0.85); // (the road shoulder color read pink as a whole yard)
+  const gravelC = mix(color(palette.gravel), vec3(0.5), 0.35).mul(0.85); // (the road shoulder color reads pink across a whole yard)
   const forestFloor = color(0x2c3519);
   mat.colorNode = Fn(() => {
     const N = normalize(vN);
@@ -79,7 +79,7 @@ export function createTerrain(u, H) {
     const floorC = forestFloor.mul(mix(float(1), mix(0.7, 1.5, fl.mul(0.5).add(0.5)), float(1).sub(smoothstep(30, 200, dist))));
     // a farm lot: gravel yard, mown lawn round the house, rank grass elsewhere (yards.js yardSurface); towns stay lawn.
     // In the quads across a lot's edge the lot is found per pixel, as the far canopy cuts it: blended between 10 m
-    // vertices it left a strip of the dark ground under the crop showing round every lot (a brown rim from above)
+    // vertices it would leave a strip of the dark ground under the crop showing round every lot (a brown rim from above)
     const yard = vYard.toVar(), yardAB = vYardAB.toVar();
     If(vNearYard.greaterThan(0.001).and(yard.lessThan(0.999)), () => {
       const ylp = yardLocal(u, xz);
@@ -88,7 +88,7 @@ export function createTerrain(u, H) {
     // a rail town's track side is gravel, not lawn: the elevator row, bins and siding (40-55 m in from the rail, ragged)
     const tx = xz.x.sub(u.railX);
     // and its gravel streets, 8 m wide, round the blocks of houses (farmyards.js: houses at 110 + 45 i, 40 j from the
-    // center; fartrees.js: trees on the verges): from above the houses stood on one unbroken lawn
+    // center; fartrees.js: trees on the verges): they break up the lawn seen from above
     const tz = yardAB.y;
     const blocks = step(80, tx).mul(step(tx, 275)).mul(step(abs(tz), 165));
     const street = (d, P) => smoothstep(4.5, 3.5, abs(d.div(P).add(0.5).fract().sub(0.5).mul(P)));
@@ -98,8 +98,7 @@ export function createTerrain(u, H) {
     const fl1 = fl.mul(0.5).add(0.5);
     // the grass of a lot, which the ground carries (forage.js blades reach 25 m at ~80 per m2; a lawn has thousands):
     // a blade-scale speckle faded by the pixel's footprint, and on the mown part mower stripes 1.1 m wide (lighter
-    // seen along the grass's lean, darker against it) and drier tan patches tens of meters across. It was a flat
-    // olive paint from 2 m out (jl-a0)
+    // seen along the grass's lean, darker against it) and drier tan patches tens of meters across.
     const fp = length(fwidth(xz)); // (derivatives outside the branch: WGSL wants them in uniform control flow)
     const speck = float(0).toVar(), mown = vec3(1).toVar(), dry = float(0).toVar(), grav = vec3(1).toVar(), weed = float(0).toVar();
     If(yard.greaterThan(0.01), () => {
@@ -107,9 +106,12 @@ export function createTerrain(u, H) {
       const alongX = hash(int(floor(xz.x.div(805))).mul(73856093).bitXor(int(floor(xz.y.div(805))).mul(19349663))).greaterThan(0.5);
       // tufts of blades a few centimeters across (single blades are under a pixel past a few meters), lying 3:1 along
       // the mowing, bent by a small warp, with thin dark gaps; faded where they near a pixel. (Rotating xz by a
-      // turning angle swung the pattern by the distance from the origin: per-pixel noise, jl-a5f)
+      // turning angle swings the pattern by the distance from the origin: per-pixel noise)
       const q = xz.add(vec2(gnoiseNode(int(u.seed).add(747), xz.div(0.3)), gnoiseNode(int(u.seed).add(749), xz.div(0.3))).mul(0.07));
-      const st = (seed, w, l) => { const n = gnoiseNode(int(u.seed).add(seed), select(alongX, vec2(q.y.div(w), q.x.div(l)), vec2(q.x.div(w), q.y.div(l)))); return n.mul(1.2).sub(smoothstep(0.1, 0, abs(n)).mul(0.5)); };
+      const st = (seed, w, l) => {
+        const n = gnoiseNode(int(u.seed).add(seed), select(alongX, vec2(q.y.div(w), q.x.div(l)), vec2(q.x.div(w), q.y.div(l))));
+        return n.mul(1.2).sub(smoothstep(0.1, 0, abs(n)).mul(0.5));
+      };
       const s1 = st(741, 0.006, 0.03), s0 = st(751, 0.02, 0.07);
       const s2 = gnoiseNode(int(u.seed).add(743), xz.div(0.15));
       speck.assign(s1.mul(smoothstep(0.006, 0.002, fp)).mul(0.6).add(s0.mul(smoothstep(0.02, 0.006, fp)).mul(0.45)).add(s2.mul(smoothstep(0.15, 0.04, fp)).mul(0.2)));
@@ -119,8 +121,7 @@ export function createTerrain(u, H) {
       mown.assign(vec3(float(1).add(band.mul(0.08).mul(select(alongX, Vh.x, Vh.y)))));
       dry.assign(smoothstep(0.05, 0.55, gnoiseNode(int(u.seed).add(745), xz.div(16)).add(fl.mul(0.15))).mul(0.5));
       // gravel: loose stones (pale and dark pebbles a few centimeters across, faded by the footprint), the lane's two
-      // wheel ruts packed darker with a grass strip between them, and weeds where nothing drives (the yard was flat
-      // beige paint, jq-a0). The lane is yards.js's LANE: from a = -21 to 100 at b = 93, +-3.5 across
+      // wheel ruts packed darker with a grass strip between them, and weeds where nothing drives. The lane is yards.js's LANE: from a = -21 to 100 at b = 93, +-3.5 across
       const pb = gnoiseNode(int(u.seed).add(761), xz.div(0.011)), pb2 = gnoiseNode(int(u.seed).add(767), xz.div(0.03));
       const peb = (n, a) => smoothstep(0.25, 0.55, n).mul(a).sub(smoothstep(-0.3, -0.6, n).mul(a));
       grav.assign(vec3(float(1).add(peb(pb, 0.28).mul(smoothstep(0.011, 0.003, fp))).add(peb(pb2, 0.12).mul(smoothstep(0.03, 0.008, fp)))));
@@ -134,7 +135,9 @@ export function createTerrain(u, H) {
     const sp = speck.clamp(-1, 1);
     const tex = mix(vec3(1), select(sp.greaterThan(0), vec3(1.5, 1.42, 1.05), vec3(0.42, 0.5, 0.55)), abs(sp).mul(0.6));
     const lawnD = mix(lawn, color(0x8a8450), dry).mul(mown);
-    const lotC = mix(mix(mix(lawn, nativeG, 0.55).mul(mix(0.8, 1.15, fl1)), lawnD.mul(mix(0.85, 1.1, fl1)), ys.y).mul(tex), mix(gravelC.mul(mix(0.8, 1.05, fl1)).mul(grav), mix(lawn, nativeG, 0.5).mul(tex).mul(0.95), weed.mul(0.85)), ys.x);
+    const lotC = mix(
+      mix(mix(lawn, nativeG, 0.55).mul(mix(0.8, 1.15, fl1)), lawnD.mul(mix(0.85, 1.1, fl1)), ys.y).mul(tex),
+      mix(gravelC.mul(mix(0.8, 1.05, fl1)).mul(grav), mix(lawn, nativeG, 0.5).mul(tex).mul(0.95), weed.mul(0.85)), ys.x);
     const alb = mix(mix(mix(base, nativeG, vWall), lotC, yard), floorC, vWoods);
     // the night's lamps: pools under yard and street lights, headlights on the ground near the road (nightpool.js)
     return addLamps(shade(u, alb, N, positionWorld, { sunMul: u.treeSun(xz), ambMul: u.treeAmb(xz) }), poolLight(u, positionWorld, N).add(headLight(u, positionWorld)), alb);

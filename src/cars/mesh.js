@@ -95,7 +95,12 @@ export function sheet(B, profile, w, { b = 0.03, mat = MAT.paint, x0 = 0 } = {})
   const en = pts.map((p, i) => { const q = pts[(i + 1) % n]; const dz = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dz, dy) || 1; return [dy / l, -dz / l]; });
   const vn = pts.map((p, i) => { const a = en[(i + n - 1) % n], c = en[i]; const z = a[0] + c[0], y = a[1] + c[1], l = Math.hypot(z, y) || 1; return [z / l, y / l]; });
   // inset polygon for the side faces: each vertex moved inward along its bisector so edges move by b
-  const ins = pts.map((p, i) => { const a = en[(i + n - 1) % n], c = en[i]; const k = 1 + a[0] * c[0] + a[1] * c[1]; const s = b / Math.max(k, 0.2); return [p[0] - (a[0] + c[0]) * s, p[1] - (a[1] + c[1]) * s]; });
+  const ins = pts.map((p, i) => {
+    const a = en[(i + n - 1) % n], c = en[i];
+    const k = 1 + a[0] * c[0] + a[1] * c[1];
+    const s = b / Math.max(k, 0.2);
+    return [p[0] - (a[0] + c[0]) * s, p[1] - (a[1] + c[1]) * s];
+  });
   const tris = ShapeUtils.triangulateShape(ins.map((p) => new Vector2(p[0], p[1])), []);
   for (const sx of [-1, 1]) {
     // side face at x = +-w(z)
@@ -205,7 +210,8 @@ export function loft(B, st) {
     return c;
   };
   for (let i = 0; i + 1 < n; i++) for (let k = 0; k + 1 < K; k++) {
-    const m = segMat(st[i].side !== st[i + 1].side || st[i].top !== st[i + 1].top || st[i].bed !== st[i + 1].bed ? { side: st[i].side && st[i + 1].side, top: st[i].top && st[i + 1].top, bed: st[i].bed && st[i + 1].bed } : st[i], k);
+    const m = segMat(st[i].side !== st[i + 1].side || st[i].top !== st[i + 1].top || st[i].bed !== st[i + 1].bed
+      ? { side: st[i].side && st[i + 1].side, top: st[i].top && st[i + 1].top, bed: st[i].bed && st[i + 1].bed } : st[i], k);
     // glass carries its height in the window as the material's fraction (0.1 at the beltline .. 0.45 at the roof), so
     // the shader can grade the cabin behind it (lane 7: dash and seats lighter low, headliner dark high)
     const g = (j, q) => m !== MAT.glass ? m : m + 0.1 + 0.35 * Math.min(1, Math.max(0, (P(j, q)[1] - st[j].ybl) / (st[j].yr - st[j].ybl || 1)));

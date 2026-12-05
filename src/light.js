@@ -10,12 +10,12 @@ export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null, am
   // translucent surfaces (petals) also catch light from behind
   const lambert = max(ndl, 0).add(max(ndl.negate(), 0).mul(translucent));
   // the two gains are params (sunGain, ambientGain): tuning them needs no shader rebuild
-  // (with transmit the cloud shadow is looked up once into a variable; without, the code is exactly as before)
+  // (with transmit the cloud shadow is looked up once into a variable)
   const shadow = transmit ? u.clouds.shadow(worldPos).toVar() : u.clouds.shadow(worldPos);
   let sun = lambert.mul(u.sunGain).mul(shadow).mul(u.sunTint);
   // thin leaves seen against the sun glow: forward-scattered sunlight through the blade, strongest looking straight
   // toward the sun (pow 4 lobe, Crysis vegetation, GPU Gems 3 ch. 16; docs/research/trees-near). Opt-in: a material
-  // that does not pass it compiles the same code as before.
+  // that does not pass it compiles no extra code.
   if (transmit) {
     const toSun = max(dot(normalize(worldPos.sub(cameraPosition)), u.sunDir), 0);
     sun = sun.add(toSun.mul(toSun).mul(toSun.mul(toSun)).mul(transmit).mul(u.sunGain).mul(shadow).mul(u.sunTint));
@@ -31,7 +31,7 @@ export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null, am
   let amb = hemi ? u.skyTint.mul(u.ambientGain).mul(mix(float(1), mix(float(0.4), float(1), N.y.mul(0.5).add(0.5)), hemi)) : u.skyTint.mul(u.ambientGain);
   if (ambMul) amb = amb.mul(ambMul); // the sky a caller knows is hidden (tree crowns over the ground)
   // the flat palette share of `lighting` stands for the open sky's fill, so the sky the crowns hide takes it too: under
-  // a closed canopy it kept 40% of every color lit, white aspen trunks over a bright floor in the woods' shade
+  // a closed canopy the 40% share would keep every color lit (white aspen trunks over a bright floor)
   const lit = mix(ambMul ? vec3(u.nightFade).mul(ambMul) : vec3(u.nightFade), sun.add(moon).add(amb), u.lighting);
   const c = base.mul(lit).mul(u.exposure);
   // aerial perspective from the same atmosphere that draws the sky: distant ground melts into the real horizon

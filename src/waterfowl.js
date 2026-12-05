@@ -30,7 +30,7 @@ const h01 = (a, b, c) => unit2(c, a, b);
 
 // a 1.0-scale duck (~0.55 m long; z forward, y up from the waterline); pivot (xyz) and part (w: 0 body, 1 head), and
 // the shape's own normal. Lofted rings: a boat-shaped body, low in the water, its tail drawn to an upturned point and
-// the breast rounded; a tapered neck; an ellipsoid head; a flat bill (a puck with a box on a stick before, 2026-12-04)
+// the breast rounded; a tapered neck; an ellipsoid head; a flat bill
 function fowlGeometry() {
   const P = [], V = [], Nn = [];
   const push = (q, n, piv, id) => { P.push(q[0] - piv[0], q[1] - piv[1], q[2] - piv[2]); V.push(...piv, id); Nn.push(...n); };
@@ -143,7 +143,7 @@ export function createWaterfowl(u) {
     const put = (x, z, scale, heading, tip, kind, turn) => {
       if (n >= MAXW) return;
       const i = n * 4;
-      A0[i] = x; A0[i + 1] = groundYcpu(p, x, z) + 0.15; A0[i + 2] = z; A0[i + 3] = scale; // on the water under it (it follows the ground: the slough center's height sank them on a slope)
+      A0[i] = x; A0[i + 1] = groundYcpu(p, x, z) + 0.15; A0[i + 2] = z; A0[i + 3] = scale; // on the water under it (follows the ground: the slough center's height would sink them on a slope)
       A1[i] = heading; A1[i + 1] = tip; A1[i + 2] = kind; A1[i + 3] = turn;
       const d = Math.hypot(x - cx, z - cz);
       if (d < nd) { nd = d; stats.near = [Math.round(x), Math.round(z), kind]; }

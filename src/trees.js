@@ -4,9 +4,9 @@
 //   L1         12 main branches angled up, envelope gives a narrow ovoid crown; apical dominance shortens the top
 //   L2         3 twigs per branch
 //   leaves     cluster cards (one card ~ a cluster of round aspen leaves, cut in the fragment shader)
-// Shading through shade(): crown-sphere normals and a crown-depth AO ramp make the crown read as one volume (spike
-// S-T7 toggles). Wind through windAt(): whole-tree lean, per-branch sway, fast leaf quaking (flutter Hz is a free
-// parameter: no sourced value, research lane 5).
+// Shading through shade(): crown-sphere normals and a crown-depth AO ramp make the crown read as one volume. Wind
+// through windAt(): whole-tree lean, per-branch sway, fast leaf quaking (flutter Hz is a free parameter: no sourced
+// value, research lane 5).
 // Sizes: aspen 20-25 m in forests (USDA Silvics, NRCan), prairie bluffs likely shorter: start 11-16 m, tune by photo.
 // Records: per tree vec4 (root.xyz, seed), filled by the CPU for the T1 layouts (later by the bluff compute pass).
 import * as THREE from 'three/webgpu';
@@ -62,7 +62,6 @@ function treeOf(u, rec, idx = instanceIndex) {
   const H = select(hFrac.greaterThan(0.001), hFrac.mul(64), mix(u.treeHeightMin, u.treeHeightMax, r(1)));
   // crown base, fraction of height: a bluff aspen self-prunes in the stand's shade, so its trunk is bare to about half
   // its height; a shelterbelt poplar or ash grows in the open and keeps branches low, its crown narrower and longer
-  // (it stood as a ball on a bare white stalk: a row of lollipops)
   const cb = select(open, mix(0.1, 0.22, r(2)), mix(0.4, 0.55, r(2)));
   const crownR = H.mul(select(open, mix(0.13, 0.19, r(3)), mix(0.16, 0.24, r(3)))).mul(u.treeCrownWidth);
   const yaw = r(4).mul(Math.PI * 2);
@@ -155,7 +154,7 @@ function cardOf(u, T, q) {
   const topP = T.bend(T.T2.sub(vec3(0, rc(6).mul(1.6), 0)).add(vec3(cos(ta), 0, sin(ta)).mul(rc(7).mul(T.crownR.mul(0.35)))));
   const local = select(isTop, topP, onTwig);
   // leaf quaking: the card spins about a tilted axis, fast, scaled by the wind (flattened petioles, research lane 5)
-  // (near the camera only: beyond ~60 m a sub-pixel flutter can only sparkle; Matt, 2026-12-02: the crowns strobed)
+  // (near the camera only: beyond ~60 m a sub-pixel flutter can only sparkle)
   const camD = length(T.root.add(local).sub(cameraPosition));
   const quake = sin(u.time.mul(u.leafFlutterHz.mul(mix(0.8, 1.25, rc(8)))).mul(Math.PI * 2).add(rc(9).mul(6.283)))
     .mul(u.leafFlutter).mul(T.w.speed.div(3).min(2)).mul(smoothstep(60, 20, camD));
@@ -180,7 +179,7 @@ function cardOf(u, T, q) {
   const dS = u.sunDir.div(rad3);
   const qa = dot(dS, dS), qb = dot(toC, dS), qc = dot(toC, toC).sub(1);
   const tExit = max(qb.negate().add(sqrt(max(qb.mul(qb).sub(qa.mul(qc)), 0))).div(qa), 0);
-  // (sunflecks only near: beyond ~40-80 m a card is a soft disc, and a lit one read as a bright scale on the crown)
+  // (sunflecks only near: beyond ~40-80 m a card is a soft disc, and a lit one would show as a bright scale)
   const fleck = step(0.88, rc(17)).mul(0.6).mul(smoothstep(80, 40, camD));
   const sunT = mix(exp(tExit.mul(u.crownDensity).negate()), float(1), fleck).max(0.08);
   // T5 gust silvering: in a gust, aspen leaves flip to their pale undersides and the flash runs across the crown
@@ -189,7 +188,7 @@ function cardOf(u, T, q) {
   const ripple = sin(dot(local.xz, wd2).mul(0.6).sub(u.time.mul(3.2)).add(rc(16).mul(0.8))).mul(0.18);
   const gustHere = T.w.gust.add(ripple);
   // a smooth share, not a per-card on/off: cards fading through their flip read as a flash running over the crown;
-  // the quake no longer shows the underside (it strobed every card at twice the quake rate)
+  // the quake does not show the underside (it would strobe every card at twice the quake rate)
   const flip = smoothstep(rc(15).sub(0.2), rc(15).add(0.2), smoothstep(1.0, 1.45, gustHere).mul(u.leafSilver));
   // the card's frame without the quake (real leaves hang still on it and flutter on their own petioles)
   const r0 = rc(13).mul(6.283);
@@ -239,7 +238,7 @@ export function createTrees(u) {
       // T4 bark, for the walk-up: chalky white with a green cast, thin dark horizontal lenticel dashes, the odd dark
       // diamond scar where a branch fell, a rough gray base; detail fades with the pixel footprint (no shimmer)
       // lenticels: one per 7 cm row x third of the girth, rows staggered, each slid within its cell and given its own
-      // length (0.15-0.8 of the cell), thickness and darkness (a fixed grid of equal dashes read as print)
+      // length (0.15-0.8 of the cell), thickness and darkness (a fixed grid of equal dashes would look like print)
       const la = vAlong.div(0.07);
       const row = floor(la);
       const h1 = (k) => fract(sin(dot(vec2(row, floor(vSide.mul(3).add(vSeed).add(fract(sin(row.mul(3.17).add(vSeed)).mul(917.3))))), vec2(12.9898 + k, 78.233 - k))).mul(43758.5453));
@@ -269,7 +268,7 @@ export function createTrees(u) {
       const darkC = vec3(0.2, 0.18, 0.15).mul(mix(0.85, 1.1, tintN)).mul(float(1).sub(furrow));
       const c = mix(mix(chalk.mul(float(1).sub(marks)), darkC, vDark), vec3(0.32, 0.31, 0.28), rough.mul(0.65)).mul(mix(0.7, 1.0, vTrunk));
       // in the crowns' shadow and under the sky they hide, as the ground there (treeshadow.js): fully lit, a closed
-      // stand's trunks stood as rows of chalk-white poles
+      // stand's trunks would stand as rows of chalk-white poles
       return shade(u, c, normalize(vN).mul(faceDirection), vPos, { hemi: 1, sunMul: u.treeSun(vPos.xz), ambMul: u.treeAmb(vPos.xz) });
     })();
   }
@@ -285,14 +284,13 @@ export function createTrees(u) {
     const card = cardOf(u, T, q);
     const { local, size } = card;
     // Cards lean toward the camera: n' = normalize(n + K view) keeps every card at least ~0.43 facing (K 1.1), so
-    // none is seen edge-on, where its leaves fused into one long dark blade (the sub-pixel blob, foreshortened) and
-    // its half-faded silver underside hung as a gray oval (TP1 at 34 m). The map is continuous in the card's normal
-    // and the view, so nothing pops; the card frame turns by the smallest rotation (Rodrigues); the shading normal
-    // keeps the card's own. cardFace 0 is the old free orientation.
+    // none is seen edge-on, where its leaves fuse into one long dark blade and its half-faded silver underside hangs
+    // as a gray oval. The map is continuous in the card's normal and the view, so nothing pops; the card frame turns
+    // by the smallest rotation (Rodrigues); the shading normal keeps the card's own. cardFace 0: no lean.
     const ng = normalize(cross(card.e1, card.e2));
     const vv = normalize(cameraPosition.sub(T.root.add(local)));
     // (only past ~10-30 m: closer, the leaves are resolved and an edge-on card just fades; leaning the big near
-    // cards toward the camera cost 1.1 ms inside a bluff, TG2)
+    // cards toward the camera cost 1.1 ms inside a bluff)
     const nb = normalize(ng.add(vv.mul(u.cardFace.mul(smoothstep(10, 30, card.camD)))));
     const rax = cross(ng, nb), rs2 = dot(rax, rax).max(1e-6), rc0 = dot(ng, nb);
     const turn = (x) => x.mul(rc0).add(cross(rax, x)).add(rax.mul(dot(rax, x)).mul(float(1).sub(rc0).div(rs2)));
@@ -308,21 +306,21 @@ export function createTrees(u) {
     const vPos = varying(pos);
     const vUV = varying(vec2(cx, cy));
     const vAO = varying(ao);
-    // (the card id, rounded in the fragment: interpolated, it is off by a few ULP pixel to pixel, and the leaf hashes
-    // (sin x 43758) blew that into leaves flickering per pixel; the far crowns' lobes did exactly that)
+    // (the card id, rounded in the fragment: interpolated, it is off by a few ULP pixel to pixel, which the leaf
+    // hashes (sin x 43758) blow up into per-pixel flicker)
     const vCardV = varying(float(q.mod(uint(9973))));
     const vCard = floor(vCardV.add(0.5));
     const vSunT = varying(sunT);
     const vUnder = varying(flip.mul(0.8));
     // cards of the trees whose real leaves are drawn (near.js below) hand over to them inside ~12-16 m
-    // (each card and its own leaves swap whole at the card's own distance in that band: an alpha fade dithered both
+    // (each card and its own leaves swap whole at the card's own distance in that band; an alpha fade would dither both
     // into gray ghosts)
     const vNearFade = varying(float(1).sub(nearRec.element(instanceIndex).mul(step(card.camD, card.rc(19).mul(4).add(NEAR_R - 4)))));
     // Leaves: two offset, differently rotated grids of leaf ellipses (LG x LG per 1.4 m card), each leaf
     // rotated and jittered, the second layer filling the first one's gaps, so a crown reads as overlapping leaves
-    // rather than one regular halftone of dots (nine 38 cm disks read as polka dots, one grid as a dot screen); all
+    // rather than one regular halftone of dots; all
     // inside a ragged round card. The same cost per pixel however many leaves.
-    const LG = 9; // leaves per card side: ~9 cm leaves on a 1.4 m card (real aspen blades 3-7 cm: trees-near/03; 17 cm read as cartoon)
+    const LG = 9; // leaves per card side: ~9 cm leaves on a 1.4 m card (real aspen blades 3-7 cm: trees-near/03)
     const leafAt = (uv, fw, layer) => {
       const q = layer === 0 ? uv : vec2(uv.x.mul(0.8).sub(uv.y.mul(0.6)), uv.x.mul(0.6).add(uv.y.mul(0.8))).add(0.31);
       const g = q.mul(0.5).add(0.5).mul(LG);
@@ -349,11 +347,10 @@ export function createTrees(u) {
       const hA = mix(vec3(A.h, A.h2, fract(A.h.mul(7.31))), vec3(B.h, B.h2, fract(B.h.mul(7.31))), B.m);
       return { m: max(A.m, B.m), shade: mix(mix(0.82, 1.18, A.h2), mix(0.72, 1.08, B.h2), B.m), tilt: hA.sub(0.5) }; // layer two sits deeper
     };
-    // One pass for color and coverage (the leaf pattern ran twice per pixel as separate color and opacity nodes), and
-    // empty pixels leave before any lighting. Edges a pixel wide (alpha to coverage antialiases them; the old hard
-    // cutout with alphaTest crawled as the cards moved). When the leaves fall below ~2.5 px the card fades to one soft
-    // round blob of the same coverage: a far crown reads as foliage, not glitter. Cards seen edge-on fade out (they
-    // drew dark streaks across a crown).
+    // One pass for color and coverage, and empty pixels leave before any lighting. Edges a pixel wide (alpha to
+    // coverage antialiases them; a hard alphaTest cutout crawls as the cards move). When the leaves fall below ~2.5 px
+    // the card fades to one soft round blob of the same coverage: a far crown reads as foliage, not glitter. Cards
+    // seen edge-on fade out (they draw dark streaks across a crown).
     leafMat.colorNode = Fn(() => {
       const fw = fwidth(vUV.x).add(fwidth(vUV.y)).mul(0.5).max(1e-4);
       const L = leafPair(fw);
@@ -361,18 +358,18 @@ export function createTrees(u) {
       const card = smoothstep(rag.add(fw), rag.sub(fw), length(vUV));
       const m = L.m.mul(card);
       // far away the leaves are sub-pixel: one soft opaque blob (a translucent one dithered as a gray ghost)
-      // (lobed by the card's own ragged outline: perfect discs overlapped as fish scales on a bluff at 250 m)
+      // (lobed by the card's own ragged outline: perfect discs overlap as fish scales on a bluff at 250 m)
       const blob = smoothstep(0.95, 0.75, length(vUV).div(rag));
       const bw = smoothstep(0.3 / LG, 0.6 / LG, fw);
       const facing = abs(dot(normalize(vNg), normalize(cameraPosition.sub(vPos))));
-      const alpha = mix(m, max(blob, m), bw).mul(smoothstep(0.1, 0.16, facing)).mul(vNearFade); // narrow: a wide fade dithered whole cards into gray ghosts
+      const alpha = mix(m, max(blob, m), bw).mul(smoothstep(0.1, 0.16, facing)).mul(vNearFade); // narrow: a wide fade would dither whole cards into gray ghosts
       If(alpha.lessThan(0.02), () => { Discard(); });
-      // (a gust's flip is per card; as blobs, a whole flipped disc read as a pale scale, where a real crown's flipped
+      // (a gust's flip is per card; as blobs, a whole flipped disc would show as a pale scale where a real crown's flipped
       // leaves average out: weaker there)
       const c0 = mix(cLeaf, cLeafUnder.mul(1.15), vUnder.mul(mix(float(0.75), float(0.3), bw))).mul(vAO).mul(L.shade); // leaf to leaf
       // the tilt fades with the leaves themselves (sub-pixel leaves must not sparkle)
       const tilt = L.tilt.mul(1.1).mul(float(1).sub(smoothstep(0.2 / LG, 0.5 / LG, fw)));
-      // as blobs, the cards shade by the crown's normal more than their own: each disc lit its own way read as scales
+      // as blobs, the cards shade by the crown's normal more than their own: each disc lit its own way would look like scales
       const nB = normalize(mix(normalize(vN).mul(faceDirection), normalize(vNc), bw.mul(0.6)));
       return vec4(shade(u, c0, normalize(nB.add(tilt)), vPos, { translucent: 0.45, sunMul: vSunT, transmit: u.leafGlow, hemi: 1 }), alpha);
     })();
@@ -440,7 +437,7 @@ export function createTrees(u) {
   }
   const nearLeaves = shaderMesh(templateGeometry(4, quadIndex(1)), nearMat, 'aspen-near-leaves');
   // sprigs: SPR thin twigs per near card, from the card's attachment out through its leaf cluster, so the real leaves
-  // hang on something (they floated in the sparse outer crown); camera-facing ribbons, tapered, bark-dark
+  // hang on something; camera-facing ribbons, tapered, bark-dark
   const SPR = 4;
   const sprigMat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   {
@@ -537,7 +534,7 @@ export function createTrees(u) {
   // 0.9-1.15, so the crowns meet the shell's surface and break its silhouette. CPU records, refreshed when the
   // camera crosses a 25 m cell; the shell alone carries bluffs beyond treeRange.
   const edge = { n: 0 };
-  // (the near set is picked after the records are rebuilt for this camera: picked before, it saw the last place's trees)
+  // (the near set is picked after the records are rebuilt for this camera, else it sees the last place's trees)
   function follow(camera, p, bluffList) { followRecords(camera, p, bluffList); updateNear(camera, p); }
   function followRecords(camera, p, bluffList) {
     if (p.treeLayout >= 0.5 || p.trees < 0.5) return;
@@ -623,8 +620,8 @@ export function createTrees(u) {
     const wood0 = n;
     const RW = 140;
     woodsAspens(p, camera.position.x, camera.position.z, RW, (x, z, H, k, dist, w) => {
-      // the interior beyond 60 m keeps half of them (the far crowns only start at 140 m; between, the woods were an
-      // empty dark layer seen from the valley wall)
+      // the interior beyond 60 m keeps half of them (the far crowns only start at 140 m; between, the woods would be an
+      // empty dark layer)
       if (dist > 60 && w > 0.85 && hash(k + 13) > 0.5) return true;
       const seed = ((k * 2654435761) >>> 0) % 65536;
       a[n * 4] = x; a[n * 4 + 1] = groundYfn ? groundYfn(x, z) : 0; a[n * 4 + 2] = z;

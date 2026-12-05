@@ -4,7 +4,7 @@
 export const palette = {
   canolaGold: 0xb7a014, // distant band flowers, hue ~52, sat ~0.9
   canolaGap: 0x4c4719, // dark olive between flower clusters
-  ditchGreen: 0x505930, // measured grass Y 0.13 with a real blue channel (B/G ~0.3); was half that and pure yellow
+  ditchGreen: 0x505930, // measured grass Y 0.13 with a real blue channel (B/G ~0.3)
   pasture: 0x858844,
   // July crops other than canola (landcover.js). UNVERIFIED guesses from crop descriptions (research landcover lane 1);
   // tune against photos of those fields when we have some. Luminance scaled to measured green canopy (Y 0.13-0.19,

@@ -304,11 +304,14 @@ function loop(ts) {
   const c = state.cam;
   hud.textContent =
     `${frame.gpuMs != null ? `GPU ${frame.gpuMs.toFixed(2)} ms` : 'GPU n/a'}  CPU ${frame.cpuMs.toFixed(2)} ms  ` +
-    `${frame.fps.toFixed(0)} fps  ${renderer.domElement.width}x${renderer.domElement.height}${(state.params.renderScale || frame.scale) < 1 ? ` @ ${Math.round((state.params.renderScale || frame.scale) * 100)}%` : ''}\n` +
+    `${frame.fps.toFixed(0)} fps  ${renderer.domElement.width}x${renderer.domElement.height}${(state.params.renderScale || frame.scale) < 1
+      ? ` @ ${Math.round((state.params.renderScale || frame.scale) * 100)}%` : ''}\n` +
     `${state.golden || 'free'}  t=${state.t.toFixed(2)}${state.playing ? ' >' : ' ||'}  seed ${state.params.seed}  ` +
     `x ${c.x.toFixed(1)} z ${c.z.toFixed(1)} h ${c.h.toFixed(2)} yaw ${c.yaw.toFixed(1)} pitch ${c.pitch.toFixed(1)}\n` +
     `${adapterInfo.description || adapterInfo.architecture || 'adapter?'}   ; world stats   ${app.audio.hud()}` +
-    (state.ride ? `\nriding ${state.ride.key}: drag to look, Esc to get out` : state.follow ? '\nfollowing a flock: scroll to zoom, F or Esc to stop' : '\nF follow a flock   double-click a vehicle to ride it   I explorer');
+    (state.ride ? `\nriding ${state.ride.key}: drag to look, Esc to get out`
+      : state.follow ? '\nfollowing a flock: scroll to zoom, F or Esc to stop'
+        : '\nF follow a flock   double-click a vehicle to ride it   I explorer');
   stats.update(ts);
   explorer.tick(ts);
   if (state.playing) syncURL();

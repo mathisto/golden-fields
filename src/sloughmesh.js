@@ -46,8 +46,8 @@ export function createSloughs(u, groundH) {
     const mat = new THREE.MeshBasicNodeMaterial();
     const a0 = R0.element(instanceIndex), a1 = R1.element(instanceIndex);
     const center = a0.xy, R = a0.z, id = a0.w, aspect = a1.x, rot = a1.y;
-    // (the geometry's own attribute: positionLocal in a varying is evaluated after positionNode replaces it, so every
-    // varying built on f read the world position: vFrac and vDin saturated, the foxtail ring painted as mud)
+    // (the geometry's own attribute: positionLocal in a varying is evaluated after positionNode replaces it, so a
+    // varying built on it would read the world position)
     const f = positionGeometry.x, th = positionGeometry.z.mul(Math.PI * 2);
     const edge = edgeNode(id, th);
     const lx = cos(th).mul(edge).mul(f).mul(R.mul(aspect)), lz = sin(th).mul(edge).mul(f).mul(R);
@@ -57,9 +57,8 @@ export function createSloughs(u, groundH) {
     const din = float(1).sub(f).mul(edge).mul(R).mul(reedK(id, th));
     const state = a1.z, salt = a1.w; // 0 open water, 1 wet meadow, 2 dry basin (sloughCellCpu)
     const isMeadow = step(0.5, state).mul(step(state, 1.5)), isDry = step(1.5, state);
-    // the belt grows in clumps: its height varies ~+-35% round the rim (~25 clumps a ring, periodic in the angle) so
-    // the top is not one smooth bead from across the field
-    // and smaller clumps ~3 m apart (+-20%) on those: from across a field the top was one smooth bank
+    // the belt grows in clumps: its height varies ~+-35% round the rim (~25 clumps a ring, periodic in the angle), with
+    // smaller clumps ~3 m apart (+-20%) on those, so the top is not one smooth bead from across the field
     const clump = gnoiseNode(int(id).add(SALT + 7), vec2(cos(th), sin(th)).mul(4).add(id.mul(0.37)))
       .add(gnoiseNode(int(id).add(SALT + 9), vec2(cos(th), sin(th)).mul(13).add(id.mul(0.71))).mul(0.57));
     const reedTop = smoothstep(0, 1.5, din).mul(smoothstep(u.sloughReed.add(1), u.sloughReed.mul(0.6), din)).mul(1.6)
@@ -70,15 +69,15 @@ export function createSloughs(u, groundH) {
     const frac = float(1).sub(f); // 0 at the outer edge, 1 at the center
     const meadowY = mix(reedTop.mul(0.35), float(0.25), smoothstep(u.sloughReed.mul(0.6), u.sloughReed, din));
     // (the mud stands 15 cm up away from the rim, as the water does: the terrain mesh's flat cells ride above the true
-    // ground in a basin's hollow and covered a 3 cm floor in patches)
-    // (the foxtail ring starts at a grazed pasture's shell height, 0.3 m: rising from the ground it left the dark ground
-    // under the shell's edge showing as a black outline round the basin from across it)
+    // ground in a basin's hollow and would cover a 3 cm floor in patches)
+    // (the foxtail ring starts at a grazed pasture's shell height, 0.3 m: rising from the ground, the dark ground
+    // under the shell's edge would show as a black outline round the basin)
     const dryY = smoothstep(0, 1.5, din).mul(0.1).add(0.3).mul(float(1).sub(smoothstep(0.3, 0.38, frac))).add(mix(0.03, 0.15, smoothstep(0.5, 2.5, din)));
     const g = groundH(xz);
     // the water follows the ground just above it (terrain slopes of 2-4 % across a pond do not read); the reeds rise
     // from the ground to ~1.6 m at the water's edge
     // near the camera the cattail blades (cattails.js, to 65 m) carry the rim: the band sinks to 40% under them, as a
-    // mass of stems (at full height it read as a smooth box with sticks on top)
+    // mass of stems (at full height the band is a smooth box with sticks on top)
     const nearRim = smoothstep(45, 65, length(xz.sub(cameraPosition.xz))).mul(0.6).add(0.4);
     const openY = reedTop.mul(select(u.cattails.greaterThan(0.5), nearRim, float(1)));
     const y = select(isWater, g.add(0.15), g.add(mix(mix(openY, meadowY, isMeadow), dryY, isDry)));
@@ -123,7 +122,7 @@ export function createSloughs(u, groundH) {
       const Nw = normalize(vec3(wv.slope.x.negate(), 1, wv.slope.y.negate()));
       // in view-aligned axes, for nudging the mirror lookups (a reflection stretches along the view far more than across)
       const Vh = normalize(vec2(V.x, V.z).add(1e-5)), sA = dot(wv.slope, Vh), sC = Vh.x.mul(wv.slope.y).sub(Vh.y.mul(wv.slope.x));
-      // (a variable here, outside the mirror's loops: re-derived in there, the footprint's derivatives were garbage)
+      // (a variable here, outside the mirror's loops: re-derived in there, the footprint's derivatives are garbage)
       const nudge = vec2(clamp(sC.mul(-0.01), -0.0015, 0.0015), clamp(sA.mul(0.04), -0.006, 0.006)).toVar();
       const cosV = max(dot(Nw, V), 0);
       const F = float(0.02).add(float(0.98).mul(pow(float(1).sub(cosV), 5)));
@@ -138,7 +137,7 @@ export function createSloughs(u, groundH) {
       const lin = mix(body, sky, F).add(glint.mul(F));
       const ap = u.atmo.aerial(p, cameraPosition);
       const waterC = displayKnee(lin.mul(ap.T).add(ap.L.mul(u.skyGain))).toVar();
-      // what the pond mirrors besides the sky (Matt, 2026-12-04). The frame drawn so far is copied before the sloughs
+      // what the pond mirrors besides the sky. The frame drawn so far is copied before the sloughs
       // (they draw in the transparent pass); its depth is multisampled and cannot be copied, so the reflected ray is
       // marched against what we know stands round this pond instead: its own reed belt (the mesh's height profile) and
       // the crop beyond it (~0.9 m). A hit takes the frame's pixel at that point (reeds, crop, a pole's foot: whatever
@@ -198,7 +197,7 @@ export function createSloughs(u, groundH) {
       const nF = faceNormal(p);
       const Nr = select(nF.y.lessThan(0), nF.negate(), nF);
       const hc = hash(uint(floor(vRid.add(0.5))).add(uint(floor(p.x.mul(3)).add(floor(p.z.mul(3)).mul(57)))));
-      // the belt as stems (sweep 2026-12-04: it read as one smooth dark moat round every pond): stripes ~0.2 m apart
+      // the belt as stems, not one smooth dark moat round every pond: stripes ~0.2 m apart
       // round the rim, dark in the gaps, faded once a stripe is under a pixel; dark at the base, lighter up the stems,
       // brown cattail heads in the upper third; the outer ~40% a paler sedge and foxtail margin, mottled in tussocks
       const sq = vArc.div(0.21), fwS = fwidth(sq), sid = floor(sq);
@@ -231,7 +230,7 @@ export function createSloughs(u, groundH) {
       const meadowAll = mix(rimC, meadowC, smoothstep(u.sloughReed.mul(0.5), u.sloughReed, vDin));
       // desiccation cracks: polygons (Worley cell borders, T-junctions) ~0.5 m across with ~3 cm cracks, a younger
       // generation splitting some of them (~0.2 m, ~1 cm cracks), each plate its own tone, its rim curled up paler;
-      // band-limited to the cracks' area share (a warped square grid read as tiles)
+      // band-limited to the cracks' area share (a warped square grid reads as tiles)
       const cq = p.xz.div(0.5).add(vec2(gnoiseNode(int(1805), p.xz.div(1.3)), gnoiseNode(int(1807), p.xz.div(1.3))).mul(0.25));
       const w1 = worleyNode(1821, cq), w2 = worleyNode(1823, cq.mul(2.6));
       const fwc = fwidth(cq.x).add(fwidth(cq.y));
@@ -241,16 +240,16 @@ export function createSloughs(u, groundH) {
       const curl = smoothstep(0.22, 0.05, w1.x).mul(float(1).sub(clamp(fwc.mul(3), 0, 1)));
       const plate = w1.y.sub(0.5).mul(0.14).mul(float(1).sub(clamp(fwc, 0, 1)));
       // mud: damp and darker at the center, paler and dry toward the rim, broad mottling, weeds (kochia, foxtail) creeping
-      // in from the edge in patches (a flat pale disc read as a concrete pad)
+      // in from the edge in patches (a flat pale disc looks like a concrete pad)
       const big = gnoiseNode(int(1809), p.xz.div(6)).mul(0.6).add(gnoiseNode(int(1811), p.xz.div(2.2)).mul(0.4));
       const mud0 = mix(color(0x6f6656), color(0x9e9480), smoothstep(0.95, 0.45, vFrac)).mul(float(1).add(big.mul(0.16)));
       const weeds = smoothstep(0.1, 0.45, gnoiseNode(int(1813), p.xz.div(3.2)).add(float(1).sub(smoothstep(0.35, 0.75, vFrac)).mul(0.5)).sub(0.3));
       const mudP = mud0.mul(float(1).add(plate).add(curl.mul(0.1))).mul(float(1).sub(crack.mul(0.55)));
       const mudC = mix(mudP, color(0x5f6b34).mul(float(1).add(mot.mul(0.2))), weeds.mul(0.85));
       const saltBand = vSalt.mul(smoothstep(0.3, 0.36, vFrac)).mul(float(1).sub(smoothstep(0.42, 0.5, vFrac)));
-      // foxtail barley's silky heads: a pale, faintly pink silver-tan in July (straw olive matched the pasture around it,
-      // so the ring vanished)
-      // (tussocks from smooth noise, faded by the footprint: the per-cell hash painted it as a checker of 33 cm squares)
+      // foxtail barley's silky heads: a pale, faintly pink silver-tan in July (straw olive matches the pasture around it,
+      // so the ring would vanish)
+      // (tussocks from smooth noise, faded by the footprint: a per-cell hash paints a checker of 33 cm squares)
       const fq = p.xz.div(0.8), fwF = clamp(fwidth(fq.x).add(fwidth(fq.y)), 0, 1);
       const foxT = gnoiseNode(int(1817), fq).mul(0.6).add(gnoiseNode(int(1819), fq.mul(2.7)).mul(0.4)).mul(float(1).sub(fwF));
       const foxC = mix(color(0x87835e), color(0xaaa27f), foxT.mul(0.5).add(0.5)).mul(float(1).add(mot.mul(0.12)));

@@ -78,7 +78,7 @@ export function createRoadside(u) {
     postMat.positionNode = p0.xyz.add(vec3(q.x.mul(r).add(p1.x.mul(yy)), yy, q.z.mul(r).add(p1.y.mul(yy))));
     const vT = varying(p1.z), vE = varying(elec), vQ = varying(q);
     // widened past its width, a post keeps its real share of the pixel (as the wires do): at full strength a 9 cm post
-    // 400 m off drew 3.6 times its width, a row of white pickets along the far fence
+    // 400 m off would draw 3.6 times its width, a row of white pickets along the far fence
     postMat.opacityNode = varying(rad.div(r)).mul(1.3).min(1);
     postMat.colorNode = Fn(() => {
       const N = normalize(vec3(vQ.x, 0.15, vQ.z));
@@ -209,7 +209,7 @@ export function createRoadside(u) {
           // the ends of east-west sides stop at the right-of-way edge
           if (p.road > 0.5 && !onHwy && Math.abs(x - roadCenterXcpu(p, z)) < roadOff + p.fieldEdge + 1.5) { prev = null; continue; }
           // and no post on a grid road: a side's inset is chosen at its middle, so a road that runs along only part of
-          // it (a T-junction) went through the fence corner
+          // it (a T-junction) would go through the fence corner
           if (p.gridRoads > 0.5 && gridDistCpu(x, z) < GRID_POST_CLEAR) { prev = null; continue; }
           const y = groundYcpu(p, x, z);
           const hk = (j) => hash2((f.id % 1000003) + e * 17 + j, k, 5) / U32;
@@ -217,7 +217,8 @@ export function createRoadside(u) {
           const i4 = np * 4;
           P0[i4] = x; P0[i4 + 1] = y - 0.05; P0[i4 + 2] = z; P0[i4 + 3] = type === 1 ? 2 : brace ? 1 : 0;
           P1[i4] = (hk(1) - 0.5) * 0.05; P1[i4 + 1] = (hk(2) - 0.5) * 0.05; P1[i4 + 2] = 0.8 + 0.35 * hk(3);
-          if (!stats.nearFence || Math.hypot(x - camera.position.x, z - camera.position.z) < Math.hypot(stats.nearFence[0] - camera.position.x, stats.nearFence[1] - camera.position.z)) stats.nearFence = [Math.round(x), Math.round(z), e];
+          if (!stats.nearFence || Math.hypot(x - camera.position.x, z - camera.position.z) <
+              Math.hypot(stats.nearFence[0] - camera.position.x, stats.nearFence[1] - camera.position.z)) stats.nearFence = [Math.round(x), Math.round(z), e];
           np++;
           const near = Math.hypot(x - camera.position.x, z - camera.position.z) < R_WIRE;
           if (prev && near && nw < MAXW) {
@@ -243,7 +244,13 @@ export function createRoadside(u) {
         for (const [sx, fz, fx] of [[1, -1, 1], [-1, 1, -1]]) {
           const x = rc + sx * (off + 22), z = zc + fz * 6.5;
           const y = groundYcpu(p, x, z);
-          const put = (px, py, pz, kind) => { if (ns < MAXS) { const i4 = ns * 4; S0[i4] = px; S0[i4 + 1] = py; S0[i4 + 2] = pz; S0[i4 + 3] = kind; S1[i4] = fx; S1[i4 + 1] = 0; ns++; } };
+          const put = (px, py, pz, kind) => {
+            if (ns < MAXS) {
+              const i4 = ns * 4;
+              S0[i4] = px; S0[i4 + 1] = py; S0[i4 + 2] = pz; S0[i4 + 3] = kind; S1[i4] = fx; S1[i4 + 1] = 0;
+              ns++;
+            }
+          };
           put(x, y, z, 0); // the sign face (on its post)
           put(x, y, z, 2); // its post: a slim box, as a delineator-shaped part
           for (let d = 1; d <= 3; d++) put(x + sx * (d * 1.2), y, z, 1);

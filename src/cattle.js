@@ -45,15 +45,14 @@ const h01 = (a, b, c) => unit2(c, a, b);
 // pivot, so the shader rotates a part about it; nrm is the rest-pose normal (the shader turns it with the part).
 // Every part is a loft of rounded cross-sections (superellipses) along a path, so the silhouette is a cow's, not
 // boxes': a flat wide back and round belly, hips and pin bones, a deep brisket with a dewlap, a head tapering to a
-// broad muzzle, legs with knee, hock, fetlock and a flared hoof, a tail ending in a switch (Matt, 2026-12-02: the
-// box legs and sausage body read as toys).
+// broad muzzle, legs with knee, hock, fetlock and a flared hoof, a tail ending in a switch.
 const PART = { BODY: 0, HEAD: 1, LEG: 2, TAIL: 6 };
 function cattleGeometry() {
   const P = [], V = [], NR = [];
   const push = (q, n, piv, id) => { P.push(q[0] - piv[0], q[1] - piv[1], q[2] - piv[2]); NR.push(...n); V.push(...piv, id); };
   // a loft: rings [cx, cy, cz, rx, ryUp, ryDown] along a path whose axis is `ax` ('z' for body and head, 'y' for
   // legs and tail), each ring a superellipse of exponent e with N sides; both ends closed
-  // the key rings through a Catmull-Rom spline, `sub` rings per span: ten keys straight-lined made a faceted box
+  // the key rings through a Catmull-Rom spline, `sub` rings per span: ten keys straight-lined would be a faceted box
   const smooth = (rings, sub) => {
     const out = [], n = rings.length, at = (i) => rings[Math.max(0, Math.min(n - 1, i))];
     for (let i = 0; i < n - 1; i++) for (let k = 0; k < sub; k++) {
@@ -295,8 +294,7 @@ export function createCattle(u) {
       const nose = step(0.5, vPart).mul(step(vPart, 1.5)).mul(step(1.33, vL.z));
       col = mix(col, mix(vec3(0.06, 0.05, 0.05), vec3(0.32, 0.22, 0.22), whiteFace), nose);
       // hair: fine streaks along the body (each a few cm, laid tail-ward), mud and dust low on the legs and belly, and a
-      // velvet rim where the coat is seen edge-on (hair tips catch the sky); the streaks fade once under a pixel. Without
-      // them a cow at 5 m was a smooth painted barrel
+      // velvet rim where the coat is seen edge-on (hair tips catch the sky); the streaks fade once under a pixel
       const hq = vec2(vL.z.mul(9), vL.y.mul(55).add(vL.x.mul(55)));
       const hfw = clamp(fwidth(hq.y).mul(0.6), 0, 1);
       const hair = gnoiseNode(int(2203), hq).mul(0.6).add(gnoiseNode(int(2207), hq.mul(vec2(2.3, 2.1))).mul(0.4)).mul(float(1).sub(hfw));
@@ -305,8 +303,7 @@ export function createCattle(u) {
       col = mix(col, vec3(0.16, 0.12, 0.08), mud.mul(0.45));
       const Vr = normalize(cameraPosition.sub(p));
       col = col.add(u.skyTint.mul(0.035).mul(pow(float(1).sub(abs(dot(N, Vr))), 3)).mul(float(1).sub(hoof)));
-      // a summer coat's sheen: a highlight along the back toward the sun (what shapes a black cow in sunlight). It was
-      // 0.16 at pow 6, five times a black coat's albedo over half the body, so Angus read mid gray (sweep 2026-12-04)
+      // a summer coat's sheen: a highlight along the back toward the sun (what shapes a black cow in sunlight)
       const V = normalize(cameraPosition.sub(p)), H = normalize(V.add(u.sunDir));
       col = col.add(vec3(0.05, 0.05, 0.05).mul(max(dot(N, H), 0).pow(14)).mul(float(1).sub(hoof)));
       return shade(u, col, N, p, { hemi: 1 });

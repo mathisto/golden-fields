@@ -1,7 +1,7 @@
 // What the mixer hears, once per frame (live) or per 16 ms step (offline shots): a small Float32 snapshot built from
 // the same fields the picture reads. The mixer does the DSP; this file only decides levels, covers and brightness.
 //
-// The wind bed (M1, v2 after Matt's first listen): the crop is an area source around the listener. A near ring of
+// The wind bed (M1, v2): the crop is an area source around the listener. A near ring of
 // voices stands for the plants within ~8 m, a far ring for the field out to ~200 m; each ring's share of the bed is
 // the area integral of 1 / (r^2 + h^2) over its annulus, so the near plants carry about a third at eye height and
 // fade fast as the listener climbs. Each voice samples the one wind (windAtCpu, gusts only, no canopy wave) and the
@@ -71,14 +71,20 @@ function worldEmitters(p, clock, cam, out, t) {
     if (Math.abs(x - cam.x) < R_LINE) {
       const w = windAtCpu(p, x, z, clock, LINE_H), U = w.mean * w.gust * across(0, 1);
       // the thicker conductor sheds more (intensity ~ D per unit length, UNVERIFIED), three of them
-      if (U > 0.5) { const a = aeolian(U, D_LINE); out.push({ id: 9e6, kind: 'aeolian', x, z, h: LINE_H, db: p.wireLevel + 60 * Math.log10(U / 5) + 10 * Math.log10((3 * D_LINE) / D_FENCE), freq: a.freq, a: a.Q }); }
+      if (U > 0.5) {
+        const a = aeolian(U, D_LINE);
+        out.push({ id: 9e6, kind: 'aeolian', x, z, h: LINE_H,
+          db: p.wireLevel + 60 * Math.log10(U / 5) + 10 * Math.log10((3 * D_LINE) / D_FENCE), freq: a.freq, a: a.Q });
+      }
     }
   }
   for (const b of listBluffs(p, cam.x, cam.z, R_ASPEN, bluffs)) {
     const w = windAtCpu(p, b.cx, b.cz, clock, b.H), U = w.mean * w.gust, R = b.R * Math.sqrt(b.aspect);
     if (U < 0.3) continue;
     // level at the edge, carried back to the center so spreading from there gives it at the edge
-    out.push({ id: 1e7 + b.id, kind: 'aspen', x: b.cx, z: b.cz, h: 0.6 * b.H, db: p.aspenLevel + 20 * Math.log10(R) + 20 * Math.log10(U / 3), freq: Math.min(6000, Math.max(100, 1500 * U / 3)), a: 3 + 1.5 * Math.min(1, U / 4) });
+    out.push({ id: 1e7 + b.id, kind: 'aspen', x: b.cx, z: b.cz, h: 0.6 * b.H,
+      db: p.aspenLevel + 20 * Math.log10(R) + 20 * Math.log10(U / 3), freq: Math.min(6000, Math.max(100, 1500 * U / 3)),
+      a: 3 + 1.5 * Math.min(1, U / 4) });
   }
   // traffic (M4): every vehicle within 3 km; the mixer builds its CNOSSOS-EU spectrum from class and speed (freq =
   // km/h, a = class: 1 light, 3 heavy, +10 on gravel), so db is only the trafficLevel trim
@@ -160,7 +166,8 @@ function worldEmitters(p, clock, cam, out, t) {
         const a = Math.max(0, k ? (S[k - 1] + S[k]) / 2 : -1e9), b = Math.min(Lc, k < 8 ? (S[k] + S[k + 1]) / 2 : 1e9);
         if (b - a < 0.5) continue;
         const da = k && a > 0 ? ds : 0, db = k < 8 && b < Lc ? ds : 0;
-        out.push({ id: id + 8 + k, kind: 'vehicle', t, x: tr.x, z: tr.hz - tr.d * (a + b) / 2, vz: vz - tr.d * (da + db) / 2, h: 0.6, db: p.railLevel + 13 - 98 + 10 * Math.log10(b - a), freq: v * 3.6, a: 20 });
+        out.push({ id: id + 8 + k, kind: 'vehicle', t, x: tr.x, z: tr.hz - tr.d * (a + b) / 2, vz: vz - tr.d * (da + db) / 2,
+          h: 0.6, db: p.railLevel + 13 - 98 + 10 * Math.log10(b - a), freq: v * 3.6, a: 20 });
       }
     }
   }
@@ -181,8 +188,7 @@ function worldEmitters(p, clock, cam, out, t) {
       out.push({ id: 16.76e6 + k, kind: 'buzz', t, x, z, h: 1.2, db: p.beeLevel - 1.4 + 10 * Math.log10(gBee), freq: 230 * (0.95 + 0.1 * h01(k, 3, 911)), a: 0 });
     }
     // crickets at dusk and night in grass and the ditches (B16): one male per hashed 20 m cell, chirping at Dolbear's
-    // (T - 5) / 8 per s, silent below 9 C. Insect ids pack the cell (a hash put two crickets on one id, so the voice
-    // jumped between them every snapshot)
+    // (T - 5) / 8 per s, silent below 9 C. Insect ids pack the cell, so two crickets never share one
     const nightAct = sstep(3, -3, e) * (T > 9 ? 1 : 0);
     if (nightAct > 0) for (let i = Math.floor((cam.x - 45) / 20); i <= Math.floor((cam.x + 45) / 20); i++) for (let j = Math.floor((cam.z - 45) / 20); j <= Math.floor((cam.z + 45) / 20); j++) {
       const r = (k) => h01(i, j, p.seed * 7919 + 500 + k), x = (i + r(1)) * 20, z = (j + r(2)) * 20;
@@ -210,7 +216,10 @@ function worldEmitters(p, clock, cam, out, t) {
   {
     const e = p.sunElevation;
     if (p.cattle > 0) for (const h of herdsAt(p, t, cam.x, cam.z, true).herds)
-      if (Math.hypot(h.x - cam.x, h.z - cam.z) < 1500) out.push({ id: 1e6 + (h.id % 1e5), kind: 'bird', t, x: h.x, z: h.z, vx: h.vx, vz: h.vz, h: 1.3, db: 100, freq: 11, a: 1, b: e < 0 ? 0.3 : e < 15 ? 1 : 0.5 });
+      if (Math.hypot(h.x - cam.x, h.z - cam.z) < 1500) {
+        out.push({ id: 1e6 + (h.id % 1e5), kind: 'bird', t, x: h.x, z: h.z, vx: h.vx, vz: h.vz, h: 1.3, db: 100, freq: 11, a: 1,
+          b: e < 0 ? 0.3 : e < 15 ? 1 : 0.5 });
+      }
     if (p.sloughs > 0.5) for (const b of listSloughs(p, cam.x, cam.z, 800, sloughs)) {
       const fo = fowlOf(p, b);
       if (!fo) continue;
@@ -233,7 +242,10 @@ function worldEmitters(p, clock, cam, out, t) {
     }
     if (d > 2000) return;
     const at = type === 'baler' ? x.tractor : m, lvl = type === 'sprayer' ? 74 : type === 'cutter' ? 78 : 75;
-    out.push({ id: (type === 'sprayer' ? 1.5e6 : 1.6e6) + fid, kind: 'loco', t, x: at.x, z: at.z, vx: x.vx, vz: x.vz, h: 2.5, db: p.machineLevel + lvl - 75 + 17.5, freq: type === 'sprayer' ? 95 : 100, a: type === 'sprayer' ? 3 : type === 'baler' ? 4 : x.turn ? 6 : 5 }); // (3: + pump whine, 4: + PTO chain and rumble, 5/6: + disc header, cutting/lifted)
+    // a: 3 + pump whine, 4 + PTO chain and rumble, 5/6 + disc header (cutting/lifted)
+    out.push({ id: (type === 'sprayer' ? 1.5e6 : 1.6e6) + fid, kind: 'loco', t, x: at.x, z: at.z, vx: x.vx, vz: x.vz, h: 2.5,
+      db: p.machineLevel + lvl - 75 + 17.5, freq: type === 'sprayer' ? 95 : 100,
+      a: type === 'sprayer' ? 3 : type === 'baler' ? 4 : x.turn ? 6 : 5 });
     if (type === 'baler' && !x.g.turn) { // the next drop on this line, or the one just past (its cycle still running)
       const u = x.g.s - x.g.k * x.pl.L, drops = baleDrops(p, f, x.pl, x.g.k), into = drops.find((q) => q > u - 6 * BALER.v);
       const td = into === undefined ? null : t + (into - u) / BALER.v;
@@ -247,7 +259,10 @@ function worldEmitters(p, clock, cam, out, t) {
   if (p.birds > 0.5) {
     const act = birdActivity(p);
     const sing = (sp, key, x, z, h) => {
-      if (act[sp] > 0) out.push({ id: sp < 16 ? 11e6 + (sp - 5) * 1e6 + (key % 1e6) : 9.1e6 + (sp - 16) * 1.5e5 + (key % 1.5e5), kind: 'bird', t, x, z, h, db: BIRD_DB[sp] + p.birdLevel, freq: sp, a: 1, b: act[sp] });
+      if (act[sp] > 0) {
+        out.push({ id: sp < 16 ? 11e6 + (sp - 5) * 1e6 + (key % 1e6) : 9.1e6 + (sp - 16) * 1.5e5 + (key % 1.5e5),
+          kind: 'bird', t, x, z, h, db: BIRD_DB[sp] + p.birdLevel, freq: sp, a: 1, b: act[sp] });
+      }
     };
     const C = 200, R = 450, i0 = Math.floor((cam.x - R) / C), i1 = Math.floor((cam.x + R) / C), j0 = Math.floor((cam.z - R) / C), j1 = Math.floor((cam.z + R) / C);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
@@ -287,13 +302,18 @@ function worldEmitters(p, clock, cam, out, t) {
   // of its dives over the nest (4 m). A coyote group in 4 of 5 hashed 3 km cells, yip-howling from its den
   if (p.birds > 0.5) {
     const [ap, ab, ac] = nightActivity(p, clock.U * windProfileCpu(p, 10));
-    if (ap + ab > 0) for (let i = Math.floor((cam.x - 1400) / 2000); i <= Math.floor((cam.x + 1400) / 2000); i++) for (let j = Math.floor((cam.z - 1400) / 2000); j <= Math.floor((cam.z + 1400) / 2000); j++) {
+    if (ap + ab > 0) for (let i = Math.floor((cam.x - 1400) / 2000); i <= Math.floor((cam.x + 1400) / 2000); i++)
+      for (let j = Math.floor((cam.z - 1400) / 2000); j <= Math.floor((cam.z + 1400) / 2000); j++) {
       const r = (k) => h01(i, j, p.seed * 7919 + 700 + k), cx = (i + r(1)) * 2000, cz = (j + r(2)) * 2000, key = ((Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 0) % 2e5;
       const R = 150 + 200 * r(3), w = ((8 + 3 * r(4)) / R) * (r(5) < 0.5 ? 1 : -1), th = w * t + TAU * r(6), x = cx + R * Math.cos(th), z = cz + R * Math.sin(th);
-      if (ap > 0 && Math.hypot(x - cam.x, z - cam.z) < 600) out.push({ id: 15e6 + key, kind: 'bird', t, x, z, vx: -R * w * Math.sin(th), vz: R * w * Math.cos(th), h: 30 + 40 * r(7), db: BIRD_DB[23] + p.birdLevel, freq: 23, a: 1, b: ap });
+      if (ap > 0 && Math.hypot(x - cam.x, z - cam.z) < 600) {
+        out.push({ id: 15e6 + key, kind: 'bird', t, x, z, vx: -R * w * Math.sin(th), vz: R * w * Math.cos(th), h: 30 + 40 * r(7),
+          db: BIRD_DB[23] + p.birdLevel, freq: 23, a: 1, b: ap });
+      }
       if (ab > 0 && Math.hypot(cx - cam.x, cz - cam.z) < 800) out.push({ id: 15.2e6 + key, kind: 'bird', t, x: cx, z: cz, h: 4, db: BIRD_DB[24] + p.birdLevel, freq: 24, a: 1, b: ab });
     }
-    if (ac > 0) for (let i = Math.floor((cam.x - 3000) / 3000); i <= Math.floor((cam.x + 3000) / 3000); i++) for (let j = Math.floor((cam.z - 3000) / 3000); j <= Math.floor((cam.z + 3000) / 3000); j++) {
+    if (ac > 0) for (let i = Math.floor((cam.x - 3000) / 3000); i <= Math.floor((cam.x + 3000) / 3000); i++)
+      for (let j = Math.floor((cam.z - 3000) / 3000); j <= Math.floor((cam.z + 3000) / 3000); j++) {
       const r = (k) => h01(i, j, p.seed * 7919 + 800 + k), x = (i + r(1)) * 3000, z = (j + r(2)) * 3000;
       if (r(3) >= 0.8 || Math.hypot(x - cam.x, z - cam.z) > 3000) continue;
       out.push({ id: 15.4e6 + ((Math.imul(i, 83492791) ^ Math.imul(j, 2971215073)) >>> 0) % 2e5, kind: 'bird', t, x, z, h: 0.6, db: BIRD_DB[25] + p.birdLevel, freq: 25, a: 1, b: ac });
@@ -304,7 +324,13 @@ function worldEmitters(p, clock, cam, out, t) {
 // night activity (07, design shapes from VERIFIED peaks): nighthawk peents and booms by sun elevation, evening and
 // morning apart, times 0.8 for July; a coyote group's chance of a bout per 20 min slot (~1.2 a night: dusk and pre-dawn
 // peaks, a deep-night floor, none by day), none in wind over ~5 m/s at 10 m
-const pw = (x, k) => { if (x <= k[0]) return k[1]; for (let i = 2; i < k.length; i += 2) if (x <= k[i]) return k[i - 1] + ((k[i + 1] - k[i - 1]) * (x - k[i - 2])) / (k[i] - k[i - 2]); return k[k.length - 1]; };
+const pw = (x, k) => {
+  if (x <= k[0]) return k[1];
+  for (let i = 2; i < k.length; i += 2) {
+    if (x <= k[i]) return k[i - 1] + ((k[i + 1] - k[i - 1]) * (x - k[i - 2])) / (k[i] - k[i - 2]);
+  }
+  return k[k.length - 1];
+};
 const NH = {
   pm: [[-13, 0.2, -11, 0.6, -9, 0.6, -7, 1, -1, 1, 1, 0.3, 9, 0.3, 11, 0.02], [-13, 0.25, -11, 0.6, -9, 0.6, -7, 1, -1, 1, 1, 0.1, 9, 0.1, 11, 0], [-12, 0.02, -10, 0.1, 0, 0.1, 2, 0]],
   am: [[-15, 0.2, -13, 0.6, -9, 0.6, -7, 1, -1, 1, 1, 0.3, 6, 0.05, 8, 0.02], [-15, 0.25, -13, 1, -9, 1, -7, 0.5, -1, 0.5, 1, 0.1, 6, 0], [-14, 0.02, -12, 0.09, 0, 0.09, 2, 0]],
@@ -395,7 +421,7 @@ export function writeScene(f32, p, t, cam, force = null, placed = [], world = tr
       const b = ((k + (n === NEAR ? 0.5 : 0)) / n) * Math.PI * 2; // world bearing, 0 = north (+z), clockwise
       const x = cam.x + r * Math.sin(b), z = cam.z + r * Math.cos(b);
       const kind = force ? KIND[force] : kindAt(p, x, z), w = windAtCpu(p, x, z, clock);
-      const U = w.mean * w.gust; // gusts only: the 1.2 Hz canopy wave read as a wobble, not as wind
+      const U = w.mean * w.gust; // gusts only: the 1.2 Hz canopy wave sounds like a wobble, not wind
       f32[o] = b;
       f32[o + 1] = kind;
       f32[o + 2] = bed(U) + 10 * Math.log10(Math.max(sh, 1e-9) / n) + KIND_DB[kind];

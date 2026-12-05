@@ -208,7 +208,8 @@ function inTown(p, x, z) {
 // ---------- live numbers for the picked thing ----------
 function fieldRect(p, x, z) {
   const f = fieldAtCpu(p, x, z);
-  return fieldsOfQuarterCpu(p, Math.floor(x / Q), Math.floor(z / Q)).find((r) => r.id === f.id && x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1) ?? null; // (the rail splits a field: same id each side)
+  return fieldsOfQuarterCpu(p, Math.floor(x / Q), Math.floor(z / Q))
+    .find((r) => r.id === f.id && x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1) ?? null; // (the rail splits a field: same id each side)
 }
 function live(app, sel) {
   const p = app.state.params, t = app.state.t, c = app.state.cam;
@@ -220,7 +221,8 @@ function live(app, sel) {
     sel.at.set(v.x - v.hx * v.len * 0.4, v.y - 1, v.z - v.hz * v.len * 0.4);
     rows.push(['heading', heading(v.hx, v.hz)], ['length', m(v.len)], ['id', sel.key]);
   }
-  if (sel.kind !== 'sky') rows.push(['distance', m(Math.hypot(sel.at.x - c.x, sel.at.z - c.z))], ['position', `x ${Math.round(sel.at.x)}  z ${Math.round(sel.at.z)}`], ['elevation', `${y.toFixed(1)} m`]);
+  if (sel.kind !== 'sky') rows.push(['distance', m(Math.hypot(sel.at.x - c.x, sel.at.z - c.z))],
+    ['position', `x ${Math.round(sel.at.x)}  z ${Math.round(sel.at.z)}`], ['elevation', `${y.toFixed(1)} m`]);
   const field = () => {
     const f = fieldAtCpu(p, x, z), r = fieldRect(p, x, z);
     rows.push(['crop', CROPS[f.crop] ?? (f.crop === NATIVE ? 'native grass' : 'woods')], ['field', `#${(f.id % 100000).toString().padStart(5, '0')}`],
@@ -234,7 +236,11 @@ function live(app, sel) {
       const { f, r } = field(), pl = r && combinePlan(p, { ...f, ...r, ns: f.ns });
       if (pl) {
         rows.push(['harvest', pl.state === 'work' ? 'combine working' : pl.state === 'done' ? 'harvested' : 'not started']);
-        if (pl.state === 'work') { const s = combineS(pl, t); rows.push(['progress', s >= pl.S ? 'done, idle until the cycle restarts' : `${Math.round((s / pl.S) * 100)}% of ${(pl.S / 1000).toFixed(1)} km`], ['header', `${COMBINE.W} m at ${(COMBINE.v * 3.6).toFixed(0)} km/h`]); }
+        if (pl.state === 'work') {
+          const s = combineS(pl, t);
+          rows.push(['progress', s >= pl.S ? 'done, idle until the cycle restarts' : `${Math.round((s / pl.S) * 100)}% of ${(pl.S / 1000).toFixed(1)} km`],
+            ['header', `${COMBINE.W} m at ${(COMBINE.v * 3.6).toFixed(0)} km/h`]);
+        }
       }
       break;
     }
@@ -254,7 +260,8 @@ function live(app, sel) {
     }
     case 'belt': {
       const b = beltsAt(p, x, z, 50).find((bb) => Math.abs((bb.ew ? z : x) - bb.c) < 12);
-      if (b) rows.push(['species', ['caragana hedge', 'green ash, elm, maple', 'poplar', 'white spruce'][b.sp] ?? '?'], ['height', m(BELT_SPECIES[b.sp].H)], ['length', m(b.a1 - b.a0)], ['runs', b.ew ? 'east-west' : 'north-south']);
+      if (b) rows.push(['species', ['caragana hedge', 'green ash, elm, maple', 'poplar', 'white spruce'][b.sp] ?? '?'],
+        ['height', m(BELT_SPECIES[b.sp].H)], ['length', m(b.a1 - b.a0)], ['runs', b.ew ? 'east-west' : 'north-south']);
       break;
     }
     case 'turbine': {
@@ -267,7 +274,12 @@ function live(app, sel) {
     case 'town': { const tw = townCpu(p, Math.floor((z - TOWN_Z0) / TOWN_SPACING + 0.5)); rows.push(['town', `#${tw.k}`], ['main street', `${Math.round(tw.z0)} to ${Math.round(tw.z1)} z`]); break; }
     case 'highway': case 'ditch': rows.push(['from centerline', m(Math.abs(roadDcpu(p, x, z)))], ['traffic', `${p.trafficSpeed} km/h`]); break;
     case 'rail': rows.push(['from the line', m(Math.abs(x - p.railX))], ['right-of-way', `${RAIL_ROW * 2} m`]); break;
-    case 'cattle': { const h = herdsAt(p, t, x, z, true).herds.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]; if (h) rows.push(['herd', `${h.n} head`], ['herd', `#${h.id % 100000}`]); break; }
+    case 'cattle': {
+      const h = herdsAt(p, t, x, z, true).herds
+        .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
+      if (h) rows.push(['herd', `${h.n} head`], ['herd', `#${h.id % 100000}`]);
+      break;
+    }
     case 'sky': rows.push(['sun', `${p.sunElevation.toFixed(1)}° up`], ['cloud cover', `${Math.round(p.cloudCover * 100)}%`], ['cloud base', m(p.cloudBase)]); break;
   }
   return rows;
@@ -333,7 +345,11 @@ function md(src) {
       i--; out.push(`<table>${rows.map((r, k) => `<tr>${r.map((c) => `<${k ? 'td' : 'th'}>${inline(c.trim())}</${k ? 'td' : 'th'}>`).join('')}</tr>`).join('')}</table>`); continue;
     }
     if (/^\s*([-*]|\d+\.) /.test(l)) {
-      const items = []; for (; i < L.length && /^\s*([-*]|\d+\.) |^\s{2,}\S/.test(L[i]); i++) { if (/^\s*([-*]|\d+\.) /.test(L[i])) items.push(L[i].replace(/^\s*([-*]|\d+\.) /, '')); else items[items.length - 1] += ` ${L[i].trim()}`; }
+      const items = [];
+      for (; i < L.length && /^\s*([-*]|\d+\.) |^\s{2,}\S/.test(L[i]); i++) {
+        if (/^\s*([-*]|\d+\.) /.test(L[i])) items.push(L[i].replace(/^\s*([-*]|\d+\.) /, ''));
+        else items[items.length - 1] += ` ${L[i].trim()}`;
+      }
       i--; out.push(`<ul>${items.map((t) => `<li>${inline(t)}</li>`).join('')}</ul>`); continue;
     }
     if (!l.trim()) continue;
@@ -444,28 +460,40 @@ export function createExplorer(app, camera) {
     tick(performance.now(), true);
     // the docs: titles now, each rendered when opened
     const docs = card.querySelector('.docs');
-    docs.innerHTML = e.docs.map((d) => `<details data-path="/docs/${d}"><summary>${esc(d.replace(/^research\//, ''))}</summary><div class="doc"></div></details>`).join('') || '<p class="empty">No research doc yet.</p>';
+    docs.innerHTML = e.docs.map((d) =>
+      `<details data-path="/docs/${d}"><summary>${esc(d.replace(/^research\//, ''))}</summary><div class="doc"></div></details>`)
+      .join('') || '<p class="empty">No research doc yet.</p>';
     docs.querySelectorAll('details').forEach((el) => el.addEventListener('toggle', async () => {
       const box = el.querySelector('.doc');
       if (!el.open || box.childElementCount) return;
-      try { const s = await load(DOCS, el.dataset.path); box.innerHTML = md(s.replace(/^# .*\n/, '')); el.querySelector('summary').innerHTML = `${esc(docTitle(el.dataset.path, s))}<small>${esc(el.dataset.path.slice(6).replace(/^research\//, ''))}</small>`; }
+      try {
+        const s = await load(DOCS, el.dataset.path); box.innerHTML = md(s.replace(/^# .*\n/, ''));
+        el.querySelector('summary').innerHTML = `${esc(docTitle(el.dataset.path, s))}<small>${esc(el.dataset.path.slice(6).replace(/^research\//, ''))}</small>`;
+      }
       catch (err) { box.innerHTML = `<p class="err">Could not load ${esc(el.dataset.path)}: ${esc(String(err.message ?? err))}</p>`; }
     }));
     Promise.all(e.docs.map((d) => load(DOCS, `/docs/${d}`).then((s) => [d, s]).catch(() => [d, null]))).then((list) => {
       if (my !== gen) return;
-      for (const [d, s] of list) { const sm = docs.querySelector(`details[data-path="/docs/${d}"] summary`); if (sm && s) sm.innerHTML = `${esc(docTitle(d, s))}<small>${esc(d.replace(/^research\//, ''))}</small>`; }
+      for (const [d, s] of list) {
+        const sm = docs.querySelector(`details[data-path="/docs/${d}"] summary`);
+        if (sm && s) sm.innerHTML = `${esc(docTitle(d, s))}<small>${esc(d.replace(/^research\//, ''))}</small>`;
+      }
     });
     // the files' header comments and the functions
     const files = await Promise.all(e.code.map(([f]) => load(SRC, `/src/${f}`).catch(() => null)));
     if (my !== gen) return;
-    card.querySelector('.how').innerHTML = e.code.map(([f], k) => files[k] && header(files[k]) ? `<span class="file">src/${f}</span><div class="note">${noteHTML(header(files[k]))}</div>` : '').join('') || '<p class="empty">No header comment.</p>';
+    card.querySelector('.how').innerHTML = e.code.map(([f], k) => files[k] && header(files[k])
+      ? `<span class="file">src/${f}</span><div class="note">${noteHTML(header(files[k]))}</div>` : '')
+      .join('') || '<p class="empty">No header comment.</p>';
     const fns = e.code.flatMap(([f, ...names], k) => names.map((n) => [f, n, files[k] && extract(files[k], n)])).filter((x) => x[2]);
     card.querySelector('.code').innerHTML = fns.map(([f, n, [first, text]]) =>
-      `<details><summary>${esc(n)}<small>src/${esc(f)}:${first}</small></summary><pre>${codeHTML(first, text)}</pre></details>`).join('') || '<p class="empty">Whole files only: open them in the editor.</p>';
+      `<details><summary>${esc(n)}<small>src/${esc(f)}:${first}</small></summary><pre>${codeHTML(first, text)}</pre></details>`)
+      .join('') || '<p class="empty">Whole files only: open them in the editor.</p>';
     const decs = await decisionsFor(e.dec).catch(() => []);
     if (my !== gen) return;
     card.querySelector('.decs').innerHTML = decs.length ? `<ul class="dec">${decs.slice(0, 12).map((r) =>
-      `<li><time>${r.date}</time><b class="${r.who === 'MATT' ? '' : 'auto'}">${r.who}</b>${md(r.text).replace(/^<p>|<\/p>$/g, '')}${r.where ? `<small>${md(r.where).replace(/^<p>|<\/p>$/g, '')}</small>` : ''}</li>`).join('')}</ul>` : '<p class="empty">No decision mentions it yet.</p>';
+      `<li><time>${r.date}</time><b class="${r.who === 'MATT' ? '' : 'auto'}">${r.who}</b>${md(r.text).replace(/^<p>|<\/p>$/g, '')}${r.where
+        ? `<small>${md(r.where).replace(/^<p>|<\/p>$/g, '')}</small>` : ''}</li>`).join('')}</ul>` : '<p class="empty">No decision mentions it yet.</p>';
   }
 
   // a click (not a drag) on the canvas picks, while explorer is on

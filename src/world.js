@@ -142,7 +142,8 @@ export function createWorld(params, renderer) {
   u.weatherOrigin ??= uniform(new THREE.Vector2()); // m, cloud-space corner of the weather texture
   u.clouds = hot(createClouds, [u, u.atmo], () => createClouds(u));
   const D = [u, u.atmo, u.clouds]; // what a cached system may hold on to
-  const myAtmo = u.atmo, myClouds = u.clouds; // this world's own references (u is shared with the next world) // the cumulus slab and its shadows, shared the same way
+  // (the cumulus slab and its shadows are shared the same way)
+  const myAtmo = u.atmo, myClouds = u.clouds; // this world's own references (u is shared with the next world)
   u.sunTint ??= uniform(new THREE.Color(1, 1, 1));
   u.celX ??= uniform(new THREE.Vector3(1, 0, 0)); // world -> celestial rows (stars.js celestialFrame)
   u.celY ??= uniform(new THREE.Vector3(0, 1, 0));
@@ -171,7 +172,7 @@ export function createWorld(params, renderer) {
   // --- the ground, then the systems (SYSTEMS above: creation order = scene order) ---
   poolUniforms(u);
   // the ground height with the road prism cut in: a cached system holds this closure, so it is a dep (rail.js imports
-  // none of road.js, and kept the old ground through a road.js edit)
+  // none of road.js, so a road.js edit would not otherwise rebuild it)
   const ground = hot(makeGround, [u], () => ({ fn: makeGround(u), dispose() {} }));
   D.push(ground);
   const H = ground.fn;

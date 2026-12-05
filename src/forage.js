@@ -1,6 +1,6 @@
 // Forage grass near the camera: pastures, hay and the rail right-of-way. The far shell (plant/canopy.js) draws a
-// forage field as a flat sheet at its height (grazed 0.3 m, standing hay 0.55 m, stubble 0.08 m); from eye height a
-// few meters off it read as a smeared floor under the cattle (K1). This adds the blades that stand out of it, with
+// forage field as a flat sheet at its height (grazed 0.3 m, standing hay 0.55 m, stubble 0.08 m), which looks like a
+// smeared floor from eye height a few meters off. This adds the blades that stand out of it, with
 // the ditch grass's recipe (ditchgrass.js: tapered strips bending in the shared wind, a minimum width on screen):
 //   grazed pasture   short blades just over the sheet, with rank tufts the cattle left (taller, darker, a seed head
 //                    color at the tip) in ~12% of the cells
@@ -46,7 +46,7 @@ export function createForage(u, groundH) {
     const pre = hk(3).lessThan(keep).and(dist.lessThan(25)).and(u.forage.greaterThan(0.5));
     return { ix, iz, cx, cz, hk, xz, dist, keep, pre };
   }
-  // only the cells that pass the cheap test are drawn (compact.js): the rest ran every vertex of a dead tuft
+  // only the cells that pass the cheap test are drawn (compact.js): the rest would run every vertex of a dead tuft
   const comp = createCompactor(N * N, (i) => cellOf(i).pre);
   const { ix, iz, cx, cz, hk, xz, dist, keep, pre } = cellOf(comp.ids.element(instanceIndex));
   const widen = sqrt(float(1).div(keep));
@@ -68,23 +68,25 @@ export function createForage(u, groundH) {
       const inYard = yl.x.greaterThan(0.5);
       const onGravel = yl.y.greaterThan(-500).and(yardSurface(yl.yz).x.greaterThan(0.5)); // no blades on the yard's gravel
       const clear = plantsMayStand(u, xz, { swale: false, yard: inYard.not() }); // (the swale's grass is its own kind, below)
-      // farmyards: a mown lawn (kind 5), short blades from the ground (the lawn was flat green paint)
+      // farmyards: a mown lawn (kind 5), short blades from the ground
       const lawn = inYard.and(onGravel.not()).and(roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)));
       // a grassed swale through a crop field (swale.js): tall rank grass with seed heads (kind 1), rising out of the
       // shell's strip like a pasture's ungrazed tufts
       const swv = swaleSW(u, xz);
       const swale = abs(swv.x).lessThan(swv.y.add(0.3)).and(swv.y.greaterThan(0.5)).and(clear);
-      // a grid road's ditch (canopy.js paints it from the gravel's edge to the crop): brome from the ground (kind 6); it
-      // was a flat dark plane up close (jd-verge)
+      // a grid road's ditch (canopy.js paints it from the gravel's edge to the crop): brome from the ground (kind 6)
       const gd = gridRoad(u, xz);
       const gridDitch = gd.greaterThan(GRID_DITCH_IN).and(gd.lessThan(GRID_DITCH_BLADES_OUT)).and(inYard.not()).and(roadClear(u, xz).greaterThan(u.fieldEdge.add(0.5)));
       // the valley woods' floor (crop WOODS): the understory, snowberry, rose and suckers in clumps ~1-2 m across
-      // with low forbs between (kind 7; research trees/05, valleys/02); it was a smooth dark sheet under the aspens
+      // with low forbs between (kind 7; research trees/05, valleys/02)
       const woods = cropGE(f.crop, CROP.WOODS).and(clear);
       If(cropGE(f.crop, CROP.PASTURE).and(cropLE(f.crop, CROP.NATIVE)).and(clear).or(lawn).or(swale).or(gridDitch).or(woods), () => {
         const hay = cutHay(u, xz, f.hay, f.ns);
         const rank = step(hk(4), 0.12).mul(step(hay, 0.5));
-        const kind = select(woods, float(7), select(gridDitch, float(6), select(lawn, float(5), select(cropLE(f.crop, CROP.FLAX).or(cropGE(f.crop, CROP.WOODS)), float(1), select(cropGE(f.crop, CROP.NATIVE), float(4), select(hay.lessThan(0.5), rank, select(hay.lessThan(1.5), float(2), float(3))))))));
+        const kind = select(woods, float(7), select(gridDitch, float(6), select(lawn, float(5),
+          select(cropLE(f.crop, CROP.FLAX).or(cropGE(f.crop, CROP.WOODS)), float(1),
+          select(cropGE(f.crop, CROP.NATIVE), float(4),
+          select(hay.lessThan(0.5), rank, select(hay.lessThan(1.5), float(2), float(3))))))));
         const isLawn = step(4.5, kind).mul(step(kind, 5.5)), isDitch = step(5.5, kind).mul(step(kind, 6.5)), isUnder = step(6.5, kind);
         // a clump's cell (1.6 m, warped so no square shows): shrub or forbs
         const wq = xz.add(vec2(sin(xz.y.mul(1.3)), sin(xz.x.mul(1.1))).mul(0.5)).div(1.6);
@@ -93,13 +95,18 @@ export function createForage(u, groundH) {
         const fromGround = isStub.add(isUnder);
         // the sheet's height (canopy.js): blades rise from inside it and stand a little over it; toward the grid's
         // edge they sink into it
-        const sheet = select(kind.lessThan(1.5), float(CROP_H.grazed), select(kind.lessThan(2.5), float(CROP_H.hay), select(kind.lessThan(3.5), float(CROP_H.stubble), select(kind.lessThan(4.5), float(CROP_H.grazed), float(0)))))
+        const sheet = select(kind.lessThan(1.5), float(CROP_H.grazed), select(kind.lessThan(2.5), float(CROP_H.hay),
+          select(kind.lessThan(3.5), float(CROP_H.stubble),
+          select(kind.lessThan(4.5), float(CROP_H.grazed), float(0)))))
           // the ditch: the shell keeps the next field's height over a grid road (canopy.js), so the blades rise from
-          // inside it like a pasture's (from the ground they were buried in it)
+          // inside it like a pasture's (from the ground they would be buried in it)
           .max(isDitch.mul(shellHeight(u, xz, f, dist).cropHE));
         const sink = smoothstep(16, 25, dist);
         const over = select(kind.lessThan(0.5), mix(0.04, 0.2, hb(1)), select(kind.lessThan(1.5), mix(0.2, 0.45, hb(1)),
-          select(kind.lessThan(2.5), mix(0.05, 0.25, hb(1)), select(kind.lessThan(3.5), mix(0.0, 0.06, hb(1)), select(kind.lessThan(4.5), mix(0.1, 0.35, hb(1)), select(isDitch.greaterThan(0.5), mix(0.12, 0.4, hb(1)), select(isUnder.greaterThan(0.5),
+          select(kind.lessThan(2.5), mix(0.05, 0.25, hb(1)),
+            select(kind.lessThan(3.5), mix(0.0, 0.06, hb(1)),
+            select(kind.lessThan(4.5), mix(0.1, 0.35, hb(1)), select(isDitch.greaterThan(0.5), mix(0.12, 0.4, hb(1)),
+            select(isUnder.greaterThan(0.5),
             select(clumpH.greaterThan(0.45), mix(0.45, 1.1, clumpH.sub(0.45).div(0.55)).mul(mix(0.6, 1, hb(1))), mix(0.12, 0.35, hb(1))), mix(0.05, 0.1, hb(1)))))))));
         const g = groundH(xz);
         const rootY = select(fromGround.greaterThan(0.5), g, g.add(sheet.mul(0.55)));
@@ -113,14 +120,18 @@ export function createForage(u, groundH) {
         // stubble is stiff: a fixed lean, no wind
         const bend = min(w.speed.mul(w.speed).mul(0.006), 0.8).add(sin(u.time.mul(mix(2, 3.2, hb(5))).add(hb(6).mul(6.28))).mul(0.04))
           .mul(float(1).sub(isStub));
-        const lean = leanDir.mul(mix(0.1, 0.5, hb(7)).mul(mix(1, 0.3, isStub)).add(isUnder.mul(0.35))).add(wdir.mul(bend.mul(float(1).sub(isUnder.mul(0.7))))); // (leaves spread from a stem; still air under the canopy)
+        // (leaves spread from a stem; still air under the canopy)
+        const lean = leanDir.mul(mix(0.1, 0.5, hb(7)).mul(mix(1, 0.3, isStub)).add(isUnder.mul(0.35)))
+          .add(wdir.mul(bend.mul(float(1).sub(isUnder.mul(0.7)))));
         const p = base.add(vec3(0, tall.mul(t).mul(float(1).sub(t.mul(t).mul(0.15))), 0)).add(lean.mul(tall).mul(t.mul(t)));
         const tangent = normalize(vec3(0, 1, 0).add(lean.mul(t.mul(2))));
         const toCam = normalize(cameraPosition.sub(p));
         const perp = normalize(mix(vec3(leanDir.z.negate(), 0, leanDir.x), normalize(cross(tangent, toCam)), 0.6));
         const pxW = length(cameraPosition.sub(p)).mul(0.0007);
         const w0 = select(isUnder.greaterThan(0.5), float(0.022), select(isStub.greaterThan(0.5), float(0.004), float(0.007))); // (broad leaves)
-        const wid = max(w0.mul(widen), pxW).mul(select(isUnder.greaterThan(0.5), sin(t.mul(2.6).add(0.3)).max(0.15), float(1).sub(t).mul(mix(0.9, 0.5, isStub)).add(0.1))); // (a leaf: widest past its middle)
+        // (a leaf: widest past its middle)
+        const wid = max(w0.mul(widen), pxW).mul(select(isUnder.greaterThan(0.5), sin(t.mul(2.6).add(0.3)).max(0.15),
+          float(1).sub(t).mul(mix(0.9, 0.5, isStub)).add(0.1)));
         out.assign(p.add(perp.mul(sideW.mul(wid))));
         vNP.assign(normalize(cross(perp, tangent).add(perp.mul(sideW).mul(0.4))));
         vKindP.assign(kind);
@@ -140,10 +151,18 @@ export function createForage(u, groundH) {
     const k = vKindP;
     // the sheet's own color at the base (so the blades grow out of it), greener and lighter blades above; rank tufts
     // darker with a pale seed-head tip; stubble straw with a few green regrowth blades
-    const sheetC = select(k.greaterThan(6.5), cFloor.mul(0.8), select(k.greaterThan(5.5), mix(color(palette.pasture), green, 0.35), select(k.lessThan(1.5), cPasture, select(k.lessThan(2.5), cHay, select(k.lessThan(3.5), cStub, select(k.lessThan(4.5), cNative, lawnC.mul(0.8))))))).mul(select(k.lessThan(4.5), vTintP, float(1))); // (the field's tint on field kinds only: the shell leaves lawn, ditch and woods floor untinted)
+    // (the field's tint on field kinds only: the shell leaves lawn, ditch and woods floor untinted)
+    const sheetC = select(k.greaterThan(6.5), cFloor.mul(0.8), select(k.greaterThan(5.5), mix(color(palette.pasture), green, 0.35),
+      select(k.lessThan(1.5), cPasture,
+      select(k.lessThan(2.5), cHay,
+      select(k.lessThan(3.5), cStub,
+      select(k.lessThan(4.5), cNative, lawnC.mul(0.8))))))).mul(select(k.lessThan(4.5), vTintP, float(1)));
     const bladeC = select(k.lessThan(0.5), mix(green.mul(1.6), straw, vH.mul(vH).mul(0.8)), select(k.lessThan(1.5), green.mul(0.85),
-      select(k.lessThan(2.5), cHay.mul(1.15), select(k.lessThan(3.5), select(vH.lessThan(0.75), straw, green), select(k.lessThan(4.5), mix(cNative, straw, 0.3), mix(lawnC.mul(mix(0.95, 1.3, vH)), straw, vH.mul(vH).mul(0.2)))))));
-    const bladeD = select(k.greaterThan(6.5), cLeaf.mul(mix(0.8, 1.25, vH)), select(k.greaterThan(5.5), mix(green.mul(1.45), straw, vH.mul(vH).mul(0.55)), bladeC)); // the understory's leaves; the grid ditch
+      select(k.lessThan(2.5), cHay.mul(1.15), select(k.lessThan(3.5), select(vH.lessThan(0.75), straw, green),
+        select(k.lessThan(4.5), mix(cNative, straw, 0.3), mix(lawnC.mul(mix(0.95, 1.3, vH)), straw, vH.mul(vH).mul(0.2)))))));
+    // the understory's leaves; the grid ditch
+    const bladeD = select(k.greaterThan(6.5), cLeaf.mul(mix(0.8, 1.25, vH)),
+      select(k.greaterThan(5.5), mix(green.mul(1.45), straw, vH.mul(vH).mul(0.55)), bladeC));
     const tipC = select(k.greaterThan(0.5).and(k.lessThan(1.5)), mix(bladeC, straw, 0.6), bladeD.mul(mix(0.95, 1.15, vH)));
     // the field's dead-leaf share where the blade stands, as the shell under it (not on the lawn)
     const p = positionWorld.xz;
@@ -158,7 +177,7 @@ export function createForage(u, groundH) {
   let P = null;
 
   // the grid runs only when a forage field (or the right-of-way) is within its reach: a 7x7 CPU probe of the field
-  // map, redone when the camera crosses a 4 m cell (otherwise its 40k empty tufts cost ~0.13 ms in canola, M1)
+  // map, redone when the camera crosses a 4 m cell (otherwise its 40k empty tufts cost ~0.13 ms)
   let on = false, near = false, key = '';
   function follow(camera, p) {
     grid.follow(camera, mesh, P, 26);

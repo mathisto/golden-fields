@@ -188,11 +188,11 @@ export function createClouds(u) {
             const q = vec3(cloudSpace(P.xz).x, h, cloudSpace(P.xz).y).div(NOISE_TILE);
             // the billows that lift the top are read on a plane at the dome's height: varying with h they grow spires
             const nBig = texture3D(noise, vec3(q.x, w.mul(top.sub(base)).add(base).div(NOISE_TILE), q.z), 0).r;
-            // fine billows at 260 m and 85 m: one octave left the bodies airbrushed felt, smooth past their rims
+            // fine billows at 260 m and 85 m: one octave leaves the bodies airbrushed felt, smooth past their rims
             const nFine = texture3D(noise, q.mul(NOISE_TILE / 260).add(0.37), 0).r.mul(0.65)
               .add(texture3D(noise, q.mul(NOISE_TILE / 85).add(0.71), 0).r.mul(0.35));
             const dome = w.mul(mix(float(0.45), float(1.25), nBig));
-            // the base is flat only on average: the fine billows lift it in lumps (a ruler-flat base read as a sheet)
+            // the base is flat only on average: the fine billows lift it in lumps (a ruler-flat base looks like a sheet)
             const s = smoothstep(0, 0.07, hf.sub(float(1).sub(nFine).mul(0.1))).mul(smoothstep(0, 0.1, dome.sub(hf)));
             const d = clamp(s.sub(u.cloudErosion.mul(float(1).sub(nFine)).mul(0.6)), 0, 1);
             If(d.greaterThan(0.001), () => {
@@ -208,7 +208,7 @@ export function createClouds(u) {
               const beer = exp(tau.negate());
               const msl = exp(tau.mul(-0.25)).mul(0.25); // multiple scattering lift (Wrenninge-style, one octave)
               // the light march sees only the smooth weather field, so the billows shade themselves here: crevices
-              // (low noise) darker, lobes brighter; without it a body was airbrushed felt
+              // (low noise) darker, lobes brighter; without it a body looks like airbrushed felt
               const lobe = mix(float(0.55), float(1.25), nFine);
               const X = sunCol.mul(phase.mul(beer).mul(0.25).add(msl)).mul(u.cloudLight)
                 .add(mix(amb.low.mul(0.3), amb.top, hf).mul(0.85)).mul(lobe);
@@ -278,7 +278,7 @@ export function createClouds(u) {
   // the big-billow density (lvl 0) x extinction on a VX x VY x VZ grid over the storm's box, w along the anvil, c
   // across, h up (~450 x 470 x 300 m at S2), the two storms stacked in z. One density evaluation per voxel, so it is
   // rebuilt whole at the start of every bake (~0.3 ms); the far sun taps, the sky taps, the rain's and the
-  // lightning's taps read it instead of evaluating the volume (a lit sample went from 13 evaluations to 6)
+  // lightning's taps read it instead of evaluating the volume (a lit sample takes 6 evaluations, not 13)
   const VX = 192, VY = 128, VZ = 48;
   const vol = new THREE.Storage3DTexture(VX, VY, VZ * 2);
   vol.format = THREE.RGBAFormat; vol.type = THREE.HalfFloatType;
@@ -356,8 +356,8 @@ export function createClouds(u) {
   // octave only (the far light taps); 1: all the billows (the near taps); 2 (the view ray): also the ragged base, scud
   // and rain
   const SIG_R = 0.0012; // rain's extinction (1/m): a shaft ~7 km across has an optical depth of ~5 at its core
-  // the rain's density before its streaks: 2-3 shafts of differing weight with edges ~1 km wide (a Gaussian left a
-  // haze with no edge) under the base around cR, the edges ending above the ground (virga)
+  // the rain's density before its streaks: 2-3 shafts of differing weight with edges ~1 km wide (a Gaussian has
+  // no edge) under the base around cR, the edges ending above the ground (virga)
   function rainCore(S, q, h, cR) {
     const rN = length(q.sub(cR)).div(S.R.mul(0.6));
     const bands = clamp(nt(vec3(q.x, 0, q.y).add(vec3(S.ctr.x, 0, S.ctr.y).mul(0.37)), S.R.mul(2)).mul(3).sub(0.9), 0, 1);
@@ -378,7 +378,7 @@ export function createClouds(u) {
       const na = nt(vec3(e.w.mul(0.3), h.mul(1.3), e.c).add(p3.mul(0.01)), 8000);
       const bot = smoothstep(e.yBot.add(900), e.yBot.add(150), h);
       dF = mix(na.sub(0.45).mul(500).add(n2.sub(0.45).mul(150)), n3.sub(0.45).mul(110), bot);
-      // within ~3 km of the anvil's sides the fibers reach 3x as far (its side seen from below was a smooth ruled arc)
+      // within ~3 km of the anvil's sides the fibers reach 3x as far (else its side seen from below is a smooth ruled arc)
       const wE = smoothstep(-3000, 0, abs(e.c).sub(e.hw)).mul(smoothstep(0.1, 0.4, e.s));
       // and the edge runs out in streaks ~12x longer along the wind than across (cirrus fibers, not scallops)
       dF = dF.mul(float(1).add(wE.mul(2))).add(nt(vec3(e.w.mul(0.08), h.mul(0.6), e.c), 2500).sub(0.45).mul(1400).mul(wE));
@@ -486,9 +486,9 @@ export function createClouds(u) {
     return select(inside, tau, float(0));
   }
   // optical depth toward the sun from (q, h): doubling taps from 100 m; the near `fine` of them see all the billows
-  // (the coarse one alone left dark blotches on sunlit faces), the far ones reach 25 km and catch the storm's shadow
+  // (the coarse one alone leaves dark blotches on sunlit faces), the far ones reach 25 km and catch the storm's shadow
   // (not when `short`: the anvil, with nothing above it to shade it), read from the volume. The far ones go from hFar: a pouch's from just
-  // under the anvil (from its own height they crossed the sheet's skin at one height: a hard line across every pouch)
+  // under the anvil (from its own height they cross the sheet's skin at one height: a hard line across every pouch)
   function sunTau(k, S, q, h, taps, fine, short, hFar = h) {
     const tau = float(0).toVar();
     for (let j = 0; j < taps; j++) {
@@ -612,7 +612,7 @@ export function createClouds(u) {
       // between the mammatus darken), on the full surface
       const rg = normalize(vec2(dir.z, dir.x.negate())).mul(300);
       const yv = select(d.wA.greaterThan(0.5).and(h.lessThan(e.yBot.add(400))), float(-300), float(300));
-      // (not inside the anvil's sheet, smooth and seen mostly from afar: the taps there were the bake's slowest rays)
+      // (not inside the anvil's sheet, smooth and seen mostly from afar: the taps there are the bake's slowest rays)
       const nb = float(0).toVar();
       If(inAnvil.not().or(h.lessThan(e.yBot.add(600))), () => {
         for (const [o, y] of [[rg, float(0)], [rg.negate(), float(0)], [vec2(0), yv]]) {
@@ -634,8 +634,8 @@ export function createClouds(u) {
       const pF = mix(float(1), mix(float(0.3), float(1.25), smoothstep(0.3, -0.9, d.pn.y)), d.wP);
       X.assign(sunC.mul(ms).mul(0.25).add(ambC).mul(pF));
     }).Else(() => { // rain alone
-      // the sun through the storm and the rain between, from the sun map (the volume holds no rain: two taps of it
-      // lit every drop as if the shaft toward the sun were clear, a blown-out white slab when backlit), and multiple
+      // the sun through the storm and the rain between, from the sun map (the volume holds no rain: tapping it
+      // would light every drop as if the shaft toward the sun were clear, a blown-out white slab when backlit), and multiple
       // scattering as the cloud's octaves: deep in a thick shaft the forward glow spreads and dims
       const tr = stormSunTau(k, vec3(q.x, h, q.y));
       const msR = ph[0].mul(exp(tr.negate())).add(ph[1].mul(exp(tr.mul(-0.5))).mul(0.5)).add(ph[2].mul(exp(tr.mul(-0.25))).mul(0.25));
@@ -883,7 +883,7 @@ export function createClouds(u) {
         const bl = texture(bolt, vec2(uv.x, clamp(uv.y, 0.5 / BH, 1 - 0.5 / BH).add(float(slot)).div(4)), 0);
         const glow = F.w.mul(dot(bl, clamp(float(1).sub(abs(vec4(0, 1, 2, 3).sub(F.x))), 0, 1))).mul(BOLT_GAIN);
         // its color by how bright it is (research storms/03): the channel's near field white, the dim wash through the
-        // cloud lavender-gray as the dark-adapted eye sees it at dusk and night (it was one blue-white everywhere)
+        // cloud lavender-gray as the dark-adapted eye sees it at dusk and night
         const Lc = im.rgb.add(mix(vec3(0.62, 0.62, 1.0), vec3(0.95, 0.95, 1.0), smoothstep(0.2, 2.5, glow)).mul(glow));
         const T = im.a;
         const cov = float(1).sub(T);
@@ -965,11 +965,11 @@ export function createClouds(u) {
   // The air in a storm's shadow loses its single-scattered in-scatter, as under the slab. The view ray is clipped to
   // the rectangles the storms' sun maps cover, and STORM_RAY_STEPS jittered samples there each take the single-scattered
   // table's increment times the share of sun the storms take away together (one tap of each map; the sun through two
-  // storms is the product of their transmittances: added, a storm behind another darkened the same air twice, past
+  // storms is the product of their transmittances: added, a storm behind another would darken the same air twice, past
   // black) times the slab's sun (the layers multiply, so the loss adds to shaftLoss without counting twice). Air behind
   // a storm's drawn surface counts through that storm's transmittance (a0, a1). Past the table's 39 km, FAR_STEPS more
-  // samples share out the air beyond it. The steps tile the ray; only where the shadow is looked up is jittered (the
-  // air near us going in and out by the jitter was grain where the air is most of the pixel, a backlit storm)
+  // samples share out the air beyond it. The steps tile the ray; only where the shadow is looked up is jittered (jittering
+  // the air near us is grain where the air is most of the pixel, a backlit storm)
   const STORM_RAY_STEPS = 16, FAR_STEPS = 16;
   function stormRayLoss(dir, cam, a0, a1) {
     const loss = vec3(0).toVar();
@@ -1058,7 +1058,7 @@ export function createClouds(u) {
     const v = u.cloudInvProj.mul(vec4(ndc, 0.5, 1));
     const dir = normalize(u.cloudCamWorld.mul(vec4(v.xyz.div(v.w), 0)).xyz);
     // skylight on a cloud does not depend on where we look from: the zenith plus the horizon all around (sampling the
-    // horizon in the view direction painted every cloud near a setting sun orange-brown)
+    // horizon in the view direction paints every cloud near a setting sun orange-brown)
     const sp = skyAmbientSplit(u);
     const amb = { top: sp.top.mul(u.skyGain), low: sp.low.mul(u.skyGain) };
     const slab = march(dir, u.cloudCamPos, u.cloudSunTint.mul(2.9), amb);
@@ -1078,7 +1078,7 @@ export function createClouds(u) {
   const quad = new THREE.QuadMesh(qMat);
   const blank = new THREE.DataTexture(new Uint16Array([0, 0, 0, 15360]), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
   blank.minFilter = blank.magFilter = THREE.LinearFilter; // the node keeps its first sampler: a DataTexture's default
-  blank.needsUpdate = true; // (nearest) drew the half-resolution clouds in 2x2 blocks on every fresh page load
+  blank.needsUpdate = true; // (nearest) would draw the half-resolution clouds in 2x2 blocks on a fresh page load
   const cloudTexNode = texture(blank); // swapped to the render target's texture once it exists
   let rt = null;
   function prerender(renderer, camera, w, h) {

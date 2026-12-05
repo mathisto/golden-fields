@@ -41,7 +41,7 @@ export function auroraSky(u, dir, trans) {
       const nrm = vec2(fp.negate(), 1).normalize();
       const cosA = abs(nrm.x.mul(dir.x).add(nrm.y.mul(dir.z))).div(max(length(vec2(dir.x, dir.z)), 1e-3));
       const slant = min(float(1).div(max(cosA, 0.06)), 12);
-      // the lower border is the sheet's sharpest, brightest line (a 2-3 km rise: it was 11 km, 1.6 deg at 380 km, and read as a soft dark mound under the rays)
+      // the lower border is the sheet's sharpest, brightest line (a 2-3 km rise: a taller one reads as a soft dark mound under the rays)
       // the green fades upward over ~10 km on a quiet arc, ~40 km in a drapery (arcs 20-30 km tall, draperies 70-100, B03)
       const tail = mix(10, 40, form.div(2));
       const green = smoothstep(98, 101, h).mul(exp(h.sub(101).div(tail.negate())).add(exp(h.sub(101).div(-6)).mul(2)));

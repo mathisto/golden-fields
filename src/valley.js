@@ -66,7 +66,7 @@ export function valleyCpu(p, x, z, roadCx) {
     P = P + (Pr - P) * rc;
   }
   const lake = lakeCpu(p, x, roadCx);
-  // two sine bands warped by slow sines (straight bands drew diagonal stripes through the lakes from the air)
+  // two sine bands warped by slow sines (straight bands would stripe the lakes from the air)
   const relief = 0.8 * Math.sin(x / 173 + z / 211 + 1.6 * Math.sin(x / 410 - z / 290)) + 0.6 * Math.sin(x / 61 - z / 97 + 1.3 * Math.sin(z / 150 + x / 330));
   const floorY = -D + 1.6 + relief - 5 * lake * (1 - sstep(0, 0.35, t));
   return { P, floorY, d, lake };

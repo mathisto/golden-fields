@@ -34,8 +34,7 @@ function gableGeometry() {
     -0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5, // soffit: the eaves' underside, seen from the ground
   ];
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-  g.setIndex([0, 2, 1, 0, 3, 2, 4, 6, 5, 4, 7, 6, 8, 9, 10, 8, 10, 11]); // wound outward (they faced in: from outside the near slope
-  // was culled and the far slope's underside showed behind the walls' flat top)
+  g.setIndex([0, 2, 1, 0, 3, 2, 4, 6, 5, 4, 7, 6, 8, 9, 10, 8, 10, 11]); // wound outward
   g.computeVertexNormals();
   return g;
 }
@@ -130,7 +129,7 @@ export function createYardKit(u, group) {
     // a thin box (a leg, post, tie or axle) never under ~0.5 px across, as the tubes: thinner, it broke into dots
     const legMin = name === 'leg' ? length(r0.xyz.sub(cameraPosition)).mul(1.8e-4) : float(0);
     let lp = positionGeometry.mul(name === 'leg' ? max(r1.xyz, legMin) : r1.xyz);
-    // a bin's roof cone rises with its radius (a fixed pitch), not its wall height (tall bins wore 44 deg roofs)
+    // a bin's roof cone rises with its radius (a fixed pitch), not its wall height
     const isBin = name === 'bin'; // (the fragment declares its own name further down: test this out here)
     const binRoof = isBin ? positionGeometry.y.sub(1).max(0) : float(0);
     if (isBin) lp = vec3(lp.x, positionGeometry.y.min(1).mul(r1.y).add(binRoof.mul(r1.x)), lp.z);
@@ -142,7 +141,7 @@ export function createYardKit(u, group) {
     if (isAuger) lp = vec3(positionGeometry.x.mul(r1.x).mul(ca).sub(positionGeometry.y.mul(augerR).mul(sa)),
       positionGeometry.x.mul(r1.x).mul(sa).add(positionGeometry.y.mul(augerR).mul(ca)), positionGeometry.z.mul(augerR));
     // roof: rec2.w is the overhang; the soffit spans the walls' length only, so the gable ends show no shelf at the eave
-    // height (it stuck out under the rake as a gray band across every gable end)
+    // height
     if (roof) lp = select(vertexIndex.greaterThanEqual(name === 'gambrel' ? 24 : 8), vec3(positionGeometry.x.mul(r1.x.sub(r2.w.mul(2))), lp.y, lp.z), lp);
     // hedges: lumpy tops (crowns) and ragged sides from noise in world space
     const wpre = r0.xyz.add(rot(lp));
@@ -157,7 +156,9 @@ export function createYardKit(u, group) {
     lp = vec3(lp.x, lp.y.mul(taper), lp.z.mul(mix(float(1), taper, lumpsW)));
     const wp = r0.xyz.add(rot(lp));
     mat.positionNode = wp;
-    const vN = varying(normalize(rot(isAuger ? vec3(normalLocal.x.mul(ca).sub(normalLocal.y.mul(sa)), normalLocal.x.mul(sa).add(normalLocal.y.mul(ca)), normalLocal.z) : normalLocal.div(isBin ? select(binRoof.greaterThan(0), vec3(r1.x, r1.x, r1.z), r1.xyz) : r1.xyz))));
+    const vN = varying(normalize(rot(isAuger
+      ? vec3(normalLocal.x.mul(ca).sub(normalLocal.y.mul(sa)), normalLocal.x.mul(sa).add(normalLocal.y.mul(ca)), normalLocal.z)
+      : normalLocal.div(isBin ? select(binRoof.greaterThan(0), vec3(r1.x, r1.x, r1.z), r1.xyz) : r1.xyz))));
     const vNL = varying(normalLocal); // the box's own axes: walls are found and measured in these (a yawed shed swapped them)
     const vCol = varying(r2.xyz), vMetal = varying(r1.w), vHedge = varying(lumpsW), vEave = varying(eaveH);
     // dwellings (metal < 0): windows on the walls, dark glass by day, lamplight at dusk (u.lightsOn)
@@ -225,8 +226,7 @@ export function createYardKit(u, group) {
       const N0 = normalize(vN).mul(roof ? faceDirection : float(1)); // a roof's underside faces down
       const N = normalize(mix(N0, vec3(0, 1, 0), vHedge.mul(0.5)));
       if (isChim) return chimneyColor(p, N0);
-      // hedges: leaf-cluster mottling (sunlit tufts, dark holes) and a darker foot, faded once sub-pixel (they were flat
-      // gray-green boxes between the spruce up close)
+      // hedges: leaf-cluster mottling (sunlit tufts, dark holes) and a darker foot, faded once sub-pixel
       const q = vec2(p.x.add(p.z), p.y).div(1.3);
       const fwq = clamp(abs(dFdx(q.x)).add(abs(dFdy(q.x))), 0, 1);
       const tuft = gnoiseNode(int(7141), q).mul(0.6).add(gnoiseNode(int(7143), q.mul(2.6)).mul(0.4)).mul(float(1).sub(fwq));
@@ -238,10 +238,10 @@ export function createYardKit(u, group) {
       // (~7.6 cm pitch): the normal rocks up and down with the ribs, which smears the sun's highlight into a vertical
       // streak and lines the walls; the ribs fade out before they alias, with a seam at every ~0.8 m ring.
       // A quonset's ribs run over the arch instead: phase along its axis, the normal rocking along it, the whole shell
-      // (not the end walls). Bin rings on it lined its flanks and stopped half-way up
+      // (not the end walls)
       // A machine shed's (metal 0.2-0.4) steel cladding runs up the wall instead: major ribs every 23 cm on 0.91 m
-      // panels (horizontal bin rings on it read as siding, jb-a1), the normal rocking sideways
-      // (a quonset's end walls are clad like a machine shed's, ribs running up them; they were blank flat gray)
+      // panels (horizontal bin rings would read as siding), the normal rocking sideways
+      // (a quonset's end walls are clad like a machine shed's, ribs running up them)
       const NLw = normalize(vNL);
       const capA = arch ? step(0.5, abs(NLw.x)) : float(0);
       const shedM = arch ? capA : step(0.2, vMetal).mul(step(vMetal, 0.4));
@@ -253,8 +253,7 @@ export function createYardKit(u, group) {
       const Nm = normalize(N0.add(mix(arch ? vAx : vec3(0, 1, 0), normalize(vec3(N0.z.negate(), 0, N0.x).add(vec3(1e-4, 0, 0))), shedM).mul(rib)));
       const wallV = arch ? float(0) : wall.mul(float(1).sub(shedM)); // the vertical sun streak is for ringed walls (bins)
       // a bin's roof: ~1 m steel panels lapped on raised radial ribs (a lit and a shaded face each, down the cone),
-      // a dark line under the lip where it overhangs the wall, and the fill cap's collar at the peak. The cone was one
-      // plain gray from the road
+      // a dark line under the lip where it overhangs the wall, and the fill cap's collar at the peak
       let NmB = Nm, binDark = float(0);
       if (isBin) {
         const roofF = step(1.002, vG.y);
@@ -294,7 +293,7 @@ export function createYardKit(u, group) {
       col = col.mul(float(1).sub(seam.mul(0.25)).mul(float(1).sub(binDark)));
       const R = reflect(V.negate(), NmB);
       // what the steel mirrors: the sky, and below the horizon the lit prairie (a wall seen from the road mirrors the
-      // horizon, half of it ground; it mirrored sky at ~20 deg everywhere and every far bin was one pale flat tone)
+      // horizon, half of it ground; sky alone makes every far bin one pale flat tone)
       const groundR = vec3(0.2, 0.22, 0.12).mul(u.sunGain.mul(u.sunTint).mul(max(u.sunDir.y, 0)).add(u.skyTint.mul(u.ambientGain))).mul(u.exposure);
       const env = (d) => mix(groundR, u.atmo.skyRadiance(normalize(vec3(d.x, max(d.y, 0.02), d.z))).mul(u.skyGain), smoothstep(-0.2, 0.2, d.y)); // (rough steel: the horizon blurs)
       // once a bin's ribs fade (under ~2 px), its wall mirrors their average: each rib tilts the normal up to ~24 deg,
@@ -330,7 +329,7 @@ export function createYardKit(u, group) {
       if (arch) {
         // a quonset, weathered: a grime band along its foot, streaks run down the arch from the rain (thin along the axis,
         // long round the shell), and in each end wall a steel door on a track (two leaves, a center seam, a header and
-        // its edges in shadow) with a man door beside it. It was a clean pale tube with blank ends (jq-a0)
+        // its edges in shadow) with a man door beside it
         const capW = step(0.5, abs(normalize(vNL).x));
         const zc = vG.z.mul(vS.z), yc = vG.y.mul(vS.y), xc = vG.x.mul(vS.x);
         const fw = (a) => abs(dFdx(a)).add(abs(dFdy(a))).max(1e-3);
@@ -366,7 +365,7 @@ export function createYardKit(u, group) {
       const inWin = step(abs(aW.div(3.2).fract().sub(0.5)), 0.19).mul(rowM).mul(cellIn).mul(float(1).sub(step(vMetal, -1.1).mul(step(-1.3, vMetal))));
       const lit = step(0.35, hash(uint(int(cellW).add(1000)).add(uint(int(vS.x.mul(13).add(vS.z.mul(7)))))));
       // by day: the dark room behind, curtains drawn back at the sides in most windows (a pale band each side), and the
-      // sky's reflection, brighter toward the pane's top (the panes were one flat slate gray up close)
+      // sky's reflection, brighter toward the pane's top
       const wxG = aW.div(3.2).fract().sub(0.5);
       const rowB = select(up.greaterThan(3), float(3.9), float(1.0));
       const paneY = up.sub(rowB).div(1.2);
@@ -383,7 +382,7 @@ export function createYardKit(u, group) {
       // lap siding (buildings 02 rank 1): 20 cm courses, each board's butt standing ~1.2 cm proud of the one below. A sun
       // that faces the wall draws a shadow line under every butt, t * tan(the sun's angle over the wall) tall, and a thin
       // crevice stays dark in any light. Box-filtered over the footprint, so past ~100 m the lines become the wall's mean
-      // tone instead of a moire (the old hard band just faded out)
+      // tone instead of a moire
       const ph = up.mul(5), fwP = fwS.max(1e-4);
       const Nw = normalize(vec3(N0.x, 0, N0.z).add(vec3(1e-4, 0, 0)));
       const sIn = dot(Nw.xz, u.sunDir.xz), ndlW = max(dot(Nw, u.sunDir), 0);
@@ -414,8 +413,7 @@ export function createYardKit(u, group) {
       const drip = mix(smoothstep(0, 0.7, gnoiseNode(int(7191), vec2(sA, up.div(1.5)))), float(0.3), smoothstep(0.3, 0.8, fwSA));
       col = col.mul(float(1).sub(underW.mul(drip).mul(0.14).mul(sid)));
       col = mix(col, col.add(0.12).min(1), frame.mul(dwelling));
-      // the door: painted (brown, white, red or green by house), two recessed panels, a brass knob, in a white casing
-      // ~8 cm (it was one flat unlit brown slab)
+      // the door: painted (brown, white, red or green by house), two recessed panels, a brass knob, in a white casing ~8 cm
       const hd = hash(uint(int(vS.x.mul(13).add(vS.z.mul(7)).add(3001))));
       const doorC = select(hd.lessThan(0.4), vec3(0.2, 0.12, 0.07), select(hd.lessThan(0.65), vec3(0.75, 0.74, 0.7), select(hd.lessThan(0.85), vec3(0.3, 0.06, 0.05), vec3(0.08, 0.16, 0.1))));
       const dx = along.sub(doorAt), dy = up.sub(0.55);
@@ -437,8 +435,7 @@ export function createYardKit(u, group) {
       const wx = aW.div(3.2).fract().sub(0.5);
       const mull = step(abs(wx), 0.008).add(step(abs(up.sub(1.6)), 0.03)).add(step(abs(up.sub(4.5)), 0.03)).min(1).mul(inWin);
       col = mix(col, vec3(0.85, 0.85, 0.82), mull.mul(dwelling).mul(float(1).sub(door)).mul(float(1).sub(clamp(fwS.mul(4), 0, 1))));
-      // splash grime on the siding's lowest half meter and a faint chalky mottle in world space (no two walls match;
-      // the siding was one clean even color down to the foundation)
+      // splash grime on the siding's lowest half meter and a faint chalky mottle in world space (no two walls match)
       const mot = gnoiseNode(int(7161), vec2(p.x.add(p.z).div(3), p.y.div(2.2))).mul(0.5).add(0.5);
       col = col.mul(mix(float(1), mix(0.78, 1, smoothstep(0.4, 1.0, up)).mul(mix(0.95, 1.04, mot)), dwelling.mul(float(1).sub(max(inWin, door)))));
       col = mix(col, vec3(0.28, 0.27, 0.25), step(up, 0.4).mul(dwelling));
@@ -457,8 +454,7 @@ export function createYardKit(u, group) {
       // and a grimy foot (grain dust, splash off the gravel), darkest at the ground, ~3 m up
       col = mix(col, col.mul(weather).mul(mix(0.7, 1, smoothstep(0, 3, up))), elev);
       // old paint, in world space so no two walls match: chalky fade in big patches, dark run-off streaks hanging from
-      // the eave, and peeled patches down to gray boards (more toward the foot); the fine ones fade before they alias.
-      // The walls were one even color up close
+      // the eave, and peeled patches down to gray boards (more toward the foot); the fine ones fade before they alias
       const wa = p.x.add(p.z);
       const fade = gnoiseNode(int(7151), vec2(wa.div(4), p.y.div(6))).mul(0.5).add(0.5);
       const lum = dot(col, vec3(0.3, 0.55, 0.15));
@@ -511,7 +507,7 @@ export function createYardKit(u, group) {
       }
       // the cues that make a building read from the road at 300 m: the eave's shadow along the top of every wall (houses
       // and sheds), and on a machine shed (metal 0.3) a big sliding door on each long wall, its edges in shadow, with a
-      // grimy splash band along the foot. The shed was a featureless box, both walls the same flat value
+      // grimy splash band along the foot
       const anyWall = step(abs(N0.y), 0.5).mul(step(vMetal, 0.5)).mul(float(1).sub(vHedge)); // (elevators too: a crisp box without it)
       const fwU = abs(dFdx(up)).add(abs(dFdy(up))).max(1e-3);
       const topDist = gable ? lineY(vG.z).sub(vG.y).mul(vS.y) : vS.y.sub(vG.y.mul(vS.y)); // to the roof line
@@ -541,8 +537,7 @@ export function createYardKit(u, group) {
         // asphalt shingles (metal 0): 14.3 cm courses measured along the slope (metric 3-tab exposure; buildings
         // research 3.1), each butt edge's shadow on the course below, 33 cm tabs staggered half a tab per course, each tab
         // its own shade; a ridge cap. Steel (shed roofs): standing seams every 0.9 m down the slope. The fine work fades
-        // before it aliases; weathering mottle in world space stays. (The courses were 6 cm of height, so a 45 deg roof
-        // got 8.5 cm ones.) A face sloping toward the roof's x (the hip's ends) runs its tabs along z
+        // before it aliases; weathering mottle in world space stays. A face sloping toward the roof's x (the hip's ends) runs its tabs along z
         const slope = step(0.15, N0.y).mul(step(N0.y, 0.97)); // the top faces only, not the rake's underside
         const xFace = abs(normalize(vNL).x).greaterThan(abs(normalize(vNL).z));
         const ax = select(xFace, vG.z.mul(vS.z), vG.x.mul(vS.x));
@@ -578,7 +573,7 @@ export function createYardKit(u, group) {
         // the one light line at the roof/wall seam (buildings research 2)
         const fwUp = abs(dFdx(up)).add(abs(dFdy(up))).max(1e-4);
         // (the strip's rise r projects like the board from the view's elevation e: r = 0.17 cos e sin P / sin(P + e);
-        // a fixed 17 cm rise was a 0.6 m white band round a ranch's low roof seen from above)
+        // a fixed 17 cm rise would be a 0.6 m white band round a low roof seen from above)
         const cosE = length(V.xz), sinE = abs(V.y), cosP = float(1).sub(sinP.mul(sinP)).max(0).sqrt();
         const rF = float(0.17).mul(cosE).mul(sinP).div(sinP.mul(cosE).add(cosP.mul(sinE)).max(1e-3));
         const eaveB = clamp(rF.sub(up).div(fwUp).add(0.5), 0, 1);
@@ -602,7 +597,7 @@ export function createYardKit(u, group) {
   }
   const box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, 0.5, 0);
   const quon = new THREE.CylinderGeometry(1, 1, 1, 18, 1, false, 0, Math.PI); // the +x half...
-  quon.rotateZ(Math.PI / 2); // ...turned up: axis along x, arch over the ground (from -PI/2 it stood half underground, bulging sideways)
+  quon.rotateZ(Math.PI / 2); // ...turned up: axis along x, arch over the ground
   kit('box', box, 512);
   kit('roof', gableGeometry(), 512, { roof: true });
   kit('gable', gableEndsGeometry(), 512, { gable: true });
@@ -627,8 +622,8 @@ export function createYardKit(u, group) {
   };
   // a gable roof on walls sx by sz (in the roof's frame: ridge along its x) whose eave is at yOff: the roof overhangs
   // by `over` all round, the gable ends are the walls' own paint (wall, wallMetal) carried up under it. The roof sits
-  // low by its rise over the overhang, so its underside meets the wall top at the wall (it floated 7 cm over a shed's
-  // gable ends: a crack showing the roof's underside) and the eaves drop past the top plate as they do
+  // low by its rise over the overhang, so its underside meets the wall top at the wall (no crack at
+  // the gable ends) and the eaves drop past the top plate as they do
   const roofOn = (x, z, yaw, sx, sy, sz, rgb, metal, yOff, p, wall, wallMetal, over = 0.3) => {
     put('roof', x, z, yaw, sx + 2 * over, sy, sz + 2 * over, rgb, metal, over, yOff - sy * over / (sz / 2 + over), p);
     put('gable', x, z, yaw, sx, sy * sz / (sz + 2 * over), sz, wall, wallMetal, yOff, yOff, p);

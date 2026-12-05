@@ -1,6 +1,6 @@
 // Grid roads (landcover research lane 2): gravel on the section lines, north-south every mile (2 quarters) and
 // east-west every 2 miles; meters to the nearest one's centerline. A leaf module: landcover.js and slough.js both read
-// it (slough.js importing it from landcover.js made a cycle, and Vite stopped hot-reloading landcover.js)
+// it (slough.js importing it from landcover.js would make a cycle)
 import { floor, abs, min } from 'three/tsl';
 
 export const Q = 805; // m, a quarter section

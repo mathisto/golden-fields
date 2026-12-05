@@ -288,7 +288,10 @@ export function createTurbines(u) {
     body.visible = rotor.visible = count > 0;
     stats.turbines = count;
     let best = Infinity; // the nearest one, for looking at it (status().turbineNear)
-    for (let i = 0; i < count; i++) { const d = Math.hypot(attr.array[i * 4] - camera.position.x, attr.array[i * 4 + 2] - camera.position.z); if (d < best) { best = d; stats.near = [Math.round(attr.array[i * 4]), Math.round(attr.array[i * 4 + 2]), Math.round(d)]; } }
+    for (let i = 0; i < count; i++) {
+      const d = Math.hypot(attr.array[i * 4] - camera.position.x, attr.array[i * 4 + 2] - camera.position.z);
+      if (d < best) { best = d; stats.near = [Math.round(attr.array[i * 4]), Math.round(attr.array[i * 4 + 2]), Math.round(d)]; }
+    }
   }
 
   function dispose() { bodyGeo.dispose(); rotorGeo.dispose(); body.material.dispose(); rotor.material.dispose(); }
