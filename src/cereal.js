@@ -5,19 +5,19 @@
 // bent by the shared wind. Only cells inside cereal or flax fields (landcover.js) draw.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, uint, int, sin, cos, mix, max, min, normalize, cross, length, smoothstep, select, step, sqrt,
-  hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, dot, If, varyingProperty,
-  fract, fwidth, atan, Discard, uniform,
+  float, vec2, vec3, uint, sin, cos, mix, max, min, normalize, cross, length, smoothstep, select, step, sqrt, hash,
+  vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, If, varyingProperty, fract, fwidth,
+  atan, Discard,
 } from 'three/tsl';
-import { stripIndex } from './geom.js';
+import { stripIndex, templateGeometry } from './geom.js';
+import { squareGrid, shaderMesh } from './instanced.js';
+import { faceCamera } from './shading.js';
 import { createCompactor } from './compact.js';
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
 import { fieldAt, fieldRect, plantsMayStand, CROP, cropGE, cropIn, cropFrom, fieldTint } from './landcover.js';
 import { cutDelta, isRipe } from './harvest.js';
-import { groundYcpu } from './road.js';
-import { frustumOf, gridInView } from './cull.js';
 
 const CELL = 0.15;
 const N = 400; // cells per side (60 m)
@@ -27,15 +27,10 @@ const VPS = (SEG + 1) * 2;
 
 export function createCereal(u, groundH) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
-  const NX = uniform(N, 'uint'); // columns drawn this frame (follow: the part in view)
-  const X0 = uniform(0), Z0 = uniform(0); // m, the grid's corner (follow)
+  const grid = squareGrid(CELL, N);
   // one cell of the grid, from its index (the compute pass asks whether it lives; the vertex shader builds it)
   function cellOf(inst) {
-    const ix = int(inst.mod(NX)), iz = int(inst.div(NX));
-    const cx = int(floor(X0.div(CELL).add(0.5))).add(ix), cz = int(floor(Z0.div(CELL).add(0.5))).add(iz);
-    const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
-    const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
-    const dist = length(xz.sub(u.camPos.xz));
+    const { ix, iz, cx, cz, hk, xz, dist } = grid.cell(u, inst);
     const keep = select(dist.lessThan(10), float(1), select(dist.lessThan(20), float(0.5), float(0.25)));
     // the cheap tests first; the field lookup, the ground, the wind and the stem only for cells that pass them (every
     // one of the 160k cells ran the whole shader, field lookup included, even in a view with no cereal at all)
@@ -126,7 +121,7 @@ export function createCereal(u, groundH) {
     // brighter yellow-green band ending in a line at ~25 m against its paler blue-green shell)
     const stemC = select(vFlax.greaterThan(0.5), cFlax, select(cropGE(vCrop, CROP.DURUM), cDurum, select(vCrop.lessThan(0), cRipe, cWheat))).mul(vTintP); // (crop -1: ripe winter wheat)
     const N0 = normalize(vN);
-    const Nn = select(dot(N0, cameraPosition.sub(positionWorld)).lessThan(0), N0.negate(), N0);
+    const Nn = faceCamera(N0, positionWorld);
     // heads: pale green-gold in wheat, bluer in durum, gray-green bolls in flax
     // July heads are still green (heading, not ripe): a little paler and yellower than the stems
     const headC = select(vFlax.greaterThan(0.5), stemC.mul(vec3(0.85, 0.95, 0.85)),
@@ -152,23 +147,12 @@ export function createCereal(u, groundH) {
     return shade(u, mix(c, shellC, far.mul(0.95)), Nf, positionWorld, { translucent: 0.3, hemi: 0 });
   })();
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(STEMS * VPS * 3), 3));
-  geo.setIndex(stripIndex(STEMS, SEG));
+  const geo = templateGeometry(STEMS * VPS, stripIndex(STEMS, SEG));
   comp.attach(geo);
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'cereal-heads';
-  mesh.frustumCulled = false;
-  mesh.count = 0;
+  const mesh = shaderMesh(geo, mat, 'cereal-heads');
 
   let P = null;
-  const fr = new THREE.Frustum();
-  function follow(camera) {
-    const c = camera.position, gx = Math.floor(c.x / CELL) * CELL - (N / 2) * CELL, gz = Math.floor(c.z / CELL) * CELL - (N / 2) * CELL;
-    const g = P ? gridInView(frustumOf(camera, fr), c, gx, gz, CELL, N, 31, (x, z) => groundYcpu(P, x, z)) : { i0: 0, j0: 0, ni: N, nj: N };
-    X0.value = gx + g.i0 * CELL; Z0.value = gz + g.j0 * CELL;
-    NX.value = Math.max(g.ni, 1); mesh.count = g.ni * g.nj;
-  }
+  const follow = (camera) => grid.follow(camera, mesh, P, 31);
   function apply(p) { P = p; mesh.visible = p.cereal > 0.5 && p.plants > 0.5 && p.cropMix > 0; }
   function dispose() { geo.dispose(); mat.dispose(); }
   // the compaction to dispatch before the draw (world.follow)

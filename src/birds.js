@@ -6,11 +6,12 @@
 // exception: simulated (boids.js) on the cells and paths here, drawn with the same template (birdMesh).
 import * as THREE from 'three/webgpu';
 import {
-  float, vec3, sin, cos, max, min, abs, mix, select, step, normalize, cross, dot, dFdx, dFdy, Fn,
-  varying, attributeArray, storage, instanceIndex, positionGeometry, positionWorld, cameraPosition, length,
-  cameraProjectionMatrix, screenSize,
+  float, vec3, sin, cos, max, min, abs, mix, select, step, normalize, cross, dot, Fn, varying, positionGeometry,
+  positionWorld, cameraPosition,
 } from 'three/tsl';
 import { shade } from './light.js';
+import { records, recordAt, shaderMesh } from './instanced.js';
+import { faceNormal, faceCamera, pixelGrow } from './shading.js';
 import { groundYcpu } from './road.js';
 import { fieldsOfQuarterMemo, Q } from './landcover.js';
 import { balerPlan, balerAt, cutterPlan, cutterAt } from './hay.js';
@@ -290,7 +291,7 @@ const machineRate = (pl, t) => { const a = machineAt(pl, t - D), b = machineAt(p
 // The drawn bird, from three vec4 records per instance in storage (written by the CPU here, by compute in boids.js):
 // (x, y, z, span), (forward xyz, roll), (inner wing angle, outer wing angle, kind, fold)
 export function birdMesh(u, bufs, cap) {
-  const R = bufs.map((b) => storage(b, 'vec4', cap).toReadOnly().element(instanceIndex));
+  const R = bufs.map((b) => recordAt(b, cap));
   const [r0, r1, r2] = R; // (x, y, z, span), (forward xyz, roll), (inner wing angle, outer wing angle, kind, fold)
 
   const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
@@ -306,10 +307,7 @@ export function birdMesh(u, bufs, cap) {
   const cr = cos(r1.w), sr = sin(r1.w);
   const Rt = R0.mul(cr).sub(U0.mul(sr)), Ut = U0.mul(cr).add(R0.mul(sr));
   // pixel clamp: the world size of a pixel at the bird
-  const dist = length(r0.xyz.sub(cameraPosition));
-  const wpp = dist.mul(2).div(cameraProjectionMatrix.element(1).y.mul(screenSize.y));
-  const px = r0.w.div(wpp);
-  const grow = max(float(1), float(1.5).div(px));
+  const { px, grow } = pixelGrow(r0.xyz, r0.w, 1.5);
   const span = r0.w.mul(grow);
   // the template, shaped: wings hinged at the body and the elbow, folded in a bound
   const q = positionGeometry;
@@ -329,9 +327,9 @@ export function birdMesh(u, bufs, cap) {
   const vA = varying(min(float(1), px.div(1.5)));
   mat.colorNode = Fn(() => {
     const p = positionWorld;
-    const nF = normalize(cross(dFdx(p), dFdy(p)));
+    const nF = faceNormal(p);
     const toCam = cameraPosition.sub(p);
-    const N = select(dot(nF, toCam).lessThan(0), nF.negate(), nF);
+    const N = faceCamera(nF, p, toCam);
     const belly = step(dot(vU, toCam), 0); // seen from below
     const hawk = step(vK, 0.5), swallow = step(0.5, vK).mul(step(vK, 1.5)), bb = step(1.5, vK).mul(step(vK, 2.5)), gull = step(2.5, vK).mul(step(vK, 3.5)), duck = step(3.5, vK);
     // Swainson's: brown above; from below a pale body and wing linings with dark flight feathers and tips
@@ -352,17 +350,15 @@ export function birdMesh(u, bufs, cap) {
     return shade(u, col, N, p);
   })();
   mat.opacityNode = vA;
-  const mesh = new THREE.Mesh(birdGeometry(), mat);
-  mesh.frustumCulled = false;
-  mesh.count = 0;
+  const mesh = shaderMesh(birdGeometry(), mat);
   mesh.renderOrder = 1;
   return mesh;
 }
 
 export function createBirds(u) {
   const group = new THREE.Group();
-  const arrs = [0, 1, 2].map(() => attributeArray(MAXB, 'vec4'));
-  const mesh = birdMesh(u, arrs.map((a) => a.value), MAXB);
+  const rec = records(MAXB, 3);
+  const mesh = birdMesh(u, rec.bufs, MAXB);
   mesh.name = 'birds';
   group.add(mesh);
 
@@ -384,12 +380,12 @@ export function createBirds(u) {
   function follow(camera, p, t) {
     group.visible = p.birds > 0.5;
     if (!group.visible) return;
-    A0 = arrs[0].value.array; A1 = arrs[1].value.array; A2 = arrs[2].value.array;
+    [A0, A1, A2] = rec.arrays();
     n = 0;
     const cx = camera.position.x, cz = camera.position.z;
     camX = cx; camZ = cz; nearD.fill(Infinity); stats.near = [null, null, null, null, null];
     const got = birdsAround(p, t, cx, cz, put);
-    for (const a of arrs) a.value.needsUpdate = true;
+    rec.upload();
     mesh.count = n;
     stats.birds = n; stats.hawks = got.hawks; stats.swallows = got.swallows; stats.gulls = got.gulls; stats.ducks = got.ducks;
   }

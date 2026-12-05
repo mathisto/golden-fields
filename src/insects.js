@@ -12,10 +12,11 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec3, sin, cos, max, min, abs, mix, select, step, smoothstep, normalize, cross, dot, length, Fn, varying,
-  attributeArray, storage, instanceIndex, positionGeometry, positionWorld, cameraPosition, cameraProjectionMatrix,
-  screenSize, fract, vec2, If, Discard, dFdx, dFdy, sqrt, clamp,
+  positionGeometry, positionWorld, cameraPosition, fract, vec2, If, Discard, dFdx, dFdy, sqrt, clamp,
 } from 'three/tsl';
 import { shade } from './light.js';
+import { records, shaderMesh } from './instanced.js';
+import { faceNormal, faceCamera, pixelGrow } from './shading.js';
 import { groundYcpu, terrainKey } from './road.js';
 import { fieldAtCpu, Q, CROP } from './landcover.js';
 import { yardOfCpu, YARD } from './yards.js';
@@ -48,8 +49,8 @@ function insectGeometry() {
 
 export function createInsects(u) {
   const group = new THREE.Group();
-  const arrs = [0, 1, 2].map(() => attributeArray(MAXI, 'vec4'));
-  const [r0, r1, r2] = arrs.map((a) => storage(a.value, 'vec4', MAXI).toReadOnly().element(instanceIndex));
+  const rec = records(MAXI, 3);
+  const [r0, r1, r2] = rec.at;
   // r0 (x, y, z, span), r1 (forward xyz, roll), r2 (wing angle, kind, body length, variant 0..1)
   // blended but writing depth: the body quads come first, so a wing behind the body is rejected and one in front blends
   // over it (alpha-to-coverage stippled the clear wings)
@@ -60,10 +61,7 @@ export function createInsects(u) {
     const R0 = normalize(cross(F, vec3(0, 1, 0))), U0 = cross(R0, F);
     const cr = cos(r1.w), sr = sin(r1.w);
     const Rt = R0.mul(cr).sub(U0.mul(sr)), Ut = U0.mul(cr).add(R0.mul(sr));
-    const dist = length(r0.xyz.sub(cameraPosition));
-    const wpp = dist.mul(2).div(cameraProjectionMatrix.element(1).y.mul(screenSize.y));
-    const px = r0.w.div(wpp);
-    const grow = max(float(1), float(1.5).div(px));
+    const { dist, px, grow } = pixelGrow(r0.xyz, r0.w, 1.5);
     const q = positionGeometry, tag = q.y;
     const isWing = step(1.5, tag), upright = step(0.5, tag).mul(step(tag, 1.5));
     const span = r0.w.mul(grow), body = r2.z.mul(grow);
@@ -105,9 +103,9 @@ export function createInsects(u) {
     mat.colorNode = Fn(() => {
       const vein = veinNode.toVar(); // (its derivatives before the discard below)
       const p = positionWorld;
-      const nF = normalize(cross(dFdx(p), dFdy(p)));
+      const nF = faceNormal(p);
       const toCam = cameraPosition.sub(p);
-      const N = select(dot(nF, toCam).lessThan(0), nF.negate(), nF);
+      const N = faceCamera(nF, p, toCam);
       const under = step(dot(vU, toCam), 0);
       const white = step(vK, 0.5), sulph = step(0.5, vK).mul(step(vK, 1.5)), bee = step(1.5, vK).mul(step(vK, 2.5)), darner = step(2.5, vK);
       // wing shapes in (s 0..1 out from the hinge, c -0.5..0.5 along): a butterfly's forewing and hindwing lobes; a
@@ -163,10 +161,7 @@ export function createInsects(u) {
     const clearWing = step(1.5, vK).mul(vW); // bee and darner wings are see-through
     mat.opacityNode = vA.mul(mix(float(1), mix(float(0.3), float(0.95), max(veinNode.x, veinNode.y)), clearWing));
   }
-  const mesh = new THREE.Mesh(insectGeometry(), mat);
-  mesh.name = 'insects';
-  mesh.frustumCulled = false;
-  mesh.count = 0;
+  const mesh = shaderMesh(insectGeometry(), mat, 'insects');
   mesh.renderOrder = 1;
   group.add(mesh);
 
@@ -206,7 +201,7 @@ export function createInsects(u) {
   function follow(camera, p, t) {
     group.visible = p.insects > 0 && p.plants > 0.5;
     if (!group.visible) return;
-    A0 = arrs[0].value.array; A1 = arrs[1].value.array; A2 = arrs[2].value.array;
+    [A0, A1, A2] = rec.arrays();
     n = 0;
     const key = [terrainKey(p), p.farmDensity, p.plantHeightMin, p.plantHeightMax].join('|');
     if (key !== mKey) { memo.clear(); mKey = key; }
@@ -312,7 +307,7 @@ export function createInsects(u) {
         { const d = Math.hypot(x - cx, z - cz); if (d < nearDar) { nearDar = d; stats.nearDarner = [+x.toFixed(3), +y.toFixed(3), +z.toFixed(3)]; } }
       }
     }
-    for (const a of arrs) a.value.needsUpdate = true;
+    rec.upload();
     mesh.count = n;
     stats.insects = n; stats.butterflies = nb; stats.bees = nbee; stats.darners = nd;
   }

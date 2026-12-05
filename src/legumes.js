@@ -9,18 +9,18 @@
 // 26 m), sinking into the shell toward 26 m; the shared wind rocks them.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, uint, int, sin, cos, mix, max, min, abs, normalize, cross, length, smoothstep, select, step,
-  sqrt, hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, dot, fract,
-  dFdx, dFdy, clamp, If, varyingProperty, vec4, uniform,
+  float, vec2, vec3, uint, sin, cos, mix, max, min, abs, normalize, cross, length, smoothstep, select, step, sqrt,
+  hash, vertexIndex, instanceIndex, varying, color, Fn, positionWorld, floor, dot, fract, dFdx, dFdy, clamp, If,
+  varyingProperty, vec4,
 } from 'three/tsl';
-import { quadIndex } from './geom.js';
+import { quadIndex, templateGeometry } from './geom.js';
+import { squareGrid, shaderMesh } from './instanced.js';
+import { faceCamera } from './shading.js';
 import { createCompactor } from './compact.js';
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
 import { fieldAt, plantsMayStand, CROP, CROP_H, cropIn } from './landcover.js';
-import { groundYcpu } from './road.js';
-import { frustumOf, gridInView } from './cull.js';
 
 const CELL = 0.3;
 const N = 200; // cells per side (60 m)
@@ -28,15 +28,10 @@ const QUADS = 6;
 
 export function createLegumes(u, groundH) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
-  const NX = uniform(N, 'uint'); // columns drawn this frame (follow: the part in view)
-  const X0 = uniform(0), Z0 = uniform(0); // m, the grid's corner (follow)
+  const grid = squareGrid(CELL, N);
   // one cell of the grid, from its index (the compute pass asks whether it lives; the vertex shader builds it)
   function cellOf(inst) {
-    const ix = int(inst.mod(NX)), iz = int(inst.div(NX));
-    const cx = int(floor(X0.div(CELL).add(0.5))).add(ix), cz = int(floor(Z0.div(CELL).add(0.5))).add(iz);
-    const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
-    const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
-    const dist = length(xz.sub(u.camPos.xz));
+    const { ix, iz, cx, cz, hk, xz, dist } = grid.cell(u, inst);
     const keep = select(dist.lessThan(8), float(1), select(dist.lessThan(16), float(0.5), float(0.25)));
     // the cheap tests first; the field lookup, ground and wind only for cells that pass them (as in cereal.js)
     const pre = hk(3).lessThan(keep).and(dist.lessThan(26)).and(u.legumes.greaterThan(0.5));
@@ -100,7 +95,7 @@ export function createLegumes(u, groundH) {
   };
   mat.colorNode = Fn(() => {
     const N0 = normalize(vN);
-    const Nn = select(dot(N0, cameraPosition.sub(positionWorld)).lessThan(0), N0.negate(), N0);
+    const Nn = faceCamera(N0, positionWorld);
     const c = mix(leafC, peaC, vPea).mul(mix(0.8, 1.1, vQ));
     // flowers: a few white (pea) or pale blue (lentil) dots per cluster; a lentil's (~6 mm) one per flowering leaf,
     // at its base
@@ -139,23 +134,12 @@ export function createLegumes(u, groundH) {
   mat.alphaTest = 0.5;
   mat.alphaToCoverage = true;
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(QUADS * 4 * 3), 3));
-  geo.setIndex(quadIndex(QUADS));
+  const geo = templateGeometry(QUADS * 4, quadIndex(QUADS));
   comp.attach(geo);
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'legume-tops';
-  mesh.frustumCulled = false;
-  mesh.count = 0;
+  const mesh = shaderMesh(geo, mat, 'legume-tops');
 
   let P = null;
-  const fr = new THREE.Frustum();
-  function follow(camera) {
-    const c = camera.position, gx = Math.floor(c.x / CELL) * CELL - (N / 2) * CELL, gz = Math.floor(c.z / CELL) * CELL - (N / 2) * CELL;
-    const g = P ? gridInView(frustumOf(camera, fr), c, gx, gz, CELL, N, 27, (x, z) => groundYcpu(P, x, z)) : { i0: 0, j0: 0, ni: N, nj: N };
-    X0.value = gx + g.i0 * CELL; Z0.value = gz + g.j0 * CELL;
-    NX.value = Math.max(g.ni, 1); mesh.count = g.ni * g.nj;
-  }
+  const follow = (camera) => grid.follow(camera, mesh, P, 27);
   function apply(p) { P = p; mesh.visible = p.legumes > 0.5 && p.plants > 0.5 && p.cropMix > 0; }
   function dispose() { geo.dispose(); mat.dispose(); }
   // the compaction to dispatch before the draw (world.follow)

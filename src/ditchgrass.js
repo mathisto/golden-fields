@@ -9,10 +9,12 @@
 //   LOD       distance thinning by a per-tuft rank (all, 1/2, 1/4, 1/8), survivors widen to keep coverage
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, uint, int, sin, cos, mix, max, min, normalize, cross, dot, length, smoothstep, select, sqrt, hash,
+  float, vec2, vec3, uint, int, sin, cos, mix, max, min, normalize, cross, length, smoothstep, select, sqrt, hash,
   uniform, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, If, varyingProperty,
 } from 'three/tsl';
-import { stripIndex } from './geom.js';
+import { stripIndex, templateGeometry } from './geom.js';
+import { shaderMesh } from './instanced.js';
+import { faceCamera } from './shading.js';
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
@@ -113,21 +115,16 @@ export function createDitchGrass(u, groundH) {
   const straw = color(0x9a9446);
   mat.colorNode = Fn(() => {
     const N0 = normalize(vN);
-    const N = select(dot(N0, cameraPosition.sub(positionWorld)).lessThan(0), N0.negate(), N0);
+    const N = faceCamera(N0, positionWorld);
     // dark base, drying tips on the taller (older) blades, greener in the wet ditch bottom
     const tip = mix(green.mul(1.35), straw, vTall.mul(vTall).mul(0.45).mul(float(1).sub(vWet.mul(0.7))));
     const c = mix(green.mul(0.55), tip, smoothstep(0, 0.9, vT));
     return shade(u, c, N, positionWorld, { translucent: 0.35, hemi: 0 });
   })();
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(BLADES * VPB * 3), 3));
-  geo.setIndex(stripIndex(BLADES, SEG));
+  const geo = templateGeometry(BLADES * VPB, stripIndex(BLADES, SEG));
   comp.attach(geo);
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'ditch-grass';
-  mesh.frustumCulled = false;
-  mesh.count = 0;
+  const mesh = shaderMesh(geo, mat, 'ditch-grass');
 
   // only the rows whose 10 m stretch of verge is in the frustum and within the 70 m the tufts live, and the median
   // verges only on a divided highway: all four verges 140 m round the camera were 6 M vertices a frame, most of them

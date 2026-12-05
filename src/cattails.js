@@ -12,11 +12,12 @@
 // CPU probe hides the grid when no slough is in reach.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, uint, int, sin, cos, mix, max, min, normalize, cross, dot, length, smoothstep, select, step,
-  sqrt, hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, If, varyingProperty,
-  uniform,
+  float, vec3, uint, sin, cos, mix, max, min, normalize, cross, length, smoothstep, select, step, sqrt, hash,
+  vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, If, varyingProperty,
 } from 'three/tsl';
-import { stripIndex } from './geom.js';
+import { stripIndex, templateGeometry } from './geom.js';
+import { squareGrid, shaderMesh } from './instanced.js';
+import { faceCamera } from './shading.js';
 import { createCompactor } from './compact.js';
 import { shade } from './light.js';
 import { windAt } from './wind.js';
@@ -33,16 +34,11 @@ const VPB = (SEG + 1) * 2;
 
 export function createCattails(u, groundH, tier = 0) {
   const { cell: CELL, n: N, r0: R0, r1: R1 } = TIERS[tier];
-  const X0 = u[`cattailX0_${tier}`] ??= uniform(0), Z0 = u[`cattailZ0_${tier}`] ??= uniform(0);
+  const grid = squareGrid(CELL, N, u[`cattailGrid_${tier}`] ??= {}); // (the uniforms stay with u, across a hot reload)
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
-  const NX = u[`cattailNX_${tier}`] ??= uniform(N, 'uint'); // columns drawn this frame (follow)
   // one cell of the grid, from its index (the compute pass asks whether it lives; the vertex shader builds it)
   function cellOf(inst) {
-    const ix = int(inst.mod(NX)), iz = int(inst.div(NX));
-    const cx = int(floor(X0.div(CELL).add(0.5))).add(ix), cz = int(floor(Z0.div(CELL).add(0.5))).add(iz);
-    const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
-    const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
-    const dist = length(xz.sub(u.camPos.xz));
+    const { ix, iz, cx, cz, hk, xz, dist } = grid.cell(u, inst);
     const keep = tier ? float(1) : select(dist.lessThan(15), float(1), select(dist.lessThan(30), float(0.5), select(dist.lessThan(50), float(0.25), float(0.125))));
     // (the tiers overlap 60-65 m, each tuft in one of them by a hash: no seam)
     const pre = hk(3).lessThan(keep).and(dist.lessThan(R1)).and(dist.greaterThan(float(R0).add(hk(11).mul(5)))).and(u.cattails.greaterThan(0.5));
@@ -111,7 +107,7 @@ export function createCattails(u, groundH, tier = 0) {
   const leafC = color(0x4a6328), leafTip = color(0x8a8848), sedgeC = color(0x5f7a34), stemC = color(0x5a6a30), headC = color(0x3f2817);
   mat.colorNode = Fn(() => {
     const N0 = normalize(vNP);
-    const Nn = select(dot(N0, cameraPosition.sub(positionWorld)).lessThan(0), N0.negate(), N0);
+    const Nn = faceCamera(N0, positionWorld);
     const k = vKindP, tt = vTP;
     const leaf = mix(leafC.mul(0.6), mix(leafC, leafTip, vH.mul(0.5)), smoothstep(0, 0.6, tt));
     const sedge = mix(sedgeC.mul(0.65), sedgeC.mul(mix(0.95, 1.2, vH)), smoothstep(0, 0.6, tt));
@@ -120,14 +116,9 @@ export function createCattails(u, groundH, tier = 0) {
     return shade(u, c, Nn, positionWorld, { translucent: select(k.greaterThan(1.5), float(0.1), float(0.35)), hemi: 0 });
   })();
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(BLADES * VPB * 3), 3));
-  geo.setIndex(stripIndex(BLADES, SEG));
+  const geo = templateGeometry(BLADES * VPB, stripIndex(BLADES, SEG));
   comp.attach(geo);
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = tier ? 'cattails-far' : 'cattails';
-  mesh.frustumCulled = false;
-  mesh.count = 0;
+  const mesh = shaderMesh(geo, mat, tier ? 'cattails-far' : 'cattails');
 
   // the grid covers only the bounding rectangle of the open-water rims in reach and in the frustum (CPU list of the
   // sloughs around the camera, redone when the camera crosses a 10 m cell). The whole square, both tiers, was 14 M
@@ -135,7 +126,7 @@ export function createCattails(u, groundH, tier = 0) {
   let on = false, key = '';
   const found = [], fr = new THREE.Frustum(), box = new THREE.Box3();
   function follow(camera, p) {
-    const c = camera.position, gx = Math.floor(c.x / CELL) * CELL - (N / 2) * CELL, gz = Math.floor(c.z / CELL) * CELL - (N / 2) * CELL;
+    const c = camera.position, [gx, gz] = grid.corner(c);
     if (p) {
       const k = [Math.round(c.x / 10), Math.round(c.z / 10), sloughKey(p)].join('|');
       if (k !== key) {
@@ -157,9 +148,8 @@ export function createCattails(u, groundH, tier = 0) {
     // grid-snapped, inside the camera's square (cells keep their ids: the pattern is world-stable)
     const i0 = Math.max(0, Math.floor((x0 - gx) / CELL) - 1), i1 = Math.min(N, Math.ceil((x1 - gx) / CELL) + 1);
     const j0 = Math.max(0, Math.floor((z0 - gz) / CELL) - 1), j1 = Math.min(N, Math.ceil((z1 - gz) / CELL) + 1);
-    X0.value = gx + i0 * CELL; Z0.value = gz + j0 * CELL;
-    NX.value = Math.max(i1 - i0, 1);
-    mesh.count = NX.value * Math.max(j1 - j0, 0);
+    grid.place(gx, gz, i0, j0, i1 - i0);
+    mesh.count = grid.NX.value * Math.max(j1 - j0, 0);
     mesh.visible = on && mesh.count > 0;
   }
   function apply(p) { on = p.cattails > 0.5 && p.sloughs > 0.5; mesh.visible = on && mesh.count > 0; }

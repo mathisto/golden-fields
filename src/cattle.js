@@ -7,12 +7,12 @@
 // drawn at 1.2 px with its coverage as opacity (alpha to coverage), so far herds read as dots without flicker.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec3, vec4, sin, cos, max, min, abs, mix, select, step, smoothstep, normalize, cross, dot, Fn,
-  varying, attributeArray, storage, instanceIndex, positionGeometry, positionWorld, cameraPosition, length, attribute,
-  cameraProjectionMatrix, screenSize,
-  vec2, int, clamp, pow, fwidth,
+  float, vec3, vec4, sin, cos, max, min, abs, mix, select, step, smoothstep, normalize, dot, Fn, varying,
+  positionGeometry, positionWorld, cameraPosition, length, attribute, vec2, int, clamp, pow, fwidth,
 } from 'three/tsl';
 import { shade } from './light.js';
+import { records, shaderMesh } from './instanced.js';
+import { pixelGrow } from './shading.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { groundYcpu, roadClearCpu } from './road.js';
 import { fieldsOfQuarterMemo, Q, PASTURE, HAY } from './landcover.js';
@@ -235,8 +235,8 @@ function pickCoat(v) {
 
 export function createCattle(u) {
   const group = new THREE.Group();
-  const arrs = [0, 1, 2].map(() => attributeArray(MAXC, 'vec4'));
-  const [r0, r1, r2] = arrs.map((a) => storage(a.value, 'vec4', MAXC).toReadOnly().element(instanceIndex));
+  const rec = records(MAXC, 3);
+  const [r0, r1, r2] = rec.at;
   // r0 (x, ground y, z, scale), r1 (heading, gait phase, walk 0..1, graze 0..1), r2 (lie 0..1, coat, seed, -)
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   mat.alphaToCoverage = true;
@@ -246,10 +246,7 @@ export function createCattle(u) {
     const isHead = step(0.5, part).mul(step(part, 1.5)), isLeg = step(1.5, part).mul(step(part, 5.5)), isTail = step(5.5, part);
     const scale = r0.w, heading = r1.x, phase = r1.y, walk = r1.z, graze = r1.w, lie = r2.x, seed = r2.z;
     // pixel clamp: an animal ~2.2 m long is never drawn below 1.2 px; its coverage becomes opacity
-    const dist = length(r0.xyz.sub(cameraPosition));
-    const wpp = dist.mul(2).div(cameraProjectionMatrix.element(1).y.mul(screenSize.y));
-    const px = scale.mul(2.2).div(wpp);
-    const grow = max(float(1), float(1.2).div(px));
+    const { px, grow } = pixelGrow(r0.xyz, scale.mul(2.2), 1.2);
     // part rotations about the x axis (pitch) at the pivot: head down to graze, legs swinging in diagonal pairs
     const legIdx = part.sub(2);
     const diag = select(legIdx.lessThan(0.5).or(legIdx.greaterThan(2.5)), float(0), float(Math.PI)); // FL+HR, FR+HL
@@ -316,10 +313,7 @@ export function createCattle(u) {
     })();
     mat.opacityNode = vA;
   }
-  const mesh = new THREE.Mesh(cattleGeometry(), mat);
-  mesh.name = 'cattle';
-  mesh.frustumCulled = false;
-  mesh.count = 0;
+  const mesh = shaderMesh(cattleGeometry(), mat, 'cattle');
   group.add(mesh);
 
   const stats = { herds: 0, animals: 0, lying: 0, watering: 0, near: null };
@@ -329,7 +323,7 @@ export function createCattle(u) {
     const cx = camera.position.x, cz = camera.position.z;
     const list = herdsAt(p, t, cx, cz);
     stats.herds = list.herds.length; stats.watering = list.watering;
-    const A0 = arrs[0].value.array, A1 = arrs[1].value.array, A2 = arrs[2].value.array;
+    const [A0, A1, A2] = rec.arrays();
     let n = 0, lying = 0, nd = Infinity;
     stats.near = null;
     for (const [x, z, s, hd, ph, walk, graze, lie, coat, seed] of list) {
@@ -343,7 +337,7 @@ export function createCattle(u) {
       if (d < nd) { nd = d; stats.near = [Math.round(x), Math.round(z)]; }
       n++;
     }
-    for (const a of arrs) a.value.needsUpdate = true;
+    rec.upload();
     mesh.count = n;
     stats.animals = n; stats.lying = lying;
   }

@@ -11,11 +11,13 @@
 // tufts that pass them (as in legumes.js).
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, uint, int, sin, cos, mix, max, min, normalize, cross, dot, length, smoothstep, select, step,
-  sqrt, hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, If, varyingProperty,
-  uniform, abs, dFdx, dFdy,
+  float, vec2, vec3, uint, int, sin, cos, mix, max, min, normalize, cross, length, smoothstep, select, step, sqrt,
+  hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, If, varyingProperty,
+  abs, dFdx, dFdy,
 } from 'three/tsl';
-import { stripIndex } from './geom.js';
+import { stripIndex, templateGeometry } from './geom.js';
+import { squareGrid, shaderMesh } from './instanced.js';
+import { faceCamera } from './shading.js';
 import { createCompactor } from './compact.js';
 import { shade } from './light.js';
 import { palette } from './palette.js';
@@ -25,8 +27,7 @@ import { yardLocal, yardSurface, yardOfCpu, YARD } from './yards.js';
 import { cutHay } from './tracks.js';
 import { GRID_DITCH_IN, GRID_DITCH_BLADES_OUT, GRID_DITCH_PROBE } from './grid.js';
 import { swaleSW, swaleCpu } from './swale.js';
-import { roadClear, groundYcpu, terrainKey } from './road.js';
-import { frustumOf, gridInView } from './cull.js';
+import { roadClear, terrainKey } from './road.js';
 import { shellHeight } from './plant/canopy.js';
 
 const CELL = 0.25;
@@ -37,15 +38,10 @@ const VPB = (SEG + 1) * 2;
 
 export function createForage(u, groundH) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
-  const NX = uniform(N, 'uint'); // columns drawn this frame (follow: the part in view)
-  const X0 = uniform(0), Z0 = uniform(0); // m, the grid's corner (follow)
+  const grid = squareGrid(CELL, N);
   // one cell of the grid, from its index (the compute pass asks whether it lives; the vertex shader builds it)
   function cellOf(inst) {
-    const ix = int(inst.mod(NX)), iz = int(inst.div(NX));
-    const cx = int(floor(X0.div(CELL).add(0.5))).add(ix), cz = int(floor(Z0.div(CELL).add(0.5))).add(iz);
-    const hk = (salt) => hash(uint(cx).mul(73856093).bitXor(uint(cz).mul(19349663)).add(uint(salt)));
-    const xz = vec2(float(cx).add(hk(1)), float(cz).add(hk(2))).mul(CELL);
-    const dist = length(xz.sub(u.camPos.xz));
+    const { ix, iz, cx, cz, hk, xz, dist } = grid.cell(u, inst);
     const keep = select(dist.lessThan(6), float(1), select(dist.lessThan(12), float(0.5), select(dist.lessThan(18), float(0.25), float(0.125))));
     const pre = hk(3).lessThan(keep).and(dist.lessThan(25)).and(u.forage.greaterThan(0.5));
     return { ix, iz, cx, cz, hk, xz, dist, keep, pre };
@@ -140,7 +136,7 @@ export function createForage(u, groundH) {
   const cFloor = color(palette.woodsFloor), cLeaf = color(palette.understoryLeaf); // (as canopy.js's woods floor; snowberry and rose leaves, UNVERIFIED)
   mat.colorNode = Fn(() => {
     const N0 = normalize(vNP);
-    const Nn = select(dot(N0, cameraPosition.sub(positionWorld)).lessThan(0), N0.negate(), N0);
+    const Nn = faceCamera(N0, positionWorld);
     const k = vKindP;
     // the sheet's own color at the base (so the blades grow out of it), greener and lighter blades above; rank tufts
     // darker with a pale seed-head tip; stubble straw with a few green regrowth blades
@@ -156,25 +152,16 @@ export function createForage(u, groundH) {
     return shade(u, c, Nn, positionWorld, { translucent: 0.35, sunMul: u.treeSun(positionWorld.xz), ambMul: u.treeAmb(positionWorld.xz), hemi: 0 });
   })();
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(BLADES * VPB * 3), 3));
-  geo.setIndex(stripIndex(BLADES, SEG));
+  const geo = templateGeometry(BLADES * VPB, stripIndex(BLADES, SEG));
   comp.attach(geo);
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'forage-grass';
-  mesh.frustumCulled = false;
-  mesh.count = 0;
+  const mesh = shaderMesh(geo, mat, 'forage-grass');
   let P = null;
-  const fr = new THREE.Frustum();
 
   // the grid runs only when a forage field (or the right-of-way) is within its reach: a 7x7 CPU probe of the field
   // map, redone when the camera crosses a 4 m cell (otherwise its 40k empty tufts cost ~0.13 ms in canola, M1)
   let on = false, near = false, key = '';
   function follow(camera, p) {
-    const c = camera.position, gx = Math.floor(c.x / CELL) * CELL - (N / 2) * CELL, gz = Math.floor(c.z / CELL) * CELL - (N / 2) * CELL;
-    const g = P ? gridInView(frustumOf(camera, fr), c, gx, gz, CELL, N, 26, (x, z) => groundYcpu(P, x, z)) : { i0: 0, j0: 0, ni: N, nj: N };
-    X0.value = gx + g.i0 * CELL; Z0.value = gz + g.j0 * CELL;
-    NX.value = Math.max(g.ni, 1); mesh.count = g.ni * g.nj;
+    grid.follow(camera, mesh, P, 26);
     if (p) {
       const k = [Math.round(camera.position.x / 4), Math.round(camera.position.z / 4), terrainKey(p), p.farmDensity, p.farmyards].join('|');
       if (k !== key) {
