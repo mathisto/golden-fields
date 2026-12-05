@@ -7,6 +7,7 @@ autonomous run (authorized 2026-12-02); reverse any AUTO line by saying so. Newe
 
 | Date | Decision |
 | --- | --- |
+| 2026-12-04 | Cleanup decisions: delete the old far-tree mode (`farTrees = 0`); move incident history out of code comments into commit messages; the cleanup pass includes behavior fixes, not only pixel-identical refactors; work through every phase of `docs/CLEANUP.md` |
 | 2026-12-04 | Feature work paused for a code cleanup: audit the whole codebase, prove every refactor with `fields.regress()`; plan in `docs/CLEANUP.md` |
 | 2026-12-04 | Keep the brighter canola from the alpha-to-coverage edge fix (9eb6bd7): Midday gold share 0.0889, up from 0.0753, the old value having been tuned with every partly covered floret edge darkened |
 | 2026-12-03 | Sound generation paused: no new sound work until Matt says so (what shipped stays) |

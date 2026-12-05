@@ -90,11 +90,11 @@ messages, which already carry them. Wrap the ~130 lines over 200 characters, exc
 - Unverified: `fieldAtCpu` is per field (at its center), the GPU field per point, so hay or machines may stand on a
   valley wall or rail strip a field straddles.
 
-## Decisions for Matt
+## Decided (Matt, 2026-12-04)
 
-1. `farTrees = 0` (the old far-tree mode) lives in six files with uncoordinated factors. Delete it?
-2. Comment history: move incident narration out of the code into commits (Phase 4)?
-3. Behavior fixes in this pass, or only pixel-identical cleanup first?
+1. Delete the `farTrees = 0` mode (six files, uncoordinated factors).
+2. Move incident narration out of the code into commit messages (Phase 4).
+3. Behavior fixes are part of this pass. Work through every phase.
 
 ## Leave alone (all four audits agree these are the design working)
 
