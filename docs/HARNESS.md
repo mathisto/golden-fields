@@ -537,6 +537,8 @@ await fields.diff('a', 'b')  // changed pixels between two shots, heatmap PNG ne
 await fields.photos()        // pixel metric on the reference crops
 await fields.calibrate()     // S14 color check
 await fields.determinism()   // S1: same shot twice, hashes
+await fields.regress('save')  // refactors: shoot the 20-view regression set (reg-base-*) after a full reload
+await fields.regress()        // ...then after the change, again after a full reload: 'pass', or the views that changed
 await fields.status()        // last hot-reload time, frame stats
 await fields.compileStats()  // pipeline compile time + WGSL size per material (when hot reloads get slow)
 await fields.garage('semi', { kind: 5, view: '34' })  // one parked vehicle kind: side, front, rear, top or 34
@@ -568,6 +570,10 @@ the visible canvas (canvas format `bgra8unorm`). So no Claude in Chrome fallback
 
 **S1, determinism: pass.** G1-G4 are byte-identical across repeated shots in a session and after a full page reload
 (pixel SHA-256 and PNG SHA-256 both). That holds on this machine only, which is all B14 asks.
+That no longer holds everywhere (2026-12-04): with the road in view, the same shot differs run to run in a few
+hundred pixels of the ditch grass by 1-4 levels, even with the live loop held and the compaction bypassed (cause
+unknown, `docs/CLEANUP.md`). `regress()` reports those as `noise` (at most 0.1% of pixels and 12 levels); anything
+more is `CHANGED`. A 2-level shift in one color (the woods floor) shows as CHANGED in every view that has it.
 
 **The loop.**
 

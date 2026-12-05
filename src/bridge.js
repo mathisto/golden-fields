@@ -5,6 +5,7 @@ import * as THREE from 'three/webgpu';
 import { color, Fn, instanceIndex, storage, vec4 } from 'three/tsl';
 import { windAt, windAtCpu, windClock } from './wind.js';
 import { GOLDEN, applyCamera, applyGolden } from './cameras.js';
+import { DEFAULTS } from './state.js';
 import { goldStats, photoMetric, boxValue } from './metric.js';
 import { capture, renderOnly, sha256, upload } from './shot.js';
 import { render as renderGraded } from './grade.js';
@@ -12,6 +13,15 @@ import { palette } from './palette.js';
 import { listen as listenOffline } from './audio/engine.js';
 import { garageCam, rideCam } from './cars.js';
 
+// the regression set: [golden, cam override, param overrides] per view, one per system or two, at their goldens
+const REGRESS = {
+  midday: ['Midday'], golden: ['GoldenHour'], storm: ['StormNight'], ditch: ['G1'], bluff: ['TG1'], belt: ['S1'],
+  coulee: ['V1'], lake: ['V3'], train: ['R1'], town: ['R3'], birds: ['B1'], sprayer: ['M1'], dust: ['D1'],
+  cattle: ['K1'], slough: ['W1'], yardNight: ['N4'], milkyWay: ['N1'],
+  woods: ['Midday', { x: 14.2, z: 1500, h: 1.6, yaw: -60, pitch: 0 }],
+  woodsTop: ['Midday', { x: 30, z: 1450, h: 120, yaw: 0, pitch: -89.9 }],
+  yardFar: ['Midday', { x: -930, z: -200, h: 1.7, yaw: 180, pitch: 0 }, { fov: 3 }],
+};
 export const SHOT_SIZES = { half: [2560, 720], full: [5120, 1440], small: [1280, 360] };
 
 export function createBridge(app) {
@@ -341,6 +351,23 @@ export function createBridge(app) {
     return { n, maxErr: Object.fromEntries(Object.entries(err).map(([k, v]) => [k, +v.toExponential(2)])), meanSpeed: +meanSpeed.toFixed(3), cpuUsPerPoint: +((performance.now() - t0)).toFixed(2) };
   }
 
+  // regress('save') shoots the regression set as reg-base-<view>.png; regress() shoots reg-now-<view> and diffs each
+  // against its base: a refactor is proven when every view is identical. Each view starts from DEFAULTS (a slider
+  // Matt left moved would fail every view). Run it after a full reload: a hot reload can leave another module's
+  // state stale (the shadow map kept fartrees' old casters), so hmr > 0 is reported. 'noise': a few hundred pixels
+  // a level or two off, which the same shot shows run to run (the ditch grass, cause unknown: docs/CLEANUP.md)
+  async function regress(mode, { size = 'half', only } = {}) {
+    const save = mode === 'save', res = {};
+    for (const [k, [golden, cam, set]] of Object.entries(REGRESS)) {
+      if (only && !only.includes(k)) continue;
+      const s = await shot(`reg-${save ? 'base' : 'now'}-${k}`, { golden, cam, size, set: { ...DEFAULTS, ...GOLDEN[golden].set, ...set } });
+      res[k] = save ? s.pixelSha256.slice(0, 12) : await diff(`reg-base-${k}`, `reg-now-${k}`)
+        .then((d) => (d.identical ? 'identical' : d.changedShare <= 1e-3 && d.maxDiff <= 12 ? `noise ${d.changedPixels}px` : `CHANGED ${(d.changedShare * 100).toFixed(2)}% max ${d.maxDiff}`));
+    }
+    const bad = save ? [] : Object.keys(res).filter((k) => res[k].startsWith('CHANGED'));
+    return { mode: save ? 'saved' : bad.length ? `CHANGED: ${bad.join(', ')}` : 'pass', hmr: app.hmr.count, views: res };
+  }
+
   // diff('a', 'b'): changed pixels between two shots already on disk, plus a heatmap PNG.
   async function diff(a, b) {
     const r = await fetch(`/__fields/diff?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`);
@@ -350,7 +377,7 @@ export function createBridge(app) {
 
   return {
     state, goldens: GOLDEN, adapter: app.adapterInfo,
-    set, camera, time, render, metrics, shot, film, garage, ride, diff, bench, stormBench, compileStats, shader, determinism, calibrate, windTwin,
+    set, camera, time, render, metrics, shot, film, garage, ride, diff, bench, stormBench, compileStats, shader, determinism, calibrate, windTwin, regress,
     // listen(name, opts): offline audio shot -> numbers + .scratch/shots/<name>.wav, .spec.png, .audio.json;
     // opts: golden, cam, set, t (as shot) plus secs, probe {kind: 'sine' | 'pink', freq, db}, kind (every ring voice
     // on one cover: 'canola', 'cereal', 'pulse', 'grass', 'stubble', 'woods') and bed (false = probe alone)
@@ -399,6 +426,7 @@ export function createBridge(app) {
   await shot(name, opts)     PNG + JSON to .scratch/shots/; opts: {golden, cam, set, t, size: 'half'|'full'|'small'|[w,h], box:[x0,y0,x1,y1]}
   await film(name, opts, {dt, n})  n shots dt s apart, <name>-00.png..., for judging motion
   await diff(a, b)           changed pixels between two shots + heatmap PNG
+  await regress('save')      shoot the regression set (reg-base-*); regress() diffs against it (refactors: all 0)
   await photos()             pixel metric on reference/drive crops
   await calibrate()          S14 color-accuracy swatches
   await determinism(name)    S1 same shot twice
