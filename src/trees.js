@@ -19,10 +19,8 @@ import { palette } from './palette.js';
 import { shade } from './light.js';
 import { windAt } from './wind.js';
 import { edgeCpu } from './bluff.js';
-import { valleyBandCpu, woodsReach } from './valley.js';
-import { valleyCoverSmoothCpu, gridRoadCpu, yardOfCpu, Q } from './landcover.js';
-import { yardRowTrees } from './fartrees.js';
-import { roadClearCpu } from './road.js';
+import { yardOfCpu, Q } from './landcover.js';
+import { yardRowTrees, woodsAspens } from './fartrees.js';
 import { beltsAt, BELT_SPECIES } from './shelterbelts.js';
 
 const N1 = 12; // main branches
@@ -653,28 +651,17 @@ export function createTrees(u) {
     // all of them within 60 m, beyond that only near the woods' edges, where they break the crown layer's silhouette
     // (interior trunks hide under it). Heights 9-13 m, as the far canopy's crown layer.
     const wood0 = n;
-    const RW = 140, G = 7;
-    if (p.valley > 0.5 && valleyBandCpu(p, cx, cz) < woodsReach(p) + RW) { // wherever the far crowns can stand
-      const gx0 = Math.round(camera.position.x / G), gz0 = Math.round(camera.position.z / G);
-      for (let i = -RW / G; i <= RW / G && n < MAX_TREES; i++) for (let j = -RW / G; j <= RW / G && n < MAX_TREES; j++) {
-        const gi = gx0 + i, gj = gz0 + j;
-        const k = (gi * 73856093) ^ (gj * 19349663);
-        const x = (gi + (hash(k) - 0.5) * 0.8) * G, z = (gj + (hash(k + 5) - 0.5) * 0.8) * G;
-        const dist = Math.hypot(x - camera.position.x, z - camera.position.z);
-        if (dist > RW) continue;
-        const cv = valleyCoverSmoothCpu(p, x, z);
-        // the interior beyond 60 m keeps half of them (the far crowns only start at 140 m; between, the woods were an
-        // empty dark layer seen from the valley wall)
-        if (cv.woods < 0.5 || (dist > 60 && cv.woods > 0.85 && hash(k + 13) > 0.5)) continue;
-        if (p.road > 0.5 && roadClearCpu(p, x, z) < p.fieldEdge) continue;
-        if (gridRoadCpu(p, x, z) < 14) continue;
-        const H = 9 + 4 * hash(k + 9);
-        const seed = ((k * 2654435761) >>> 0) % 65536;
-        a[n * 4] = x; a[n * 4 + 1] = groundYfn ? groundYfn(x, z) : 0; a[n * 4 + 2] = z;
-        a[n * 4 + 3] = seed + Math.max(H / 64, 0.002);
-        n++;
-      }
-    }
+    const RW = 140;
+    woodsAspens(p, camera.position.x, camera.position.z, RW, (x, z, H, k, dist, w) => {
+      // the interior beyond 60 m keeps half of them (the far crowns only start at 140 m; between, the woods were an
+      // empty dark layer seen from the valley wall)
+      if (dist > 60 && w > 0.85 && hash(k + 13) > 0.5) return true;
+      const seed = ((k * 2654435761) >>> 0) % 65536;
+      a[n * 4] = x; a[n * 4 + 1] = groundYfn ? groundYfn(x, z) : 0; a[n * 4 + 2] = z;
+      a[n * 4 + 3] = seed + Math.max(H / 64, 0.002);
+      n++;
+      return n < MAX_TREES;
+    });
     edge.woods = n - wood0;
     recAttr.value.needsUpdate = true;
     edge.n = n;

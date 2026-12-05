@@ -63,6 +63,28 @@ export function yardRowTrees(y, fn) {
   }
 }
 
+// the valley woods' real aspens: trees.js draws them near the camera, and every one casts its own crown's shadow
+// here (the clumps' closed canopy stands only where the mask passes 0.55 and 22 m off the road, so trunks at the
+// woods' edges stood in sun under their own crowns). A 7 m jittered grid within R of (cx, cz) where the mask is at
+// least 0.5; fn(x, z, H, k, dist, woods) returns false to stop
+const ihash = (x) => { let h = Math.imul(x ^ 0x9e3779b9, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+export function woodsAspens(p, cx, cz, R, fn) {
+  if (!(p.valley > 0.5) || valleyBandCpu(p, cx, cz) >= woodsReach(p) + R) return; // wherever the far crowns can stand
+  const G = 7, gx0 = Math.round(cx / G), gz0 = Math.round(cz / G), m = Math.floor(R / G);
+  for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) {
+    const gi = gx0 + i, gj = gz0 + j;
+    const k = (gi * 73856093) ^ (gj * 19349663);
+    const x = (gi + (ihash(k) - 0.5) * 0.8) * G, z = (gj + (ihash(k + 5) - 0.5) * 0.8) * G;
+    const dist = Math.hypot(x - cx, z - cz);
+    if (dist > R) continue;
+    const w = valleyCoverSmoothCpu(p, x, z).woods;
+    if (w < 0.5) continue;
+    if (p.road > 0.5 && roadClearCpu(p, x, z) < p.fieldEdge) continue;
+    if (gridRoadCpu(p, x, z) < 14) continue;
+    if (fn(x, z, 9 + 4 * ihash(k + 9), k, dist, w) === false) return;
+  }
+}
+
 export function createFarTrees(u) {
   const casters = { crowns: new Float32Array(SHCAP * 8), nCrowns: 0, bluffs: [], version: 0 };
   const group = new THREE.Group();
@@ -313,7 +335,7 @@ export function createFarTrees(u) {
     if (!group.visible) return;
     const cx = Math.round(camera.position.x / 150) * 150, cz = Math.round(camera.position.z / 150) * 150;
     const kk = [cx, cz, p.seed, p.bluffs, p.bluffCell, p.bluffDensity, p.bluffRMin, p.bluffRMax, p.bluffElong, p.treeHeightMin,
-      p.treeHeightMax, p.shelterbelts, p.farmyards, p.farmDensity, p.road, p.roadX, p.valley, p.rail, p.railX, p.treeRange, p.hillAmp].join('|');
+      p.treeHeightMax, p.shelterbelts, p.farmyards, p.farmDensity, p.road, p.roadX, p.valley, p.rail, p.railX, p.treeRange, p.hillAmp, p.treeCrownWidth, p.fieldEdge].join('|');
     if (kk === key) return;
     key = kk;
     const gk = kk.slice(kk.indexOf('|', kk.indexOf('|') + 1) + 1) + '|' + [p.hillWavelength, p.valleyZ, p.valleyWidth, p.valleyDepth, p.valleyFloor, p.roadCurve, p.roadCurveLen, p.roadDivided].join('|');
@@ -437,6 +459,13 @@ export function createFarTrees(u) {
       put(x, z, H, H * (0.3 + 0.1 * h01(Math.round(x), Math.round(z), 5)), 5, r, 140, y); // wide clumps that close the canopy (from 60 m they read as cardboard cutouts when seen from above)
     }
     stats.woods = woods.length;
+    // and the real aspens' own crowns (as trees.js's: radius ~0.2 H x treeCrownWidth), all those trees.js can draw before this rebuilds
+    // (140 m of a camera up to 106 m off the 150 m snap); never drawn as cards
+    const t0 = performance.now();
+    const nc0 = nc;
+    woodsAspens(p, cx, cz, 250, (x, z, H) => { put(x, z, H, H * 0.2 * (p.treeCrownWidth ?? 1.5), 0, 0, Infinity); return nc < SHCAP; });
+    stats.aspens = nc - nc0;
+    stats.aspenMs = +(performance.now() - t0).toFixed(1);
     for (const a of arrs) a.value.needsUpdate = true;
     mesh.count = n;
     stats.trees = n;
