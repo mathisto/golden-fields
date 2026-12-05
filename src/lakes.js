@@ -10,8 +10,8 @@
 // the clouds were in the water under the trestle, the trestle was not).
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, uint, sin, cos, max, pow, dot, normalize, reflect, mix, length, smoothstep, select, color, Fn,
-  instanceIndex, vertexIndex, positionWorld, cameraPosition, reflector, screenUV, screenSize, step, uniform, abs, clamp, fwidth, min,
+  float, vec2, vec3, uint, sin, max, pow, dot, normalize, reflect, mix, length, select, color, Fn, instanceIndex, vertexIndex,
+  positionWorld, cameraPosition, reflector, screenUV, screenSize, step, abs, clamp, fwidth, min,
 } from 'three/tsl';
 import { displayKnee } from './atmosphere.js';
 import { waveSlope } from './waves.js';
@@ -24,7 +24,6 @@ const SEG = 40, N = 300; // 12 km of strip around the camera
 export const REFLECT_LAYER = 1;
 
 export function createLakes(u) {
-  u.lakeReflect ??= uniform(1);
   const refl = reflector({ resolutionScale: 0.5, depth: true, bounces: false });
   refl.target.rotateX(-Math.PI / 2); // the mirror plane faces up
   const base = refl.reflector, virt = base.getVirtualCamera.bind(base), upd = base.updateBefore.bind(base);
@@ -34,7 +33,7 @@ export function createLakes(u) {
   base.updateBefore = (frame) => (reflectOn ? upd(frame) : undefined);
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const i = float(instanceIndex), corner = vertexIndex.toUint();
-  const x = u.lakeX0.add(i.add(float(corner.mod(uint(2))))).mul(1).mul(SEG).add(0);
+  const x = u.lakeX0.add(i.add(float(corner.mod(uint(2))))).mul(SEG);
   const zc = u.valleyZ.add(sin(x.mul(K1).add(P1)).mul(A1)).add(sin(x.mul(K2).add(P2)).mul(A2));
   const side = float(corner.div(uint(2))).mul(2).sub(1);
   const half = u.valleyFloor.mul(0.5).add(90);
@@ -107,11 +106,10 @@ export function createLakes(u) {
     // from the prairie the floor, 120 m down, hides behind the rim past ~1.5 km from the water; higher up, farther
     const reach = half + 1500 + Math.max(0, camera.position.y - y - 150) * 10;
     mesh.visible = on && Math.abs(camera.position.z - zc) < reach;
-    reflectOn = (p.lakeReflect ?? 1) > 0 && mesh.visible && frustum.intersectsBox(box);
+    reflectOn = p.lakeReflect > 0 && mesh.visible && frustum.intersectsBox(box);
     refl.target.position.y = y;
   }
   function apply(p) { on = p.valley > 0.5; mesh.visible = on; }
   function dispose() { geo.dispose(); mat.dispose(); refl.dispose(); }
   return { mesh, follow, apply, dispose };
 }
-export { cos };

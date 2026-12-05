@@ -7,7 +7,7 @@
 // drawn at 1.2 px with its coverage as opacity (alpha to coverage), so far herds read as dots without flicker.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec3, vec4, sin, cos, max, min, abs, mix, select, step, smoothstep, normalize, cross, dot, dFdx, dFdy, Fn,
+  float, vec3, vec4, sin, cos, max, min, abs, mix, select, step, smoothstep, normalize, cross, dot, Fn,
   varying, attributeArray, storage, instanceIndex, positionGeometry, positionWorld, cameraPosition, length, attribute,
   cameraProjectionMatrix, screenSize,
   vec2, int, clamp, pow, fwidth,
@@ -16,15 +16,14 @@ import { shade } from './light.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { groundYcpu, roadClearCpu } from './road.js';
 import { fieldsOfQuarterMemo, Q, PASTURE, HAY } from './landcover.js';
-import { hash2 } from './noise.js';
+import { unit2, sstep } from './noise.js';
 import { listSloughs } from './slough.js';
 
-const U32 = 4294967296;
 const MAXC = 4096;
 const RANGE = 3200; // m: herds beyond this are below a pixel anyway
 const TAU = Math.PI * 2;
 // coats (lane 1): Black Angus, Red Angus, Hereford (red, white face), Charolais (cream), black baldie (white face)
-export const COATS = [
+const COATS = [
   // shares UNVERIFIED (lane 1: black 50-55%, red 15-20, baldy 10-15, Charolais 8-12, other 3-5)
   { share: 0.53, body: [0.03, 0.027, 0.025], face: 0 },
   { share: 0.17, body: [0.12, 0.045, 0.025], face: 0 },
@@ -32,18 +31,13 @@ export const COATS = [
   { share: 0.1, body: [0.7, 0.63, 0.5], face: 0 },
   { share: 0.15, body: [0.03, 0.027, 0.025], face: 1 },
 ];
-export const CATTLE = {
+const CATTLE = {
   share: 0.5, // grazed pastures with a herd on them today (rotational grazing; lane 1: 40-60%, UNVERIFIED)
   perHa: 0.8, // head per hectare in July, cows and calves together (lane 1: 20-40 pairs a quarter, UNVERIFIED)
   margin: 16, // m inside the field (the fence insets are 2.5-12 m)
 };
 
-function h01(a, b, c) {
-  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const h01 = (a, b, c) => unit2(c, a, b);
 
 // The template for a 1.0-scale cow (m; z forward, y up): withers ~1.3 m, point of shoulder to pin bone ~1.65 m, nose
 // to tailhead ~2.3 m (research/cattle/01, 02). Each vertex carries its part's pivot (xyz) and part id (w): 0 body,
@@ -144,11 +138,11 @@ const sloughs = []; let sKey = '';
 export function herdsAt(p, t, cx, cz, herdsOnly = false) {
   const out = [];
   out.herds = []; out.watering = 0;
-  if ((p.cattle ?? 1) <= 0) return out;
+  if (p.cattle <= 0) return out;
   // the share lying down follows the sun: a few in the morning and evening, about half at midday (lane 1)
-  const lieShare = 0.12 + 0.38 * sm(25, 55, p.sunElevation); // 40-60% lying at midday (lane 1)
+  const lieShare = 0.12 + 0.38 * sstep(25, 55, p.sunElevation); // 40-60% lying at midday (lane 1)
   // toward midday a herd gathers at the water in its pasture, if it has a slough (lane 1: shade and water seeking)
-  const toWater = 0.85 * sm(30, 52, p.sunElevation);
+  const toWater = 0.85 * sstep(30, 52, p.sunElevation);
   const kk = [Math.round(cx / 400), Math.round(cz / 400), p.seed, p.sloughs, p.sloughCell, p.sloughDensity, p.road, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
   if (kk !== sKey) { sKey = kk; listSloughs(p, cx, cz, RANGE + 800, sloughs); }
   let watering = 0;
@@ -158,7 +152,7 @@ export function herdsAt(p, t, cx, cz, herdsOnly = false) {
     if (f.crop !== PASTURE || f.hay !== HAY.pasture) continue;
     const id = f.id % 1000003;
     const r = (k) => h01(id, k, 4421 + (p.seed | 0));
-    if (r(1) > CATTLE.share * (p.cattle ?? 1)) continue;
+    if (r(1) > CATTLE.share * p.cattle) continue;
     const m = CATTLE.margin;
     const x0 = f.x0 + m, x1 = f.x1 - m, z0 = f.z0 + m, z1 = f.z1 - m;
     if (x1 - x0 < 30 || z1 - z0 < 30) continue;
@@ -213,7 +207,7 @@ export function herdsAt(p, t, cx, cz, herdsOnly = false) {
       if (p.road > 0.5 && roadClearCpu(p, x, z) < 40) continue;
       const sp = Math.hypot(vx, vz);
       // a walking bout now and then: a few minutes in every ~20 the animal steps out faster along its circle
-      const bout = sm(0.86, 0.9, ((t / (900 + 600 * a(11)) + a(12)) % 1)) * sm(1, 0.97, ((t / (900 + 600 * a(11)) + a(12)) % 1));
+      const bout = sstep(0.86, 0.9, ((t / (900 + 600 * a(11)) + a(12)) % 1)) * sstep(1, 0.97, ((t / (900 + 600 * a(11)) + a(12)) % 1));
       const walk = lying ? 0 : Math.min(1, sp * 6 + bout);
       const heading = lying ? a(13) * TAU : Math.atan2(vx, vz) + (a(14) - 0.5) * 0.6;
       const coat = a(15) < 0.8 ? main : pickCoat(a(16));
@@ -330,7 +324,7 @@ export function createCattle(u) {
 
   const stats = { herds: 0, animals: 0, lying: 0, watering: 0, near: null };
   function follow(camera, p, t) {
-    group.visible = (p.cattle ?? 1) > 0;
+    group.visible = p.cattle > 0;
     if (!group.visible) return;
     const cx = camera.position.x, cz = camera.position.z;
     const list = herdsAt(p, t, cx, cz);

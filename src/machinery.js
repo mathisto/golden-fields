@@ -17,23 +17,19 @@ import { fieldsOfQuarterMemo, Q, BOOM, GAUGE, CORNER, sprayLinesCpu } from './la
 import { balerPlan, balerAt, lineAt, BALER, cutterPlan, cutterAt } from './hay.js';
 import { sloughCellCpu, basinSD, edgeCpu, DRY } from './slough.js';
 import { combinePlan, combineS, combineAt, COMBINE } from './harvest.js';
+import { unit2 } from './noise.js';
 
-const U32 = 4294967296;
 const MAXP = 2048, MAXW = 256; // box parts, wheels
 const RANGE = 3500;
 const CANOLA = 0;
 
-function h01(a, b, c) {
-  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
+const h01 = (a, b, c) => unit2(c, a, b);
 const fract1 = (x) => x - Math.floor(x);
 
 // ---------- coverage schedule: straight passes across-spaced by w, U-turns of radius w/2 on alternate ends ----------
 // s: arc length since the start; passes along `a` from a0 to a1 (the turn circles stay inside), centers c[k].
 // Returns { a, c, ha, hc } (position along/across, unit heading along/across) or null past the last pass.
-export function coverage(s, a0, a1, cs, w) {
+function coverage(s, a0, a1, cs, w) {
   const R = w / 2, straight = a1 - a0 - 2 * R, L = straight + Math.PI * R;
   const k = Math.floor(s / L);
   if (k < 0 || k >= cs.length) return null;
@@ -50,7 +46,7 @@ export function coverage(s, a0, a1, cs, w) {
 
 // a rounded rectangle [cA, cB] x [aA, aB], corners of radius r, driven counterclockwise in (c, a) from (cA + r, aA)
 // heading +c; s wraps at the perimeter. Returns { a, c, ha, hc } as coverage does
-export function loopAt(s, cA, aA, cB, aB, r) {
+function loopAt(s, cA, aA, cB, aB, r) {
   const L = [cB - cA - 2 * r, aB - aA - 2 * r], q = (Math.PI * r) / 2;
   const P = 2 * (L[0] + L[1]) + 4 * q;
   let u = s - Math.floor(s / P) * P;
@@ -70,7 +66,7 @@ export function loopAt(s, cA, aA, cB, aB, r) {
 
 // a machine's frame: forward from the heading, climb angle and bank (positive banks the right wing down); right =
 // up x forward, so the template's +x is right, +y up, +z forward (the shader rebuilds forward as right x up)
-export function basis(hx, hz, climb = 0, bank = 0) {
+function basis(hx, hz, climb = 0, bank = 0) {
   const l = Math.hypot(hx, hz) || 1, cg = Math.cos(climb);
   const F = [cg * hx / l, Math.sin(climb), cg * hz / l];
   let R = [F[2], 0, -F[0]]; const rl = Math.hypot(R[0], R[2]) || 1; R = [R[0] / rl, 0, R[2] / rl];
@@ -181,7 +177,7 @@ function onPath(ds, path, s) {
 // with a baler plan, for cameras). m holds the place and frame for drawing; x.vx, x.vz the velocity. Pure: the
 // picture and the sound (audio/scene.js) share it
 export function machinesAround(p, t, cx, cz, put) {
-  if ((p.machinery ?? 1) <= 0.5) return;
+  if (p.machinery <= 0.5) return;
   // field work stops at dark (past civil twilight, sun -4 deg: the hay is damp, spraying wants daylight); the planes
   // fly by day only (sun above 2 deg). UNVERIFIED thresholds, AUTO
   const dark = p.sunElevation < -4;
@@ -680,7 +676,7 @@ export function createMachinery(u) {
   const stats = { sprayers: 0, planes: 0, balers: 0, cutters: 0, combines: 0, parts: 0, near: null, nearPlane: null }; // near: the closest machine [x, z, yaw deg], for cameras
   const PAINTS = [[0.55, 0.12, 0.08], [0.07, 0.17, 0.07], [0.78, 0.62, 0.12], [0.8, 0.8, 0.78]]; // red, green, yellow, white (generic)
   function follow(camera, p, t) {
-    group.visible = (p.machinery ?? 1) > 0.5;
+    group.visible = p.machinery > 0.5;
     if (!group.visible) return;
     [P0, P1, P2, P3, P4] = pa.map((a) => a.value.array); W0 = wa[0].value.array; W1 = wa[1].value.array;
     np = 0; nw = 0;

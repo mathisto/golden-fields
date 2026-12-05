@@ -13,6 +13,7 @@ import {
   sqrt, hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, dot, fract,
   dFdx, dFdy, clamp, If, varyingProperty, vec4, uniform,
 } from 'three/tsl';
+import { quadIndex } from './geom.js';
 import { createCompactor } from './compact.js';
 import { shade } from './light.js';
 import { palette } from './palette.js';
@@ -142,9 +143,7 @@ export function createLegumes(u, groundH) {
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(QUADS * 4 * 3), 3));
-  const idx = [];
-  for (let a = 0; a < QUADS; a++) { const o = a * 4; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
-  geo.setIndex(idx);
+  geo.setIndex(quadIndex(QUADS));
   comp.attach(geo);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'legume-tops';

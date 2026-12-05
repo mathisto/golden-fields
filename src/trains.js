@@ -6,13 +6,14 @@
 // the vertex shader from a box template) and dark trucks.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, uint, sin, cos, max, min, abs, mix, clamp, smoothstep, select, step, normalize, cross, dot,
-  dFdx, dFdy, Fn, varying, color, attributeArray, storage, instanceIndex, positionGeometry, positionWorld,
+  float, vec2, vec3, uint, sin, cos, max, abs, mix, smoothstep, select, step, normalize, cross, dot,
+  dFdx, dFdy, Fn, varying, attributeArray, storage, instanceIndex, positionGeometry, positionWorld,
   cameraPosition, exp, uv, length, If, Discard, attribute, fwidth,
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { shade } from './light.js';
 import { railDeckCpu, TRACK_SEP } from './rail.js';
+import { unit2 } from './noise.js';
 
 const MAXV = 640;
 const LOCO = { L: 22.3, W: 3.0, H: 4.7 }; // lane 2, OPENED (GE ES44AC / AC4400CW)
@@ -25,11 +26,7 @@ const HOPPER_PAINT = [[0.36, 0.24, 0.16], [0.62, 0.33, 0.15], [0.47, 0.19, 0.13]
 const POTASH = [0.5, 0.51, 0.52];
 const LOCO_RED = [0.62, 0.11, 0.08];
 
-function h01(a, b, c) {
-  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
+const h01 = (a, b, c) => unit2(c, a, b);
 // the consist: [kind, length] from the head backward (0 loco, 1 hopper)
 function consist(j, track) {
   const n1 = 64 + Math.floor(h01(j, track, 1) * 12), n2 = 60 + Math.floor(h01(j, track, 2) * 12);
@@ -54,7 +51,7 @@ export function trainsAround(p, t, cz, range) {
   }
   return out;
 }
-export { SPEED as TRAIN_SPEED, LOCO, GAP as TRAIN_GAP };
+export { SPEED as TRAIN_SPEED, GAP as TRAIN_GAP };
 // the lead locomotive's cab for the ride camera (main.js): the engineer's seat on the right, ~3 m behind the nose
 export function trainEyes(p, t, cz, range) {
   return trainsAround(p, t, cz, range).map((tr) => {
@@ -302,4 +299,3 @@ export function createTrains(u) {
   function dispose() { for (const m of [bodies, trucks, glows]) { m.geometry.dispose(); m.material.dispose(); } }
   return { group, follow, dispose, stats };
 }
-export { min, clamp, vec2 };

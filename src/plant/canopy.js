@@ -6,22 +6,20 @@
 //             (spike S8), so tiltEffect is a signed slider
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, int, uint, mix, step, clamp, dot, normalize, abs, pow, max, min, exp, length, smoothstep, floor, hash, cos, sin,
-  uniform, cameraPosition, positionGeometry, positionWorld, varying, color, Fn, select, fract, dFdx, dFdy, cross, If,
+  float, vec2, vec3, int, mix, step, clamp, dot, normalize, abs, pow, max, min, exp, length, smoothstep, floor, hash, cos,
+  sin, uniform, cameraPosition, positionGeometry, positionWorld, varying, color, Fn, select, fract, dFdx, dFdy, cross, If,
 } from 'three/tsl';
 import { palette } from '../palette.js';
 import { shade } from '../light.js';
-import { poolUniforms, poolLight, headLight, addLamps } from '../nightpool.js';
+import { poolUniforms, poolLight, addLamps } from '../nightpool.js';
 import { windAt } from '../wind.js';
-import { roadD, roadClear } from '../road.js';
+import { roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
-import { grassStraw, STRAW_AXIS, fieldRect, fieldAt, yardAt, yardLocal, YARD, LANE, gridRoad, WINDROW, trackDist, hayTracks, valleyWallAt, valleyWoods } from '../landcover.js';
+import { grassStraw, STRAW_AXIS, fieldRect, fieldAt, yardAt, yardLocal, YARD, LANE, gridRoad, WINDROW, trackDist, hayTracks, valleyWallAt, valleyWoods, cutHay, cutHayDist } from '../landcover.js';
 // pressed stubble in wheel tracks (machinery 04): half the crushed strip's width (m) and how much darker it reads,
 // 0.3 sqrt(ground pressure / 300 kPa): windrower ~150 kPa on 0.6 m tires, tractor ~130 on 0.48 m (AUTO rule)
 const HAY_TRACK = { windrower: { hw: 0.3, dark: 0.21 }, baler: { hw: 0.25, dark: 0.2 } };
 
-import { cutHay, cutHayDist } from '../landcover.js'; // (moved there: forage.js uses it too, and importing it from here made every
-// canopy edit rebuild the forage grass as well)
 import { gnoiseNode } from '../noise-gpu.js';
 import { cutDelta, isRipe, COMBINE } from '../harvest.js';
 import { sloughSD, sloughCellSD, DRY } from '../slough.js';

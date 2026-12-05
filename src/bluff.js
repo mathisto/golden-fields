@@ -8,17 +8,16 @@
 //   shape         from the photos (reference/README.md): walls rise to ~62% of crown height at the edge, then a
 //                 nearly flat, lumpy top (bluffmesh.js)
 // CPU and GPU twins: same integer hash; floats differ (double vs f32), so they agree to tolerance, not bit for bit.
-import { Fn, Loop, float, int, uint, vec2, cos, sin, atan, length, min, abs, mix, pow, select, floor, sqrt } from 'three/tsl';
-import { hash2, gnoise } from './noise.js';
+import { Fn, Loop, float, int, uint, vec2, cos, sin, atan, min, abs, mix, pow, select, floor, sqrt } from 'three/tsl';
+import { hash2, gnoise, U32 } from './noise.js';
 import { hash2Node, gnoiseNode } from './noise-gpu.js';
-import { roadDcpu, roadD, roadClearCpu } from './road.js';
+import { roadD, roadClearCpu } from './road.js';
 import { valleyClearCpu, valleyClear } from './valley.js';
 
 const SALT = 31337;
-const U32 = 4294967296;
 
 // ---------- CPU twin ----------
-export function bluffCellCpu(p, ci, cj) {
+function bluffCellCpu(p, ci, cj) {
   const S = p.bluffCell;
   const seed = p.seed + SALT;
   const r = (k) => hash2(seed + k * 7919, ci, cj) / U32;
@@ -131,5 +130,3 @@ export function bluffSD(u, xz) {
     curveLen: u.roadCurveLen, edgeMin: u.fieldEdge.add(12), on: u.bluffs, off: u.roadOff,
   });
 }
-
-export { length };

@@ -13,11 +13,12 @@ import {
   abs, floor, hash, uint, dFdx, dFdy, clamp, min, sign, array, faceDirection, length, If, vertexIndex, asin, atan, acos, cross,
 } from 'three/tsl';
 import { shade } from './light.js';
-import { poolUniforms, poolLight, headLight, addLamps } from './nightpool.js';
+import { poolUniforms, poolLight, addLamps } from './nightpool.js';
 import { yardOfCpu, Q, YARD, townCpu, TOWN_SPACING, TOWN_HALF, TOWN_X1 } from './landcover.js';
 import { valleyClearCpu } from './valley.js';
 import { groundYcpu } from './road.js';
 import { gnoiseNode } from './noise-gpu.js';
+import { unit2 } from './noise.js';
 
 // a 3 x 5 block font for the elevators' name bands (rows top to bottom, 3 bits each, left bit first); 0 is a space
 const GLYPHS = [
@@ -31,9 +32,6 @@ const GLYPHS = [
 const LETTER = 'ABCDEGHIKLMOPRSTUWY  FN';
 const NAMES = ['POOL', 'UGG', 'PIONEER', 'FEDERAL', 'SEARLE'];
 const NAME_GLYPHS = NAMES.flatMap((n) => [...n.padEnd(7)].map((c) => (c === ' ' ? 19 : LETTER.indexOf(c))));
-import { hash2 } from './noise.js';
-
-const U32 = 4294967296;
 
 function gableGeometry() {
   // a unit prism: base 1 x 1 at y = 0, ridge along x at y = 1
@@ -858,7 +856,7 @@ export function createFarmyards(u, groundH) {
       if (!y) continue;
       if (Math.hypot(y.ox - cx, y.oz - cz) > R) continue;
       yards++;
-      const rnd = (n) => hash2(y.id % 1000003, n, 7) / U32;
+      const rnd = (n) => unit2(y.id % 1000003, n, 7);
       // lot-local (a, b) meters inward from the outer corner -> world
       const W = (a, b) => [y.ox + y.sx * a, y.oz + y.sz * b];
       // shelterbelts along the two outer sides: spruce outside, deciduous, caragana inside
@@ -989,7 +987,7 @@ export function createFarmyards(u, groundH) {
         if (Math.abs(t.zc - cz) > R + TOWN_HALF || Math.abs(p.railX - cx) > R) continue;
         if (!valleyClearCpu(p, p.railX + 150, t.zc, 400)) continue; // no town on the trestle
         towns++;
-        const rnd = (n) => hash2(t.id % 1000003, n, 13) / U32;
+        const rnd = (n) => unit2(t.id % 1000003, n, 13);
         // elevators: 9 x 9 m crib to ~22 m, gable roof along the track, cupola, annex on the far side, driveway east
         // paint (lane 3, colors only): old CPR red, white, silver gray, orange; weathered
         const PAINTS = [[0.27, 0.07, 0.05], [0.82, 0.81, 0.77], [0.6, 0.61, 0.6], [0.72, 0.4, 0.16]];

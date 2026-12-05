@@ -29,16 +29,18 @@ import { herdsAt } from '../cattle.js';
 import { fowlOf } from '../waterfowl.js';
 import { machinesAround } from '../machinery.js';
 import { baleDrops, BALER } from '../hay.js';
-import { trainsAround, TRAIN_SPEED, LOCO, TRAIN_GAP } from '../trains.js';
+import { trainsAround, TRAIN_SPEED, TRAIN_GAP } from '../trains.js';
 import { crossingsAround, crossingState } from '../crossings.js';
 import { GRID_EW } from '../landcover.js';
 import { placeTurbines, rotorCpu, MAX_TURBINES } from '../turbines.js';
+import { unit2, sstep } from '../noise.js';
 
-export const NEAR = 4, FAR = 8, VOICES = NEAR + FAR, HEAD = 7, STRIDE = 4;
-export const EH = HEAD + VOICES * STRIDE, EHN = 16, REC = 16, MAX_REC = 512;
+const NEAR = 4, FAR = 8, VOICES = NEAR + FAR, HEAD = 7, STRIDE = 4;
+const EHN = 16, REC = 16, MAX_REC = 512;
+export const EH = HEAD + VOICES * STRIDE;
 export const snapFloats = (n = MAX_REC) => EH + EHN + n * REC;
 export const SNAP_FLOATS = snapFloats();
-export const EMIT_KIND = { tone: 1, noise: 2, aeolian: 3, aspen: 4, vehicle: 5, turbine: 6, bird: 7, horn: 8, loco: 9, buzz: 10 };
+const EMIT_KIND = { tone: 1, noise: 2, aeolian: 3, aspen: 4, vehicle: 5, turbine: 6, bird: 7, horn: 8, loco: 9, buzz: 10 };
 
 // The world's own emitters (M3), rebuilt every frame from the same fields the picture draws, in reserved id ranges
 // above anything the bridge places (ids are float32: exact below 2^24).
@@ -165,14 +167,14 @@ function worldEmitters(p, clock, cam, out, t) {
   // insects (M6, research sound/06 B15-B18), all UNVERIFIED in level. Air temperature at the ground falls from the
   // afternoon's airTemp by up to 10 C through the night (our guess for a clear prairie night)
   if (p.insects > 0.5) {
-    const e = p.sunElevation, T = p.airTemp - 10 * sm(10, -5, e), U = clock.U * windProfileCpu(p, 1.5);
+    const e = p.sunElevation, T = p.airTemp - 10 * sstep(10, -5, e), U = clock.U * windProfileCpu(p, 1.5);
     const grassy = (x, z) => {
       const f = fieldAtCpu(p, x, z);
       return f.crop === NATIVE || f.crop === PASTURE || (p.road > 0.5 && Math.abs(Math.abs(roadDcpu(p, x, z)) - roadOffCpu(p)) < p.fieldEdge);
     };
     // bees over blooming canola: the field hum as four voices 2 m out, each a quarter of the area integral
     // L1 + 10 lg(2 pi rho ln(R / r0)) for the drawn 3 per 100 m2 out to 24 m (-1.4 dB), present where its quarter is canola
-    const gBee = (e <= 0 ? 0 : 0.1 + 0.9 * sm(6, 22, e)) * sm(11, 8, U);
+    const gBee = (e <= 0 ? 0 : 0.1 + 0.9 * sstep(6, 22, e)) * sstep(11, 8, U);
     if (gBee > 0.01) for (let k = 0; k < 4; k++) {
       const a = TAU * (k + 0.5) / 4, x = cam.x + 2 * Math.cos(a), z = cam.z + 2 * Math.sin(a);
       if (fieldAtCpu(p, cam.x + 12 * Math.cos(a), cam.z + 12 * Math.sin(a)).crop !== 0) continue;
@@ -181,14 +183,14 @@ function worldEmitters(p, clock, cam, out, t) {
     // crickets at dusk and night in grass and the ditches (B16): one male per hashed 20 m cell, chirping at Dolbear's
     // (T - 5) / 8 per s, silent below 9 C. Insect ids pack the cell (a hash put two crickets on one id, so the voice
     // jumped between them every snapshot)
-    const nightAct = sm(3, -3, e) * (T > 9 ? 1 : 0);
+    const nightAct = sstep(3, -3, e) * (T > 9 ? 1 : 0);
     if (nightAct > 0) for (let i = Math.floor((cam.x - 45) / 20); i <= Math.floor((cam.x + 45) / 20); i++) for (let j = Math.floor((cam.z - 45) / 20); j <= Math.floor((cam.z + 45) / 20); j++) {
       const r = (k) => h01(i, j, p.seed * 7919 + 500 + k), x = (i + r(1)) * 20, z = (j + r(2)) * 20;
       if (Math.hypot(x - cam.x, z - cam.z) > 45 || r(3) >= (grassy(x, z) ? 0.7 : 0.1)) continue;
       out.push({ id: 16.6e6 + (i & 255) * 256 + (j & 255), kind: 'bird', t, x, z, h: 0.1, db: 60, freq: 9, a: (T - 5) / 8, b: nightAct });
     }
     // grasshoppers stridulating by day in grass (B17): sun above 20 deg, over 20 C; one per hashed 8 m cell within 12 m
-    const dayAct = sm(15, 25, e) * (T > 20 ? 1 : 0);
+    const dayAct = sstep(15, 25, e) * (T > 20 ? 1 : 0);
     if (dayAct > 0) for (let i = Math.floor((cam.x - 12) / 8); i <= Math.floor((cam.x + 12) / 8); i++) for (let j = Math.floor((cam.z - 12) / 8); j <= Math.floor((cam.z + 12) / 8); j++) {
       const r = (k) => h01(i, j, p.seed * 7919 + 600 + k), x = (i + r(1)) * 8, z = (j + r(2)) * 8;
       if (Math.hypot(x - cam.x, z - cam.z) > 12 || r(3) >= (grassy(x, z) ? 0.7 : 0.15)) continue;
@@ -207,7 +209,7 @@ function worldEmitters(p, clock, cam, out, t) {
   // in the mixer, rarer at midday and at night) and per occupied slough within 800 m: its hens, its coots, its brood
   {
     const e = p.sunElevation;
-    if ((p.cattle ?? 1) > 0) for (const h of herdsAt(p, t, cam.x, cam.z, true).herds)
+    if (p.cattle > 0) for (const h of herdsAt(p, t, cam.x, cam.z, true).herds)
       if (Math.hypot(h.x - cam.x, h.z - cam.z) < 1500) out.push({ id: 1e6 + (h.id % 1e5), kind: 'bird', t, x: h.x, z: h.z, vx: h.vx, vz: h.vz, h: 1.3, db: 100, freq: 11, a: 1, b: e < 0 ? 0.3 : e < 15 ? 1 : 0.5 });
     if (p.sloughs > 0.5) for (const b of listSloughs(p, cam.x, cam.z, 800, sloughs)) {
       const fo = fowlOf(p, b);
@@ -309,15 +311,10 @@ const NH = {
 };
 function nightActivity(p, U10) {
   const e = p.sunElevation, k = NH[((p.sunAzimuth % 360) + 360) % 360 < 180 ? 'am' : 'pm'];
-  return [0.8 * pw(e, k[0]), 0.8 * pw(e, k[1]), pw(e, k[2]) * sm(5.5, 4.5, U10)];
+  return [0.8 * pw(e, k[0]), 0.8 * pw(e, k[1]), pw(e, k[2]) * sstep(5.5, 4.5, U10)];
 }
 const TAU = 2 * Math.PI, sloughs = [];
-const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-function h01(a, b, c) {
-  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
+const h01 = (a, b, c) => unit2(c, a, b);
 const BIRD_R = [1500, 250, 1000, 1500, 1500], BIRD_DB = [98, 78, 78, 95, 98, 86, 83, 88, 92];
 BIRD_DB[16] = 78; BIRD_DB[17] = 74; BIRD_DB[18] = 74; BIRD_DB[19] = 80; BIRD_DB[20] = 85; // 06 B8-B12, all UNVERIFIED
 BIRD_DB[23] = 86; BIRD_DB[24] = 88; BIRD_DB[25] = 93; // 07 N1, N2 (UNVERIFIED), C1 (one abstract)
@@ -325,18 +322,18 @@ BIRD_DB[23] = 86; BIRD_DB[24] = 88; BIRD_DB[25] = 93; // 07 N1, N2 (UNVERIFIED),
 // a third at midday, half in the evening; ducks most at dawn and dusk; swallows chip all day
 function birdActivity(p) {
   const e = p.sunElevation, am = ((p.sunAzimuth % 360) + 360) % 360 < 180;
-  const bb = 0.8 * sm(-6, -2, e) * (e < 30 ? (am ? 1 : 0.5) : 0.3);
-  const duck = sm(-8, -4, e) * (e < 10 ? (am ? 1 : 0.6) : 0.25);
-  const lark = 0.5 * (am ? sm(-9, -4, e) * (e < 25 ? 1 : 0.2) : sm(-7, -3, e) * (e < 18 ? 0.5 : 0.2));
-  const rw = 0.8 * (am ? sm(-7, -2, e) * (e < 30 ? 1 : 0.3) : sm(-4, -2, e) * (e < 20 ? 0.5 : 0.3));
-  const yh = 0.8 * (am ? sm(-7, -2, e) * (e < 30 ? 1 : 0.4) : sm(-4, -2, e) * (e < 20 ? 0.5 : 0.4));
+  const bb = 0.8 * sstep(-6, -2, e) * (e < 30 ? (am ? 1 : 0.5) : 0.3);
+  const duck = sstep(-8, -4, e) * (e < 10 ? (am ? 1 : 0.6) : 0.25);
+  const lark = 0.5 * (am ? sstep(-9, -4, e) * (e < 25 ? 1 : 0.2) : sstep(-7, -3, e) * (e < 18 ? 0.5 : 0.2));
+  const rw = 0.8 * (am ? sstep(-7, -2, e) * (e < 30 ? 1 : 0.3) : sstep(-4, -2, e) * (e < 20 ? 0.5 : 0.3));
+  const yh = 0.8 * (am ? sstep(-7, -2, e) * (e < 30 ? 1 : 0.4) : sstep(-4, -2, e) * (e < 20 ? 0.5 : 0.4));
   // 0 hawk, 1 swallow, 2 blackbird flock, 3 gull flock, 4 ducks; unseen: 5 meadowlark, 6 red-winged, 7 yellow-headed, 8 killdeer
-  const a = [sm(5, 20, e), 0.85 * sm(-6, -2, e), bb, sm(3, 15, e), duck, lark, rw, yh, e < -6 ? 0.15 : 0.45];
+  const a = [sstep(5, 20, e), 0.85 * sstep(-6, -2, e), bb, sstep(3, 15, e), duck, lark, rw, yh, e < -6 ? 0.15 : 0.45];
   // 16 horned lark, 17-18 Savannah and clay-colored, 19 vesper (an evening singer), 20 sora (dawn and dusk, a night floor);
   // grassland birds at half a June chorus in July (06 Part C)
-  a[16] = 0.5 * (am ? sm(-11, -6, e) * (e < 20 ? 1 : 0.3) : sm(-8, -2, e) * (e < 12 ? 0.4 : 0.3));
-  a[17] = a[18] = 0.5 * (am ? sm(-8, -3, e) * (e < 15 ? 1 : 0.15) : sm(-5, -2, e) * (e < 10 ? 0.35 : 0.15));
-  a[19] = 0.5 * (am ? sm(-8, -3, e) * (e < 15 ? 1 : 0.1) : sm(-6, -3, e) * (e < 12 ? 0.7 : 0.1));
+  a[16] = 0.5 * (am ? sstep(-11, -6, e) * (e < 20 ? 1 : 0.3) : sstep(-8, -2, e) * (e < 12 ? 0.4 : 0.3));
+  a[17] = a[18] = 0.5 * (am ? sstep(-8, -3, e) * (e < 15 ? 1 : 0.15) : sstep(-5, -2, e) * (e < 10 ? 0.35 : 0.15));
+  a[19] = 0.5 * (am ? sstep(-8, -3, e) * (e < 15 ? 1 : 0.1) : sstep(-6, -3, e) * (e < 12 ? 0.7 : 0.1));
   a[20] = e < -10 ? 0.2 : e > 5 ? 0.2 : am ? 1 : 0.6;
   return a;
 }
@@ -345,7 +342,7 @@ export const STEP = 768; // offline snapshot step, frames (16 ms at 48 kHz, six 
 const R_NEAR = 3, R_FAR = 25; // where each ring samples wind and cover, m
 const R0 = 0.6, R1 = 8, R2 = 200; // nearest plant, near/far split, edge of the far field (m)
 // rustle kinds; the mixer holds each kind's band and its A-weighting tables
-export const KIND = { none: 0, canola: 1, cereal: 2, pulse: 3, grass: 4, stubble: 5, woods: 6 };
+const KIND = { none: 0, canola: 1, cereal: 2, pulse: 3, grass: 4, stubble: 5, woods: 6 };
 // relative level of each kind in the same wind (dB, UNVERIFIED by ear: canola soft and low, cereal heads tick,
 // pulse crops low and quiet, cut hay barely there; woods is a placeholder until the aspen voice in M3)
 const KIND_DB = [-99, 0, 2, -4, -2, -10, 3];

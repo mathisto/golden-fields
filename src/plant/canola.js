@@ -13,18 +13,18 @@
 // Layouts 0/1 (one plant, contact sheet) bypass tiles and use the instance id.
 // Botany starting points: 06-real-prairie.md 2.1. Branch geometry is UNVERIFIED; tuned by eye.
 import * as THREE from 'three/webgpu';
-import { StorageBufferAttribute, IndirectStorageBufferAttribute } from 'three/webgpu';
 import {
-  uint, float, vec2, vec3, cos, sin, max, min, clamp, mix, normalize, cross, dot, length, abs, pow, atan,
-  select, step, smoothstep, varying, vertexIndex, instanceIndex, cameraPosition, faceDirection, color, Fn, floor,
-  int, attributeArray, storage, vec4, uintBitsToFloat, floatBitsToUint, If, Loop, uniformArray, uniform,
-  computeKernel, workgroupArray, workgroupBarrier, localId, workgroupId, globalId,
+  uint, float, vec2, vec3, cos, sin, max, min, clamp, mix, normalize, cross, dot, length, abs, pow, atan, select, step,
+  smoothstep, varying, vertexIndex, instanceIndex, faceDirection, color, Fn, floor, int, attributeArray, storage, vec4,
+  uintBitsToFloat, floatBitsToUint, If, Loop, uniformArray, uniform, computeKernel, workgroupArray, workgroupBarrier,
+  localId, workgroupId, globalId,
 } from 'three/tsl';
+import { mix32, toUnit, ribbon, stripIndex, quadIndex, templateGeometry } from '../geom.js';
 import { palette } from '../palette.js';
 import { shade } from '../light.js';
 import { windAt } from '../wind.js';
 import { TILE, MAX_TILES } from './tiles.js';
-import { roadD, roadClear } from '../road.js';
+import { roadClear } from '../road.js';
 import { bluffSD } from '../bluff.js';
 import { fieldAt, yardAt, gridDist, trackDist } from '../landcover.js';
 import { sloughSD } from '../slough.js';
@@ -36,20 +36,13 @@ const GOLDEN_ANGLE = 2.399963;
 
 // Detail per mesh set. Rings 0 and 1 share part counts so a plant crossing from ring 0 to 1 does not change
 // shape; ring 2 is far (a few pixels per plant): fewer stem segments, a few big flowers, no pods.
-export const RINGS = [
+const RINGS = [
   { name: 'near', perTile: TILE * TILE, seg: 8, fmax: 28, pmax: 10, far: false },
   { name: 'mid', perTile: (TILE * TILE) / 4, seg: 8, fmax: 28, pmax: 10, far: false },
   { name: 'far', perTile: (TILE * TILE) / 16, seg: 4, fmax: 6, pmax: 0, far: true },
 ];
 const SINGLE = { name: 'single', perTile: 0, seg: 8, fmax: 28, pmax: 10, far: false };
 
-// --- integer hashing (u32 wraparound) ---
-function mix32(x) {
-  let h = x.bitXor(x.shiftRight(uint(16))).mul(uint(0x7feb352d));
-  h = h.bitXor(h.shiftRight(uint(15))).mul(uint(0x846ca68b));
-  return h.bitXor(h.shiftRight(uint(16)));
-}
-const toUnit = (h) => float(h).mul(1 / 4294967296);
 const b2f = (b) => select(b, float(1), float(0));
 
 // rank k (0..TILE^2-1) -> cell in the tile, Bayer order: every prefix of 4^n ranks is an even sub-grid
@@ -264,11 +257,11 @@ function createRecordPass(u, groundH, tiles, perTile, capacity, cull, ring) {
 // Shared culling state for all rings: the camera frustum planes, per-ring live totals (for readback), and one
 // indirect buffer with nine indexed draws (3 rings x stems/florets/pods, 5 u32 each).
 function createCulling(nRings) {
-  const totalsAttr = new StorageBufferAttribute(new Uint32Array(4), 1);
+  const totalsAttr = new THREE.StorageBufferAttribute(new Uint32Array(4), 1);
   const totals = storage(totalsAttr, 'uint', 4);
   const planes = uniformArray([0, 1, 2, 3, 4, 5].map(() => new THREE.Vector4()), 'vec4');
   const draws = nRings * 3;
-  const indirect = new IndirectStorageBufferAttribute(draws * 5, 1);
+  const indirect = new THREE.IndirectStorageBufferAttribute(draws * 5, 1);
   const args = storage(indirect, 'uint', draws * 5);
   const indexCounts = uniformArray(new Array(draws).fill(0), 'uint');
   return { totals, totalsAttr, planes, indirect, args, indexCounts };
@@ -338,38 +331,7 @@ function plantOf(u, groundH, src) {
   return { root, r, axis, Hp, widen, lit: c.lit };
 }
 
-// camera-facing ribbon offset: position p, direction T, half width w, side -1/+1
-function ribbon(p, T, w, side) {
-  const V = normalize(cameraPosition.sub(p));
-  const S = normalize(cross(T, V));
-  const Vp = normalize(V.sub(T.mul(dot(V, T))));
-  return { pos: p.add(S.mul(w.mul(side))), N: normalize(Vp.mul(0.6).add(S.mul(side.mul(0.8)))) };
-}
-
-function stripIndex(axes, seg) {
-  const idx = [];
-  for (let a = 0; a < axes; a++) {
-    const b = a * (seg + 1) * 2;
-    for (let s = 0; s < seg; s++) {
-      const i = b + s * 2;
-      idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
-    }
-  }
-  return idx;
-}
-function quadIndex(quads) {
-  const idx = [];
-  for (let q = 0; q < quads; q++) { const i = q * 4; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
-  return idx;
-}
-function templateGeometry(verts, index) {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(Math.max(verts, 1) * 3), 3));
-  g.setIndex(index);
-  return g;
-}
-
-export const vertsPerPlant = (c) => AXES * ((c.seg + 1) * 2 + c.fmax * 4 + c.pmax * 4);
+const vertsPerPlant = (c) => AXES * ((c.seg + 1) * 2 + c.fmax * 4 + c.pmax * 4);
 
 // One set of three meshes (stems, florets, pods) for one ring (or the single-plant layouts).
 function createPartSet(u, groundH, cfg, tiles, records) {

@@ -228,7 +228,7 @@ export function createBoids(u, H) {
   const stats = { flocks: 0, birds: 0, steps: 0 };
   let pkey = '';
   function follow(camera, p, t, renderer, exact = false) {
-    mesh.visible = (p.birds ?? 1) > 0.5 && (p.boids ?? 0) > 0.5;
+    mesh.visible = p.birds > 0.5 && p.boids > 0.5;
     if (!mesh.visible || !renderer) return;
     const key = JSON.stringify(p);
     if (key !== pkey) { pkey = key; for (const S of slots) if (S) S.dirty = true; }

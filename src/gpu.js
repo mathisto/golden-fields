@@ -2,7 +2,7 @@
 // WebGPU only (README decision 8): any fallback is a loud, on-page failure.
 import { WebGPURenderer } from 'three/webgpu';
 
-export function fatal(msg) {
+function fatal(msg) {
   document.getElementById('fatal-msg').textContent = msg;
   document.getElementById('fatal').style.display = 'grid';
   console.error('[fields] FATAL:', msg);

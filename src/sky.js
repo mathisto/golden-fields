@@ -8,13 +8,12 @@
 // thing and the shadows slide across the canola at the cloud's speed.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, float, vec2, vec3, int, exp, pow, acos, cos, max, min, clamp, dot, mix, normalize, smoothstep, positionWorld,
-  cameraPosition, If, uniform, color, select, floor, fract, sin,
+  Fn, float, vec2, vec3, int, max, min, clamp, dot, mix, normalize, smoothstep, positionWorld,
+  cameraPosition, If, color, select, floor, fract, sin,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
-import { gnoiseNode } from './noise-gpu.js';
-import { fbmNode } from './noise-gpu.js';
+import { gnoiseNode, fbmNode } from './noise-gpu.js';
 import { displayKnee } from './atmosphere.js';
 import { skyAmbient } from './clouds.js';
 import { starSky, moonSky } from './stars.js';
@@ -36,9 +35,6 @@ function cirrusDensity(u, xz) {
 
 // ---------- the sky dome ----------
 export function createSky(u) {
-  u.camGround ??= uniform(0); // set by world.follow
-  u.aurora ??= uniform(0);
-  u.auroraDist ??= uniform(500);
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false });
   const atmo = u.atmo;
   mat.colorNode = Fn(() => {

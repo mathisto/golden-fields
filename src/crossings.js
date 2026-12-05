@@ -13,20 +13,19 @@
 // with the lights. Parts are instanced boxes rebuilt on the CPU each frame (a few crossings, ~40 parts each).
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, sin, cos, abs, max, min, mix, select, step, smoothstep, normalize, cross, dot, length, clamp,
-  floor, fract, fwidth, Fn, varying, attributeArray, storage, instanceIndex, vertexIndex, uint, positionGeometry,
-  positionWorld, cameraPosition, dFdx, dFdy, color, int,
+  float, vec2, vec3, sin, cos, abs, max, min, mix, select, step, smoothstep, normalize, cross, dot, length, clamp, fract,
+  fwidth, Fn, varying, attributeArray, storage, instanceIndex, vertexIndex, uint, positionGeometry, positionWorld,
+  cameraPosition, dFdx, dFdy, color, int,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { GRID_EW, valleyCoverCpu } from './landcover.js';
 import { railDeckCpu, TRACK_SEP, TOP_HALF } from './rail.js';
 import { trainsAround, TRAIN_SPEED, TRAIN_GAP } from './trains.js';
 import { groundYcpu } from './road.js';
-import { hash2 } from './noise.js';
+import { hash2, U32 } from './noise.js';
 import { palette } from './palette.js';
 import { gnoiseNode } from './noise-gpu.js';
 
-const U32 = 4294967296;
 const RAMP = 14, ROAD = 4.5; // m of approach beyond the ballast top; half the gravel's width
 const SURF = 0.25; // crossing surface over the deck (rail heads at 0.27)
 const SIGN_X = TRACK_SEP / 2 + 0.72 + 4.0; // the post 4 m outside the nearest rail

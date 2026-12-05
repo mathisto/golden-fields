@@ -10,19 +10,17 @@
 //              the ground under it from a CPU profile (no terrain function in the shader)
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, int, uint, max, min, abs, mix, select, step, smoothstep, normalize, cross, dot, sin, cos, pow, length,
-  Fn, varying, attributeArray, storage, instanceIndex, vertexIndex, positionWorld, cameraPosition, color, dFdx, dFdy,
-  floor, fract, clamp,
+  float, vec2, vec3, int, uint, max, abs, mix, select, step, smoothstep, normalize, cross, dot, length, Fn, varying,
+  attributeArray, storage, instanceIndex, vertexIndex, positionWorld, cameraPosition, color, dFdx, dFdy, floor, clamp,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { gnoiseNode } from './noise-gpu.js';
-import { hash2 } from './noise.js';
+import { hash2, U32 } from './noise.js';
 import { Q, GRID_NS, GRID_EW, yardOfCpu } from './landcover.js';
 import { groundYcpu, roadClearCpu, roadCenterXcpu } from './road.js';
 import { valleyClearCpu, roadCouleeClearCpu } from './valley.js';
 import { palette } from './palette.js';
 
-const U32 = 4294967296;
 const SEGS = 160; // segments along a belt (a belt is up to a quarter, 805 m: ~5 m each)
 const PROF = 17; // ground samples along a belt
 const MAXB = 96;
@@ -38,13 +36,13 @@ export const BELT_SPECIES = [
 // the belts near (cx, cz): { x, z0, z1, sp, id } (a belt runs north-south along x)
 export function beltsAt(p, cx, cz, R = RANGE) {
   const out = [];
-  if ((p.shelterbelts ?? 1) <= 0) return out;
+  if (p.shelterbelts <= 0) return out;
   const seed = p.seed * 13 + 7919;
   const q0 = Math.floor((cx - R) / Q), q1 = Math.floor((cx + R) / Q);
   const s0 = Math.floor((cz - R) / Q), s1 = Math.floor((cz + R) / Q);
   for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
     const r = (k) => hash2(seed + k * 101, qi, qj) / U32;
-    if (r(1) > 0.16 * (p.shelterbelts ?? 1)) continue; // a belt on ~1 quarter line in 6 (AUTO; many were removed)
+    if (r(1) > 0.16 * p.shelterbelts) continue; // a belt on ~1 quarter line in 6 (AUTO; many were removed)
     const x = qi * Q + (r(2) - 0.5) * 6;
     // not on a grid road (the section lines with roads), not by the highway, not on the rail line
     const gx = x / GRID_NS - 0.5;
@@ -70,7 +68,7 @@ export function beltsAt(p, cx, cz, R = RANGE) {
   // prevailing westerlies); they stop short of the highway's right-of-way and the rail line instead of crossing them
   for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
     const r = (k) => hash2(seed + k * 131 + 50021, qi, qj) / U32;
-    if (r(1) > 0.1 * (p.shelterbelts ?? 1)) continue;
+    if (r(1) > 0.1 * p.shelterbelts) continue;
     const z = qj * Q + (r(2) - 0.5) * 6;
     const gz = z / GRID_EW - 0.5;
     if (p.gridRoads > 0.5 && Math.abs(gz - Math.round(gz)) * GRID_EW < 20) continue;
@@ -126,7 +124,6 @@ export function createShelterbelts(u) {
     const n1 = gnoiseNode(int(id).add(17), vec2(along, id.mul(0.13))), n2 = gnoiseNode(int(id).add(29), vec2(along.mul(0.31), 3.7));
     const ends = smoothstep(0, 18, z.sub(r0.y)).mul(smoothstep(0, 18, r0.z.sub(z)));
     const gap = smoothstep(-0.62, -0.5, n2); // here and there a dead or missing tree
-    const isSpruce = step(2.5, sp);
     const Hc = H0.mul(float(1).add(n1.mul(lump)).add(n2.mul(lump.mul(0.6)))).mul(ends).mul(mix(0.35, 1, gap));
     // near the camera, ash and poplar belts are drawn as real trees (trees.js): the wall steps down to a skirt there
     const lineXZ = mix(vec2(x0, z), vec2(z, x0), ew);
@@ -182,7 +179,7 @@ export function createShelterbelts(u) {
   const stats = { belts: 0, near: null };
   let key = '';
   function follow(camera, p) {
-    group.visible = (p.shelterbelts ?? 1) > 0 && p.trees > 0.5;
+    group.visible = p.shelterbelts > 0 && p.trees > 0.5;
     if (!group.visible) return;
     const cx = Math.round(camera.position.x / 300) * 300, cz = Math.round(camera.position.z / 300) * 300;
     const kk = [cx, cz, p.seed, p.shelterbelts, p.road, p.roadX, p.roadCurve, p.valley, p.rail, p.railX, p.gridRoads, p.farmDensity, p.hillAmp, p.farTrees].join('|');

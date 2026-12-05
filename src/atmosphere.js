@@ -19,7 +19,7 @@ const H_ATM = Math.sqrt(RT * RT - RG * RG);
 const RAY = [5.802e-3, 13.558e-3, 33.1e-3];
 const MIE_S = 3.996e-3, MIE_A = 0.444e-3;
 const OZONE = [0.65e-3, 1.881e-3, 0.085e-3];
-export const AP_MAX = 40; // km, last aerial-perspective slice
+const AP_MAX = 40; // km, last aerial-perspective slice
 const TW = 256, TH = 64, MS = 32, SW = 192, SH = 108, AW = 32, AH = 64, AD = 32;
 const PI = Math.PI;
 

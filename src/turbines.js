@@ -12,12 +12,12 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, vec4, cos, sin, normalize, varying, positionLocal, normalLocal, instanceIndex, attributeArray, color,
-  Fn, positionWorld, positionGeometry, attribute, abs, fract, floor, mix, max, step, smoothstep, fwidth, atan, cameraPosition, length,
+  Fn, positionWorld, positionGeometry, attribute, abs, fract, floor, mix, max, step, smoothstep, fwidth, atan,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
-import { unitHeight } from './noise.js';
-import { groundYcpu, roadDcpu, roadClearCpu } from './road.js';
+import { unitHeight, unit2 } from './noise.js';
+import { groundYcpu, roadClearCpu } from './road.js';
 import { windClock, windProfileCpu } from './wind.js';
 import { valleyClearCpu } from './valley.js';
 
@@ -123,12 +123,7 @@ function rotorGeometry(D) {
 }
 
 // ---------- placement (CPU, pure function of seed + params + area) ----------
-function hash01(seed, i, j, k) {
-  let h = Math.imul(i | 0, 0x27d4eb2d) ^ Math.imul(j | 0, 0x165667b1) ^ Math.imul((seed + k * 7919) | 0, 0x9e3779b1);
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
-  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
+const hash01 = (seed, i, j, k) => unit2(seed + k * 7919, i, j);
 
 // lit (optional): per placed turbine, 1 if it is on the farm's edge (a grid neighbor is not a turbine): the turbines
 // Transport Canada Standard 621 lights (perimeter and corners, night research lane 3, OPENED)

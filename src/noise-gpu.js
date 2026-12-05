@@ -87,7 +87,6 @@ export function unitHeightNode(seed, wavelength, xz, plain = 0, m = plainMaskNod
   return unitHeight({ seed: int(seed), wavelength: float(wavelength), xz: vec2(xz), plain: float(plain), m: float(m) });
 }
 
-export { vec2 };
 
 // direct handles for other fields (bluffs): same functions as noise.js hash2 / gnoise
 export function hash2Node(seed, ix, iz) {

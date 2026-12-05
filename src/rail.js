@@ -10,15 +10,15 @@
 // CPU twin of the grade line for anything that stands on the track (trains): railDeckCpu.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, uint, int, max, min, abs, mix, clamp, smoothstep, select, step, floor, fract, length, normalize,
-  cross, dot, dFdx, dFdy, hash, color, Fn, varying, instanceIndex, vertexIndex, cameraPosition, positionWorld,
+  float, vec2, vec3, uint, int, max, abs, mix, clamp, smoothstep, select, step, fract, length, normalize, cross, dot, dFdx,
+  dFdy, color, Fn, varying, instanceIndex, vertexIndex, cameraPosition, positionWorld,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { unitHeightNode, gnoiseNode } from './noise-gpu.js';
 import { unitHeight } from './noise.js';
 
 export const TRACK_SEP = 4.3; // m between the two track centers
-export const GAUGE = 1.435;
+const GAUGE = 1.435;
 const SEG = 8, N = 1500; // segments (12 km of line around the camera)
 export const TOP_HALF = TRACK_SEP / 2 + 2.6; // ballast top half width
 const GIRDER = 2.2; // plate girder depth over the trestle
@@ -26,7 +26,7 @@ const TOWER = 30; // m between trestle towers
 const NT = 300; // towers drawn (9 km)
 
 // ---------- CPU twin ----------
-export function railDeckCpu(p, z) { return unitHeight(p.seed, p.hillWavelength, p.railX, z, p.hillPlain ?? 0) * p.hillAmp + 1.0; }
+export function railDeckCpu(p, z) { return unitHeight(p.seed, p.hillWavelength, p.railX, z, p.hillPlain) * p.hillAmp + 1.0; }
 
 export function createRail(u, groundH) {
   const group = new THREE.Group();
@@ -50,9 +50,8 @@ export function createRail(u, groundH) {
     const fill = max(gap, 0.3);
     const xb = u.railX.add(side.mul(mix(fill.mul(2).add(TOP_HALF), float(TOP_HALF - 1.2), bridge)));
     const yb = mix(groundH(vec2(xb, z)).sub(0.3), deck.sub(GIRDER), bridge);
-    const pos = select(top, vec3(xT.sub(side.mul(0)), deck, z), vec3(xb, yb, z));
+    const pos = select(top, vec3(xT, deck, z), vec3(xb, yb, z));
     bedMat.positionNode = select(u.rail.greaterThan(0.5), pos, vec3(0, -1e5, 0));
-    const vLat = varying(select(top, side.mul(TOP_HALF), side.mul(TOP_HALF + 1)));
     const vTop = varying(select(top, float(1), float(0)));
     const vBridge = varying(bridge);
     const ballast = color(0x8a8378), tie = color(0x4a3b2d), girder = color(0x5a4a42);
@@ -144,7 +143,7 @@ export function createRail(u, groundH) {
     const L = float(m.sub(uint(4)).div(uint(2))), along = m.sub(uint(4)).mod(uint(2)).equal(uint(1));
     const sy = deck.sub(L.add(1).mul(15));
     const bw = topHalf.x.add(deck.sub(sy).div(6));
-    const sA = select(along, vec3(u.railX.sub(bw), sy, z.sub(topHalf.y)), vec3(u.railX.sub(bw), sy, z.sub(topHalf.y)));
+    const sA = vec3(u.railX.sub(bw), sy, z.sub(topHalf.y));
     const sB = select(along, vec3(u.railX.sub(bw), sy, z.add(topHalf.y)), vec3(u.railX.add(bw), sy, z.sub(topHalf.y)));
     const strutOk = sy.greaterThan(gc.add(2));
     const a = select(isLeg, legTop, sA), b = select(isLeg, legBot, sB);
@@ -183,4 +182,3 @@ export function createRail(u, groundH) {
   function dispose() { for (const m of [bed, rails, towers]) { m.geometry.dispose(); m.material.dispose(); } }
   return { group, follow, apply, dispose };
 }
-export { hash, min, int };

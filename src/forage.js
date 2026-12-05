@@ -15,6 +15,7 @@ import {
   sqrt, hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, If, varyingProperty,
   uniform, abs, dFdx, dFdy,
 } from 'three/tsl';
+import { stripIndex } from './geom.js';
 import { createCompactor } from './compact.js';
 import { shade } from './light.js';
 import { palette } from './palette.js';
@@ -34,7 +35,6 @@ const VPB = (SEG + 1) * 2;
 
 export function createForage(u, groundH) {
   u.forageX0 ??= uniform(0); u.forageZ0 ??= uniform(0);
-  u.forage ??= uniform(1);
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const NX = u.forageNX ??= uniform(N, 'uint'); // columns drawn this frame (follow: the part in view)
   // one cell of the grid, from its index (the compute pass asks whether it lives; the vertex shader builds it)
@@ -157,12 +157,7 @@ export function createForage(u, groundH) {
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(BLADES * VPB * 3), 3));
-  const idx = [];
-  for (let a = 0; a < BLADES; a++) {
-    const o = a * VPB;
-    for (let s = 0; s < SEG; s++) { const i = o + s * 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
-  }
-  geo.setIndex(idx);
+  geo.setIndex(stripIndex(BLADES, SEG));
   comp.attach(geo);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'forage-grass';
@@ -194,7 +189,7 @@ export function createForage(u, groundH) {
     }
     mesh.visible = on && near;
   }
-  function apply(p) { P = p; on = (p.forage ?? 1) > 0.5 && p.plants > 0.5 && p.cropMix > 0; mesh.visible = on && near; }
+  function apply(p) { P = p; on = p.forage > 0.5 && p.plants > 0.5 && p.cropMix > 0; mesh.visible = on && near; }
   function dispose() { geo.dispose(); mat.dispose(); }
   // the compaction to dispatch before the draw (world.follow)
   function computeNodes() { return mesh.visible && mesh.count ? comp.run(mesh.count) : []; }

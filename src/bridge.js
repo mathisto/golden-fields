@@ -22,10 +22,11 @@ const REGRESS = {
   woodsTop: ['Midday', { x: 30, z: 1450, h: 120, yaw: 0, pitch: -89.9 }],
   yardFar: ['Midday', { x: -930, z: -200, h: 1.7, yaw: 180, pitch: 0 }, { fov: 3 }],
 };
-export const SHOT_SIZES = { half: [2560, 720], full: [5120, 1440], small: [1280, 360] };
+const SHOT_SIZES = { half: [2560, 720], full: [5120, 1440], small: [1280, 360] };
 
 export function createBridge(app) {
   const { state, renderer } = app;
+  const systemStats = (...names) => Object.fromEntries(names.map((n) => [n, { ...(app.world[n]?.stats || {}) }]));
 
   function set(params = {}) {
     for (const [k, v] of Object.entries(params)) {
@@ -410,19 +411,19 @@ export function createBridge(app) {
       applyCamera(cam, state.cam, p, 32 / 9);
       // boids('track'): swapping and the turn wave over the next 20 s of flight (the live loop holds meanwhile)
       if (what === 'track' || what === 'track-median') { // track-median: the medians only
-        app.busy = true;
+        app.busy = (app.busy || 0) + 1;
         return app.world.boids?.track(renderer, cam, p, state.t, () => app.world.apply(p, state.t))
-          .then((r) => (what === 'track' ? r : r.median)).finally(() => { app.busy = false; app.changed(); });
+          .then((r) => (what === 'track' ? r : r.median)).finally(() => { app.busy--; app.changed(); });
       }
       // boids('twitch'): 3 s at 60 Hz, each flock's bank and heading jitter (deg RMS second difference per frame)
       if (what === 'twitch') {
-        app.busy = true;
+        app.busy = (app.busy || 0) + 1;
         return app.world.boids?.track(renderer, cam, p, state.t, () => app.world.apply(p, state.t), 3, 60)
-          .then((r) => r.flocks.filter((f) => f.bankJit !== undefined).map((f) => [f.up, f.bankJit, f.headJit])).finally(() => { app.busy = false; app.changed(); });
+          .then((r) => r.flocks.filter((f) => f.bankJit !== undefined).map((f) => [f.up, f.bankJit, f.headJit])).finally(() => { app.busy--; app.changed(); });
       }
       return app.world.boids?.replay(renderer, cam, p, state.t, () => app.world.apply(p, state.t));
     },
-    status: () => ({ hmr: app.hmr, isolated: self.crossOriginIsolated, audio: app.audio?.status(), frame: app.frameStats(), golden: state.golden, t: state.t, cam: { ...state.cam }, wind: { ...app.world.wind, rpm: app.world.turbines.stats.rpm, hubWind: app.world.turbines.stats.hubWind, near: app.world.turbines.stats.near }, cars: { ...(app.world.cars?.stats || {}) }, yards: app.world.yards?.stats.yards, yardKitsFull: app.world.yards?.stats.full, legs: app.world.yards?.stats.legs, houses: app.world.yards?.stats.houses, hay: { ...(app.world.hay?.stats || {}) }, trains: { ...(app.world.trains?.stats || {}) }, birds: { ...(app.world.birds?.stats || {}) }, boids: { ...(app.world.boids?.stats || {}) }, machines: { ...(app.world.machines?.stats || {}) }, dust: { ...(app.world.dust?.stats || {}) }, nightLights: { ...(app.world.nightLights?.stats || {}) }, roadside: { ...(app.world.roadside?.stats || {}) }, crossings: { ...(app.world.crossings?.stats || {}) }, belts: { ...(app.world.belts?.stats || {}) }, cattle: { ...(app.world.cattle?.stats || {}) }, fowl: { ...(app.world.fowl?.stats || {}) }, insects: { ...(app.world.insects?.stats || {}) }, farTrees: { ...(app.world.farTrees?.stats || {}) }, treeShadow: { ...(app.world.treeShadow?.stats || {}) }, storms: (app.world.storms?.() || []).map((s) => [Math.round(s.x), Math.round(s.z), Math.round(s.d / 1000), +s.stage.toFixed(2)]), grid: app.world.cars?.stats.grid, sloughs: (app.world.sloughs?.list || []).slice(0, 3).map((b) => [Math.round(b.cx), Math.round(b.cz), Math.round(b.R)]), power: { ...(app.world.power?.stats || {}) }, drySlough: (() => { const c = state.cam, d = (app.world.sloughs?.list || []).filter((b) => b.state === 2).sort((a, b) => Math.hypot(a.cx - c.x, a.cz - c.z) - Math.hypot(b.cx - c.x, b.cz - c.z))[0]; return d && [Math.round(d.cx), Math.round(d.cz), Math.round(d.R)]; })(), shaderErrors: window.__fieldsShaderErrors || [], worldError: window.__fieldsWorldError ?? null, hmrError: window.__fieldsHmrError ?? null }),
+    status: () => ({ hmr: app.hmr, isolated: self.crossOriginIsolated, audio: app.audio?.status(), frame: app.frameStats(), golden: state.golden, t: state.t, cam: { ...state.cam }, wind: { ...app.world.wind, rpm: app.world.turbines.stats.rpm, hubWind: app.world.turbines.stats.hubWind, near: app.world.turbines.stats.near }, ...systemStats('cars'), yards: app.world.yards?.stats.yards, yardKitsFull: app.world.yards?.stats.full, legs: app.world.yards?.stats.legs, houses: app.world.yards?.stats.houses, ...systemStats('hay', 'trains', 'birds', 'boids', 'machines', 'dust', 'nightLights', 'roadside', 'crossings', 'belts', 'cattle', 'fowl', 'insects', 'farTrees', 'treeShadow'), storms: (app.world.storms?.() || []).map((s) => [Math.round(s.x), Math.round(s.z), Math.round(s.d / 1000), +s.stage.toFixed(2)]), grid: app.world.cars?.stats.grid, sloughs: (app.world.sloughs?.list || []).slice(0, 3).map((b) => [Math.round(b.cx), Math.round(b.cz), Math.round(b.R)]), ...systemStats('power'), drySlough: (() => { const c = state.cam, d = (app.world.sloughs?.list || []).filter((b) => b.state === 2).sort((a, b) => Math.hypot(a.cx - c.x, a.cz - c.z) - Math.hypot(b.cx - c.x, b.cz - c.z))[0]; return d && [Math.round(d.cx), Math.round(d.cz), Math.round(d.R)]; })(), shaderErrors: window.__fieldsShaderErrors || [], worldError: window.__fieldsWorldError ?? null, hmrError: window.__fieldsHmrError ?? null }),
     step: (dt = 1 / 60) => app.step(dt),
     help: () => `fields bridge:
   set({param: value})        params: ${Object.keys(state.params).join(', ')}

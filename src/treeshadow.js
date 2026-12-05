@@ -17,8 +17,8 @@
 // window's highest ground, so a high sun costs a few steps a texel.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, vec4, max, min, dot, smoothstep, select, step, Fn, varying, attributeArray, storage,
-  instanceIndex, positionGeometry, uniform, texture, cos, sin, normalize, length, Loop, If, Break,
+  float, vec2, vec3, vec4, max, min, dot, smoothstep, select, step, Fn, varying, attributeArray, storage, instanceIndex,
+  positionGeometry, uniform, texture, cos, sin, length, Loop, If, Break,
 } from 'three/tsl';
 import { terrainCpu } from './road.js';
 
@@ -203,7 +203,6 @@ export function createTreeShadow(u, groundH) {
     for (const a of arr) a.value.needsUpdate = true;
     mesh.count = n;
     origin.value.set(ox, oz);
-    cam.position.set(ox + SPAN / 2, 3000, oz + SPAN / 2); cam.lookAt(ox + SPAN / 2, 0, oz + SPAN / 2); cam.updateMatrixWorld();
     const prev = renderer.getRenderTarget();
     renderer.setRenderTarget(rt);
     renderer.getClearColor(cc); const ca = renderer.getClearAlpha();

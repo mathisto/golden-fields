@@ -12,22 +12,19 @@ import {
 import { shade } from './light.js';
 import { groundYcpu } from './road.js';
 import { listSloughs, edgeCpu } from './slough.js';
+import { unit2 } from './noise.js';
 
 const MAXW = 2048;
 const RANGE = 1600; // m: a duck is below a pixel well before this
 const TAU = Math.PI * 2;
 // kinds: 0 duck (hen or eclipse drake), 1 coot, 2 duckling
-export const FOWL = {
+const FOWL = {
   occupied: 0.45, // sloughs with birds on them seen from the road (lane 1: 30-50%, UNVERIFIED)
   brood: 0.17, // occupied sloughs with a hen and ducklings (lane 1: about one in six)
 };
 const COLORS = [[0.25, 0.18, 0.11], [0.035, 0.035, 0.04], [0.33, 0.27, 0.15]];
 
-function h01(a, b, c) {
-  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
+const h01 = (a, b, c) => unit2(c, a, b);
 
 // a 1.0-scale duck (~0.55 m long; z forward, y up from the waterline); pivot (xyz) and part (w: 0 body, 1 head), and
 // the shape's own normal. Lofted rings: a boat-shaped body, low in the water, its tail drawn to an upturned point and
@@ -69,9 +66,9 @@ function fowlGeometry() {
 // who is on slough b: null, or its hash r and counts of dabbling ducks, coots and a brood's ducklings (0: no brood).
 // Ducks and coots only on open water with room (wet-lows SYNTHESIS). Shared with the sound (audio/scene.js)
 export function fowlOf(p, b) {
-  if (b.state !== 0 || (p.waterfowl ?? 1) <= 0) return null;
+  if (b.state !== 0 || p.waterfowl <= 0) return null;
   const r = (k) => h01(b.id, k, 6101 + (p.seed | 0));
-  if (r(1) > FOWL.occupied * (p.waterfowl ?? 1) || b.R - (p.sloughReed ?? 5) < 6) return null;
+  if (r(1) > FOWL.occupied * p.waterfowl || b.R - p.sloughReed < 6) return null;
   return { r, ducks: 2 + Math.floor(r(2) * 10), coots: Math.floor(r(3) * r(3) * 9), kids: r(4) < FOWL.brood ? 4 + Math.floor(r(8) * 6) : 0 };
 }
 
@@ -132,14 +129,14 @@ export function createWaterfowl(u) {
   const stats = { sloughs: 0, birds: 0, broods: 0, near: null };
   // a point on a slough's open water: angle th, m in from the open water's edge
   function onWater(b, p, th, inset) {
-    const reed = p.sloughReed ?? 5;
+    const reed = p.sloughReed;
     const e = edgeCpu(b.id, th);
     const rx = Math.max(0, b.R * b.aspect * e - reed - inset), rz = Math.max(0, b.R * e - reed - inset);
     const lx = Math.cos(th) * rx, lz = Math.sin(th) * rz, c = Math.cos(b.rot), s = Math.sin(b.rot);
     return [b.cx + lx * c - lz * s, b.cz + lx * s + lz * c];
   }
   function follow(camera, p, t) {
-    group.visible = (p.waterfowl ?? 1) > 0 && p.sloughs > 0.5;
+    group.visible = p.waterfowl > 0 && p.sloughs > 0.5;
     if (!group.visible) return;
     const cx = camera.position.x, cz = camera.position.z;
     const kk = [Math.round(cx / 200), Math.round(cz / 200), p.seed, p.sloughCell, p.sloughDensity, p.road, p.roadX, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');

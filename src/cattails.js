@@ -16,6 +16,7 @@ import {
   sqrt, hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, If, varyingProperty,
   uniform,
 } from 'three/tsl';
+import { stripIndex } from './geom.js';
 import { createCompactor } from './compact.js';
 import { shade } from './light.js';
 import { windAt } from './wind.js';
@@ -33,7 +34,6 @@ const VPB = (SEG + 1) * 2;
 export function createCattails(u, groundH, tier = 0) {
   const { cell: CELL, n: N, r0: R0, r1: R1 } = TIERS[tier];
   const X0 = u[`cattailX0_${tier}`] ??= uniform(0), Z0 = u[`cattailZ0_${tier}`] ??= uniform(0);
-  u.cattails ??= uniform(1);
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const NX = u[`cattailNX_${tier}`] ??= uniform(N, 'uint'); // columns drawn this frame (follow)
   // one cell of the grid, from its index (the compute pass asks whether it lives; the vertex shader builds it)
@@ -122,12 +122,7 @@ export function createCattails(u, groundH, tier = 0) {
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(BLADES * VPB * 3), 3));
-  const idx = [];
-  for (let a = 0; a < BLADES; a++) {
-    const o = a * VPB;
-    for (let s = 0; s < SEG; s++) { const i = o + s * 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
-  }
-  geo.setIndex(idx);
+  geo.setIndex(stripIndex(BLADES, SEG));
   comp.attach(geo);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = tier ? 'cattails-far' : 'cattails';
@@ -167,7 +162,7 @@ export function createCattails(u, groundH, tier = 0) {
     mesh.count = NX.value * Math.max(j1 - j0, 0);
     mesh.visible = on && mesh.count > 0;
   }
-  function apply(p) { on = (p.cattails ?? 1) > 0.5 && p.sloughs > 0.5; mesh.visible = on && mesh.count > 0; }
+  function apply(p) { on = p.cattails > 0.5 && p.sloughs > 0.5; mesh.visible = on && mesh.count > 0; }
   function dispose() { geo.dispose(); mat.dispose(); }
   // the compaction to dispatch before the draw (world.follow)
   function computeNodes() { return mesh.visible && mesh.count ? comp.run(mesh.count) : []; }

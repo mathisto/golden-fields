@@ -69,7 +69,7 @@ function get(w, h, samples = 4) {
 // out: null for the canvas, or an 8-bit RenderTarget; noOutput: scene only (benches that time the scene alone)
 export function render(renderer, scene, camera, w, h, out = null, noOutput = false) {
   const p = state.params, t = get(w, h, p.msaa === 2 ? 2 : 4); // (2 or 4: alpha to coverage needs MSAA)
-  gradeU.value = p.grade ?? 0; kneeU.value = Math.min(p.shoulderKnee ?? 0.75, 0.999); desatU.value = p.shoulderDesat ?? 0.15; hueU.value = p.shoulderHue ?? 0;
+  gradeU.value = p.grade; kneeU.value = Math.min(p.shoulderKnee, 0.999); desatU.value = p.shoulderDesat; hueU.value = p.shoulderHue;
   scene.userData.prerender?.(renderer, camera, w, h);
   const prev = renderer.getRenderTarget();
   renderer.setRenderTarget(t.lin);

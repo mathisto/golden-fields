@@ -27,10 +27,8 @@ const RINGS = [[0.5, 20, 38], [1, 38, 76], [2, 76, 150], [4, 150, 300]]; // cell
 const VPT = 15; // five triangles
 
 export function createFarTufts(u, groundH) {
-  u.farTufts ??= uniform(1);
   u.tuftFwd ??= uniform(new THREE.Vector2());
   u.tuftZoom ??= uniform(1); // tan(15 deg) / tan(fov / 2)
-  u.forage ??= uniform(1);
   const M = N * N * RINGS.length;
   // per tuft, once a frame (compute): rec0 root (x, the shell's height, z) and height over it (0: no tuft), rec1 color,
   // rec2 the wind's bend
@@ -213,7 +211,7 @@ export function createFarTufts(u, groundH) {
     mesh.visible = on && near;
     if (mesh.visible && renderer) renderer.compute(computeK);
   }
-  function apply(p) { on = (p.forage ?? 1) > 0.5 && (p.farTufts ?? 1) > 0.5 && p.plants > 0.5 && p.cropMix > 0; mesh.visible = on && near; }
+  function apply(p) { on = p.forage > 0.5 && p.farTufts > 0.5 && p.plants > 0.5 && p.cropMix > 0; mesh.visible = on && near; }
   function dispose() { geo.dispose(); mat.dispose(); }
   return { mesh, follow, apply, dispose };
 }

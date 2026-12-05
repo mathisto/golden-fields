@@ -15,7 +15,7 @@ import {
 import { KITS, TRACTOR, DAYCAB, LONGHOOD, HOPPER, DOLLY, TANK, POT, GRAIN, ENDDUMP, BELLY, LIGHT, RV } from './cars/kits.js';
 import { MAT } from './cars/mesh.js';
 import { shade } from './light.js';
-import { hash2 } from './noise.js';
+import { hash2, unit2 } from './noise.js';
 import { roadCenterXcpu, groundYcpu, roadOffCpu } from './road.js';
 import { GRID_NS, GRID_EW, GRID_RIM } from './landcover.js';
 import { valleyClearCpu } from './valley.js';
@@ -24,7 +24,7 @@ const MAXB = 256, MAXW = 1536;
 const SLOT = 9; // s
 const LANE = 1.85; // m, lane center from the centerline (3.7 m lanes)
 
-export const ARCH = {
+const ARCH = {
   sedan: 0, crossover: 1, pickup: 2, minivan: 3, van: 4, tractor: 5, trailer: 6, hopper: 7, rv: 8, pup: 9,
   reefer: 10, daycab: 11, flatbed: 12, flatbedEmpty: 13, longhood: 14, longday: 15, dolly: 16,
   tankLead: 17, tankPup: 18, tankSemi: 19, pot: 20, grain: 21, endTandem: 22, endTridem: 23, belly: 24,
@@ -154,8 +154,7 @@ function paintOf(pr) {
 // fleet trailers: single-stage white (0.68, lane 7), off-white, bare aluminum gray, red, blue
 const TRAILER_PAINT = [[0.68, 0.68, 0.66], [0.66, 0.66, 0.63], [0.60, 0.61, 0.62], [0.55, 0.08, 0.06], [0.08, 0.18, 0.40]];
 
-const U32 = 4294967296;
-const rnd = (seed, a, b, k) => hash2(seed + k * 7919, a, b) / U32;
+const rnd = (seed, a, b, k) => unit2(seed + k * 7919, a, b);
 
 // ---------- CPU: the traffic field ----------
 // direction d: 0 drives toward +z (carriageway at -off), 1 toward -z (+off). lane 0 is the right lane (everything,
@@ -187,7 +186,7 @@ function slotVehicles(p, d, lane, k) {
   return out;
 }
 
-export function trafficAt(p, t, camX, camZ, R) {
+function trafficAt(p, t, camX, camZ, R) {
   const vehicles = [];
   if (p.traffic < 0.5 || p.road < 0.5) return vehicles;
   if (p.garage > 0.5) { const row = garageRow(); return p.garage <= row.length ? [row[Math.round(p.garage) - 1]] : row; }
@@ -677,7 +676,7 @@ export function createCars(u) {
     // headlights on the pavement (nightpool.js): the 12 nearest vehicles within 300 m, as the lights come on
     if (u.carA) {
       const dk = Math.min(1, Math.max(0, (-1 - p.sunElevation) / 3)); // only once it is dark (-1 to -4 deg)
-      const on = u.lightsOn.value * (p.nightLights ?? 1) * dk * dk * (3 - 2 * dk);
+      const on = u.lightsOn.value * p.nightLights * dk * dk * (3 - 2 * dk);
       let nc = 0;
       if (on > 0.3) {
         heads.sort((a, b) => Math.hypot(a[0] - cam.x, a[2] - cam.z) - Math.hypot(b[0] - cam.x, b[2] - cam.z));

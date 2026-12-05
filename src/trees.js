@@ -11,10 +11,11 @@
 // Records: per tree vec4 (root.xyz, seed), filled by the CPU for the T1 layouts (later by the bluff compute pass).
 import * as THREE from 'three/webgpu';
 import {
-  uint, float, vec2, vec3, cos, sin, max, min, clamp, mix, normalize, cross, dot, length, abs, pow, step, smoothstep,
-  select, varying, vertexIndex, instanceIndex, cameraPosition, faceDirection, color, Fn, floor, fract, attributeArray,
-  storage, dFdx, dFdy, fwidth, atan, sqrt, exp, uniform, vec4, If, Discard, varyingProperty,
+  uint, float, vec2, vec3, cos, sin, max, clamp, mix, normalize, cross, dot, length, abs, pow, step, smoothstep, select,
+  varying, vertexIndex, instanceIndex, cameraPosition, faceDirection, color, Fn, floor, fract, attributeArray, storage,
+  dFdx, dFdy, fwidth, atan, sqrt, exp, uniform, vec4, If, Discard, varyingProperty,
 } from 'three/tsl';
+import { mix32, toUnit, ribbon, stripIndex, quadIndex, templateGeometry } from './geom.js';
 import { palette } from './palette.js';
 import { shade } from './light.js';
 import { windAt } from './wind.js';
@@ -34,30 +35,16 @@ const TWIG_CARDS = N1 * N2 * CARDS_PER_TWIG;
 const BRANCH_CARDS = N1 * CARDS_PER_BRANCH;
 const CARDS = TWIG_CARDS + BRANCH_CARDS + TOP_CARDS; // 372
 const GOLDEN_ANGLE = 2.399963;
-export const MAX_TREES = 4096;
+const MAX_TREES = 4096;
 // real leaves for the nearest trees (trees-near SYNTHESIS, deferred item 7): NEAR trees within NEAR_R m, LPC leaves
 // on each of their cards; the cards hand over to them between NEAR_R - 4 and NEAR_R
 const NEAR = 12, LPC = 56, NEAR_R = 16;
 
-function mix32(x) {
-  let h = x.bitXor(x.shiftRight(uint(16))).mul(uint(0x7feb352d));
-  h = h.bitXor(h.shiftRight(uint(15))).mul(uint(0x846ca68b));
-  return h.bitXor(h.shiftRight(uint(16)));
-}
-const toUnit = (h) => float(h).mul(1 / 4294967296);
 const bez = (P0, P1, P2, t) => {
   const a = float(1).sub(t);
   return P0.mul(a.mul(a)).add(P1.mul(a.mul(t).mul(2))).add(P2.mul(t.mul(t)));
 };
 const bezT = (P0, P1, P2, t) => P1.sub(P0).mul(float(1).sub(t).mul(2)).add(P2.sub(P1).mul(t.mul(2)));
-
-// camera-facing ribbon (same as canola): position p, direction T, half width w, side -1/+1
-function ribbon(p, T, w, side) {
-  const V = normalize(cameraPosition.sub(p));
-  const S = normalize(cross(T, V));
-  const Vp = normalize(V.sub(T.mul(dot(V, T))));
-  return { pos: p.add(S.mul(w.mul(side))), N: normalize(Vp.mul(0.6).add(S.mul(side.mul(0.8)))) };
-}
 
 // --- the tree function: everything derives from the record (root, seed) ---
 function treeOf(u, rec, idx = instanceIndex) {
@@ -186,8 +173,6 @@ function cardOf(u, T, q) {
   // ellipsoid's surface, attenuated as a leaf volume, exp(-k L). Cards on the sunny side stay lit, the inside and
   // the far side fall into the crown's own shade: self-shadowing without a shadow map. A few cards catch sunflecks
   // through gaps (aspen stands pass ~30% of the light: trees-near/03). Per card, so it never shimmers.
-  u.crownDensity ??= uniform(0.25); // 1/m: ~0.25 leaves ~20% after a 6.5 m crown
-  u.leafGlow ??= uniform(1.2); // backlit leaves: forward-scattered sun (light.js transmit)
   const rad3 = vec3(T.crownR, T.crownRy, T.crownR);
   const dS = u.sunDir.div(rad3);
   const qa = dot(dS, dS), qb = dot(toC, dS), qc = dot(toC, toC).sub(1);
@@ -210,15 +195,6 @@ function cardOf(u, T, q) {
   return { local, e1, e2, e1s, e2s, quakeAmp, size, rc, camD, toC, depth, n, ao, sunT, flip };
 }
 
-function templateGeometry(verts, index) {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts * 3), 3));
-  g.setIndex(index);
-  return g;
-}
-
-export const TREE_COUNTS = { axes: AXES, cards: CARDS, verts: AXES * (SEG + 1) * 2 + CARDS * 4 };
-
 export function createTrees(u) {
   const group = new THREE.Group();
   const recAttr = attributeArray(MAX_TREES, 'vec4');
@@ -227,8 +203,6 @@ export function createTrees(u) {
   const nearRec = storage(nearFlagAttr.value, 'float', MAX_TREES).toReadOnly();
   const nearSlots = storage(nearSlotAttr.value, 'float', NEAR).toReadOnly();
   u.nearN ??= uniform(0);
-  u.nearLeaves ??= uniform(1);
-  u.nearLeafSize ??= uniform(0.085);
   const cBark = color(palette.aspenBark);
   const cLeaf = color(palette.aspenLeaf);
   const cLeafUnder = color(palette.aspenLeafUnder);
@@ -312,7 +286,6 @@ export function createTrees(u) {
     // its half-faded silver underside hung as a gray oval (TP1 at 34 m). The map is continuous in the card's normal
     // and the view, so nothing pops; the card frame turns by the smallest rotation (Rodrigues); the shading normal
     // keeps the card's own. cardFace 0 is the old free orientation.
-    u.cardFace ??= uniform(1.1);
     const ng = normalize(cross(card.e1, card.e2));
     const vv = normalize(cameraPosition.sub(T.root.add(local)));
     // (only past ~10-30 m: closer, the leaves are resolved and an edge-on card just fades; leaning the big near
@@ -512,7 +485,7 @@ export function createTrees(u) {
   function updateNear(camera, p) {
     const a = recAttr.value.array, flags = nearFlagAttr.value.array, slots = nearSlotAttr.value.array;
     const n = wood.count, cand = [];
-    const on = (p.nearLeaves ?? 1) > 0 && p.trees > 0.5;
+    const on = p.nearLeaves > 0 && p.trees > 0.5;
     const cx = camera.position.x, cz = camera.position.z, R = NEAR_R + 2.5;
     if (on) for (let i = 0; i < n; i++) {
       const dx = a[i * 4] - cx; if (dx > R || dx < -R) continue;
@@ -532,7 +505,7 @@ export function createTrees(u) {
     u.nearN.value = nearPrev.length;
     edge.near = nearPrev.length; edge.nearCand = cand.length; edge.nearRecs = n;
     u.nearLeaves.value = on ? 1 : 0;
-    u.nearLeafSize.value = p.nearLeafSize ?? 0.085;
+    u.nearLeafSize.value = p.nearLeafSize;
     nearLeaves.visible = sprigs.visible = nearPrev.length > 0;
   }
 
@@ -609,7 +582,7 @@ export function createTrees(u) {
     }
     // field shelterbelts (shelterbelts.js): real trees along the rows of ash and poplar belts near the camera, about
     // 3.5 m apart, staggered; the belt's wall steps down to a low skirt there (caragana and spruce keep their wall)
-    if ((p.shelterbelts ?? 1) > 0) {
+    if (p.shelterbelts > 0) {
       for (const b of beltsAt(p, cx, cz, R + 400)) {
         if (b.sp !== 1 && b.sp !== 2) continue;
         // the row's line (c) and the span along it, for north-south and east-west belts alike
@@ -669,19 +642,5 @@ export function createTrees(u) {
     wood.visible = leaves.visible = n > 0;
   }
   function dispose() { for (const m of [wood, leaves, nearLeaves, sprigs]) { m.geometry.dispose(); m.material.dispose(); } }
-  return { group, apply, follow, dispose, counts: TREE_COUNTS, edge };
-}
-
-function stripIndex(axes, seg) {
-  const idx = [];
-  for (let a = 0; a < axes; a++) {
-    const b = a * (seg + 1) * 2;
-    for (let s = 0; s < seg; s++) { const i = b + s * 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
-  }
-  return idx;
-}
-function quadIndex(quads) {
-  const idx = [];
-  for (let q = 0; q < quads; q++) { const i = q * 4; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
-  return idx;
+  return { group, apply, follow, dispose, edge };
 }

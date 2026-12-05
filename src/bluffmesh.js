@@ -14,7 +14,7 @@ import { shade } from './light.js';
 import { palette } from './palette.js';
 import { listBluffs } from './bluff.js';
 
-export const MAX_BLUFFS = 512;
+const MAX_BLUFFS = 512;
 const SALT = 31337;
 // Top rings: x = fraction of the outline radius (y = 1 marks "top"). Wall rings: x = 1, y = height as a fraction of
 // the edge height (1 at the crown edge down to 0 on the ground), so the sides carry their own lumps.

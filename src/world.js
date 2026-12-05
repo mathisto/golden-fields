@@ -4,14 +4,15 @@
 import * as THREE from 'three/webgpu';
 import {
   uniform, positionGeometry, positionWorld, cameraPosition, vec2, vec3, float, int, mix, clamp, dot, varying,
-  normalize, sin, exp, max, abs, pow, smoothstep, floor, length, hash, color, Fn, select, If, step, fwidth,
+  normalize, sin, max, abs, smoothstep, floor, length, hash, color, Fn, select, If, step, fwidth,
 } from 'three/tsl';
 import { palette } from './palette.js';
 import { createCanola } from './plant/canola.js';
 import { createCanopy } from './plant/canopy.js';
 import { pickTiles } from './plant/tiles.js';
-import { makeGround, roadD, roadClear, roadOffCpu } from './road.js';
-import { syncPlainMask } from './noise-gpu.js';
+import { makeGround, roadClear, roadOffCpu, groundYcpu } from './road.js';
+import { syncPlainMask, gnoiseNode } from './noise-gpu.js';
+import { sstep } from './noise.js';
 import { createRoad } from './roadmesh.js';
 import { createSky } from './sky.js';
 import { createAtmosphere, sunTintCpu, mesopicU } from './atmosphere.js';
@@ -49,13 +50,11 @@ import { createTreeShadow } from './treeshadow.js';
 import { celestialFrame } from './stars.js';
 import { stormsFollow } from './storms.js';
 import { valleyCoverAt, yardLocal, yardAt, yardSurface, fieldMemoFrame } from './landcover.js';
-import { gnoiseNode } from './noise-gpu.js';
 import { shade } from './light.js';
 import { poolUniforms, poolLight, headLight, addLamps } from './nightpool.js';
 import { createTurbines } from './turbines.js';
 import { createTrees } from './trees.js';
 import { createBluffShells } from './bluffmesh.js';
-import { groundYcpu } from './road.js';
 import { windClock, windDirCpu, windProfileCpu, CLOUD_H } from './wind.js';
 
 const SIZE = 8000; // m
@@ -93,7 +92,6 @@ export function createWorld(params, renderer) {
   u.cloudVec ??= uniform(new THREE.Vector2(1, 0)); // wind direction at cloud level
   u.cloudDrift ??= uniform(new THREE.Vector2(0, 0)); // cloud displacement since t = 0 (m)
   u.plantCount ??= uniform(1);
-  u.plantCols ??= uniform(1);
   u.fadeR0 ??= uniform(12);
   u.roadMask ??= uniform(1);
   u.floretSlots ??= uniform(24);
@@ -101,7 +99,6 @@ export function createWorld(params, renderer) {
   u.roadOff ??= uniform(0); // m, carriageway offset (0 = undivided)
   u.legumeX0 ??= uniform(0); u.legumeZ0 ??= uniform(0); // m, corner of the legume-tops grid
   u.cerealX0 ??= uniform(0); u.cerealZ0 ??= uniform(0); // m, corner of the cereal-heads grid
-  u.poleZ0 ??= uniform(0); // m, first power pole along the road (camera-following)
   u.bluffShadowLen ??= uniform(20); // m, reach of bluff shadows on the canola
   u.grassZ0 ??= uniform(0); // m, first ditch-grass row along the road (camera-following, grid-snapped)
   u.podSlots ??= uniform(8);
@@ -131,7 +128,6 @@ export function createWorld(params, renderer) {
   u.cutProg ??= uniform(new THREE.Vector4(-1e9, 0, 1, 0));
   u.baleRect ??= uniform(new THREE.Vector4(0, 0, 0, 0)); // the nearest field being baled (hay.js, canopy.js)
   u.baleProg ??= uniform(new THREE.Vector4(-1e9, 0, 1, 0));
-  u.nightLights ??= uniform(0); // 0 by day .. 1 after sunset: photocell lights (yard lights, beacons; sunTints)
   u.nightFade ??= uniform(1); // 1 by day and at sunset, ~0 at night (sunTints): fades the flat palette share
   u.lightsOn ??= uniform(0); // 0 day .. 1 dusk: car lamps (sunTints)
   u.flaxBloom ??= uniform(0); // 0..1 flax flowers open (morning), from the sun's azimuth (sunTints)
@@ -353,7 +349,7 @@ export function createWorld(params, renderer) {
     // duskLit (opt-in, Matt's call): the flat palette share of `lighting` is a daytime stylization; as the sun drops
     // under ~10 deg it keeps the land and the trees lit like noon under a dim red sky. duskLit blends the effective
     // lighting toward 1 (all shaded light) by sunset. CPU only: no shader change, and 0 leaves every view as it was.
-    if ((p.duskLit ?? 0) > 0) { const x = Math.min(1, Math.max(0, (10 - p.sunElevation) / 9.5));
+    if (p.duskLit > 0) { const x = Math.min(1, Math.max(0, (10 - p.sunElevation) / 9.5));
       u.lighting.value = p.lighting + (1 - p.lighting) * p.duskLit * x * x * (3 - 2 * x); }
     { const f = celestialFrame(p, t); u.celX.value.set(...f.x); u.celY.value.set(...f.y); u.celZ.value.set(...f.z); }
     const el = (p.sunElevation * Math.PI) / 180, az = (p.sunAzimuth * Math.PI) / 180;
@@ -413,10 +409,7 @@ export function createWorld(params, renderer) {
     { const e = p.sunElevation, t = Math.min(1, Math.max(0, (10 - e) / 10)); u.lightsOn.value = t * t * (3 - 2 * t); }
     // flax flowers open each morning and drop by early afternoon (legumes research lane 2, eSask): open while the sun
     // is east of about 190 deg azimuth, gone by 230 (solar noon is 180); closed with the sun down
-    {
-      const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-      u.flaxBloom.value = sm(230, 190, p.sunAzimuth) * sm(-2, 4, p.sunElevation);
-    }
+    u.flaxBloom.value = sstep(230, 190, p.sunAzimuth) * sstep(-2, 4, p.sunElevation);
     const s = Math.min(1, Math.max(0, (p.sunElevation + 2) / 27));
     // night: below the horizon the skylight floor and the flat palette share fade out (1 down to -0.5 deg, so sunset
     // views keep their look; about starlight by -12 deg)
@@ -424,8 +417,8 @@ export function createWorld(params, renderer) {
     // the moon: placed by params (phase 0 new .. 1 full), lit from the sun's side; its light falls faster than its
     // lit fraction (a quarter moon gives ~1/7 of full: lane 1); seen through the air (the ground's transmittance)
     {
-      const ph = Math.min(1, Math.max(0, p.moonPhase ?? 0));
-      const el = ((p.moonElevation ?? 20) * Math.PI) / 180, az = ((p.moonAzimuth ?? 160) * Math.PI) / 180;
+      const ph = Math.min(1, Math.max(0, p.moonPhase));
+      const el = (p.moonElevation * Math.PI) / 180, az = (p.moonAzimuth * Math.PI) / 180;
       const m = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
       u.moonDir.value.copy(m);
       // x: toward the sun's side, in the plane facing us
@@ -443,15 +436,13 @@ export function createWorld(params, renderer) {
       u.moonLight.value.setRGB(L * tm[0] * 0.85, L * tm[1] * 0.9, L * tm[2]);
     }
     syncPlainMask(p.seed); // the plain/moraine mask texture follows the seed (noise.js)
-    { const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-      u.starsOut.value = sm(-4, -11, p.sunElevation); u.milkyWayOut.value = sm(-10, -16, p.sunElevation); }
+    u.starsOut.value = sstep(-4, -11, p.sunElevation); u.milkyWayOut.value = sstep(-10, -16, p.sunElevation);
     { const x = Math.min(1, Math.max(0, (p.sunElevation + 12) / 11.5)); u.nightFade.value = 0.02 + 0.98 * x * x * (3 - 2 * x); }
     { // dawn mist (atmosphere.js fog): radiation fog after a calm clear night. It builds through the small hours (the sun
       // in the east: past midnight), pools in the valley (its top rises with the amount; the plain gets the tail as a
       // haze) and burns off by a 14 deg morning sun
-      const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-      const tod = p.sunAzimuth < 180 ? sm(14, 2, p.sunElevation) : sm(-4, -14, p.sunElevation);
-      const amt = (p.fog ?? 1) * tod * sm(6, 2, p.windSpeed) * sm(0.8, 0.4, p.cloudCover);
+      const tod = p.sunAzimuth < 180 ? sstep(14, 2, p.sunElevation) : sstep(-4, -14, p.sunElevation);
+      const amt = p.fog * tod * sstep(6, 2, p.windSpeed) * sstep(0.8, 0.4, p.cloudCover);
       u.fogA.value = 0.03 * amt;
       u.fogTop.value = p.valley > 0.5 ? -p.valleyDepth + 10 + 50 * amt : -60;
       u.fogK.value = 1 / 15;
@@ -463,8 +454,8 @@ export function createWorld(params, renderer) {
     // nothing changes with the sun up.
     const ad = twilightAdapt(p);
     adaptNow = ad;
-    if (u.lutScale) u.lutScale.value = ad.A; // the sky LUTs are baked x adapt (atmosphere.js: fp16 precision)
-    { const m = Math.min(1, Math.max(0, (-2 - p.sunElevation) / 8)); mesopicU.value = ad.on ? (p.mesopic ?? 0) * m * m * (3 - 2 * m) : 0; }
+    u.lutScale.value = ad.A; // the sky LUTs are baked x adapt (atmosphere.js: fp16 precision)
+    { const m = Math.min(1, Math.max(0, (-2 - p.sunElevation) / 8)); mesopicU.value = ad.on ? p.mesopic * m * m * (3 - 2 * m) : 0; }
     if (ad.on) {
       a = (0.22 + 0.78 * s * s * (3 - 2 * s)) * ad.rel;
       u.nightFade.value = ad.land;
@@ -485,7 +476,7 @@ export function createWorld(params, renderer) {
     // below the horizon the skylight comes from the ozone-blue zenith (research/twilight/01, Hulburt): the land's
     // light turns blue, so the crops go olive-gray (luminance kept: Rec. 709 weights of (0.72, 1.0, 1.86) = 1; close to the scotopic tint of research/twilight/02)
     if (adaptNow.on) {
-      const b = Math.min(1, Math.max(0, -p.sunElevation / 6)), w = b * b * (3 - 2 * b) * (p.duskBlue ?? 0);
+      const b = Math.min(1, Math.max(0, -p.sunElevation / 6)), w = b * b * (3 - 2 * b) * p.duskBlue;
       const c = u.skyTint.value;
       c.setRGB(c.r * (1 + w * (0.72 - 1)), c.g, c.b * (1 + w * (1.86 - 1)));
     }
@@ -494,13 +485,13 @@ export function createWorld(params, renderer) {
   // the engine's twilight sky luminance against the sun at the horizon (log10), measured at G1 from the LUT sky
   // after the fp16 fix (2026-12-02); Schlyter's clear-sky illuminance gives -4.97 at -12 deg (research/twilight/01)
   function twilightAdapt(p) {
-    const e = p.sunElevation, k = p.adaptation ?? 0;
+    const e = p.sunElevation, k = p.adaptation;
     if (!(k > 0) || e >= 0) return { on: false, A: 1, rel: 1, land: 1, landX: 1 };
     const T = [[0, 0], [-1, -0.31], [-3, -0.98], [-6, -2.39], [-9, -3.98], [-12, -5.1], [-15, -6.61]];
     let lr = -6.61 + (e + 15) * 0.5;
     for (let i = 1; i < T.length; i++) if (e >= T[i][0]) { const [e0, l0] = T[i - 1], [e1, l1] = T[i]; lr = l0 + ((e - e0) / (e1 - e0)) * (l1 - l0); break; }
-    const rel = Math.pow(10, lr), A = Math.min(Math.pow(2, p.adaptMaxEV ?? 15), Math.pow(10, -k * lr));
-    const landX = Math.pow(2, -(p.landDusk ?? 0) * Math.sqrt(-e)); // the land falls landDusk * sqrt(depression) stops below the sky
+    const rel = Math.pow(10, lr), A = Math.min(Math.pow(2, p.adaptMaxEV), Math.pow(10, -k * lr));
+    const landX = Math.pow(2, -p.landDusk * Math.sqrt(-e)); // the land falls landDusk * sqrt(depression) stops below the sky
     return { on: true, A, rel, land: rel * A * landX, landX };
   }
   let adaptNow = { on: false, A: 1 };

@@ -2,7 +2,7 @@
 // a pixel is "bright yellow" when HSV hue is in [40, 65] degrees, saturation > 0.6, value > 0.45, on sRGB values
 // (no linearization). Works on any RGBA8 buffer: canvas shots and the reference photos share this code.
 
-export function isGold(r, g, b) {
+function isGold(r, g, b) {
   const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
   const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
   const d = mx - mn;
@@ -62,7 +62,7 @@ export function boxValue(rgba, width, height, box) {
 // Reference crops on Matt's photos (reference/drive/, never committed). The original boxes were lost, so these
 // were rebuilt 2026-12-01 from a row-by-row profile: band interiors, full width. Expected from the README:
 // distant 97-98%, near 0-45%, mid between.
-export const PHOTO_CROPS = [
+const PHOTO_CROPS = [
   { id: 'p1-distant', photo: 1, kind: 'distant', box: [0, 0.695, 1, 0.73] },
   { id: 'p2-distant', photo: 2, kind: 'distant', box: [0, 0.735, 1, 0.778] },
   { id: 'p5-mid', photo: 5, kind: 'mid', box: [0, 0.74, 1, 0.78] },

@@ -15,7 +15,7 @@ const markers = (B, hw, y, zf, zr) => { for (const sx of [-1, 1]) for (const [z,
 // 53 ft dry van (Utility/Great Dane class): 16.15 x 2.59 x 4.11 m, floor ~1.2 m, flat front with 0.12 m corners,
 // kingpin 0.91 m behind the nose, landing gear 2.67 m behind the pin, tandem centered 3.2 m from the rear (Canada's
 // 12.5 m wheelbase cap puts it 2.8-3.6 m), ICC underride bar, side skirts on most new vans (08 top findings 3-4).
-export function van53({ skirts = true, reefer = false } = {}) {
+function van53({ skirts = true, reefer = false } = {}) {
   const B = new Builder();
   const L = 16.15, hw = 1.295, top = 4.11, sill = 1.26, zf = L / 2, zr = -L / 2;
   box(B, [0, (sill + top) / 2, 0], [hw, (top - sill) / 2, zf], { b: 0.12, mat: MAT.panel });
@@ -81,7 +81,7 @@ export const TRACTOR = { L: 8.6, fifth: 6.85, axles: [1.36, 6.70, 8.02], r: 0.52
 // back (579-124 BBC 3.15, 11 section 4), a 4.7 m wheelbase, no chassis fairings; the fifth wheel 5.6 m back leaves a
 // wider gap than a sleeper's.
 export const DAYCAB = { L: 7.3, fifth: 5.6, axles: [1.36, 5.4, 6.7], r: 0.52 };
-export function tractor({ day = false } = {}) {
+function tractor({ day = false } = {}) {
   const T = day ? DAYCAB : TRACTOR, back = day ? 3.15 : 4.84;
   const B = new Builder(), L = T.L, Z = (d) => L / 2 - d, P = (pts) => pts.map(([d, y, s]) => [Z(d), y, s]);
   // hood: sloped aero nose from the bumper line up to the cowl, narrowing forward
@@ -134,7 +134,7 @@ export function tractor({ day = false } = {}) {
 // visor with five lamps, sweeping front fenders, polished tanks, a chrome stack beside the cab; a day cab or a flat-top
 // 72 in sleeper (roof 3.31 m). Owner-operators: flats, hoppers, tankers, pots
 export const LONGHOOD = { L: 8.45, fifth: 6.85, axles: [0.787, 6.30, 7.68], r: 0.52 };
-export function longhood({ sleeper = true } = {}) {
+function longhood({ sleeper = true } = {}) {
   const T = LONGHOOD, L = T.L, B = new Builder(), Z = (d) => L / 2 - d, P = (pts) => pts.map(([d, y, s]) => [Z(d), y, s]);
   // chrome bumper, the grille shell standing 8 cm behind it with a dark core and vertical bars
   box(B, [0, 0.72, Z(0.06)], [1.2, 0.17, 0.06], { b: 0.04, mat: MAT.chrome });
@@ -185,7 +185,7 @@ export function longhood({ sleeper = true } = {}) {
 // 53 ft combo flatbed (Utility / Manac; 05: 12% of single trailers): deck 1.52 m up on two I-beams, aluminum side
 // rails with stake pockets, a front bulkhead, the van's landing gear and spread-ready tandem. Loaded, it carries
 // three tarped bundles strapped down (the common sight); empty, the bare deck. The record's paint is the deck.
-export function flatbed({ load = true } = {}) {
+function flatbed({ load = true } = {}) {
   const B = new Builder();
   const L = 16.15, hw = 1.295, deck = 1.52, zf = L / 2, zr = -L / 2;
   box(B, [0, deck - 0.04, 0], [hw - 0.02, 0.04, zf], { b: 0.01, mat: MAT.deck });
@@ -232,7 +232,7 @@ export function flatbed({ load = true } = {}) {
 // welded tarp hood to 3.66 m (Legacy aluminum); two V hoppers per trailer, the front one 59% of the volume, gates at
 // 0.58 m. d is meters back from the trailer's nose.
 export const HOPPER = { fifth: 10.24, pin: 0.457, leadAxles: [8.13, 9.65, 11.18], pupAxles: [7.24, 8.48] };
-export function hopper(lead = true) {
+function hopper(lead = true) {
   const B = new Builder(), L = lead ? 11.7 : 9.14, Z = (d) => L / 2 - d, hw = 1.295;
   const body = lead ? 8.48 : L, yw = 1.58, yt = 3.48;
   // hoppers: [top edge from, to, gate flat from, to]
@@ -285,7 +285,7 @@ export function hopper(lead = true) {
 // I-beam frame, a hinged tapered drawbar on a screw jack with a caster, 295/75R22.5 duals (r 0.507). It turns a
 // 53 ft van into a Turnpike double's rear trailer. d is meters back from the eye.
 export const DOLLY = { L: 3.7, fifth: 2.49, axles: [1.84, 3.09], r: 0.507 };
-export function dolly() {
+function dolly() {
   const B = new Builder(), L = DOLLY.L, Z = (d) => L / 2 - d, fw = 0.61, yf = 1.205;
   // drawbar: a tapered plate from the eye to the frame's front crossmember, rising to the frame
   sheet(B, [[Z(0.12), 0.82], [Z(1.3), 0.9], [Z(1.3), 1.04], [Z(0.12), 0.92]], (z) => 0.07 + 0.53 * Math.min(1, Math.max(0, (Z(0.12) - z) / 1.18)), { b: 0.01, mat: MAT.galv });
@@ -343,7 +343,7 @@ function barrel(B, Z, d0, d1, a, yt, yb, mat) {
     B.quad(v(i, k), v(i, k + 1), v(i + 1, k + 1), v(i + 1, k));
   }
 }
-export function tanker(kind = 'semi') {
+function tanker(kind = 'semi') {
   const T = TANK[kind], B = new Builder(), L = T.L, Z = (d) => L / 2 - d, hw = 1.22, yt = 2.95;
   const [d0, d1] = T.barrel, mid = (d0 + d1) / 2, half = (d1 - d0) / 2;
   const yb = (d) => 0.98 + 0.2 * Math.min(1, Math.abs(d - mid) / half);
@@ -397,7 +397,7 @@ export function tanker(kind = 'semi') {
 // 1.25 from 10.95), on a spread tandem 3.2 m apart (axles at 11.66 and 14.86, the 12.5 m wheelbase cap). The skin is
 // rows of dark air slots between formed posts every 21 in; a ramp gate at the rear. d is meters back from the nose.
 export const POT = { L: 16.15, pin: 0.76, axles: [11.66, 14.86] };
-export function pot() {
+function pot() {
   const B = new Builder(), L = POT.L, Z = (d) => L / 2 - d, hw = 1.295, top = 4.11;
   const floor = [[0, 3.05, 1.3], [3.55, 10.45, 0.45], [10.95, L, 1.25]]; // [d from, to, floor y]
   sheet(B, [[Z(0), 1.3], [Z(0), 3.96], [Z(0.15), top, true], [Z(L - 0.12), top, true], [Z(L), 3.99], [Z(L), 1.25],
@@ -437,7 +437,7 @@ export function pot() {
 // on the hoist subframe, rim 3.0 (66 in sides), a roll tarp, the hoist hump at the headboard, a three-piece end gate.
 // Steer axle 1.05, drive tandem 6.02 and 7.39 (1.37 m). The cab takes the paint; the box is galvanized.
 export const GRAIN = { L: 9.1, axles: [1.05, 6.02, 7.39], r: 0.527 };
-export function grainTruck() {
+function grainTruck() {
   const B = new Builder(), L = GRAIN.L, Z = (d) => L / 2 - d, hw = 1.295, yf = 1.35, rim = 3.0, d0 = 2.95, d1 = 9.05;
   // bumper, grille, the short sloped hood and its fenders over the steer wheels
   box(B, [0, 0.7, Z(0.07)], [1.18, 0.15, 0.07], { b: 0.03, mat: MAT.chrome });
@@ -493,7 +493,7 @@ export function grainTruck() {
 // black roll tarp on 0.46 m hoops, the swing gate standing 0.2 m over the rim, the hoist housing at the nose; kingpin
 // 0.41. d is meters back from the nose.
 export const ENDDUMP = { tandem: { L: 8.15, axles: [6.25, 7.49] }, tridem: { L: 10.36, axles: [6.65, 8.17, 9.70] }, pin: 0.41 };
-export function endDump(kind = 'tandem') {
+function endDump(kind = 'tandem') {
   const T = ENDDUMP[kind], B = new Builder(), L = T.L, Z = (d) => L / 2 - d, hw = 1.295, yf = 1.47, rim = 2.78, dg = L - 0.16;
   sheet(B, [[Z(0), yf], [Z(0), rim - 0.05], [Z(0.15), rim, true], [Z(dg), rim], [Z(dg), yf]], hw, { b: 0.08, mat: MAT.panel });
   for (const sx of [-1, 1]) box(B, [sx * (hw + 0.01), rim - 0.04, Z(dg / 2)], [0.015, 0.05, dg / 2 - 0.1], { b: 0.005, mat: MAT.alu });
@@ -534,7 +534,7 @@ export function endDump(kind = 'tandem') {
 // box to 3.04 m in the middle with its hopper down to a gate 0.45 m off the road, triangular trusses rising from the
 // 1.40 m deck to the box at both ends, axles at 10.30 and 11.54 (24.5 in, r 0.55), kingpin 0.457.
 export const BELLY = { L: 12.72, pin: 0.457, axles: [10.30, 11.54], r: 0.55 };
-export function bellyDump() {
+function bellyDump() {
   const B = new Builder(), L = BELLY.L, Z = (d) => L / 2 - d, hw = 1.295, yd = 1.4;
   const bar = (d0, y0, d1, y1, x0, t = 0.09) => { // a truss member: a thin plate along a segment of the side view
     const dz = Z(d1) - Z(d0), dy = y1 - y0, l = Math.hypot(dz, dy), nz = (-dy / l) * t / 2, ny = (dz / l) * t / 2;
@@ -579,7 +579,7 @@ export function bellyDump() {
 // just behind the box center, the A-frame tongue with twin propane bottles. The door and awning are on the curb side
 // (-x; +x is the left of a body heading +z).
 export const RV = { L: 8.0, box: 1.2, axles: [4.75, 5.55], r: 0.33 };
-export function rv() {
+function rv() {
   const B = new Builder(), L = RV.L, Z = (d) => L / 2 - d, hw = 1.22, d0 = RV.box, yb = 0.56, yt = 3.05;
   const [a0, a1] = RV.axles, wl = RV.r + 0.12;
   sheet(B, [[Z(d0), yb], [Z(d0), 2.15, true], [Z(d0 + 0.2), 2.7, true], [Z(d0 + 0.55), 2.98, true], [Z(d0 + 0.9), yt],
@@ -692,7 +692,7 @@ const lin = (t, d) => {
   return t[t.length - 1][1];
 };
 const inR = (rs = [], d) => rs.some(([a, b]) => d >= a && d <= b);
-export function lightVehicle(sp) {
+function lightVehicle(sp) {
   const B = new Builder(), L = sp.L, Z = (d) => L / 2 - d;
   // stations: every 0.1 m, every 0.05 m over the arches, plus the creases
   const ds = new Set(sp.creases);

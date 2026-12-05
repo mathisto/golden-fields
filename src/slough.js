@@ -12,7 +12,7 @@ import {
   storage, length, cross, dFdx, dFdy, hash, fwidth, fract, step, vec4, If, Break, Discard, viewportSharedTexture,
   cameraProjectionMatrix, cameraViewMatrix, uniform,
 } from 'three/tsl';
-import { hash2, gnoise } from './noise.js';
+import { hash2, gnoise, U32 } from './noise.js';
 import { hash2Node, gnoiseNode, worleyNode } from './noise-gpu.js';
 import { roadClearCpu, roadD, groundYcpu } from './road.js';
 import { frustumOf } from './cull.js';
@@ -24,8 +24,7 @@ import { waveSlope } from './waves.js';
 import { windAt } from './wind.js';
 
 const SALT = 70117;
-const U32 = 4294967296;
-export const MAX_SLOUGHS = 256;
+const MAX_SLOUGHS = 256;
 // machines keep this far outside a basin's outline (its signed distance): they drive round on that contour, and the
 // sprayer's wheel tracks there ring the basin (machinery.js dry, landcover.trackDist)
 export const DRY = 6;
@@ -50,7 +49,7 @@ export function sloughCellCpu(p, ci, cj) {
   // July state (docs/research/wet-lows/SYNTHESIS.md): 0 open water, 1 wet meadow (no water), 2 dry basin (mud, a
   // foxtail ring, sometimes a salt rim); wetter cells (lower moist) lean toward open water
   const st = r(7) + 0.3 * moist - 0.25 * (R - 15) / 40; // (bigger basins are the more permanent ones)
-  const open = p.sloughOpen ?? 0.45, meadow = p.sloughMeadow ?? 0.3, cropped = p.sloughCropped ?? 0.12;
+  const open = p.sloughOpen, meadow = p.sloughMeadow, cropped = p.sloughCropped;
   // 3: cropped through (the canola runs across it, late, thin and greener: "dark green wet depressions inside the
   // yellow", Matt's aerial reference); no slough mesh, the crop shell paints it
   const state = st < open ? 0 : st < open + meadow ? 1 : st < open + meadow + cropped ? 3 : 2;
@@ -61,7 +60,7 @@ export function edgeCpu(id, th) { return 1 + 0.18 * gnoise(SALT + id, Math.cos(t
 // the reed belt's width round the rim, +-35% in bays and points ~10 m apart (a belt of one width made the water's edge
 // one clean line parallel to the shore): inside a basin, distances are scaled by this so every user of the belt's
 // sloughReed meters (mesh, cattails, mirror, birds) sees the same wavy water line
-export function reedKCpu(id, th) { return 1 / (1 + 0.35 * gnoise(SALT + 11 + id, Math.cos(th) * 3.2 + id * 0.53, Math.sin(th) * 3.2)); }
+function reedKCpu(id, th) { return 1 / (1 + 0.35 * gnoise(SALT + 11 + id, Math.cos(th) * 3.2 + id * 0.53, Math.sin(th) * 3.2)); }
 const reedK = (id, th) => float(1).div(float(1).add(gnoiseNode(int(id).add(SALT + 11), vec2(cos(th).mul(3.2).add(float(id).mul(0.53)), sin(th).mul(3.2))).mul(0.35)));
 // signed distance to the nearest keep-out basin (every state but cropped-through), the CPU twin of sloughSD
 export function sloughSDCpu(p, x, z) {
@@ -190,7 +189,6 @@ function disk() {
 }
 
 export function createSloughs(u, groundH) {
-  u.sloughMirror ??= uniform(1);
   const r0 = attributeArray(MAX_SLOUGHS, 'vec4'), r1 = attributeArray(MAX_SLOUGHS, 'vec4');
   const R0 = storage(r0.value, 'vec4', MAX_SLOUGHS).toReadOnly(), R1 = storage(r1.value, 'vec4', MAX_SLOUGHS).toReadOnly();
   function build(waterPass) {

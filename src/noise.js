@@ -8,6 +8,12 @@ export function hash2(seed, ix, iz) {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
+export const U32 = 4294967296;
+// hash2 as a number in [0, 1)
+export const unit2 = (seed, ix, iz) => hash2(seed, ix, iz) / U32;
+// smoothstep on the CPU
+export const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
 // Gradient noise in about [-1, 1].
 export function gnoise(seed, x, z, period = 0) { // period: the lattice wraps every that many cells (0 = never)
   const ix = Math.floor(x), iz = Math.floor(z);

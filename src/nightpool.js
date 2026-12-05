@@ -7,10 +7,10 @@
 // Lane 1: from a highway eye height a ground pool 300 m off is a sliver; what reads at distance is the lit walls, so
 // the farm buildings take the light too (cosine with the surface normal).
 import * as THREE from 'three/webgpu';
-import { float, vec2, vec3, uniform, uniformArray, Loop, int, max, min, dot, sqrt, abs, smoothstep, exp, normalize, If, select } from 'three/tsl';
+import { float, vec2, vec3, uniform, uniformArray, Loop, int, max, dot, sqrt, abs, smoothstep, exp, If, select } from 'three/tsl';
 import { gradeU } from './atmosphere.js';
 
-export const POOLS = 16, CARS = 12;
+const POOLS = 16, CARS = 12;
 
 export function poolUniforms(u) {
   u.poolA ??= uniformArray(Array.from({ length: POOLS }, () => new THREE.Vector4(0, -1e6, 0, 1)), 'vec4'); // x, y, z, radius
@@ -19,7 +19,6 @@ export function poolUniforms(u) {
   u.carA ??= uniformArray(Array.from({ length: CARS }, () => new THREE.Vector4(0, -1e6, 0, 0)), 'vec4'); // x, y, z, intensity
   u.carB ??= uniformArray(Array.from({ length: CARS }, () => new THREE.Vector4()), 'vec4'); // forward x, z
   u.carN ??= uniform(0);
-  u.poolGain ??= uniform(1);
 }
 
 // light from the lamps at world point p with normal N (1 at the foot of a 9 m pole for a unit lamp)
@@ -35,7 +34,7 @@ export function poolLight(u, p, N) {
       E.addAssign(B.rgb.mul(cosN.mul(81).div(r2)).mul(smoothstep(A.w, A.w.mul(0.55), horiz)));
     });
   });
-  return E.mul(u.poolGain);
+  return E;
 }
 
 // headlights on the pavement at p: a widening trapezoid ahead of each vehicle, bright near, ~70 m reach (lane 1:
@@ -52,7 +51,7 @@ export function headLight(u, p) {
       E.addAssign(vec3(1.0, 0.93, 0.8).mul(beam.mul(A.w).div(along.div(14).pow(2).add(1))));
     });
   });
-  return E.mul(u.poolGain);
+  return E;
 }
 
 // add lamp light to a shaded color s (display units) on a surface of albedo a

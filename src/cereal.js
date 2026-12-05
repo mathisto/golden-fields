@@ -9,15 +9,15 @@ import {
   hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, dot, If, varyingProperty,
   fract, fwidth, atan, Discard, uniform,
 } from 'three/tsl';
+import { stripIndex } from './geom.js';
 import { createCompactor } from './compact.js';
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
 import { fieldAt, fieldRect, yardAt, gridDist } from './landcover.js';
 import { cutDelta, isRipe } from './harvest.js';
-import { roadClear } from './road.js';
+import { roadClear, groundYcpu } from './road.js';
 import { sloughSD } from './slough.js';
-import { groundYcpu } from './road.js';
 import { frustumOf, gridInView } from './cull.js';
 
 const CELL = 0.15;
@@ -155,12 +155,7 @@ export function createCereal(u, groundH) {
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(STEMS * VPS * 3), 3));
-  const idx = [];
-  for (let a = 0; a < STEMS; a++) {
-    const o = a * VPS;
-    for (let k = 0; k < SEG; k++) { const i = o + k * 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
-  }
-  geo.setIndex(idx);
+  geo.setIndex(stripIndex(STEMS, SEG));
   comp.attach(geo);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'cereal-heads';

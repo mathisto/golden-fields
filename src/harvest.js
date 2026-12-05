@@ -7,8 +7,8 @@
 // ponytail: square headland corners, round them (loopAt) when a ride-along shows the snap.
 import { Fn, float, vec2, floor, fract, min, abs, clamp, select, mod } from 'three/tsl';
 import { WHEAT } from './landcover.js';
+import { U32 } from './noise.js';
 
-const U32 = 4294967296;
 export const COMBINE = { W: 12.2, v: 1.67, share: 0.5, done: 0.25, busy: 0.6, stubble: 0.25 }; // 40 ft draper, 6 km/h, 25 cm stubble (combine.md); shares and busy AUTO
 const fr = (x) => x - Math.floor(x);
 // a per-field hash from its id that the GPU reproduces (its id is float(hash) / 2^32, as sprayLinesCpu)

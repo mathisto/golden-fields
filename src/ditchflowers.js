@@ -12,6 +12,7 @@ import {
   float, vec2, vec3, vec4, uint, int, sin, cos, mix, max, min, normalize, cross, dot, length, smoothstep, select, step, hash,
   vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, fract, abs, Discard, If, uniform, fwidth, varyingProperty,
 } from 'three/tsl';
+import { stripIndex } from './geom.js';
 import { shade } from './light.js';
 import { windAt } from './wind.js';
 import { roadCenterX, XS } from './road.js';
@@ -25,7 +26,6 @@ const VPP = 8 + NC * 4; // verts per plant: a stem strip (8) and NC cards (4 eac
 
 export function createDitchFlowers(u, groundH) {
   u.flowerZ0 ??= uniform(0);
-  u.roadFlowers ??= uniform(1);
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const inst = instanceIndex;
   const ia = inst.mod(uint(NA)), ix = inst.div(uint(NA));
@@ -64,8 +64,6 @@ export function createDitchFlowers(u, groundH) {
   const grow = keep.pow(-0.5);
   const isClover = step(0.5, sp).mul(step(sp, 2.5)), isAlf = step(2.5, sp).mul(step(sp, 3.5));
   const H = select(isClover.greaterThan(0.5), mix(1.2, 1.9, hk(7)), select(isAlf.greaterThan(0.5), mix(0.5, 0.75, hk(7)), mix(0.3, 0.55, hk(7))));
-  const headW = select(isClover.greaterThan(0.5), mix(0.45, 0.75, hk(8)), select(isAlf.greaterThan(0.5), float(0.35), float(0.12))).mul(grow);
-  const headH = select(isClover.greaterThan(0.5), H.mul(0.55), select(isAlf.greaterThan(0.5), float(0.25), float(0.1))).mul(grow);
   const g = groundH(xz);
   const root = vec3(xz.x, g, xz.y);
   // the plant's sway: the shared wind at the head
@@ -270,8 +268,7 @@ export function createDitchFlowers(u, groundH) {
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(VPP * 3), 3));
-  const idx = [];
-  for (let s = 0; s < 3; s++) { const i = s * 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
+  const idx = stripIndex(1, 3);
   for (let k = 0; k < NC; k++) { const o = 8 + k * 4; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
   geo.setIndex(idx);
   const mesh = new THREE.Mesh(geo, mat);
@@ -282,7 +279,7 @@ export function createDitchFlowers(u, groundH) {
   function follow(camera) {
     u.flowerZ0.value = Math.floor(camera.position.z / CELL) * CELL - (NA / 2) * CELL;
   }
-  function apply(p) { mesh.visible = (p.roadFlowers ?? 1) > 0 && p.road > 0.5 && p.ditchGrass > 0.5; u.roadFlowers.value = p.roadFlowers ?? 1; }
+  function apply(p) { mesh.visible = p.roadFlowers > 0 && p.road > 0.5 && p.ditchGrass > 0.5; }
   function dispose() { geo.dispose(); mat.dispose(); }
   return { mesh, follow, apply, dispose };
 }

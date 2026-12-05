@@ -7,33 +7,27 @@
 // Lightning: a hashed flash schedule per storm (time bins of 0.2 s), each flash 3-4 return strokes ~0.06 s apart
 // decaying fast, glowing inside the cloud at a hashed point.
 import { sunTintCpu } from './atmosphere.js';
+import { unit2, sstep } from './noise.js';
 
 const CELL = 70000, PERIOD = 4 * 3600, LIFE = 90 * 60, RANGE = 190000;
 const V = [6, 3.5]; // m/s drift (toward east-northeast; north is +z, east +x)
 
-function h01(a, b, c) {
-  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-
 // the active storms near (cx, cz) at time t: [{ x, z, top, towerR, stage, seed, d }]
-export function stormsAt(p, t, cx, cz) {
+function stormsAt(p, t, cx, cz) {
   const out = [];
-  const share = p.storms ?? 0.6;
+  const share = p.storms;
   if (share <= 0) return out;
   const seed = (p.seed | 0) * 7 + 3001;
   const i0 = Math.floor((cx - RANGE) / CELL) - 1, i1 = Math.floor((cx + RANGE) / CELL) + 1;
   const j0 = Math.floor((cz - RANGE) / CELL) - 1, j1 = Math.floor((cz + RANGE) / CELL) + 1;
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-    const r = (k) => h01(i * 31 + k, j * 17 + k, seed);
+    const r = (k) => unit2(seed, i * 31 + k, j * 17 + k);
     if (r(1) > share) continue;
     // this cell's storm runs LIFE seconds once per PERIOD, from a hashed phase
     const ph = r(2) * PERIOD;
     const n = Math.floor((t - ph) / PERIOD), age = t - ph - n * PERIOD;
     if (age < 0 || age > LIFE) continue;
-    const stage = sm(0, 1500, age) * sm(LIFE, LIFE - 1800, age);
+    const stage = sstep(0, 1500, age) * sstep(LIFE, LIFE - 1800, age);
     if (stage < 0.02) continue;
     const x = (i + 0.2 + 0.6 * r(3)) * CELL + V[0] * age, z = (j + 0.2 + 0.6 * r(4)) * CELL + V[1] * age;
     const d = Math.hypot(x - cx, z - cz);
@@ -48,20 +42,20 @@ export function stormsAt(p, t, cx, cz) {
 }
 
 // lightning at time t for one storm: { I (0..), j: which of the storm's 4 flash points } (I = 0 between flashes)
-export function flashAt(s, t) {
+function flashAt(s, t) {
   const BIN = 0.2;
   let I = 0, j = 0;
   const b0 = Math.floor(t / BIN);
   for (let b = b0 - 4; b <= b0; b++) {
-    if (h01(s.seed, b, 11) > (s.rate / 60) * BIN) continue;
-    const ts = (b + h01(s.seed, b, 12)) * BIN;
-    const strokes = 3 + Math.floor(h01(s.seed, b, 13) * 2);
+    if (unit2(11, s.seed, b) > (s.rate / 60) * BIN) continue;
+    const ts = (b + unit2(12, s.seed, b)) * BIN;
+    const strokes = 3 + Math.floor(unit2(13, s.seed, b) * 2);
     let e = 0;
     for (let k = 0; k < strokes; k++) {
-      const tk = ts + k * (0.05 + 0.04 * h01(s.seed, b, 20 + k));
+      const tk = ts + k * (0.05 + 0.04 * unit2(20 + k, s.seed, b));
       if (t >= tk) e = Math.max(e, Math.exp(-(t - tk) / 0.05) * (k === 0 ? 1 : 0.7));
     }
-    if (e > I) { I = e; j = Math.floor(h01(s.seed, b, 14) * 4); }
+    if (e > I) { I = e; j = Math.floor(unit2(14, s.seed, b) * 4); }
   }
   return { I, j };
 }
@@ -82,7 +76,7 @@ export function stormsFollow(u, p, t, camera) {
     // the anvil spreads once the updraft reaches the tropopause (none on a young tower: round heads, no lid)
     const grown = Math.min(1, Math.max(0, (s.stage - 0.5) / 0.35));
     C.set(Math.max(s.anvilL * s.stage ** 1.5, R), s.anvilTh * grown, s.dome * s.stage * s.stage, base);
-    const L = u.stormLobes.array.slice(16 * k, 16 * k + 16), rr = (j) => h01(s.seed, j, 41);
+    const L = u.stormLobes.array.slice(16 * k, 16 * k + 16), rr = (j) => unit2(41, s.seed, j);
     // the main updraft: 8 bubbles from the base up, narrow at the base and swelling upward, leaning downwind with
     // the shear; only the lowest stands on the base, the rest billow out of the column
     for (let i = 0; i < 8; i++) {
@@ -115,7 +109,7 @@ export function stormsFollow(u, p, t, camera) {
     const Bt = u.stormBolt.array.slice(4 * k, 4 * k + 4);
     for (let j = 0; j < 4; j++) {
       if (j < 3 || C.y <= 800) {
-        const f = 0.25 + 0.5 * h01(s.seed, j, 16), a = h01(s.seed, j, 14) * Math.PI * 2, o = h01(s.seed, j, 15) * R * 0.5, lean = R * 0.25 * f * f;
+        const f = 0.25 + 0.5 * unit2(16, s.seed, j), a = unit2(14, s.seed, j) * Math.PI * 2, o = unit2(15, s.seed, j) * R * 0.5, lean = R * 0.25 * f * f;
         Bt[j].set(ad[0] * lean + Math.cos(a) * o, base + (top - base) * f, ad[1] * lean + Math.sin(a) * o, 0);
       } else Bt[j].set(ad[0] * (R * 0.6 + C.x * 0.1), top - C.y * 0.55, ad[1] * (R * 0.6 + C.x * 0.1), 0);
     }

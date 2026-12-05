@@ -12,13 +12,13 @@ import {
   attributeArray, storage, instanceIndex, vertexIndex, uint, positionGeometry, positionWorld, cameraPosition,
   cameraProjectionMatrix, screenSize, fwidth, Discard, If, dFdx, dFdy,
 } from 'three/tsl';
+import { quadIndex } from './geom.js';
 import { shade } from './light.js';
 import { fieldsOfQuarterMemo, Q, PASTURE, HAY, GRID_EW, gridDistCpu } from './landcover.js';
 import { groundYcpu, roadCenterXcpu, roadOffCpu } from './road.js';
-import { hash2 } from './noise.js';
+import { hash2, U32 } from './noise.js';
 import { roadCouleeClearCpu, valleyClearCpu } from './valley.js';
 
-const U32 = 4294967296;
 const MAXP = 6000, MAXW = 3000, MAXS = 64;
 const R_POST = 700, R_WIRE = 260;
 const INSET = 2.5; // m inside the field edge (the road allowance is outside it)
@@ -30,7 +30,7 @@ const SP = [5.0, 9.75];
 // that follows the right-of-way edge (rowX(z)); type 0 barbed (4 strands), 1 electric (2).
 export function fenceSidesCpu(p, cx, cz, R) {
   const out = [];
-  if ((p.fences ?? 1) < 0.5) return out;
+  if (p.fences < 0.5) return out;
   const q0 = Math.floor((cx - R) / Q), q1 = Math.floor((cx + R) / Q), z0 = Math.floor((cz - R) / Q), z1 = Math.floor((cz + R) / Q);
   const roadOff = roadOffCpu(p);
   for (let qi = q0; qi <= q1; qi++) for (let qj = z0; qj <= z1; qj++) for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
@@ -119,7 +119,7 @@ export function createRoadside(u) {
   }
   const wireGeo = new THREE.BufferGeometry();
   wireGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(16 * 3), 3));
-  { const idx = []; for (let s = 0; s < 4; s++) { const b = s * 4; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } wireGeo.setIndex(idx); }
+  wireGeo.setIndex(quadIndex(4));
   const wires = new THREE.Mesh(wireGeo, wireMat);
   wires.name = 'fence-wires';
   wires.renderOrder = 1;
@@ -188,7 +188,7 @@ export function createRoadside(u) {
   const stats = { fencedFields: 0, posts: 0, spans: 0, signs: 0, nearFence: null }; // nearFence: a post near the camera
   let key = '';
   function follow(camera, p) {
-    group.visible = (p.fences ?? 1) > 0.5;
+    group.visible = p.fences > 0.5;
     if (!group.visible) return;
     const cx = Math.round(camera.position.x / 40) * 40, cz = Math.round(camera.position.z / 40) * 40;
     const kk = [cx, cz, p.seed, p.cropMix, p.hay, p.road, p.roadX, p.roadCurve, p.roadCurveLen, p.roadDivided, p.roadMedian, p.hillAmp, p.valley].join('|');

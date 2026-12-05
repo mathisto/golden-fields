@@ -20,6 +20,7 @@ import { groundYcpu } from './road.js';
 import { fieldAtCpu, yardOfCpu, Q, YARD } from './landcover.js';
 import { listSloughs } from './slough.js';
 import { windClock, windProfileCpu } from './wind.js';
+import { unit2, sstep } from './noise.js';
 
 const MAXI = 1024;
 const CELL = 8, R = 38, BEE_R = 24;
@@ -27,12 +28,7 @@ const CELL = 8, R = 38, BEE_R = 24;
 const KIND = [[0.042, 0.018, 12.5], [0.048, 0.02, 12], [0.02, 0.014, 0], [0.11, 0.08, 0]];
 const TAU = Math.PI * 2;
 
-function h01(a, b, c) {
-  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const h01 = (a, b, c) => unit2(c, a, b);
 const ease = (x) => x * x * x * (x * (x * 6 - 15) + 10);
 
 // the template: tag in y (0 body flat, 1 body upright, 2 wing); x across (wing: signed, 0 at the hinge to 1 at the
@@ -206,7 +202,7 @@ export function createInsects(u) {
   const sloughs = []; let sKey = '';
 
   function follow(camera, p, t) {
-    group.visible = (p.insects ?? 1) > 0 && p.plants > 0.5;
+    group.visible = p.insects > 0 && p.plants > 0.5;
     if (!group.visible) return;
     A0 = arrs[0].value.array; A1 = arrs[1].value.array; A2 = arrs[2].value.array;
     n = 0;
@@ -215,10 +211,10 @@ export function createInsects(u) {
     const cx = camera.position.x, cz = camera.position.z;
     const seed = (p.seed | 0) * 131 + 17;
     // gates: warm sunshine (about 10% at dawn and dusk), and wind at 1.5 m
-    const day = p.sunElevation <= 0 ? 0 : 0.1 + 0.9 * sm(6, 22, p.sunElevation);
+    const day = p.sunElevation <= 0 ? 0 : 0.1 + 0.9 * sstep(6, 22, p.sunElevation);
     const U = windClock(p, t).U * windProfileCpu(p, 1.5);
-    const dens = (p.insects ?? 1) * day;
-    const gB = dens * sm(6.5, 4, U), gBee = dens * sm(11, 8, U), gD = dens * sm(13, 9, U);
+    const dens = p.insects * day;
+    const gB = dens * sstep(6.5, 4, U), gBee = dens * sstep(11, 8, U), gD = dens * sstep(13, 9, U);
     let nb = 0, nbee = 0, nd = 0;
     let nearD = Infinity, nearBee = Infinity, nearDar = Infinity;
     const i0 = Math.floor((cx - R) / CELL), i1 = Math.floor((cx + R) / CELL);
@@ -244,7 +240,7 @@ export function createInsects(u) {
         // perching: a ~25 s cycle, ~22% of it on the canopy (the position held where it landed), eased in and out
         const PC = 20 + 10 * r(14), tc = (t + r(15) * PC) % PC, t0 = t - tc;
         const land = PC * 0.78;
-        const perchW = sm(land, land + 0.5, tc) * (1 - sm(PC - 0.5, PC, tc));
+        const perchW = sstep(land, land + 0.5, tc) * (1 - sstep(PC - 0.5, PC, tc));
         const pf = path(t), pl = path(t0 + land);
         const x = pf[0] + (pl[0] - pf[0]) * perchW, z = pf[2] + (pl[2] - pf[2]) * perchW;
         const y = c.g + c.top + (pf[1] + (0.03 - pf[1]) * perchW);
@@ -255,10 +251,10 @@ export function createInsects(u) {
         // opening now and then
         const F = KIND[k][2] * (0.9 + 0.2 * r(16));
         const ph = TAU * F * t + r(17) * TAU;
-        const glide = sm(0.55, 0.8, Math.sin(TAU * t / (0.9 + 0.6 * r(18)) + r(19) * TAU));
+        const glide = sstep(0.55, 0.8, Math.sin(TAU * t / (0.9 + 0.6 * r(18)) + r(19) * TAU));
         const flap = 0.95 * (Math.sin(ph) + 0.25 * Math.sin(2 * ph + 0.6)) + 0.3;
         const fly = flap + (0.3 - flap) * glide;
-        const rest = 1.4 - 0.9 * sm(0.6, 0.95, Math.sin(TAU * t / 3.1 + r(20) * TAU));
+        const rest = 1.4 - 0.9 * sstep(0.6, 0.95, Math.sin(TAU * t / 3.1 + r(20) * TAU));
         const wing = fly + (rest - fly) * perchW;
         put(x, y, z, k, fx, fy * (1 - perchW), fz, 0.25 * Math.sin(2.3 * t + r(21) * TAU) * (1 - perchW), wing, r(22));
         nb++;

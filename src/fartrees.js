@@ -9,32 +9,23 @@
 // 300-350 m; spruce, caragana and the yard rows (which have no real trees) start at ~80 m.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, vec4, sin, cos, max, min, abs, mix, select, step, smoothstep, normalize, cross, dot, length, Fn, varying,
+  float, vec2, vec3, vec4, sin, max, abs, mix, select, step, smoothstep, normalize, cross, length, Fn, varying,
   attributeArray, storage, instanceIndex, vertexIndex, uint, cameraPosition, cameraProjectionMatrix, screenSize,
-  positionWorld, fract, fwidth, sqrt, color, Loop, int, If, Discard, atan, uniform, floor,
+  positionWorld, fract, fwidth, sqrt, color, Loop, int, If, Discard, atan, floor,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { groundYcpu, roadClearCpu } from './road.js';
 import { listBluffs, edgeCpu } from './bluff.js';
 import { beltsAt, BELT_SPECIES, beltPoint } from './shelterbelts.js';
-import { yardOfCpu, Q, YARD, townCpu, TOWN_SPACING, TOWN_HALF, TOWN_X1 } from './landcover.js';
-import { hash2 } from './noise.js';
+import { yardOfCpu, Q, YARD, townCpu, TOWN_SPACING, TOWN_HALF, TOWN_X1, valleyCoverSmoothCpu, gridRoadCpu } from './landcover.js';
+import { hash2, unit2, U32 } from './noise.js';
 import { gnoiseNode } from './noise-gpu.js';
-import { valleyCoverSmoothCpu, gridRoadCpu } from './landcover.js';
 import { valleyBandCpu, woodsReach, valleyClearCpu } from './valley.js';
 import { palette } from './palette.js';
 
 const MAXT = 32768;
 const RANGE = 5500;
-const U32 = 4294967296;
 // kinds: 0 aspen (bluffs), 1 ash/elm, 2 poplar, 3 spruce, 4 caragana / yard hedge, 5 aspen woods (closed canopy)
-const KINDS = 6;
-
-function h01(a, b, c) {
-  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
 
 // shadow casters per kind: the crown's base as a share of the height (as the card draws it) and its opacity
 const CB = [0.42, 0.3, 0.3, 0.06, 0.05, 0.16], OP = [0.8, 0.8, 0.8, 0.92, 0.9, 0.85], SHCAP = 40000;
@@ -47,7 +38,7 @@ export function yardRowTrees(y, fn) {
   const rows = [[3, 16 + 4 * rnd(1), 3], [9, 12 + 3 * rnd(2), 1], [15, 4.5, 4]];
   for (const [d, h, kind] of rows) for (let a = 3; a < YARD - 3; a += kind === 4 ? 3 : 5.5) {
     for (const side of [0, 1]) {
-      const r = h01(y.id + side * 17 + Math.round(d), Math.round(a), 5), r2 = h01(y.id + side * 29 + Math.round(d), Math.round(a), 11);
+      const r = unit2(5, y.id + side * 17 + Math.round(d), Math.round(a)), r2 = unit2(11, y.id + side * 29 + Math.round(d), Math.round(a));
       // a planted row a few decades on: some trees lost (gaps), uneven heights, the rows thinning toward their ends;
       // the even, identical cones read as a picket fence from the road
       const end = Math.min(a, YARD - a) / 12;
@@ -93,7 +84,6 @@ export function createFarTrees(u) {
   // r0 (x, ground y, z, height), r1 (crown radius, kind, seed 0..1, near fade start m)
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   mat.alphaToCoverage = true;
-  u.leafGlow ??= uniform(1.2);
   {
     const H = r0.w, R = r1.x, kind = r1.y, seed = r1.z, near = r1.w;
     const root = r0.xyz;
@@ -293,8 +283,8 @@ export function createFarTrees(u) {
       if (Math.max(wAt(x0, z0), wAt(x0 + C, z0), wAt(x0, z0 + C), wAt(x0 + C, z0 + C), wAt(x0 + C / 2, z0 + C / 2)) < 0.2) continue;
       for (let i = 0; i < C / G; i++) for (let j = 0; j < C / G; j++) {
         const gx = Math.round(x0 / G) + i, gz = Math.round(z0 / G) + j;
-        const r = h01(gx, gz, 8811);
-        const x = gx * G + (r - 0.5) * 14, z = gz * G + (h01(gx, gz, 8813) - 0.5) * 14; // nearly the whole cell: +/-5 m showed the grid's rows
+        const r = unit2(8811, gx, gz);
+        const x = gx * G + (r - 0.5) * 14, z = gz * G + (unit2(8813, gx, gz) - 0.5) * 14; // nearly the whole cell: +/-5 m showed the grid's rows
         if (wAt(x, z) < 0.55) continue;
         // not on the highway (the road coulee's walls carry woods right down to the pavement) nor on the rail line
         if (p.road > 0.5 && roadClearCpu(p, x, z) < 22) continue;
@@ -349,7 +339,7 @@ export function createFarTrees(u) {
     const A0 = arrs[0].value.array, A1 = arrs[1].value.array;
     let n = 0, nc = 0;
     const cr = casters.crowns;
-    const nearReal = (p.treeRange ?? 350) - 50;
+    const nearReal = p.treeRange - 50;
     const put = (x, z, H, R, kind, seed, near, y) => {
       const d = Math.hypot(x - camera.position.x, z - camera.position.z);
       // every tree is a shadow caster (treeshadow.js), the near ones too (the real trees stand on the same rows)
@@ -374,19 +364,19 @@ export function createFarTrees(u) {
         const ring = 2 * Math.PI * b.R * Math.sqrt((1 + b.aspect * b.aspect) / 2);
         const m = Math.max(8, Math.round(ring / 6));
         for (let k = 0; k < m; k++) {
-          const th = (k + h01(b.id, k, 3)) / m * 2 * Math.PI;
+          const th = (k + unit2(3, b.id, k)) / m * 2 * Math.PI;
           const e = edgeCpu(b.id, th) + 0.5 / b.R; // at the outline, so the edge trees' trunks stand in front of the shell
           const lx = Math.cos(th) * e * b.R * b.aspect, lz = Math.sin(th) * e * b.R;
-          const r = h01(b.id, k, 7);
+          const r = unit2(7, b.id, k);
           const H = b.H * (0.62 + 0.25 * r); // a bluff domes: younger, shorter suckers at its edge
           const x = b.cx + lx * c - lz * s, z = b.cz + lx * s + lz * c;
-          tr.push(x, z, H, H * (0.17 + 0.08 * h01(b.id, k, 9)), -1, h01(b.id, k, 11), groundAt(x, z)); // near -1: nearReal
+          tr.push(x, z, H, H * (0.17 + 0.08 * unit2(9, b.id, k)), -1, unit2(11, b.id, k), groundAt(x, z)); // near -1: nearReal
         }
         for (let gx = -b.R * b.aspect; gx < b.R * b.aspect; gx += 10) for (let gz = -b.R; gz < b.R; gz += 10) {
-          const jx = gx + (h01(b.id + 7, Math.round(gx), Math.round(gz)) - 0.5) * 7, jz = gz + (h01(b.id + 9, Math.round(gx), Math.round(gz)) - 0.5) * 7;
+          const jx = gx + (unit2(Math.round(gz), b.id + 7, Math.round(gx)) - 0.5) * 7, jz = gz + (unit2(Math.round(gz), b.id + 9, Math.round(gx)) - 0.5) * 7;
           const lx = jx / (b.R * b.aspect), lz = jz / b.R;
           if (Math.hypot(lx, lz) > edgeCpu(b.id, Math.atan2(lz, lx)) * 0.82) continue;
-          const r = h01(b.id + 3, Math.round(jx), Math.round(jz));
+          const r = unit2(Math.round(jz), b.id + 3, Math.round(jx));
           const rad = Math.hypot(lx, lz);
           const H = b.H * (0.78 + 0.32 * (1 - rad * rad)) * (0.9 + 0.2 * r);
           const x = b.cx + jx * c - jz * s, z = b.cz + jx * s + jz * c;
@@ -399,7 +389,7 @@ export function createFarTrees(u) {
     }
     if (bluffTrees.size > 4000) bluffTrees.clear();
     // field shelterbelts: along each row every ~5 m (ash and poplar hand over from real trees; spruce, caragana do not)
-    if ((p.shelterbelts ?? 1) > 0) {
+    if (p.shelterbelts > 0) {
       const belts = beltsAt(p, cx, cz, RANGE);
       stats.belts = belts.length;
       for (const b of belts) {
@@ -407,7 +397,7 @@ export function createFarTrees(u) {
         const L = b.a1 - b.a0, step = b.sp === 0 ? 3.5 : 5;
         const near = b.sp === 1 || b.sp === 2 ? nearReal : 0; // spruce and caragana have no real trees: crowns at every distance
         for (let s = 4; s < L - 4; s += step) {
-          const r = h01(b.id + 51, Math.round(s), 3);
+          const r = unit2(3, b.id + 51, Math.round(s));
           const [x, z] = beltPoint(b, s + (r - 0.5) * 2);
           const H = S.H * (0.8 + 0.35 * r);
           put(x, z, H, b.sp === 3 ? H * 0.2 : Math.max(S.W * (0.75 + 0.4 * r), H * 0.2), kind, r, near);
@@ -437,18 +427,18 @@ export function createFarTrees(u) {
         if (!valleyClearCpu(p, p.railX + 150, t.zc, 400)) continue; // no town on the trestle (as farmyards.js)
         const id = t.id % 1000003;
         const tree = (x, z, h, i, j) => {
-          const r = h01(id + i, j, 5), r2 = h01(id + i, j, 11);
+          const r = unit2(5, id + i, j), r2 = unit2(11, id + i, j);
           const H = h * (0.75 + 0.45 * r);
           put(x + (r2 - 0.5) * 3, z + (r - 0.5) * 3, H, H * (0.34 + 0.14 * r2), r2 < 0.25 ? 2 : 1, r, 0); // no real trees in towns
         };
         // the belts on the north and east sides (where farmyards.js's hedges stand), with a few trees lost
-        for (let a = 4; a < 280; a += 5.5) if (h01(id, Math.round(a), 3) > 0.12) tree(p.railX + 50 + a, t.zc + TOWN_HALF - 6, 14, 1, Math.round(a));
-        for (let a = 4; a < 2 * TOWN_HALF; a += 5.5) if (h01(id, Math.round(a), 4) > 0.12) tree(p.railX + TOWN_X1 - 6, t.zc - TOWN_HALF + a, 13, 2, Math.round(a));
+        for (let a = 4; a < 280; a += 5.5) if (unit2(3, id, Math.round(a)) > 0.12) tree(p.railX + 50 + a, t.zc + TOWN_HALF - 6, 14, 1, Math.round(a));
+        for (let a = 4; a < 2 * TOWN_HALF; a += 5.5) if (unit2(4, id, Math.round(a)) > 0.12) tree(p.railX + TOWN_X1 - 6, t.zc - TOWN_HALF + a, 13, 2, Math.round(a));
         // street trees on the verges of the avenues between the house columns (houses at railX + 110 + 45 gx), every ~11 m,
         // about two in three
         for (let gx = 0; gx < 5; gx++) for (let b = -160; b <= 160; b += 11) {
-          if (h01(id + 3 + gx, b + 200, 6) < 0.35) continue;
-          tree(p.railX + 87.5 + gx * 45 + (h01(id + 9 + gx, b + 200, 7) < 0.5 ? -7.5 : 7.5), t.zc + b, 15, 4 + gx, b + 200); // on a verge of the avenue
+          if (unit2(6, id + 3 + gx, b + 200) < 0.35) continue;
+          tree(p.railX + 87.5 + gx * 45 + (unit2(7, id + 9 + gx, b + 200) < 0.5 ? -7.5 : 7.5), t.zc + b, 15, 4 + gx, b + 200); // on a verge of the avenue
         }
       }
     }
@@ -456,14 +446,14 @@ export function createFarTrees(u) {
     sampleWoods(p, camera.position.x, camera.position.z);
     for (const [x, z, r, y] of woods) {
       const H = 9 + 5 * r;
-      put(x, z, H, H * (0.3 + 0.1 * h01(Math.round(x), Math.round(z), 5)), 5, r, 140, y); // wide clumps that close the canopy (from 60 m they read as cardboard cutouts when seen from above)
+      put(x, z, H, H * (0.3 + 0.1 * unit2(5, Math.round(x), Math.round(z))), 5, r, 140, y); // wide clumps that close the canopy (from 60 m they read as cardboard cutouts when seen from above)
     }
     stats.woods = woods.length;
     // and the real aspens' own crowns (as trees.js's: radius ~0.2 H x treeCrownWidth), all those trees.js can draw before this rebuilds
     // (140 m of a camera up to 106 m off the 150 m snap); never drawn as cards
     const t0 = performance.now();
     const nc0 = nc;
-    woodsAspens(p, cx, cz, 250, (x, z, H) => { put(x, z, H, H * 0.2 * (p.treeCrownWidth ?? 1.5), 0, 0, Infinity); return nc < SHCAP; });
+    woodsAspens(p, cx, cz, 250, (x, z, H) => { put(x, z, H, H * 0.2 * p.treeCrownWidth, 0, 0, Infinity); return nc < SHCAP; });
     stats.aspens = nc - nc0;
     stats.aspenMs = +(performance.now() - t0).toFixed(1);
     for (const a of arrs) a.value.needsUpdate = true;

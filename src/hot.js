@@ -28,5 +28,5 @@ export function release(obj) {
   if (obj.__refs <= 0) obj.dispose();
 }
 
-export const hotStats = (window.__fieldsHotStats ??= { built: 0, reused: 0 });
+const hotStats = (window.__fieldsHotStats ??= { built: 0, reused: 0 });
 hotStats.ms ??= {};

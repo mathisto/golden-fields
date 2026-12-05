@@ -31,7 +31,7 @@ export function skyAmbient(u) {
 }
 // the same light split by where it falls on a cloud: its top sees the zenith (blue, purple at sunset), its base the
 // horizon all around (warm at sunset); both view-independent
-export function skyAmbientSplit(u) {
+function skyAmbientSplit(u) {
   const a = u.atmo;
   const hz = a.skyRadiance(vec3(0.989, 0.148, 0)).add(a.skyRadiance(vec3(-0.989, 0.148, 0)))
     .add(a.skyRadiance(vec3(0, 0.148, 0.989))).add(a.skyRadiance(vec3(0, 0.148, -0.989))).mul(0.25);
@@ -176,7 +176,6 @@ export function createClouds(u) {
         const sigma = u.cloudDensity.mul(0.012); // extinction per meter at full density
         const cosT = dot(dir, u.sunDir);
         const phase = mix(hg(-0.25, cosT), hg(0.75, cosT), 0.65).mul(4 * PI);
-        const sunUp = max(u.sunDir.y, 0.03);
         const T = float(1).toVar(), L = vec3(0).toVar(), tHit = float(-1).toVar();
         Loop({ start: int(0), end: int(N), type: 'int' }, ({ i }) => {
           const t = tIn.add(float(i).add(jit).mul(dt));
@@ -928,7 +927,6 @@ export function createClouds(u) {
   // lost is sum (1 - shadow_i) * dA1_i, times the rays param (1 = physical). Marched to the cloud base or 39 km, stratified quadratic steps with the cloud
   // march's per-pixel jitter. Returns the loss in sky units (x skyGain).
   const RAY_STEPS = 24;
-  u.rays ??= uniform(1);
   function shaftLoss(dir, cam) {
     const loss = vec3(0).toVar();
     // from 3 deg of sun up (below that the shadow lookup's projection, clamped at 3 deg, is wrong, and the shading

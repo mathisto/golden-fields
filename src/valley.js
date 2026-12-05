@@ -12,36 +12,34 @@
 //               floor sits a little above it, with a few marshy dips
 // Returns P (0 on the floor .. 1 on the prairie), the floor height, and wall/aspect data for cover rules.
 // CPU and GPU twins: change both together.
-import { Fn, float, vec2, vec4, abs, sin, cos, sqrt, clamp, min, max, mix, smoothstep, select, floor, int, uint, If, Loop } from 'three/tsl';
-import { hash2 } from './noise.js';
+import { Fn, float, vec2, vec4, abs, sin, cos, sqrt, clamp, min, max, mix, smoothstep, select, floor, int, If, Loop } from 'three/tsl';
+import { hash2, U32, sstep } from './noise.js';
 import { hash2Node } from './noise-gpu.js';
 
 const TAU = Math.PI * 2;
 // centerline sines (UNVERIFIED shape; lane 1 for the sinuosity)
 const K1 = TAU / 7400, A1 = 260, P1 = 0.9;
 const K2 = TAU / 2300, A2 = 70, P2 = 2.3;
-export const GRADE = 0.055; // road ramp working grade (lane 3)
+const GRADE = 0.055; // road ramp working grade (lane 3)
 const ROAD_HALF = 55, ROAD_SIDE = 260; // road coulee: flat corridor half width (divided highway) and side slope width
 const COULEE_S = 1100, COULEE_LEN = 800; // spacing along the valley, reach beyond the rim (lane 1: few, 1-3 km apart; UNVERIFIED)
 const SALT = 70001;
-const U32 = 4294967296;
 
 // ---------- CPU twin ----------
-const sstep = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
-export function valleyZcCpu(p, x) { return p.valleyZ + A1 * Math.sin(K1 * x + P1) + A2 * Math.sin(K2 * x + P2); }
+function valleyZcCpu(p, x) { return p.valleyZ + A1 * Math.sin(K1 * x + P1) + A2 * Math.sin(K2 * x + P2); }
 function lakeCpu(p, x, roadCx) {
   const n = 0.5 + 0.35 * Math.sin(x / 5200 + 1.3) + 0.2 * Math.sin(x / 2100 + 4.1);
   return sstep(0.62, 0.78, n) * sstep(500, 800, Math.abs(x - roadCx));
 }
-// { P, floorY, d (signed m from the centerline, + north), wall (0..1 on the walls), lake (0..1) }
+// { P, floorY, d (signed m from the centerline, + north), lake (0..1) }
 export function valleyCpu(p, x, z, roadCx) {
-  if (!(p.valley > 0.5)) return { P: 1, floorY: 0, d: 1e9, wall: 0, lake: 0 };
+  if (!(p.valley > 0.5)) return { P: 1, floorY: 0, d: 1e9, lake: 0 };
   const zc = valleyZcCpu(p, x);
   const zp = A1 * K1 * Math.cos(K1 * x + P1) + A2 * K2 * Math.cos(K2 * x + P2);
   const d = (z - zc) / Math.sqrt(1 + zp * zp);
   const u = Math.abs(d);
   const Wf = p.valleyFloor / 2, Wr = p.valleyWidth / 2, D = p.valleyDepth;
-  if (u > Wr + COULEE_LEN + 50 && u > Wf + (1.2 * D) / GRADE + 20) return { P: 1, floorY: 0, d, wall: 0, lake: 0 };
+  if (u > Wr + COULEE_LEN + 50 && u > Wf + (1.2 * D) / GRADE + 20) return { P: 1, floorY: 0, d, lake: 0 };
   const t = Math.min(Math.max((u - Wf) / (Wr - Wf), 0), 1);
   let P = Math.pow(sstep(0, 1, t), 0.8);
   // side coulees: the nearest two cells on this wall
@@ -70,7 +68,7 @@ export function valleyCpu(p, x, z, roadCx) {
   // two sine bands warped by slow sines (straight bands drew diagonal stripes through the lakes from the air)
   const relief = 0.8 * Math.sin(x / 173 + z / 211 + 1.6 * Math.sin(x / 410 - z / 290)) + 0.6 * Math.sin(x / 61 - z / 97 + 1.3 * Math.sin(z / 150 + x / 330));
   const floorY = -D + 1.6 + relief - 5 * lake * (1 - sstep(0, 0.35, t));
-  return { P, floorY, d, wall: (u > Wf && u < Wr ? 1 : 0) * (1 - rc), lake };
+  return { P, floorY, d, lake };
 }
 // the lake surface (absolute)
 export function lakeLevelCpu(p) { return -p.valleyDepth + 0.6; }
@@ -168,4 +166,3 @@ export function valleyAt(u, xz, roadCx) {
   });
   return { P: v.x, floorY: v.y, d: v.z, lake: v.w };
 }
-export { uint };

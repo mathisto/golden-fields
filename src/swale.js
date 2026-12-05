@@ -44,8 +44,8 @@ export function swaleCpu(p, x, z) {
   const g = Math.hypot(nx - n0, nz - n0) / E;
   const d = Math.abs(n0) / Math.max(g, 1e-5);
   const m = gnoise(s + 5, x / MASK, z / MASK) * 0.5 + 0.5;
-  const share = p.swaleShare ?? 0.35;
+  const share = p.swaleShare;
   const t = Math.min(1, Math.max(0, (m - (1 - share - 0.06)) / 0.12)), on = t * t * (3 - 2 * t);
-  const hw = (p.swaleWidth ?? 7) * on * ((qx - x) / WARP_AMP * 0.3 + 1);
+  const hw = p.swaleWidth * on * ((qx - x) / WARP_AMP * 0.3 + 1);
   return on > 0.001 ? { d, hw } : { d: 1e4, hw: 0 };
 }

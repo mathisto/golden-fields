@@ -5,15 +5,14 @@
 //   roadD(x, z)     signed distance from the centerline (m)
 //   divided         Highway 1 is four-lane divided (cars research lane 1): two carriageways, each exactly the
 //                   two-lane cross-section below, centered at +-off from the centerline across a depressed median.
-//                   roadDist = distance to the nearer carriageway center (the profile and the paint);
 //                   roadClear = distance beyond the road zone, 0 inside the median (what plants keep out of)
 //   groundY(x, z)   terrain with the road prism cut in: embankment, foreslope, ditch, backslope
 // Cross-section (06-real-prairie.md 5.2, 7): 3.7 m lanes, paved shoulder, gravel shoulder 0.8-1.0 m above the
 // field, then the ditch; canola starts at fieldEdge. Ditch slopes and marking colors are UNVERIFIED (5.2, 5.3).
 // CPU and GPU twins: change both together.
-import { Fn, If, float, int, vec2, vec4, abs, sin, cos, atan, clamp, mix, smoothstep, select } from 'three/tsl';
+import { Fn, If, float, int, vec2, vec4, abs, sin, cos, atan, mix, smoothstep, select } from 'three/tsl';
 import { unitHeightNode, plainMaskNode } from './noise-gpu.js';
-import { unitHeight } from './noise.js';
+import { unitHeight, sstep } from './noise.js';
 import { valleyCpu, valleyAt } from './valley.js';
 
 // distances from the centerline (m)
@@ -34,10 +33,9 @@ export function roadDcpu(p, x, z) {
   return (x - roadCenterXcpu(p, z)) * Math.cos(Math.atan(slope));
 }
 function profileCpu(p, ad) {
-  const s = (a, b, t) => { const x = Math.min(Math.max((t - a) / (b - a), 0), 1); return x * x * (3 - 2 * x); };
   // relative to the terrain at the centerline
-  const fore = p.roadEmbank + (-p.ditchDepth - p.roadEmbank) * s(XS.gravelEnd, XS.ditchStart, ad);
-  const back = -p.ditchDepth * (1 - s(XS.ditchEnd, XS.backTop, ad));
+  const fore = p.roadEmbank + (-p.ditchDepth - p.roadEmbank) * sstep(XS.gravelEnd, XS.ditchStart, ad);
+  const back = -p.ditchDepth * (1 - sstep(XS.ditchEnd, XS.backTop, ad));
   return ad < XS.ditchStart ? fore : back;
 }
 // inside a median the two carriageways' foreslopes meet in one swale: beyond the gravel, the distance is stretched
@@ -48,7 +46,7 @@ function medianRemapCpu(ad, inner, off) {
 }
 // the prairie with the valley cut in (valley.js): what the road prism sits on
 export function terrainCpu(p, x, z) {
-  const t = unitHeight(p.seed, p.hillWavelength, x, z, p.hillPlain ?? 0) * p.hillAmp;
+  const t = unitHeight(p.seed, p.hillWavelength, x, z, p.hillPlain) * p.hillAmp;
   const v = valleyCpu(p, x, z, roadCenterXcpu(p, z));
   return v.floorY + (t - v.floorY) * v.P;
 }
@@ -112,8 +110,6 @@ export function roadCenterX(u, z) {
 export function roadD(u, xz) {
   return signedD({ xz: vec2(xz), roadX: u.roadX, curve: u.roadCurve, curveLen: u.roadCurveLen });
 }
-// distance to the nearer carriageway center (= |roadD| when undivided)
-export function roadDist(u, xz) { return abs(abs(roadD(u, xz)).sub(u.roadOff)); }
 // the distance the cross-section profile uses (the median remapped to one swale)
 export function roadProfileDist(u, xz) {
   const ra = abs(roadD(u, xz));

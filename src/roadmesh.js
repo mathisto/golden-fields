@@ -2,8 +2,8 @@
 // the composite ground field (road.js), so the strip, the terrain, the plants and the camera all agree.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, abs, floor, fract, mix, step, smoothstep, clamp, normalize, cross, dFdx, dFdy, hash, int,
-  length, max, positionGeometry, positionWorld, cameraPosition, varying, color, Fn, select,
+  float, vec2, vec3, abs, floor, fract, mix, step, smoothstep, normalize, cross, dFdx, dFdy, hash, int, length, max,
+  positionGeometry, positionWorld, cameraPosition, color, Fn, select,
 } from 'three/tsl';
 import { palette } from './palette.js';
 import { shade } from './light.js';

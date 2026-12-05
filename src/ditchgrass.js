@@ -9,9 +9,10 @@
 //   LOD       distance thinning by a per-tuft rank (all, 1/2, 1/4, 1/8), survivors widen to keep coverage
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, uint, int, sin, cos, mix, clamp, max, min, normalize, cross, dot, length, smoothstep, select,
-  step, sqrt, hash, uniform, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, If, varyingProperty,
+  float, vec2, vec3, uint, int, sin, cos, mix, max, min, normalize, cross, dot, length, smoothstep, select, sqrt, hash,
+  uniform, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, If, varyingProperty,
 } from 'three/tsl';
+import { stripIndex } from './geom.js';
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
@@ -120,12 +121,7 @@ export function createDitchGrass(u, groundH) {
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(BLADES * VPB * 3), 3));
-  const idx = [];
-  for (let a = 0; a < BLADES; a++) {
-    const o = a * VPB;
-    for (let s = 0; s < SEG; s++) { const i = o + s * 2; idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); }
-  }
-  geo.setIndex(idx);
+  geo.setIndex(stripIndex(BLADES, SEG));
   comp.attach(geo);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'ditch-grass';

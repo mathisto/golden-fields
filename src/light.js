@@ -2,7 +2,7 @@
 // its own lights. Placeholder model for M0/M1: Lambert + ambient, optional translucency, aerial perspective.
 // Sun light is tinted by the atmosphere (warm at low sun) and blocked by the cloud field (cloud shadows); the fog
 // haze is the atmosphere's own in-scattering toward that point, so distant ground melts into the actual horizon.
-import { max, abs, dot, mix, cameraPosition, vec3, normalize, float, step, smoothstep } from 'three/tsl';
+import { max, dot, mix, cameraPosition, vec3, normalize, float, step, smoothstep } from 'three/tsl';
 import { displayKnee } from './atmosphere.js';
 
 export function shade(u, base, N, worldPos, { translucent = 0, sunMul = null, ambMul = null, transmit = 0, hemi = 1, spec = null } = {}) {
@@ -50,4 +50,3 @@ function terrainSun(u, p) {
   return mix(float(1), smoothstep(w.negate(), w, p.y.sub(s.r).add(0.3)), inside);
 }
 
-export { abs };

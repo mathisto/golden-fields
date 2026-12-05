@@ -17,7 +17,6 @@ const G = 9.81;
 
 export function createWaves(u) {
   u.waveOct ??= uniformArray([...Array(N)].map(() => new THREE.Vector4()), 'vec4'); // dir.x, dir.z, k, phase at the camera
-  u.waveGain ??= uniform(1);
   function update(t, camera, windVec) {
     cameraXZ(u).value.set(camera.position.x, camera.position.z);
     const a0 = Math.atan2(windVec.y, windVec.x);
@@ -28,7 +27,7 @@ export function createWaves(u) {
       u.waveOct.array[i].set(dx, dz, k, ph);
     }
   }
-  function apply(p) { u.waveGain.value = p.waveGain ?? 1; }
+  function apply(p) { u.waveGain.value = p.waveGain; }
   return { update, apply };
 }
 

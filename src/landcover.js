@@ -6,7 +6,7 @@
 import { Fn, float, int, uint, vec2, vec3, vec4, floor, select, min, max, abs, step, fract, sin, smoothstep, mix, clamp, length, ceil } from 'three/tsl';
 import { valleyCpu, valleyAt, valleyClearCpu, valleyClear, roadCouleeClearCpu, roadCouleeClear } from './valley.js';
 import { roadCenterXcpu, roadCenterX } from './road.js';
-import { hash2 } from './noise.js';
+import { hash2, U32, sstep } from './noise.js';
 import { hash2Node, gnoiseNode } from './noise-gpu.js';
 import { sloughSD, DRY } from './slough.js';
 
@@ -19,7 +19,6 @@ export const RAIL_ROW = 15; // m each side of the rail line kept in grass (docs/
 const WEIGHTS = [0.34, 0.24, 0.14, 0.10, 0.06, 0.04, 0.08];
 const CUM = []; { let c = 0; for (const w of WEIGHTS) { c += w; CUM.push(c); } }
 const SALT = 50021;
-const U32 = 4294967296;
 
 // ---------- CPU ----------
 export function fieldAtCpu(p, x, z) {
@@ -52,7 +51,7 @@ export function fieldAtCpu(p, x, z) {
 function coverPatch(x, z) {
   return 0.5 * Math.sin(x / 310 + z / 170) + 0.5 * Math.sin(x / 97 - z / 131) + 0.2 * Math.sin(x / 37 + z / 53) + 0.12 * Math.sin(x / 23 - z / 29);
 }
-export function coverPatchNode(xz) {
+function coverPatchNode(xz) {
   return sin(xz.x.div(310).add(xz.y.div(170))).mul(0.5).add(sin(xz.x.div(97).sub(xz.y.div(131))).mul(0.5))
     .add(sin(xz.x.div(37).add(xz.y.div(53))).mul(0.2)).add(sin(xz.x.div(23).sub(xz.y.div(29))).mul(0.12));
 }
@@ -314,10 +313,9 @@ export function trackDist(u, xz, f, sd = sloughSD(u, xz)) {
 export function valleyCoverSmoothCpu(p, x, z) {
   if (!(p.valley > 0.5)) return { woods: 0, wall: 0 };
   const v = valleyCpu(p, x, z, roadCenterXcpu(p, z));
-  const ss = (a, b, t) => { const k = Math.min(Math.max((t - a) / (b - a), 0), 1); return k * k * (3 - 2 * k); };
-  const wall = ss(0.02, 0.07, v.P) * ss(0.98, 0.93, v.P);
+  const wall = sstep(0.02, 0.07, v.P) * sstep(0.98, 0.93, v.P);
   const n = coverPatch(x, z);
-  const woods = v.d < 0 ? ss(-0.7, -0.4, n) : ss(0.35, 0.6, n);
+  const woods = v.d < 0 ? sstep(-0.7, -0.4, n) : sstep(0.35, 0.6, n);
   return { woods: woods * wall, wall };
 }
 
@@ -362,7 +360,7 @@ export function fieldAt(u, xz, { cover = true } = {}) {
 // direction, b = 12 m inside the ends). Tracks exist where the machine has been: every line of a field already cut
 // (or baled), and in the field being cut (baled) the lines behind the machine (u.cutProg, u.baleProg).
 // Returns vec2(m to the nearest windrower track's center line, m to the nearest tractor or baler track's).
-export const HAY_TREAD = { windrower: 3.0, baling: 2.0 }; // wheel centers (MacDon M1170 2.93-3.29 m, OPENED; tractor and baler ~2.0 m, UNVERIFIED)
+const HAY_TREAD = { windrower: 3.0, baling: 2.0 }; // wheel centers (MacDon M1170 2.93-3.29 m, OPENED; tractor and baler ~2.0 m, UNVERIFIED)
 export function hayTracks(u, xz, f, hay, sd = sloughSD(u, xz)) {
   const W = WINDROW, R = W / 2, ns = f.ns.greaterThan(0.5);
   const across = select(ns, xz.x, xz.y), along = select(ns, xz.y, xz.x);

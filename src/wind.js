@@ -11,7 +11,7 @@
 //   flutter   per plant, added by the plant itself
 import { float, vec2, sin, dot, max, min, int, log, pow, select, smoothstep, mix, clamp } from 'three/tsl';
 import { fbmNode, gnoiseNode } from './noise-gpu.js';
-import { hash2, gnoise } from './noise.js';
+import { hash2, gnoise, U32, sstep } from './noise.js';
 
 const HC = 1.2; // canopy top, m (profile anchor)
 const Z_SAT = 220; // surface-layer top, m (0.1 of a 2.2 km July afternoon boundary layer)
@@ -31,7 +31,7 @@ const UNIT = 1 / 0.304; // gnoise std is 0.304 (measured, 400k samples): scale t
 
 // ---------- CPU ----------
 function pulsePhases(seed) {
-  return PULSES.map((_, i) => (hash2(seed + 4321, i, 0) / 4294967296) * Math.PI * 2);
+  return PULSES.map((_, i) => (hash2(seed + 4321, i, 0) / U32) * Math.PI * 2);
 }
 
 // mean canopy-top speed now, and the meters traveled since t = 0 (exact integral of the speed)
@@ -67,7 +67,6 @@ export function windDirCpu(p, h) {
 export function windAtCpu(p, x, z, clock, h = HC) {
   const wd = (p.windDir * Math.PI) / 180, dx = Math.sin(wd), dz = Math.cos(wd);
   const along = x * dx + z * dz, across = -x * dz + z * dx, D = clock.D;
-  const sstep = (a, b, v) => { const q = Math.min(Math.max((v - a) / (b - a), 0), 1); return q * q * (3 - 2 * q); };
   const k10 = sstep(2, 10, h), sigma = p.gustStrength * 0.9 * (1 + (0.5 - 1) * sstep(HC, 12, h));
   const n = [];
   let sum = 0;

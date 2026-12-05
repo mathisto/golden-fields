@@ -10,19 +10,18 @@
 // Sizes: bales 1.5-1.8 m across and 1.2-1.8 m wide (lane 2, SNIPPET); windrow width and height UNVERIFIED.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, uint, int, sin, cos, mix, max, min, abs, normalize, length, smoothstep, select, step, fract,
-  hash, vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, positionGeometry, normalLocal,
-  floor, dot, dFdx, dFdy, clamp, atan, storage, attributeArray, uniform,
+  float, vec2, vec3, uint, int, sin, cos, mix, max, abs, normalize, length, smoothstep, select, step, fract, hash,
+  vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, positionGeometry, normalLocal, floor,
+  dot, dFdx, dFdy, clamp, atan, storage, attributeArray,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { fieldAt, fieldsOfQuarterMemo, yardAt, yardAtCpu, Q, HAY, WINDROW, PASTURE } from './landcover.js';
 import { gnoiseNode } from './noise-gpu.js';
-import { hash2 } from './noise.js';
+import { hash2, U32 } from './noise.js';
 import { groundYcpu } from './road.js';
 import { sloughSD, sloughSDCpu, listSloughs, basinSD, DRY } from './slough.js';
 
-const U32 = 4294967296;
 const SEG = 1; // m per windrow segment (lumps along the row need it)
 const NL = 34, NS = 300; // lines and segments per direction (~150 m around the camera)
 const XS = 5; // cross-section points
@@ -51,7 +50,7 @@ export function balerPlan(p, f) {
 // A windrower at work: about half of the standing-hay fields are being cut, line by line with a 9 m draper header
 // that lays one windrow per pass (the same lines the windrowed and baled fields use); 15 km/h (UNVERIFIED; lane 1
 // gives up to 29 km/h in the field). Behind it the field is stubble and windrows (canopy.js cutHay, the ribbons).
-export const CUTTER = { v: 4.2, R: WINDROW / 2, share: 0.5, busy: 0.6 };
+const CUTTER = { v: 4.2, R: WINDROW / 2, share: 0.5, busy: 0.6 };
 export function cutterPlan(p, f) {
   if (f.crop !== PASTURE || f.hay !== HAY.standing) return null;
   if (hash2(f.id % 1000003, 25, 9) / U32 >= CUTTER.share) return null;
@@ -96,10 +95,6 @@ export function baleDrops(p, f, pl, k) {
 }
 export function createHay(u, groundH) {
   const group = new THREE.Group();
-  u.cutRect ??= uniform(new THREE.Vector4(0, 0, 0, 0)); // the nearest field being cut: rect, progress (canopy.js too)
-  u.cutProg ??= uniform(new THREE.Vector4(-1e9, 0, 1, 0));
-  u.baleRect ??= uniform(new THREE.Vector4(0, 0, 0, 0));
-  u.baleProg ??= uniform(new THREE.Vector4(-1e9, 0, 1, 0));
 
   // ---------- windrows ----------
   const wMat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });

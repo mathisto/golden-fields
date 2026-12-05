@@ -15,7 +15,7 @@ import {
 } from 'three/tsl';
 import { shade } from './light.js';
 import { roadCenterXcpu, groundYcpu, roadOffCpu } from './road.js';
-import { hash2 } from './noise.js';
+import { unit2 } from './noise.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { yardOfCpu, Q, YARD } from './landcover.js';
 
@@ -164,14 +164,13 @@ export function createPowerLines(u) {
   poles.name = 'power-poles'; arms.name = 'power-arms'; hardware.name = 'power-hardware'; wires.name = 'power-wires';
 
   const stats = { transformers: [] }; // pole (x, z) of each transformer in range
-  const U32 = 4294967296;
   function follow(camera, p) {
     group.visible = p.powerLines > 0.5 && p.road > 0.5;
     if (!group.visible) return;
     const k0 = Math.round(Math.floor(camera.position.z / p.poleSpan) - NPOLES / 2);
     const a0 = A0.value.array, a1 = A1.value.array, off = roadOffCpu(p) + p.poleOffset;
     for (let i = 0; i <= NPOLES; i++) {
-      const k = k0 + i, h = (j) => hash2(p.seed + 7001 + j, k, 3) / U32;
+      const k = k0 + i, h = (j) => unit2(p.seed + 7001 + j, k, 3);
       const z = k * p.poleSpan + (h(1) - 0.5) * 0.16 * p.poleSpan; // spans ~ +-15%, as clearance and terrain set them
       const x = roadCenterXcpu(p, z) + off;
       const age = h(5), cls = age < 0.15 ? 0 : age < 0.5 ? 1 : 2; // new 15%, mid 35%, old 50% (UNVERIFIED)

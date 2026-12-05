@@ -2,7 +2,7 @@
 // Each render, for the camera doing the rendering, list the plant tiles that intersect its view frustum, sorted
 // into rings by their nearest distance to the camera. The GPU then draws only those tiles (see canola.js).
 import * as THREE from 'three/webgpu';
-import { roadDcpu, roadClearCpu, groundYcpu } from '../road.js';
+import { roadClearCpu, groundYcpu } from '../road.js';
 import { cropAtCpu } from '../landcover.js';
 
 export const TILE = 16; // plant cells per tile side (a power of 2, for the Bayer prefix order)

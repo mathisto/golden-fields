@@ -11,7 +11,7 @@
 // Extinction toward the horizon comes from the atmosphere's own view transmittance; stars fade in as the sky
 // darkens (their visibility against the sky radiance) and the clouds cover them (they composite after).
 import {
-  float, int, vec2, vec3, uint, abs, max, min, exp, sin, cos, sqrt, atan, asin, floor, fract, mix, dot, length,
+  float, int, vec2, vec3, uint, abs, max, exp, sin, cos, sqrt, atan, asin, floor, mix, dot, length,
   normalize, select, step, smoothstep, clamp, hash, cameraProjectionMatrix, screenSize, cross,
 } from 'three/tsl';
 import { fbmNode } from './noise-gpu.js';
@@ -31,7 +31,7 @@ const GY = [NGP[1] * GC[2] - NGP[2] * GC[1], NGP[2] * GC[0] - NGP[0] * GC[2], NG
 // CPU: the world -> celestial rows for sidereal time t (s) and latitude (deg)
 export function celestialFrame(p, t, lat = 50) {
   const phi = (lat * Math.PI) / 180;
-  const lst = ((p.siderealHours ?? 17.6) * 15 * Math.PI) / 180 + (t * 2 * Math.PI) / 86164.1;
+  const lst = (p.siderealHours * 15 * Math.PI) / 180 + (t * 2 * Math.PI) / 86164.1;
   const P = [0, Math.sin(phi), Math.cos(phi)]; // the pole, north (+z)
   const S = [0, Math.cos(phi), -Math.sin(phi)]; // the celestial equator on the south meridian
   const W = [-1, 0, 0]; // west (east is +x)

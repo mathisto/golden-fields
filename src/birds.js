@@ -6,7 +6,7 @@
 // exception: simulated (boids.js) on the cells and paths here, drawn with the same template (birdMesh).
 import * as THREE from 'three/webgpu';
 import {
-  float, vec3, sin, cos, max, min, abs, mix, select, step, smoothstep, normalize, cross, dot, dFdx, dFdy, Fn,
+  float, vec3, sin, cos, max, min, abs, mix, select, step, normalize, cross, dot, dFdx, dFdy, Fn,
   varying, attributeArray, storage, instanceIndex, positionGeometry, positionWorld, cameraPosition, length,
   cameraProjectionMatrix, screenSize,
 } from 'three/tsl';
@@ -15,6 +15,7 @@ import { groundYcpu } from './road.js';
 import { fieldsOfQuarterMemo, Q } from './landcover.js';
 import { balerPlan, balerAt, cutterPlan, cutterAt } from './hay.js';
 import { listSloughs } from './slough.js';
+import { unit2, sstep } from './noise.js';
 
 const MAXB = 1024;
 const TAU = Math.PI * 2, G = 9.81;
@@ -29,12 +30,7 @@ const KIND = [
 ];
 const SB = 0.035, SH = 0.22; // body half-width and the wing's elbow, as fractions of the wingspan
 
-function h01(a, b, c) {
-  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(c | 0, 0x9e3779b1);
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const h01 = (a, b, c) => unit2(c, a, b);
 
 // the template: x across (fraction of the span), z along (front +), y is a tag (0 body/tail, 1 the tail notch, 2 wing)
 function birdGeometry() {
@@ -71,7 +67,7 @@ function sines(terms, t) {
 // their goal, and the sound voices each flock at it
 export function blackbirdCells(p, cx, cz, rng) {
   const out = [];
-  const dim = sm(-6, -2, p.sunElevation);
+  const dim = sstep(-6, -2, p.sunElevation);
   const seed = (p.seed | 0) * 101 + 7;
   const C = 500;
   const i0 = Math.floor((cx - rng) / C), i1 = Math.floor((cx + rng) / C);
@@ -91,9 +87,9 @@ export function blackbirdCells(p, cx, cz, rng) {
 // Every bird around (cx, cz) at time t, a closed-form function of (params, seed, t): put(x, y, z, kind, vx, vy, vz,
 // roll, wing angles, fold, id, count). id is stable per bird (per flock or group for blackbirds, gulls and ducks), and
 // count is the head count on the first member of a flock or group (0 on the rest), so sound can voice a flock once.
-export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
+function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
   const out = { hawks: 0, swallows: 0, flocks: 0, gulls: 0, ducks: 0 };
-  const dim = sm(-6, -2, p.sunElevation); // birds thin out after sunset
+  const dim = sstep(-6, -2, p.sunElevation); // birds thin out after sunset
   const seed = (p.seed | 0) * 101 + 7;
 
   // ---------- Swainson's hawks: soaring circles over 1.2 km cells ----------
@@ -138,7 +134,7 @@ export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
         const H = sines([[0.8, 0.9, TAU * r(8)], [0.3, 2.3, TAU * r(9)]], t);
         const y = ground(p, x, z) + 1.9 + H[0];
         // flapping in bursts at ~8 Hz, short glides with the wings swept back a little
-        const gate = sm(-0.2, 0.2, Math.sin(TAU * (0.55 + 0.2 * r(10)) * t + TAU * r(11)));
+        const gate = sstep(-0.2, 0.2, Math.sin(TAU * (0.55 + 0.2 * r(10)) * t + TAU * r(11)));
         const ph = TAU * 8 * t + TAU * r(12);
         const th1 = gate * 0.75 * Math.sin(ph) + (1 - gate) * 0.05;
         const th2 = gate * 0.95 * Math.sin(ph - 0.6) + (1 - gate) * 0.02;
@@ -149,7 +145,7 @@ export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
   }
 
   // ---------- blackbird flocks: drawn by the simulation (boids.js); here only each flock's voice, on its path ----------
-  if (leadsOnly && (p.boids ?? 1) > 0.5) {
+  if (leadsOnly && p.boids > 0.5) {
     const RNG = 1800;
     for (const c of blackbirdCells(p, cx, cz, RNG)) {
       const X = sines(c.tx, t), Z = sines(c.tz, t);
@@ -219,7 +215,7 @@ export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
         const vx = -R * w * Math.sin(a), vz = R * w * Math.cos(a);
         const roll = bank(vx, vz, -w * w * R * Math.cos(a), -w * w * R * Math.sin(a));
         // slow deep beats in bursts, long glides
-        const gate = sm(-0.1, 0.3, Math.sin(TAU * 0.35 * t + TAU * r(9)));
+        const gate = sstep(-0.1, 0.3, Math.sin(TAU * 0.35 * t + TAU * r(9)));
         const ph = TAU * 3.4 * t + TAU * r(10);
         put(x, y, z, GULL, vx + mv[0] - mv[2] * back - mv[3] * side, gyv + 1.4 * 0.7 * Math.cos(0.7 * t + TAU * r(8)), vz + mv[1] - mv[3] * back + mv[2] * side, roll, gate * 0.6 * Math.sin(ph) + (1 - gate) * 0.08, gate * 0.75 * Math.sin(ph - 0.5) - (1 - gate) * 0.1, 0, bid(GULL, f.id, f.id >> 8, 0), m ? 0 : count);
         gulls++;
@@ -235,7 +231,7 @@ export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
     const kk = [Math.round(cx / 200), Math.round(cz / 200), p.seed, p.sloughCell, p.sloughDensity, p.road, p.sloughs, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
     if (kk !== SL.key) { SL.key = kk; listSloughs(p, cx, cz, RNG + 1500, SL.list); }
     const sloughs = SL.list;
-    if ((p.waterfowl ?? 1) > 0) for (const b of sloughs) {
+    if (p.waterfowl > 0) for (const b of sloughs) {
       if (b.state !== 0 || Math.hypot(b.cx - cx, b.cz - cz) > RNG) continue; // flights between open water
       // the route: to the nearest other slough within 1.5 km
       let c = null, dc = 1500;
@@ -268,7 +264,7 @@ export function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
 // (a hawk's count is its scream-rate multiplier: 2 over the mowing)
 export function birdSources(p, t, cx, cz) {
   const out = [];
-  if ((p.birds ?? 1) > 0.5) birdsAround(p, t, cx, cz, (x, y, z, k, vx, vy, vz, roll, a, b, c, id, count) => { if (count) out.push({ id, k, x, y, z, vx, vy, vz, count }); }, true);
+  if (p.birds > 0.5) birdsAround(p, t, cx, cz, (x, y, z, k, vx, vy, vz, roll, a, b, c, id, count) => { if (count) out.push({ id, k, x, y, z, vx, vy, vz, count }); }, true);
   return out;
 }
 const SL = { key: '', list: [] }; // sloughs near the last caller (the draw and the sound ask about the same place)
@@ -386,7 +382,7 @@ export function createBirds(u) {
     if (d < nearD[k]) { nearD[k] = d; stats.near[k] = [Math.round(x), Math.round(y), Math.round(z)]; }
   }
   function follow(camera, p, t) {
-    group.visible = (p.birds ?? 1) > 0.5;
+    group.visible = p.birds > 0.5;
     if (!group.visible) return;
     A0 = arrs[0].value.array; A1 = arrs[1].value.array; A2 = arrs[2].value.array;
     n = 0;
