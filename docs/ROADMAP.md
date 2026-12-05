@@ -6,7 +6,8 @@ Research and findings live in the knowledge base (`docs/KNOWLEDGE.md` indexes it
 
 ## Paused 2026-12-04 (Matt): code cleanup first
 
-No feature work until the cleanup in `docs/CLEANUP.md` is through (start: Phase 0, T1). Tracks below resume after.
+No feature work until the cleanup in `docs/CLEANUP.md` is through. All four phases are done (2026-12-04, c8cd265);
+its short "Left" list is open. Feature tracks below resume when Matt lifts the pause.
 
 ## Direction from 2026-12-03 (Matt)
 

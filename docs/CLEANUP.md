@@ -8,16 +8,32 @@ near/far siblings, hand-listed cache keys, `?? default` copies of state.js and c
 already shipped real drift (below). Plan: make the harness trustworthy first, then delete for free, then give each
 shared fact one home, then the structural splits.
 
-**Where the next session starts.** Done: Phase 0 except T2, Phase 1 (306f8be, 48d2d88), `farTrees = 0` deleted
-(9032aeb), Phase 2 keys and edge noise (one commit), woods rule (f9ee6b5), plant rules and crop facts (a4aac03). Next:
-the Phase 2 leftovers below, then Phase 3. Before any refactor: full page reload, `fields.regress('save')`; after it,
-full reload, `fields.regress()` must say `pass`. Commit each step on its own. Reload by `location.reload()` and wait
-~20 s; edit files with tools that write in place (`sed -i` swaps the file and Vite's watcher can miss it).
+**Status (2026-12-04, end of day): all four phases done.** `src/` went 21.3k -> 20.4k lines; every structural and
+comment step is pixel-identical (`regress` pass, trusted), and the behavior fixes are their own commits. Phase 0
+2414dc7 (T2 open); Phase 1 306f8be, 48d2d88 (dust overflow); `farTrees = 0` deleted 9032aeb; Phase 2 keys and edge
+noise, f9ee6b5 (woods rule, centerline, road curve, ride eye), a4aac03 (plant rules, crop facts, colors, photocell),
+57a61b4 (the rail splits a field, rim-crossed fields get no machines or hay, last stale keys); Phase 3 8409b52
+(world.js, skystate.js, terrain.js), 2a786dd (farmyards split, machinery, hay), a7f3f5a (long functions), f084f01
+(landcover and slough splits), 3a5615a and 5ee7469 (instanced.js, shading.js); Phase 4 c8cd265.
 
-**Phase 2 leftovers found on the way.** Two grid-road distances mean one thing with two values: the ditch's outer
-edge is 11 in the shell and far tufts but 11.3 in forage's blades; the crop edge is 10 for canola and the shell hole
-but 10.5 for the near plants (`grid.js` names them all). The road-curve slope (`roadCurve * 2pi / ...`) is written in
-`road.js:32`, cars.js `vehicleSources` and `createCars`.
+**Left, each small and filed here.**
+- T2: run-to-run nondeterminism (below). `regress` classes it as `noise`; a lone flag (once max 24 on town, once max
+  13 on yardFar) passes on re-run.
+- Grid-road distances that mean one thing with two values: the ditch's outer edge is 11 in the shell and far tufts
+  but 11.3 in forage's blades; the crop edge is 10 for canola and the shell hole but 10.5 for the near plants
+  (`grid.js` names them all). Unifying changes pixels: Matt's call which wins.
+- The road-curve slope (`roadCurve * 2pi / ...`) is written in `road.js`, cars.js `vehicleSources` and `createCars`.
+- yardkit.js `kinds[name]` still exposes `a0..a2` because farmyards.js uploads through them; store the `records` on
+  the kind and use `upload()`.
+- ditchgrass.js and ditchflowers.js share a road-space grid (`tuft`, `hk`) that `squareGrid` does not cover; one
+  helper for the two of them.
+- `CROP_H.cereal` 0.85 and insects.js's 0.95 cereal height are different facts today (insects fly above the heads);
+  check whether insects should read CROP_H plus a margin.
+- The `dust.js` bug below is fixed (48d2d88).
+
+**Process.** Before any refactor: full page reload, `fields.regress('save')`; after it, full reload,
+`fields.regress()` must say `pass`. Commit each step on its own. Reload by `location.reload()` and wait ~20 s; edit
+files with tools that write in place (`sed -i` swaps the file and Vite's watcher can miss it).
 
 **The check.** `fields.regress()` (c1f1a5d): 20 views from DEFAULTS, ~10 s, `pass` or the views that changed. A
 2-level shift in one color is caught. `noise` = at most 0.1% of pixels and 12 levels (see T2); a single `CHANGED`
