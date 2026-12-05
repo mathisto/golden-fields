@@ -38,6 +38,8 @@ function bluffCellCpu(p, ci, cj) {
 export function edgeCpu(id, theta) {
   return 1 + 0.22 * gnoise(SALT + id, Math.cos(theta) * 1.3 + id * 0.37, Math.sin(theta) * 1.3);
 }
+// GPU twin of edgeCpu: the outline's noise factor at angle th for bluff id (bluffSD's cell and the bluff shell)
+export const edgeNode = (id, th) => float(1).add(gnoiseNode(int(id).add(SALT), vec2(cos(th).mul(1.3).add(float(id).mul(0.37)), sin(th).mul(1.3))).mul(0.22));
 
 export function bluffSDcpu(p, x, z) {
   if (p.bluffs < 0.5) return 1e9;
@@ -92,8 +94,7 @@ const cellFn = Fn(({ xz, ci, cj, vz, vw, von, vfar, rp, seed, S, density, rMin, 
   const lx = d0.x.mul(c).sub(d0.y.mul(sn)).div(R.mul(aspect));
   const lz = d0.x.mul(sn).add(d0.y.mul(c)).div(R);
   const th = atan(lz, lx);
-  const idF = float(id);
-  const edge = float(1).add(gnoiseNode(int(id).add(SALT), vec2(cos(th).mul(1.3).add(idF.mul(0.37)), sin(th).mul(1.3))).mul(0.22));
+  const edge = edgeNode(id, th);
   const sd = sqrt(lx.mul(lx).add(lz.mul(lz))).sub(edge).mul(R);
   return select(present, sd, float(1e9));
 }, {

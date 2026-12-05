@@ -11,7 +11,7 @@ import {
 } from 'three/tsl';
 import { shade } from './light.js';
 import { groundYcpu } from './road.js';
-import { listSloughs, edgeCpu } from './slough.js';
+import { listSloughs, edgeCpu, sloughKey } from './slough.js';
 import { unit2 } from './noise.js';
 
 const MAXW = 2048;
@@ -139,7 +139,7 @@ export function createWaterfowl(u) {
     group.visible = p.waterfowl > 0 && p.sloughs > 0.5;
     if (!group.visible) return;
     const cx = camera.position.x, cz = camera.position.z;
-    const kk = [Math.round(cx / 200), Math.round(cz / 200), p.seed, p.sloughCell, p.sloughDensity, p.road, p.roadX, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
+    const kk = [Math.round(cx / 200), Math.round(cz / 200), sloughKey(p)].join('|');
     if (kk !== sKey) { sKey = kk; listSloughs(p, cx, cz, RANGE, sloughs); }
     const A0 = arrs[0].value.array, A1 = arrs[1].value.array;
     let n = 0, broods = 0, occ = 0, nd = Infinity;

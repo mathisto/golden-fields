@@ -17,7 +17,7 @@ import {
 import { shade } from './light.js';
 import { palette } from './palette.js';
 import { unitHeight, unit2 } from './noise.js';
-import { groundYcpu, roadClearCpu } from './road.js';
+import { groundYcpu, roadClearCpu, terrainKey } from './road.js';
 import { windClock, windProfileCpu } from './wind.js';
 import { valleyClearCpu } from './valley.js';
 
@@ -277,8 +277,7 @@ export function createTurbines(u) {
   // placement around the camera, recomputed when the camera moves a few hundred meters or params change
   function follow(camera, p) {
     const cx = Math.round(camera.position.x / 250) * 250, cz = Math.round(camera.position.z / 250) * 250;
-    const key = [cx, cz, p.seed, p.turbines, p.rotorDiameter, p.farmDir, p.farmCover, p.farmScale, p.turbineRange,
-      p.road, p.roadX, p.roadCurve, p.roadCurveLen, p.hillAmp, p.hillWavelength, p.roadEmbank, p.ditchDepth].join('|');
+    const key = [cx, cz, terrainKey(p), p.turbines, p.rotorDiameter, p.farmDir, p.farmCover, p.farmScale, p.turbineRange].join('|');
     if (key === placeKey) return;
     placeKey = key;
     const attr = data.value;

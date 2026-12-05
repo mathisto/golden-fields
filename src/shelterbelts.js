@@ -17,7 +17,7 @@ import { shade } from './light.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { hash2, U32 } from './noise.js';
 import { Q, GRID_NS, GRID_EW, yardOfCpu } from './landcover.js';
-import { groundYcpu, roadClearCpu, roadCenterXcpu } from './road.js';
+import { groundYcpu, roadClearCpu, roadCenterXcpu, terrainKey } from './road.js';
 import { valleyClearCpu, roadCouleeClearCpu } from './valley.js';
 import { palette } from './palette.js';
 
@@ -182,7 +182,7 @@ export function createShelterbelts(u) {
     group.visible = p.shelterbelts > 0 && p.trees > 0.5;
     if (!group.visible) return;
     const cx = Math.round(camera.position.x / 300) * 300, cz = Math.round(camera.position.z / 300) * 300;
-    const kk = [cx, cz, p.seed, p.shelterbelts, p.road, p.roadX, p.roadCurve, p.valley, p.rail, p.railX, p.gridRoads, p.farmDensity, p.hillAmp].join('|');
+    const kk = [cx, cz, terrainKey(p), p.shelterbelts, p.farmDensity].join('|');
     if (kk === key) return;
     key = kk;
     const list = beltsAt(p, cx, cz);

@@ -14,7 +14,7 @@ import {
 } from 'three/tsl';
 import { hash2, gnoise, U32 } from './noise.js';
 import { hash2Node, gnoiseNode, worleyNode } from './noise-gpu.js';
-import { roadClearCpu, roadD, groundYcpu } from './road.js';
+import { roadClearCpu, roadD, groundYcpu, terrainKey } from './road.js';
 import { frustumOf } from './cull.js';
 import { valleyClearCpu, valleyClear } from './valley.js';
 import { gridDistCpu, gridDist } from './grid.js';
@@ -30,6 +30,8 @@ const MAX_SLOUGHS = 256;
 export const DRY = 6;
 
 // ---------- CPU ----------
+// one cache key for everything sloughCellCpu / listSloughs read: terrain, valley, rail, grid, road + its own params
+export const sloughKey = (p) => [terrainKey(p), p.sloughs, p.sloughCell, p.sloughDensity, p.fieldEdge, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
 export function sloughCellCpu(p, ci, cj) {
   const S = p.sloughCell;
   const seed = p.seed + SALT;
@@ -57,6 +59,8 @@ export function sloughCellCpu(p, ci, cj) {
   return { cx, cz, R, aspect, rot, id: hash2(seed + 99991, ci, cj) % 65521, state, salt };
 }
 export function edgeCpu(id, th) { return 1 + 0.18 * gnoise(SALT + id, Math.cos(th) * 1.6 + id * 0.31, Math.sin(th) * 1.6); }
+// GPU twin of edgeCpu: the outline's noise factor at angle th for basin id (cell test, mesh vertices and the mirror)
+const edgeNode = (id, th) => float(1).add(gnoiseNode(int(id).add(SALT), vec2(cos(th).mul(1.6).add(float(id).mul(0.31)), sin(th).mul(1.6))).mul(0.18));
 // the reed belt's width round the rim, +-35% in bays and points ~10 m apart (a belt of one width made the water's edge
 // one clean line parallel to the shore): inside a basin, distances are scaled by this so every user of the belt's
 // sloughReed meters (mesh, cattails, mirror, birds) sees the same wavy water line
@@ -123,8 +127,7 @@ const cellFn = Fn(({ xz, ci, cj, vz, vw, von, vfar, rp, seed, S, density, hillWl
   const lx = d0.x.mul(c).sub(d0.y.mul(sn)).div(R.mul(aspect));
   const lz = d0.x.mul(sn).add(d0.y.mul(c)).div(R);
   const th = atan(lz, lx);
-  const idF = float(id);
-  const edge = float(1).add(gnoiseNode(int(id).add(SALT), vec2(cos(th).mul(1.6).add(idF.mul(0.31)), sin(th).mul(1.6))).mul(0.18));
+  const edge = edgeNode(id, th);
   const sd0 = sqrt(lx.mul(lx).add(lz.mul(lz))).sub(edge).mul(R);
   const sd = select(sd0.lessThan(0), sd0.mul(reedK(id, th)), sd0);
   return select(present, sd, float(1e9));
@@ -198,7 +201,7 @@ export function createSloughs(u, groundH) {
     // (the geometry's own attribute: positionLocal in a varying is evaluated after positionNode replaces it, so every
     // varying built on f read the world position: vFrac and vDin saturated, the foxtail ring painted as mud)
     const f = positionGeometry.x, th = positionGeometry.z.mul(Math.PI * 2);
-    const edge = float(1).add(gnoiseNode(int(id).add(SALT), vec2(cos(th).mul(1.6).add(id.mul(0.31)), sin(th).mul(1.6))).mul(0.18));
+    const edge = edgeNode(id, th);
     const lx = cos(th).mul(edge).mul(f).mul(R.mul(aspect)), lz = sin(th).mul(edge).mul(f).mul(R);
     const c = cos(rot), s = sin(rot);
     const xz = center.add(vec2(lx.mul(c).sub(lz.mul(s)), lx.mul(s).add(lz.mul(c))));
@@ -245,7 +248,7 @@ export function createSloughs(u, groundH) {
       const p = positionWorld;
       const V = normalize(cameraPosition.sub(p));
       // water: the sky in the mirror direction (Schlick, F0 0.02), a dark body, a sun glint; haze from the atmosphere
-      const edgeAt = (a) => float(1).add(gnoiseNode(int(vRid).add(SALT), vec2(cos(a).mul(1.6).add(vRid.mul(0.31)), sin(a).mul(1.6))).mul(0.18));
+      const edgeAt = (a) => edgeNode(vRid, a);
       const clumpAt = (a) => gnoiseNode(int(vRid).add(SALT + 7), vec2(cos(a), sin(a)).mul(4).add(vRid.mul(0.37)))
         .add(gnoiseNode(int(vRid).add(SALT + 9), vec2(cos(a), sin(a)).mul(13).add(vRid.mul(0.71))).mul(0.57)).mul(0.35).add(0.9);
       const cr = cos(vRot), sr = sin(vRot);
@@ -424,8 +427,7 @@ export function createSloughs(u, groundH) {
   const fr = new THREE.Frustum(), sph = new THREE.Sphere();
   function follow(camera, p) {
     const cx = Math.round(camera.position.x / 200) * 200, cz = Math.round(camera.position.z / 200) * 200;
-    const k = [cx, cz, p.seed, p.sloughs, p.sloughCell, p.sloughDensity, p.road, p.roadX, p.roadCurve, p.roadCurveLen,
-      p.fieldEdge, p.hillWavelength, p.roadDivided, p.roadMedian, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
+    const k = [cx, cz, sloughKey(p)].join('|');
     if (k !== key) {
       key = k;
       listSloughs(p, cx, cz, 5000, list);

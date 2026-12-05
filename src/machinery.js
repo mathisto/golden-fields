@@ -15,7 +15,7 @@ import { shade } from './light.js';
 import { groundYcpu } from './road.js';
 import { fieldsOfQuarterMemo, Q, BOOM, GAUGE, CORNER, sprayLinesCpu } from './landcover.js';
 import { balerPlan, balerAt, lineAt, BALER, cutterPlan, cutterAt } from './hay.js';
-import { sloughCellCpu, basinSD, edgeCpu, DRY } from './slough.js';
+import { sloughCellCpu, basinSD, edgeCpu, DRY, sloughKey } from './slough.js';
 import { combinePlan, combineS, combineAt, COMBINE } from './harvest.js';
 import { unit2 } from './noise.js';
 
@@ -84,8 +84,11 @@ function basis(hx, hz, climb = 0, bank = 0) {
 // 3 m ahead and behind. The stretches are found once per field by walking its whole path (cached).
 // ponytail: one basin per stretch (the entry's); two basins overlapping on a path would ring only the first.
 const detours = new Map();
+let detourKey = ''; // the detours read the sloughs, so any param they read clears the cache (it was keyed by field alone)
 // path(s) -> [x, z, hx, hz] | null for s in [0, S]; f bounds the search for basins
 function pathDetours(p, key, path, S, f) {
+  const sk = sloughKey(p);
+  if (sk !== detourKey) { detourKey = sk; detours.clear(); }
   if (detours.has(key)) return detours.get(key);
   if (detours.size > 400) detours.clear();
   const ds = [], C = p.sloughCell, bs = [];

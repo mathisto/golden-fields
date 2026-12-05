@@ -16,7 +16,7 @@ import { shade } from './light.js';
 import { poolUniforms, poolLight, addLamps } from './nightpool.js';
 import { yardOfCpu, Q, YARD, townCpu, TOWN_SPACING, TOWN_HALF, TOWN_X1 } from './landcover.js';
 import { valleyClearCpu } from './valley.js';
-import { groundYcpu } from './road.js';
+import { groundYcpu, terrainKey } from './road.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { unit2 } from './noise.js';
 
@@ -838,7 +838,7 @@ export function createFarmyards(u, groundH) {
   function follow(camera, p) {
     group.visible = p.farmyards > 0.5 || p.rail > 0.5;
     const cx = Math.round(camera.position.x / 200) * 200, cz = Math.round(camera.position.z / 200) * 200;
-    const k = [cx, cz, p.seed, p.farmDensity, p.farmyards, p.hillAmp, p.hillWavelength, p.road, p.roadDivided, p.rail, p.railX, p.valley].join('|');
+    const k = [cx, cz, terrainKey(p), p.farmDensity, p.farmyards].join('|');
     if (k === key) return;
     key = k;
     for (const kd of Object.values(kinds)) kd.n = 0;

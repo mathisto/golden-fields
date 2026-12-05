@@ -22,6 +22,13 @@ export const XS = {
 };
 
 // ---------- CPU twin ----------
+// Every param the CPU ground, field, valley, rail, grid-road and swale functions read (groundYcpu, valleyCpu,
+// fieldAtCpu, valleyCoverSmoothCpu, gridRoadCpu, swaleCpu, railDeckCpu). A CPU placement cache keys on
+// terrainKey(p) + its own params + its cell, so a slider change to any of them rebuilds it.
+export const TERRAIN_KEYS = ['seed', 'hillAmp', 'hillWavelength', 'hillPlain', 'valley', 'valleyZ', 'valleyDepth', 'valleyWidth',
+  'valleyFloor', 'road', 'roadX', 'roadCurve', 'roadCurveLen', 'ditchDepth', 'roadEmbank', 'roadDivided', 'roadMedian',
+  'rail', 'railX', 'gridRoads', 'cropMix', 'swaleShare', 'swaleWidth'];
+export const terrainKey = (p) => TERRAIN_KEYS.map((n) => p[n]).join('|');
 // carriageway offset from the centerline: half the median (between inner pavement edges) plus the paved half-width
 export function roadOffCpu(p) { return p.roadDivided > 0.5 ? p.roadMedian / 2 + XS.pavedEnd : 0; }
 export function roadClearCpu(p, x, z) { return Math.max(Math.abs(roadDcpu(p, x, z)) - roadOffCpu(p), 0); }

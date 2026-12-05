@@ -14,7 +14,7 @@ import { shade } from './light.js';
 import { groundYcpu } from './road.js';
 import { fieldsOfQuarterMemo, Q } from './landcover.js';
 import { balerPlan, balerAt, cutterPlan, cutterAt } from './hay.js';
-import { listSloughs } from './slough.js';
+import { listSloughs, sloughKey } from './slough.js';
 import { unit2, sstep } from './noise.js';
 
 const MAXB = 1024;
@@ -228,7 +228,7 @@ function birdsAround(p, t, cx, cz, put, leadsOnly = false) {
   {
     let ducks = 0;
     const RNG = 2200;
-    const kk = [Math.round(cx / 200), Math.round(cz / 200), p.seed, p.sloughCell, p.sloughDensity, p.road, p.sloughs, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
+    const kk = [Math.round(cx / 200), Math.round(cz / 200), sloughKey(p)].join('|');
     if (kk !== SL.key) { SL.key = kk; listSloughs(p, cx, cz, RNG + 1500, SL.list); }
     const sloughs = SL.list;
     if (p.waterfowl > 0) for (const b of sloughs) {

@@ -20,7 +20,7 @@ import {
   float, vec2, vec3, vec4, max, min, dot, smoothstep, select, step, Fn, varying, attributeArray, storage, instanceIndex,
   positionGeometry, uniform, texture, cos, sin, length, Loop, If, Break,
 } from 'three/tsl';
-import { terrainCpu } from './road.js';
+import { terrainCpu, terrainKey } from './road.js';
 
 const SIZE = 4096, SPAN = 8192, CAP = 40000, STEP = 512, TS = 1024;
 
@@ -151,11 +151,9 @@ export function createTreeShadow(u, groundH) {
   const tPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), tMat);
   tPlane.frustumCulled = false;
   const tScene = new THREE.Scene(); tScene.add(tPlane);
-  const TP = ['seed', 'hillAmp', 'hillWavelength', 'hillPlain', 'valley', 'valleyZ', 'valleyDepth', 'valleyWidth', 'valleyFloor', 'road', 'roadX',
-    'roadCurve', 'roadCurveLen', 'ditchDepth', 'roadEmbank', 'roadDivided', 'roadMedian'];
   let tKey = '';
   function updateTerrain(renderer, ox, oz, s, p) {
-    const k = [ox, oz, s.x.toFixed(3), s.y.toFixed(3), s.z.toFixed(3), ...TP.map((n) => p[n])].join('|');
+    const k = [ox, oz, s.x.toFixed(3), s.y.toFixed(3), s.z.toFixed(3), terrainKey(p)].join('|');
     if (k === tKey) return;
     tKey = k;
     const t0 = performance.now();

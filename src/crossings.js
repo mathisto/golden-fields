@@ -21,7 +21,7 @@ import { shade } from './light.js';
 import { GRID_EW, valleyCoverCpu } from './landcover.js';
 import { railDeckCpu, TRACK_SEP, TOP_HALF } from './rail.js';
 import { trainsAround, TRAIN_SPEED, TRAIN_GAP } from './trains.js';
-import { groundYcpu } from './road.js';
+import { groundYcpu, terrainKey } from './road.js';
 import { hash2, U32 } from './noise.js';
 import { palette } from './palette.js';
 import { gnoiseNode } from './noise-gpu.js';
@@ -171,7 +171,7 @@ export function createCrossings(u, groundH) {
     group.visible = p.rail > 0.5 && p.gridRoads > 0.5;
     if (!group.visible) return;
     const cz = Math.round(camera.position.z / 200) * 200;
-    const kk = [cz, p.seed, p.railX, p.hillAmp, p.hillWavelength, p.valley, p.valleyZ, p.gridRoads, p.rail].join('|');
+    const kk = [cz, terrainKey(p)].join('|');
     if (kk !== key) {
       key = kk;
       list = crossingsAround(p, cz, 3500).slice(0, MAXC);

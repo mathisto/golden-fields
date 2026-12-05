@@ -17,7 +17,7 @@ import { gnoiseNode } from './noise-gpu.js';
 import { groundYcpu, roadClearCpu } from './road.js';
 import { fieldsOfQuarterMemo, Q, PASTURE, HAY } from './landcover.js';
 import { unit2, sstep } from './noise.js';
-import { listSloughs } from './slough.js';
+import { listSloughs, sloughKey } from './slough.js';
 
 const MAXC = 4096;
 const RANGE = 3200; // m: herds beyond this are below a pixel anyway
@@ -143,7 +143,7 @@ export function herdsAt(p, t, cx, cz, herdsOnly = false) {
   const lieShare = 0.12 + 0.38 * sstep(25, 55, p.sunElevation); // 40-60% lying at midday (lane 1)
   // toward midday a herd gathers at the water in its pasture, if it has a slough (lane 1: shade and water seeking)
   const toWater = 0.85 * sstep(30, 52, p.sunElevation);
-  const kk = [Math.round(cx / 400), Math.round(cz / 400), p.seed, p.sloughs, p.sloughCell, p.sloughDensity, p.road, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
+  const kk = [Math.round(cx / 400), Math.round(cz / 400), sloughKey(p)].join('|');
   if (kk !== sKey) { sKey = kk; listSloughs(p, cx, cz, RANGE + 800, sloughs); }
   let watering = 0;
   const qi0 = Math.floor((cx - RANGE) / Q), qi1 = Math.floor((cx + RANGE) / Q);

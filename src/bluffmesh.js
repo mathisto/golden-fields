@@ -12,7 +12,8 @@ import {
 import { gnoiseNode } from './noise-gpu.js';
 import { shade } from './light.js';
 import { palette } from './palette.js';
-import { listBluffs } from './bluff.js';
+import { listBluffs, edgeNode } from './bluff.js';
+import { terrainKey } from './road.js';
 
 const MAX_BLUFFS = 512;
 const SALT = 31337;
@@ -51,7 +52,7 @@ export function createBluffShells(u, groundH) {
   const th = positionGeometry.z.mul(Math.PI * 2);
   const isTop = positionGeometry.y.greaterThan(1.5);
   const wallH = positionGeometry.y.min(1); // wall rings: 1 at the crown edge, 0 on the ground
-  const edge = float(1).add(gnoiseNode(int(id).add(SALT), vec2(cos(th).mul(1.3).add(id.mul(0.37)), sin(th).mul(1.3))).mul(0.22));
+  const edge = edgeNode(id, th);
   // the sides: crowns bulge out at mid height and overhang the stems, which stand slightly inside at the foot
   // sampled on the circle (cos, sin) so the noise is periodic in the angle: no seam at 0 / 2 pi
   const ring = vec2(cos(th), sin(th)).mul(R.mul(0.03).max(1.5));
@@ -142,9 +143,8 @@ export function createBluffShells(u, groundH) {
   // bluffs around the camera, refreshed when the camera moves a few hundred meters or params change
   function follow(camera, p) {
     const cx = Math.round(camera.position.x / 200) * 200, cz = Math.round(camera.position.z / 200) * 200;
-    const k = [cx, cz, p.seed, p.bluffs, p.bluffCell, p.bluffDensity, p.bluffRMin, p.bluffRMax, p.bluffElong,
-      p.bluffRange, p.treeHeightMin, p.treeHeightMax, p.road, p.roadX, p.roadCurve, p.roadCurveLen, p.fieldEdge,
-      p.hillWavelength].join('|');
+    const k = [cx, cz, terrainKey(p), p.bluffs, p.bluffCell, p.bluffDensity, p.bluffRMin, p.bluffRMax, p.bluffElong,
+      p.bluffRange, p.treeHeightMin, p.treeHeightMax, p.fieldEdge].join('|');
     if (k === key) return;
     key = k;
     listBluffs(p, cx, cz, p.bluffRange, list);

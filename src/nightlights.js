@@ -15,7 +15,7 @@ import {
 } from 'three/tsl';
 import { placeTurbines, MAX_TURBINES } from './turbines.js';
 import { yardOfCpu, townCpu, Q, YARD, TOWN_SPACING, TOWN_HALF } from './landcover.js';
-import { groundYcpu } from './road.js';
+import { groundYcpu, terrainKey } from './road.js';
 import { unit2 } from './noise.js';
 
 const MAXL = 4096;
@@ -109,8 +109,8 @@ export function createNightLights(u) {
   }
   function followLamps(camera, p) {
     const cx = Math.round(camera.position.x / 400) * 400, cz = Math.round(camera.position.z / 400) * 400;
-    const kk = [cx, cz, p.seed, p.turbines, p.turbineRange, p.farmCover, p.farmScale, p.farmDir, p.rotorDiameter, p.hubHeight,
-      p.farmyards, p.farmDensity, p.rail, p.railX, p.valley, p.road, p.hillAmp].join('|');
+    const kk = [cx, cz, terrainKey(p), p.turbines, p.turbineRange, p.farmCover, p.farmScale, p.farmDir, p.rotorDiameter, p.hubHeight,
+      p.farmyards, p.farmDensity].join('|');
     if (kk === key) return;
     key = kk;
     const A = arr.value.array;

@@ -16,9 +16,9 @@ import {
   screenSize, fract, vec2, If, Discard, dFdx, dFdy, sqrt, clamp,
 } from 'three/tsl';
 import { shade } from './light.js';
-import { groundYcpu } from './road.js';
+import { groundYcpu, terrainKey } from './road.js';
 import { fieldAtCpu, yardOfCpu, Q, YARD } from './landcover.js';
-import { listSloughs } from './slough.js';
+import { listSloughs, sloughKey } from './slough.js';
 import { windClock, windProfileCpu } from './wind.js';
 import { unit2, sstep } from './noise.js';
 
@@ -206,7 +206,7 @@ export function createInsects(u) {
     if (!group.visible) return;
     A0 = arrs[0].value.array; A1 = arrs[1].value.array; A2 = arrs[2].value.array;
     n = 0;
-    const key = [p.seed, p.cropMix, p.valley, p.road, p.rail, p.farmDensity, p.plantHeightMin, p.plantHeightMax].join('|');
+    const key = [terrainKey(p), p.farmDensity, p.plantHeightMin, p.plantHeightMax].join('|');
     if (key !== mKey) { memo.clear(); mKey = key; }
     const cx = camera.position.x, cz = camera.position.z;
     const seed = (p.seed | 0) * 131 + 17;
@@ -283,7 +283,7 @@ export function createInsects(u) {
       }
     }
     // ---------- green darners: over open sloughs within ~80 m, hold then dart along the shore ring ----------
-    const sk = [Math.round(cx / 100), Math.round(cz / 100), p.seed, p.sloughs, p.sloughCell, p.sloughDensity, p.sloughOpen, p.sloughMeadow, p.sloughCropped].join('|');
+    const sk = [Math.round(cx / 100), Math.round(cz / 100), sloughKey(p)].join('|');
     if (sk !== sKey) { sKey = sk; listSloughs(p, cx, cz, 400, sloughs); }
     for (const b of sloughs) {
       if (b.state !== 0 || Math.hypot(b.cx - cx, b.cz - cz) > 80 + b.R * b.aspect) continue;
