@@ -12,9 +12,12 @@ import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, int, sin, cos, mix, max, abs, normalize, length, smoothstep, select, step, fract, hash,
   vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, positionGeometry, normalLocal, floor,
-  dot, dFdx, dFdy, clamp, atan, storage, attributeArray,
+  dFdx, dFdy, clamp, atan,
 } from 'three/tsl';
 import { shade } from './light.js';
+import { records, shaderMesh } from './instanced.js';
+import { faceCamera } from './shading.js';
+import { templateGeometry } from './geom.js';
 import { palette } from './palette.js';
 import { fieldAt, fieldsOfQuarterMemo, Q, HAY, WINDROW, PASTURE, HAY_INSET } from './landcover.js';
 import { yardAt, yardAtCpu } from './yards.js';
@@ -170,7 +173,7 @@ export function createHay(u, groundH) {
     const cW = color(palette.hayWindrow);
     wMat.colorNode = Fn(() => {
       const N0 = normalize(vN);
-      const N = select(dot(N0, cameraPosition.sub(positionWorld)).lessThan(0), N0.negate(), N0);
+      const N = faceCamera(N0, positionWorld);
       // cut hay lies in clumps of stalks along the row: anisotropic noise (long along the row), fine streaks that
       // fade once sub-pixel, sun-bleached on top, darker at the feet where it sits on the stubble
       const s = vAcross.mul(40).add(vSeed.mul(3.1));
@@ -195,25 +198,16 @@ export function createHay(u, groundH) {
     })();
     wMat.alphaTest = 0.5;
   }
-  const wGeo = new THREE.BufferGeometry();
-  wGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(2 * XS * 3), 3));
-  {
-    const idx = [];
-    for (let i = 0; i < XS - 1; i++) idx.push(i, i + XS, i + 1, i + 1, i + XS, i + XS + 1);
-    wGeo.setIndex(idx);
-  }
-  const windrows = new THREE.Mesh(wGeo, wMat);
-  windrows.name = 'hay-windrows';
-  windrows.frustumCulled = false;
+  const wIdx = [];
+  for (let i = 0; i < XS - 1; i++) wIdx.push(i, i + XS, i + 1, i + 1, i + XS, i + XS + 1);
+  const windrows = shaderMesh(templateGeometry(2 * XS, wIdx), wMat, 'hay-windrows');
   windrows.count = 2 * NL * NS;
   group.add(windrows);
 
   // ---------- bales (CPU records: rec0 x, y, z, yaw; rec1 width, radius, weather, seed) ----------
-  const A0 = attributeArray(BALE_CAP, 'vec4'), A1 = attributeArray(BALE_CAP, 'vec4'), A2 = attributeArray(BALE_CAP, 'vec4');
-  const R0 = storage(A0.value, 'vec4', BALE_CAP).toReadOnly(), R1 = storage(A1.value, 'vec4', BALE_CAP).toReadOnly();
-  const r0 = R0.element(instanceIndex), r1 = R1.element(instanceIndex);
   // rec2: drop time on its field's cycle (-1: always there), period, offset; a bale exists once the baler has passed
-  const r2 = storage(A2.value, 'vec4', BALE_CAP).toReadOnly().element(instanceIndex);
+  const rec = records(BALE_CAP, 3);
+  const [r0, r1, r2] = rec.at;
   const tl = u.time.add(r2.z).mod(max(r2.y, 1));
   const exists = r2.x.lessThan(0).or(tl.greaterThanEqual(r2.x));
   const yaw = r0.w, cy = cos(yaw), sy = sin(yaw);
@@ -254,10 +248,7 @@ export function createHay(u, groundH) {
   }
   const bGeo = new THREE.CylinderGeometry(1, 1, 1, 24, 1, false);
   bGeo.rotateZ(Math.PI / 2);
-  const bales = new THREE.Mesh(bGeo, bMat);
-  bales.name = 'hay-bales';
-  bales.frustumCulled = false;
-  bales.count = 0;
+  const bales = shaderMesh(bGeo, bMat, 'hay-bales');
   group.add(bales);
 
   // blob shadows, pushed away from the sun and stretched along it
@@ -280,11 +271,8 @@ export function createHay(u, groundH) {
   }
   const plane = new THREE.PlaneGeometry(1, 1);
   plane.rotateX(-Math.PI / 2);
-  const shadows = new THREE.Mesh(plane, sMat);
-  shadows.name = 'hay-bale-shadows';
+  const shadows = shaderMesh(plane, sMat, 'hay-bale-shadows');
   shadows.renderOrder = 1;
-  shadows.frustumCulled = false;
-  shadows.count = 0;
   group.add(shadows);
 
   let key = '';
@@ -299,7 +287,7 @@ export function createHay(u, groundH) {
     if (kk === key) return;
     key = kk;
     let n = 0, fields = 0;
-    const a0 = A0.value.array, a1 = A1.value.array, a2 = A2.value.array;
+    const [a0, a1, a2] = rec.arrays();
     if (p.hay > 0.5) {
       const q0 = Math.floor((cx - BALE_R) / Q), q1 = Math.floor((cx + BALE_R) / Q);
       const s0 = Math.floor((cz - BALE_R) / Q), s1 = Math.floor((cz + BALE_R) / Q);
@@ -340,7 +328,7 @@ export function createHay(u, groundH) {
         }
       }
     }
-    A0.value.needsUpdate = true; A1.value.needsUpdate = true; A2.value.needsUpdate = true;
+    rec.upload();
     bales.count = shadows.count = n;
     bales.visible = shadows.visible = n > 0;
     stats.bales = n; stats.fields = fields;

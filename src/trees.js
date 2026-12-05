@@ -17,6 +17,7 @@ import {
 } from 'three/tsl';
 import { mix32, toUnit, ribbon, stripIndex, quadIndex, templateGeometry } from './geom.js';
 import { palette } from './palette.js';
+import { records, shaderMesh, adopt } from './instanced.js';
 import { shade } from './light.js';
 import { windAt } from './wind.js';
 import { edgeCpu } from './bluff.js';
@@ -199,8 +200,8 @@ function cardOf(u, T, q) {
 
 export function createTrees(u) {
   const group = new THREE.Group();
-  const recAttr = attributeArray(MAX_TREES, 'vec4');
-  const rec = storage(recAttr.value, 'vec4', MAX_TREES).toReadOnly();
+  const recs = records(MAX_TREES, 1);
+  const [recBuf] = recs.bufs, [rec] = recs.read();
   const nearFlagAttr = attributeArray(MAX_TREES, 'float'), nearSlotAttr = attributeArray(NEAR, 'float');
   const nearRec = storage(nearFlagAttr.value, 'float', MAX_TREES).toReadOnly();
   const nearSlots = storage(nearSlotAttr.value, 'float', NEAR).toReadOnly();
@@ -437,7 +438,7 @@ export function createTrees(u) {
     })();
     nearMat.alphaToCoverage = true;
   }
-  const nearLeaves = new THREE.Mesh(templateGeometry(4, quadIndex(1)), nearMat);
+  const nearLeaves = shaderMesh(templateGeometry(4, quadIndex(1)), nearMat, 'aspen-near-leaves');
   // sprigs: SPR thin twigs per near card, from the card's attachment out through its leaf cluster, so the real leaves
   // hang on something (they floated in the sparse outer crown); camera-facing ribbons, tapered, bark-dark
   const SPR = 4;
@@ -472,20 +473,14 @@ export function createTrees(u) {
       return shade(u, vec3(0.16, 0.15, 0.12), normalize(cameraPosition.sub(vSp)), vSp, { hemi: 1 });
     })();
   }
-  const sprigs = new THREE.Mesh(templateGeometry(4, quadIndex(1)), sprigMat);
-  sprigs.name = 'aspen-near-sprigs';
-  sprigs.frustumCulled = false;
-  sprigs.count = NEAR * CARDS * SPR;
-  group.add(sprigs);
-  nearLeaves.name = 'aspen-near-leaves';
-  nearLeaves.frustumCulled = false;
-  nearLeaves.count = NEAR * CARDS * LPC;
-  group.add(nearLeaves);
+  const sprigs = shaderMesh(templateGeometry(4, quadIndex(1)), sprigMat, 'aspen-near-sprigs');
+  adopt(group, [sprigs], NEAR * CARDS * SPR);
+  adopt(group, [nearLeaves], NEAR * CARDS * LPC);
   // the nearest trees within NEAR_R (by their crown's distance), every frame: slots for the real leaves, flags so
   // their cards hand over
   let nearPrev = [];
   function updateNear(camera, p) {
-    const a = recAttr.value.array, flags = nearFlagAttr.value.array, slots = nearSlotAttr.value.array;
+    const a = recBuf.array, flags = nearFlagAttr.value.array, slots = nearSlotAttr.value.array;
     const n = wood.count, cand = [];
     const on = p.nearLeaves > 0 && p.trees > 0.5;
     const cx = camera.position.x, cz = camera.position.z, R = NEAR_R + 2.5;
@@ -512,7 +507,7 @@ export function createTrees(u) {
   }
 
   wood.name = 'aspen-wood'; leaves.name = 'aspen-leaves';
-  for (const m of [wood, leaves]) { m.frustumCulled = false; m.count = 0; group.add(m); }
+  adopt(group, [wood, leaves]);
 
   let layoutKey = '';
   let groundYfn = null;
@@ -525,13 +520,13 @@ export function createTrees(u) {
     const key = `${n}|${p.treeSeed}|${terrainKey(p)}`;
     if (key !== layoutKey) {
       layoutKey = key;
-      const a = recAttr.value.array;
+      const a = recBuf.array;
       for (let i = 0; i < n; i++) {
         const x = n === 1 ? 0 : (i - 4.5) * 18;
         a[i * 4] = x; a[i * 4 + 1] = groundY(x, 0); a[i * 4 + 2] = 0;
         a[i * 4 + 3] = ((p.treeSeed * 7919 + i * 104729 + 1) % 16777216); // exact in f32
       }
-      recAttr.value.needsUpdate = true;
+      recBuf.needsUpdate = true;
     }
     wood.count = leaves.count = n;
     wood.visible = leaves.visible = n > 0;
@@ -552,7 +547,7 @@ export function createTrees(u) {
       p.shelterbelts, p.farmyards, p.farmDensity].join('|');
     if (key === layoutKey) return;
     layoutKey = key;
-    const a = recAttr.value.array;
+    const a = recBuf.array;
     let n = 0;
     const hash = (x) => { let h = Math.imul(x ^ 0x9e3779b9, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
     for (const b of bluffList) {
@@ -638,7 +633,7 @@ export function createTrees(u) {
       return n < MAX_TREES;
     });
     edge.woods = n - wood0;
-    recAttr.value.needsUpdate = true;
+    recBuf.needsUpdate = true;
     edge.n = n;
     wood.count = leaves.count = n;
     wood.visible = leaves.visible = n > 0;

@@ -5,14 +5,16 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, Loop, float, int, uint, vec2, vec3, cos, sin, atan, min, max, abs, mix, pow, select, floor, sqrt, smoothstep, clamp,
-  dot, normalize, reflect, positionGeometry, positionWorld, instanceIndex, cameraPosition, varying, color, attributeArray,
-  storage, length, cross, dFdx, dFdy, hash, fwidth, fract, step, vec4, If, Break, Discard, viewportSharedTexture,
+  dot, normalize, reflect, positionGeometry, positionWorld, instanceIndex, cameraPosition, varying, color,
+  length, hash, fwidth, fract, step, vec4, If, Break, Discard, viewportSharedTexture,
   cameraProjectionMatrix, cameraViewMatrix,
 } from 'three/tsl';
 import { gnoiseNode, worleyNode } from './noise-gpu.js';
 import { groundYcpu } from './road.js';
 import { frustumOf } from './cull.js';
 import { shade } from './light.js';
+import { records, adopt } from './instanced.js';
+import { faceNormal } from './shading.js';
 import { displayKnee } from './atmosphere.js';
 import { waveSlope } from './waves.js';
 import { windAt } from './wind.js';
@@ -38,8 +40,8 @@ function disk() {
 }
 
 export function createSloughs(u, groundH) {
-  const r0 = attributeArray(MAX_SLOUGHS, 'vec4'), r1 = attributeArray(MAX_SLOUGHS, 'vec4');
-  const R0 = storage(r0.value, 'vec4', MAX_SLOUGHS).toReadOnly(), R1 = storage(r1.value, 'vec4', MAX_SLOUGHS).toReadOnly();
+  const rec = records(MAX_SLOUGHS, 2);
+  const [R0, R1] = rec.read();
   function build(waterPass) {
     const mat = new THREE.MeshBasicNodeMaterial();
     const a0 = R0.element(instanceIndex), a1 = R1.element(instanceIndex);
@@ -193,7 +195,7 @@ export function createSloughs(u, groundH) {
         waterC.assign(mix(waterC, mix(bodyC, scr, F).add(displayKnee(glint.mul(F).mul(ap.T))), on));
       });
       // reeds: faceted, dark at the base, a straw tint on the tips
-      const nF = normalize(cross(dFdx(p), dFdy(p)));
+      const nF = faceNormal(p);
       const Nr = select(nF.y.lessThan(0), nF.negate(), nF);
       const hc = hash(uint(floor(vRid.add(0.5))).add(uint(floor(p.x.mul(3)).add(floor(p.z.mul(3)).mul(57)))));
       // the belt as stems (sweep 2026-12-04: it read as one smooth dark moat round every pond): stripes ~0.2 m apart
@@ -264,7 +266,7 @@ export function createSloughs(u, groundH) {
   wet.material.transparent = true; // drawn after the opaque scene, so the frame copied for the mirror holds it
   const mesh = new THREE.Group();
   mesh.name = 'sloughs';
-  for (const m of [solid, wet]) { m.frustumCulled = false; m.count = 0; mesh.add(m); }
+  adopt(mesh, [solid, wet]);
 
   const list = [];
   let key = '', drawn = [], was = '';
@@ -281,7 +283,7 @@ export function createSloughs(u, groundH) {
       for (const b of drawn) b.y = groundYcpu(p, b.cx, b.cz);
     }
     frustumOf(camera, fr);
-    const A0 = r0.value.array, A1 = r1.value.array;
+    const [A0, A1] = rec.arrays();
     let n = 0, ids = '';
     for (const b of drawn) {
       if (n === MAX_SLOUGHS) break;
@@ -292,7 +294,7 @@ export function createSloughs(u, groundH) {
       ids += b.id + ',';
       n++;
     }
-    if (ids !== was) { was = ids; r0.value.needsUpdate = true; r1.value.needsUpdate = true; }
+    if (ids !== was) { was = ids; rec.upload(); }
     solid.count = n; wet.count = n;
     mesh.visible = n > 0 && p.sloughs > 0.5;
   }

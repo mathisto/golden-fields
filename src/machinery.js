@@ -7,11 +7,13 @@
 //             spacing and per-field phase, so its wheels run in the tracks the canopy already shows)
 import * as THREE from 'three/webgpu';
 import {
-  float, vec3, vec4, sin, cos, max, min, abs, mix, select, step, smoothstep, normalize, cross, dot, dFdx, dFdy, Fn, varying,
-  attributeArray, storage, instanceIndex, positionGeometry, positionWorld, cameraPosition, length,
-  cameraProjectionMatrix, screenSize, fract, atan, Discard, If, screenCoordinate, floor,
+  float, vec3, vec4, sin, cos, max, min, abs, mix, step, smoothstep, normalize, cross, dot, Fn, varying,
+  positionGeometry, positionWorld, cameraPosition, length,
+  fract, atan, Discard, If, screenCoordinate, floor,
 } from 'three/tsl';
 import { shade } from './light.js';
+import { records, adopt } from './instanced.js';
+import { faceNormal, faceCamera, worldPerPixel } from './shading.js';
 import { groundYcpu } from './road.js';
 import { fieldsOfQuarterMemo, Q } from './landcover.js';
 import { BOOM, GAUGE, CORNER, sprayLinesCpu } from './tracks.js';
@@ -340,15 +342,14 @@ export function machineEyes(p, t, cx, cz, R) {
 export function createMachinery(u) {
   const group = new THREE.Group();
   // ---------- box parts: (x, y, z, _), (sx, sy, sz, kind), (r, g, b, _), right, up (the part's basis) ----------
-  const pa = [0, 1, 2, 3, 4].map(() => attributeArray(MAXP, 'vec4'));
-  const [p0, p1, p2, p3, p4] = pa.map((a) => storage(a.value, 'vec4', MAXP).toReadOnly().element(instanceIndex));
+  const prec = records(MAXP, 5);
+  const [p0, p1, p2, p3, p4] = prec.at;
   const boxMat = new THREE.MeshBasicNodeMaterial();
   boxMat.alphaToCoverage = true;
   {
     const q = positionGeometry;
     const kind = p1.w; // 0 plain, 1 glass, 2 boom truss, 3 tank (rounded)
-    const dist = length(p0.xyz.sub(cameraPosition));
-    const wpp = dist.mul(2).div(cameraProjectionMatrix.element(1).y.mul(screenSize.y));
+    const wpp = worldPerPixel(length(p0.xyz.sub(cameraPosition)));
     const sz = max(p1.xyz, vec3(wpp.mul(1.1))); // thin parts never below a pixel
     // tank: the top corners pulled in (a rounded drum along z)
     const isTank = step(2.5, kind).mul(step(kind, 3.5));
@@ -368,8 +369,7 @@ export function createMachinery(u) {
     boxMat.opacityNode = vS.w.mul(1.3).min(1);
     boxMat.colorNode = Fn(() => {
       const p = positionWorld;
-      const nF = normalize(cross(dFdx(p), dFdy(p)));
-      const N = select(dot(nF, cameraPosition.sub(p)).lessThan(0), nF.negate(), nF);
+      const N = faceCamera(faceNormal(p), p);
       const glass = step(0.5, vK).mul(step(vK, 1.5));
       const boom = step(1.5, vK).mul(step(vK, 2.5));
       // boom truss: diagonal lacing along its length, read as lighter steel against the dark gaps
@@ -393,8 +393,8 @@ export function createMachinery(u) {
   boxes.name = 'machine-parts';
 
   // ---------- wheels: (x, y, z, yaw), (radius, width, spin, _) ----------
-  const wa = [0, 1].map(() => attributeArray(MAXW, 'vec4'));
-  const [w0, w1] = wa.map((a) => storage(a.value, 'vec4', MAXW).toReadOnly().element(instanceIndex));
+  const wrec = records(MAXW, 2);
+  const [w0, w1] = wrec.at;
   const wheelMat = new THREE.MeshBasicNodeMaterial();
   {
     const q = positionGeometry; // cylinder along y, radius 1, height 1
@@ -407,8 +407,7 @@ export function createMachinery(u) {
     const vQ = varying(q);
     wheelMat.colorNode = Fn(() => {
       const p = positionWorld;
-      const nF = normalize(cross(dFdx(p), dFdy(p)));
-      const N = select(dot(nF, cameraPosition.sub(p)).lessThan(0), nF.negate(), nF);
+      const N = faceCamera(faceNormal(p), p);
       const r = length(vQ.xz);
       const hub = step(r, 0.45).mul(step(0.45, abs(vQ.y))); // the rim on the faces
       const lug = step(0.5, fract(atan(vQ.z, vQ.x).mul(28 / (2 * Math.PI)))).mul(step(0.97, r)); // tread lugs
@@ -418,7 +417,7 @@ export function createMachinery(u) {
   }
   const wheels = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 20, 1), wheelMat);
   wheels.name = 'machine-wheels';
-  for (const m of [boxes, wheels]) { m.frustumCulled = false; m.count = 0; group.add(m); }
+  adopt(group, [boxes, wheels]);
 
   // ---------- CPU layout ----------
   let np = 0, nw = 0, P0, P1, P2, P3, P4, W0, W1;
@@ -674,7 +673,7 @@ export function createMachinery(u) {
   function follow(camera, p, t) {
     group.visible = p.machinery > 0.5;
     if (!group.visible) return;
-    [P0, P1, P2, P3, P4] = pa.map((a) => a.value.array); W0 = wa[0].value.array; W1 = wa[1].value.array;
+    [P0, P1, P2, P3, P4] = prec.arrays(); [W0, W1] = wrec.arrays();
     np = 0; nw = 0;
     const cx = camera.position.x, cz = camera.position.z, n = { sprayer: 0, cutter: 0, baler: 0, plane: 0, combine: 0 };
     let nd = Infinity, npd = Infinity, nbf = Infinity;
@@ -700,7 +699,7 @@ export function createMachinery(u) {
       if (d < nd) { nd = d; stats.near = [Math.round(m.x), Math.round(m.z), Math.round(m.yaw * 180 / Math.PI)]; }
     });
     stats.sprayers = n.sprayer; stats.combines = n.combine; stats.cutters = n.cutter; stats.balers = n.baler; stats.planes = n.plane;
-    for (const a of [...pa, ...wa]) a.value.needsUpdate = true;
+    prec.upload(); wrec.upload();
     boxes.count = np; wheels.count = nw;
     stats.parts = np;
   }

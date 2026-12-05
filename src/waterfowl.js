@@ -6,13 +6,15 @@
 // shader; below ~1.2 px a bird is drawn at 1.2 px with its coverage as opacity.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec3, sin, cos, max, min, mix, select, step, normalize, Fn, varying, attributeArray, storage, instanceIndex,
-  positionGeometry, positionWorld, cameraPosition, length, attribute, cameraProjectionMatrix, screenSize, dot,
+  float, vec3, sin, cos, max, min, mix, select, step, normalize, Fn, varying,
+  positionGeometry, positionWorld, cameraPosition, attribute, dot,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { groundYcpu } from './road.js';
 import { listSloughs, edgeCpu, sloughKey } from './slough.js';
 import { unit2 } from './noise.js';
+import { records, shaderMesh } from './instanced.js';
+import { pixelGrow } from './shading.js';
 
 const MAXW = 2048;
 const RANGE = 1600; // m: a duck is below a pixel well before this
@@ -74,8 +76,8 @@ export function fowlOf(p, b) {
 
 export function createWaterfowl(u) {
   const group = new THREE.Group();
-  const arrs = [0, 1].map(() => attributeArray(MAXW, 'vec4'));
-  const [r0, r1] = arrs.map((a) => storage(a.value, 'vec4', MAXW).toReadOnly().element(instanceIndex));
+  const rec = records(MAXW, 2);
+  const [r0, r1] = rec.at;
   // r0 (x, water y, z, scale), r1 (heading, tip-up 0..1, kind, head turn)
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   mat.alphaToCoverage = true;
@@ -83,10 +85,7 @@ export function createWaterfowl(u) {
     const q = positionGeometry, pv = attribute('pivot', 'vec4');
     const part = pv.w, isHead = step(0.5, part).mul(step(part, 1.5));
     const scale = r0.w, heading = r1.x, tip = r1.y, kind = r1.z, turn = r1.w;
-    const dist = length(r0.xyz.sub(cameraPosition));
-    const wpp = dist.mul(2).div(cameraProjectionMatrix.element(1).y.mul(screenSize.y));
-    const px = scale.mul(0.6).div(wpp);
-    const grow = max(float(1), float(1.2).div(px));
+    const { px, grow } = pixelGrow(r0.xyz, scale.mul(0.6), 1.2);
     // the head turns a little side to side (yaw at the neck)
     const ct = cos(turn.mul(isHead)), st = sin(turn.mul(isHead));
     let lp = vec3(q.x.mul(ct).add(q.z.mul(st)), q.y, q.z.mul(ct).sub(q.x.mul(st))).add(pv.xyz);
@@ -118,10 +117,7 @@ export function createWaterfowl(u) {
     })();
     mat.opacityNode = vA;
   }
-  const mesh = new THREE.Mesh(fowlGeometry(), mat);
-  mesh.name = 'waterfowl';
-  mesh.frustumCulled = false;
-  mesh.count = 0;
+  const mesh = shaderMesh(fowlGeometry(), mat, 'waterfowl');
   group.add(mesh);
 
   const sloughs = [];
@@ -141,7 +137,7 @@ export function createWaterfowl(u) {
     const cx = camera.position.x, cz = camera.position.z;
     const kk = [Math.round(cx / 200), Math.round(cz / 200), sloughKey(p)].join('|');
     if (kk !== sKey) { sKey = kk; listSloughs(p, cx, cz, RANGE, sloughs); }
-    const A0 = arrs[0].value.array, A1 = arrs[1].value.array;
+    const [A0, A1] = rec.arrays();
     let n = 0, broods = 0, occ = 0, nd = Infinity;
     stats.near = null;
     const put = (x, z, scale, heading, tip, kind, turn) => {
@@ -201,7 +197,7 @@ export function createWaterfowl(u) {
         }
       }
     }
-    for (const a of arrs) a.value.needsUpdate = true;
+    rec.upload();
     mesh.count = n;
     stats.sloughs = occ; stats.birds = n; stats.broods = broods;
   }

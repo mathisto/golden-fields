@@ -17,10 +17,11 @@
 // window's highest ground, so a high sun costs a few steps a texel.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, vec4, max, min, dot, smoothstep, select, step, Fn, varying, attributeArray, storage, instanceIndex,
+  float, vec2, vec3, vec4, max, min, dot, smoothstep, select, step, Fn, varying,
   positionGeometry, uniform, texture, cos, sin, length, Loop, If, Break,
 } from 'three/tsl';
 import { terrainCpu, terrainKey } from './road.js';
+import { records, shaderMesh } from './instanced.js';
 
 const SIZE = 4096, SPAN = 8192, CAP = 40000, STEP = 512, TS = 1024;
 
@@ -33,8 +34,8 @@ export function createTreeShadow(u, groundH) {
   rt.texture.generateMipmaps = false;
   u.treeOrigin ??= uniform(new THREE.Vector2(-1e7, -1e7)); // m, the map's corner (far away until drawn)
   const origin = u.treeOrigin;
-  const arr = [0, 1].map(() => attributeArray(CAP, 'vec4'));
-  const [c0, c1] = arr.map((a) => storage(a.value, 'vec4', CAP).toReadOnly().element(instanceIndex));
+  const rec = records(CAP, 2);
+  const [c0, c1] = rec.at;
   // c0 (x, ground y, z, height), c1: crowns (radius, crown base share, opacity, 0; 2 in a closed canopy, the valley
   // woods); bluff insides (radius, aspect, rot, 1)
   const mat = new THREE.MeshBasicNodeMaterial({
@@ -97,8 +98,7 @@ export function createTreeShadow(u, groundH) {
     })();
   }
   const plane = new THREE.PlaneGeometry(1, 1);
-  const mesh = new THREE.Mesh(plane, mat);
-  mesh.frustumCulled = false; mesh.count = 0;
+  const mesh = shaderMesh(plane, mat);
   const scene = new THREE.Scene(); scene.add(mesh);
   const cam = new THREE.OrthographicCamera(-SPAN / 2, SPAN / 2, SPAN / 2, -SPAN / 2, 1, 5000);
   cam.up.set(0, 0, -1); // screen up is -z: the map's rows run with z
@@ -184,7 +184,7 @@ export function createTreeShadow(u, groundH) {
     const k = [ox, oz, src.version, s.x.toFixed(3), s.y.toFixed(3), s.z.toFixed(3), p.trees].join('|');
     if (k === key) return;
     key = k;
-    const A0 = arr[0].value.array, A1 = arr[1].value.array;
+    const [A0, A1] = rec.arrays();
     let n = 0;
     const on = p.trees > 0.5 && s.y > 0;
     if (on) {
@@ -198,7 +198,7 @@ export function createTreeShadow(u, groundH) {
         A0.set([b.cx, b.y, b.cz, b.H], n * 4); A1.set([b.R, b.aspect, b.rot, 1], n * 4); n++;
       }
     }
-    for (const a of arr) a.value.needsUpdate = true;
+    rec.upload();
     mesh.count = n;
     origin.value.set(ox, oz);
     const prev = renderer.getRenderTarget();

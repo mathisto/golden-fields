@@ -8,7 +8,7 @@
 // CPU builds the records (float64), the GPU only shapes and shades them.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, uint, sin, cos, mix, max, abs, pow, smoothstep, select, step, normalize, cross, dot, length,
+  float, vec2, vec3, uint, sin, cos, mix, max, abs, pow, smoothstep, select, step, normalize, dot, length,
   reflect, attributeArray, storage, instanceIndex, positionLocal, positionGeometry, positionWorld,
   cameraPosition, normalGeometry, varying, Fn, exp, uv, attribute, If, Loop, int, dFdx, dFdy, fwidth, fract, sqrt, min,
 } from 'three/tsl';
@@ -19,6 +19,8 @@ import { hash2, unit2 } from './noise.js';
 import { roadCenterXcpu, groundYcpu, roadOffCpu } from './road.js';
 import { GRID_NS, GRID_EW, GRID_RIM } from './landcover.js';
 import { valleyClearCpu } from './valley.js';
+import { records, adopt } from './instanced.js';
+import { billboardCorner } from './shading.js';
 
 const MAXB = 256, MAXW = 1536;
 const SLOT = 9; // s
@@ -381,16 +383,15 @@ export function vehicleSources(p, t, cx, cz, R) {
 
 export function createCars(u) {
   const group = new THREE.Group();
-  const b0 = attributeArray(MAXB, 'vec4'), b1 = attributeArray(MAXB, 'vec4'), b2 = attributeArray(MAXB, 'vec4');
-  const w0 = attributeArray(MAXW, 'vec4'), w1 = attributeArray(MAXW, 'vec4');
+  const brec = records(MAXB, 3), wrec = records(MAXW, 2);
   const pre = attributeArray(PRESET.length, 'vec4'); // L, W, H, truck wheel radius
   { const a = pre.value.array; PRESET.forEach((q, i) => { for (let k = 0; k < 4; k++) a[i * 4 + k] = q[k]; }); }
   const rd = (attr, n) => storage(attr.value, 'vec4', n).toReadOnly();
-  const B0 = rd(b0, MAXB), B1 = rd(b1, MAXB), B2 = rd(b2, MAXB), W0 = rd(w0, MAXW), W1 = rd(w1, MAXW);
+  const [B0, B1] = brec.read();
   const PRE = rd(pre, PRESET.length);
 
   // body records: shared by the blob shadows (the kit reads its own copies)
-  const r0 = B0.element(instanceIndex), r1 = B1.element(instanceIndex);
+  const [r0, r1] = brec.at;
   const pA = PRE.element(uint(r1.x)), sc = r1.y;
   const f = vec3(sin(r0.w), 0, cos(r0.w)), rgt = vec3(f.z.negate(), 0, f.x);
 
@@ -416,11 +417,10 @@ export function createCars(u) {
   }
   const kitInd = new THREE.IndirectStorageBufferAttribute(kitArch.length * 5, 1);
   kg.setIndirect(kitInd, kitArch.map((_, i) => i * 20));
-  const k0 = attributeArray(MAXB, 'vec4'), k1 = attributeArray(MAXB, 'vec4'), k2 = attributeArray(MAXB, 'vec4');
-  const K0 = rd(k0, MAXB), K1 = rd(k1, MAXB), K2 = rd(k2, MAXB);
+  const krec = records(MAXB, 3);
   const kitMat = new THREE.MeshBasicNodeMaterial();
   {
-    const q0 = K0.element(instanceIndex), q1 = K1.element(instanceIndex), q2 = K2.element(instanceIndex);
+    const [q0, q1, q2] = krec.at;
     // local x = up x forward, so the basis is a rotation (a mirrored basis flips every triangle's winding)
     const kf = vec3(sin(q0.w), 0, cos(q0.w)), kr = vec3(kf.z, 0, kf.x.negate());
     const lp = positionGeometry.mul(q1.y), ln = attribute('normal', 'vec3');
@@ -497,7 +497,7 @@ export function createCars(u) {
 
   // ---------- wheels ----------
   const wheelMat = new THREE.MeshBasicNodeMaterial();
-  const q0 = W0.element(instanceIndex), q1 = W1.element(instanceIndex);
+  const [q0, q1] = wrec.at;
   const wr = q1.x, ww = q1.y, spin = q1.z;
   const lp = positionLocal;
   const cy = cos(spin), sy = sin(spin);
@@ -569,9 +569,7 @@ export function createCars(u) {
     const size = max(select(mark, float(0.15), float(0.4)), dist.mul(select(mark, float(0.003), float(0.0045)))).mul(mix(float(0.5), float(1), u.lightsOn));
     // pulled toward the camera by half its size so the body it sits on does not cut the sprite
     const ctr = lens.add(vdir.mul(size.mul(0.5).add(0.03)));
-    const bx = normalize(cross(vec3(0, 1, 0), vdir)), by = normalize(cross(vdir, bx));
-    const q = positionGeometry; // plane template [-0.5, 0.5]^2 in x, y
-    gMat.positionNode = select(has, ctr.add(bx.mul(q.x.mul(size))).add(by.mul(q.y.mul(size))), vec3(0, -10000, 0));
+    gMat.positionNode = select(has, billboardCorner(ctr, vdir, size), vec3(0, -10000, 0));
     // by day only the running lights show, faintly; at dusk everything comes up, markers dimmer than tails
     const red = vec3(1, 0.07, 0.03);
     const col = select(kind.lessThan(0.5), vec3(1, 0.93, 0.8).mul(mix(float(0.12), float(1.4), u.lightsOn)),
@@ -588,7 +586,7 @@ export function createCars(u) {
   glows.name = 'car-lamp-glows';
   glows.renderOrder = 2;
 
-  for (const m of [kitBodies, wheels, shadows, glows]) { m.frustumCulled = false; m.count = 0; group.add(m); }
+  adopt(group, [kitBodies, wheels, shadows, glows]);
 
   // ---------- CPU: records for the vehicles near the camera ----------
   const stats = { vehicles: 0, bodies: 0, wheels: 0 };
@@ -598,7 +596,7 @@ export function createCars(u) {
     const cam = camera.position;
     const list = trafficAt(p, t, cam.x, cam.z, p.trafficRange);
     const off = roadOffCpu(p);
-    const A0 = b0.value.array, A1 = b1.value.array, A2 = b2.value.array, Q0 = w0.value.array, Q1 = w1.value.array;
+    const [A0, A1, A2] = brec.arrays(), [Q0, Q1] = wrec.arrays();
     let nb = 0, nw = 0;
     // a body's wheels: singles on cars, the RV and a tractor's steer axle; truck axles carry duals (two 0.27 m tires,
     // 3 cm apart, outer face 2 cm inside the body), so the gap between them reads from the side and behind
@@ -689,17 +687,17 @@ export function createCars(u) {
     }
     // kit buckets: copy each kit body's records into its archetype's run; one indirect draw per run
     let nk = 0;
-    const KA = [k0.value.array, k1.value.array, k2.value.array], BA = [A0, A1, A2], ind = kitInd.array;
+    const KA = krec.arrays(), BA = [A0, A1, A2], ind = kitInd.array;
     kitArch.forEach((a, i) => {
       const first = nk;
       for (let j = 0; j < nb; j++) if (A1[j * 4] === a) { for (let q = 0; q < 3; q++) for (let k = 0; k < 4; k++) KA[q][nk * 4 + k] = BA[q][j * 4 + k]; nk++; }
       ind[i * 5] = kitRange[a][1]; ind[i * 5 + 1] = nk - first; ind[i * 5 + 2] = kitRange[a][0]; ind[i * 5 + 3] = 0; ind[i * 5 + 4] = first;
     });
     kitInd.needsUpdate = true;
-    for (const a of [k0, k1, k2]) a.value.needsUpdate = true;
+    krec.upload();
     kitBodies.count = Math.max(nk, 1); kitBodies.visible = nk > 0;
     stats.kit = nk;
-    for (const a of [b0, b1, b2, w0, w1]) a.value.needsUpdate = true;
+    brec.upload(); wrec.upload();
     shadows.count = nb;
     glows.count = nb * LS;
     wheels.count = nw;

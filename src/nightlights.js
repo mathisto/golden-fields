@@ -10,14 +10,16 @@
 // front of it; they come on as the sun goes down (photocells). Records rebuild when the camera changes cell.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec3, max, mix, exp, dot, length, normalize, cross, smoothstep, select, step, fract, Fn, varying,
-  attributeArray, storage, instanceIndex, positionGeometry, cameraPosition, cameraProjectionMatrix, screenSize, uv,
+  float, vec3, max, mix, exp, dot, length, smoothstep, select, step, fract, Fn, varying,
+  cameraPosition, uv,
 } from 'three/tsl';
 import { placeTurbines, MAX_TURBINES } from './turbines.js';
 import { Q } from './landcover.js';
 import { yardOfCpu, townCpu, YARD, TOWN_SPACING, TOWN_HALF } from './yards.js';
 import { groundYcpu, terrainKey } from './road.js';
 import { unit2 } from './noise.js';
+import { records, shaderMesh } from './instanced.js';
+import { worldPerPixel, billboardCorner } from './shading.js';
 
 const MAXL = 4096;
 const RANGE = 9000;
@@ -32,8 +34,8 @@ const KINDS = [
 
 export function createNightLights(u) {
   const group = new THREE.Group();
-  const arr = attributeArray(MAXL, 'vec4');
-  const r = storage(arr.value, 'vec4', MAXL).toReadOnly().element(instanceIndex); // x, y, z, kind
+  const rec = records(MAXL, 1);
+  const [r] = rec.at; // x, y, z, kind
   const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   {
     const kind = r.w;
@@ -42,11 +44,9 @@ export function createNightLights(u) {
     const dist = length(toCam);
     const vdir = toCam.div(dist);
     // world size of a pixel there: the glow is at least ~4 px across, at most its physical halo
-    const wpp = dist.mul(2).div(cameraProjectionMatrix.element(1).y.mul(screenSize.y));
+    const wpp = worldPerPixel(dist);
     const size = max(float(1.4), wpp.mul(4.5));
-    const bx = normalize(cross(vec3(0, 1, 0), vdir)), by = normalize(cross(vdir, bx));
-    const q = positionGeometry;
-    mat.positionNode = ctr.add(bx.mul(q.x.mul(size))).add(by.mul(q.y.mul(size)));
+    mat.positionNode = billboardCorner(ctr, vdir, size);
     const isBeacon = kind.lessThan(0.5).or(kind.greaterThan(3.5));
     // beacons: 30 flashes a minute, all in step (a pure function of the clock); ~0.4 s on with a quick fall
     const ph = fract(u.time.div(2));
@@ -65,10 +65,7 @@ export function createNightLights(u) {
       return vCol.mul(core.add(halo)).mul(mix(float(1), float(0.8), vSmall));
     })();
   }
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
-  mesh.name = 'night-lights';
-  mesh.frustumCulled = false;
-  mesh.count = 0;
+  const mesh = shaderMesh(new THREE.PlaneGeometry(1, 1), mat, 'night-lights');
   mesh.renderOrder = 2;
   group.add(mesh);
 
@@ -114,7 +111,7 @@ export function createNightLights(u) {
       p.farmyards, p.farmDensity].join('|');
     if (kk === key) return;
     key = kk;
-    const A = arr.value.array;
+    const [A] = rec.arrays();
     let n = 0, beacons = 0, yards = 0, town = 0;
     lamps.length = 0;
     const add = (x, y, z, k) => { if (n < MAXL) { A[n * 4] = x; A[n * 4 + 1] = y; A[n * 4 + 2] = z; A[n * 4 + 3] = k; n++; if (k > 0 && k < 4) lamps.push([x, y, z, k]); } }; // (yard and street lamps light pools on the ground)
@@ -153,7 +150,7 @@ export function createNightLights(u) {
         }
       }
     }
-    arr.value.needsUpdate = true;
+    rec.upload();
     mesh.count = n;
     stats.beacons = beacons; stats.yards = yards; stats.town = town;
   }

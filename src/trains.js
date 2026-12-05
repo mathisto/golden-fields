@@ -7,13 +7,15 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, uint, sin, cos, max, abs, mix, smoothstep, select, step, normalize, cross, dot,
-  dFdx, dFdy, Fn, varying, attributeArray, storage, instanceIndex, positionGeometry, positionWorld,
+  Fn, varying, instanceIndex, positionGeometry, positionWorld,
   cameraPosition, exp, uv, length, If, Discard, attribute, fwidth,
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { shade } from './light.js';
 import { railDeckCpu, TRACK_SEP } from './rail.js';
 import { unit2 } from './noise.js';
+import { records, adopt } from './instanced.js';
+import { faceNormal, faceCamera, billboardCorner } from './shading.js';
 
 const MAXV = 640;
 const LOCO = { L: 22.3, W: 3.0, H: 4.7 }; // lane 2, OPENED (GE ES44AC / AC4400CW)
@@ -117,9 +119,8 @@ function bodyTemplate() {
 
 export function createTrains(u) {
   const group = new THREE.Group();
-  const a0 = attributeArray(MAXV, 'vec4'), a1 = attributeArray(MAXV, 'vec4');
-  const R0 = storage(a0.value, 'vec4', MAXV).toReadOnly(), R1 = storage(a1.value, 'vec4', MAXV).toReadOnly();
-  const r0 = R0.element(instanceIndex), r1 = R1.element(instanceIndex); // (x, y, z, dir +-1), (kind, r, g, b)
+  const rec = records(MAXV, 2);
+  const [R0, R1] = rec.read(), [r0, r1] = rec.at; // (x, y, z, dir +-1), (kind, r, g, b)
   const kind = r1.x;
   const isLoco = kind.lessThan(0.5);
   const L = select(isLoco, float(LOCO.L), float(HOPPER.L)), W = select(isLoco, float(LOCO.W), float(HOPPER.W));
@@ -141,8 +142,7 @@ export function createTrains(u) {
     const vRail = varying(select(part.equal(2), float(1), float(0)));
     bodyMat.colorNode = Fn(() => {
       const p = positionWorld;
-      const nF = normalize(cross(dFdx(p), dFdy(p)));
-      const N = select(dot(nF, cameraPosition.sub(p)).lessThan(0), nF.negate(), nF);
+      const N = faceCamera(faceNormal(p), p);
       // hoppers: ribs along the side, grime toward the bottom and the bays
       // (hoops, faded out once a rib is under a pixel: at 100 m they beat into moire)
       const rib = step(0.82, abs(vQ.z.mul(16).fract().sub(0.5)).mul(2)).mul(0.12).mul(float(1).sub(vLoco))
@@ -252,9 +252,7 @@ export function createTrains(u) {
     const vdir = toCam.div(dist);
     const facing = smoothstep(0.1, 0.6, dot(f, vdir));
     const size = max(float(0.5), dist.mul(0.0045)).mul(mix(float(0.6), float(1), u.lightsOn));
-    const bx = normalize(cross(vec3(0, 1, 0), vdir)), by = normalize(cross(vdir, bx));
-    const q = positionGeometry;
-    gMat.positionNode = select(lead, ctr.add(bx.mul(q.x.mul(size))).add(by.mul(q.y.mul(size))), vec3(0, -1e5, 0));
+    gMat.positionNode = select(lead, billboardCorner(ctr, vdir, size), vec3(0, -1e5, 0));
     const vI = varying(facing), vT = varying(u.atmo.aerial(ctr, cameraPosition).T);
     gMat.colorNode = Fn(() => {
       const r2 = dot(uv().sub(0.5), uv().sub(0.5)).mul(4);
@@ -266,13 +264,13 @@ export function createTrains(u) {
   glows.name = 'train-lights';
   glows.renderOrder = 2;
 
-  for (const m of [bodies, trucks, glows]) { m.frustumCulled = false; m.count = 0; group.add(m); }
+  adopt(group, [bodies, trucks, glows]);
 
   const stats = { trains: 0, vehicles: 0 };
   function follow(camera, p, t) {
     group.visible = p.rail > 0.5 && p.trains > 0.5;
     if (!group.visible) return;
-    const A0 = a0.value.array, A1 = a1.value.array;
+    const [A0, A1] = rec.arrays();
     const cz = camera.position.z;
     let n = 0, trains = 0;
     for (const { j, track, d, x, hz, cons } of trainsAround(p, t, cz, RANGE)) {
@@ -292,7 +290,7 @@ export function createTrains(u) {
       }
       if (any) trains++;
     }
-    for (const a of [a0, a1]) a.value.needsUpdate = true;
+    rec.upload();
     bodies.count = n; trucks.count = n * 3; glows.count = n * 2;
     stats.trains = trains; stats.vehicles = n;
   }

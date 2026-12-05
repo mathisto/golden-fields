@@ -12,7 +12,8 @@ import {
   float, vec2, vec3, vec4, uint, int, sin, cos, mix, max, min, normalize, cross, dot, length, smoothstep, select, step, hash,
   vertexIndex, instanceIndex, varying, color, Fn, cameraPosition, positionWorld, floor, fract, abs, Discard, If, uniform, fwidth, varyingProperty,
 } from 'three/tsl';
-import { stripIndex } from './geom.js';
+import { stripIndex, templateGeometry } from './geom.js';
+import { shaderMesh } from './instanced.js';
 import { shade } from './light.js';
 import { windAt } from './wind.js';
 import { roadCenterX, XS } from './road.js';
@@ -266,14 +267,10 @@ export function createDitchFlowers(u, groundH) {
     return shade(u, c, Nv, p, { translucent: 0.3, hemi: 0 });
   })();
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(VPP * 3), 3));
   const idx = stripIndex(1, 3);
   for (let k = 0; k < NC; k++) { const o = 8 + k * 4; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
-  geo.setIndex(idx);
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'ditch-flowers';
-  mesh.frustumCulled = false;
+  const geo = templateGeometry(VPP, idx);
+  const mesh = shaderMesh(geo, mat, 'ditch-flowers');
   mesh.count = NA * NX * 4;
 
   function follow(camera) {

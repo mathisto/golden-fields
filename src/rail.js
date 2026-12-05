@@ -10,10 +10,13 @@
 // CPU twin of the grade line for anything that stands on the track (trains): railDeckCpu.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, uint, int, max, abs, mix, clamp, smoothstep, select, step, fract, length, normalize, cross, dot, dFdx,
+  float, vec2, vec3, uint, int, max, abs, mix, clamp, smoothstep, select, step, fract, length, normalize, cross, dFdx,
   dFdy, color, Fn, varying, instanceIndex, vertexIndex, cameraPosition, positionWorld,
 } from 'three/tsl';
 import { shade } from './light.js';
+import { shaderMesh } from './instanced.js';
+import { templateGeometry } from './geom.js';
+import { faceNormal, faceCamera } from './shading.js';
 import { unitHeightNode, gnoiseNode } from './noise-gpu.js';
 import { unitHeight } from './noise.js';
 
@@ -57,8 +60,7 @@ export function createRail(u, groundH) {
     const ballast = color(0x8a8378), tie = color(0x4a3b2d), girder = color(0x5a4a42);
     bedMat.colorNode = Fn(() => {
       const p = positionWorld;
-      const nF = normalize(cross(dFdx(p), dFdy(p)));
-      const N = select(dot(nF, cameraPosition.sub(p)).lessThan(0), nF.negate(), nF);
+      const N = faceCamera(faceNormal(p), p);
       const g = gnoiseNode(9101, p.xz.div(0.7)).mul(0.08).add(gnoiseNode(9103, p.xz.div(6)).mul(0.06));
       let c = ballast.mul(float(1).add(g));
       // ties under each track: 2.6 m long, 0.23 m wide at 0.5 m; band-limited and averaged once sub-pixel
@@ -74,12 +76,7 @@ export function createRail(u, groundH) {
       return shade(u, c, N, p);
     })();
   }
-  const bedGeo = new THREE.BufferGeometry();
-  bedGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(8 * 3), 3));
-  bedGeo.setIndex([0, 4, 1, 1, 4, 5, 1, 5, 2, 2, 5, 6, 2, 6, 3, 3, 6, 7]);
-  const bed = new THREE.Mesh(bedGeo, bedMat);
-  bed.name = 'rail-bed';
-  bed.frustumCulled = false;
+  const bed = shaderMesh(templateGeometry(8, [0, 4, 1, 1, 4, 5, 1, 5, 2, 2, 5, 6, 2, 6, 3, 3, 6, 7]), bedMat, 'rail-bed');
   bed.count = N;
   group.add(bed);
 
@@ -111,12 +108,7 @@ export function createRail(u, groundH) {
       return mix(shade(u, ballast, vec3(0, 1, 0), pw), c, vCov);
     })();
   }
-  const railGeo = new THREE.BufferGeometry();
-  railGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(4 * 3), 3));
-  railGeo.setIndex([0, 2, 1, 1, 2, 3]);
-  const rails = new THREE.Mesh(railGeo, railMat);
-  rails.name = 'rail-rails';
-  rails.frustumCulled = false;
+  const rails = shaderMesh(templateGeometry(4, [0, 2, 1, 1, 2, 3]), railMat, 'rail-rails');
   rails.count = N * 4;
   group.add(rails);
 
@@ -157,20 +149,12 @@ export function createRail(u, groundH) {
     const steel = color(0x5a4a42);
     towMat.colorNode = Fn(() => {
       const pw = positionWorld;
-      const nF = normalize(cross(dFdx(pw), dFdy(pw)));
-      return shade(u, steel, select(dot(nF, cameraPosition.sub(pw)).lessThan(0), nF.negate(), nF), pw);
+      return shade(u, steel, faceCamera(faceNormal(pw), pw), pw);
     })();
   }
-  const towGeo = new THREE.BufferGeometry();
-  towGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(MEMBERS * 4 * 3), 3));
-  {
-    const idx = [];
-    for (let i = 0; i < MEMBERS; i++) { const o = i * 4; idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); }
-    towGeo.setIndex(idx);
-  }
-  const towers = new THREE.Mesh(towGeo, towMat);
-  towers.name = 'rail-trestle';
-  towers.frustumCulled = false;
+  const towIdx = [];
+  for (let i = 0; i < MEMBERS; i++) { const o = i * 4; towIdx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); }
+  const towers = shaderMesh(templateGeometry(MEMBERS * 4, towIdx), towMat, 'rail-trestle');
   towers.count = NT;
   group.add(towers);
 

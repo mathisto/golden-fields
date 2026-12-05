@@ -12,6 +12,8 @@ import {
   cameraPosition, positionWorld, floor, If, varying, uniform, normalize, dot, vec4, attributeArray,
 } from 'three/tsl';
 import { shade } from './light.js';
+import { shaderMesh } from './instanced.js';
+import { templateGeometry } from './geom.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
@@ -181,11 +183,8 @@ export function createFarTufts(u, groundH) {
     return shade(u, c.mul(mott), select(vK.greaterThan(3.5), normalize(vShrubN), Ng), positionWorld, { translucent: 0.3, hemi: 0, sunMul: u.treeSun(positionWorld.xz), ambMul: u.treeAmb(positionWorld.xz) });
   })();
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(VPT * 3), 3));
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'far-tufts';
-  mesh.frustumCulled = false;
+  const geo = templateGeometry(VPT, null); // (not indexed)
+  const mesh = shaderMesh(geo, mat, 'far-tufts');
   mesh.count = M;
 
   // drawn only when a forage, cereal or pulse field or the right-of-way lies within 250 m: an 11x11 CPU probe of the field map at

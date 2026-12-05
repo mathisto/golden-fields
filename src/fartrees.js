@@ -10,7 +10,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, vec4, sin, max, abs, mix, select, step, smoothstep, normalize, cross, length, Fn, varying,
-  attributeArray, storage, instanceIndex, vertexIndex, uint, cameraPosition, cameraProjectionMatrix, screenSize,
+  vertexIndex, uint, cameraPosition,
   positionWorld, fract, fwidth, sqrt, color, Loop, int, If, Discard, atan, floor,
 } from 'three/tsl';
 import { shade } from './light.js';
@@ -23,6 +23,9 @@ import { hash2, unit2, U32 } from './noise.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { valleyBandCpu, woodsReach, valleyClearCpu } from './valley.js';
 import { palette } from './palette.js';
+import { records, shaderMesh } from './instanced.js';
+import { worldPerPixel } from './shading.js';
+import { templateGeometry } from './geom.js';
 
 const MAXT = 32768;
 const RANGE = 5500;
@@ -252,8 +255,8 @@ function farTreeColor(u, v, cAspen) {
 export function createFarTrees(u) {
   const casters = { crowns: new Float32Array(SHCAP * 8), nCrowns: 0, bluffs: [], version: 0 };
   const group = new THREE.Group();
-  const arrs = [0, 1].map(() => attributeArray(MAXT, 'vec4'));
-  const [r0, r1] = arrs.map((a) => storage(a.value, 'vec4', MAXT).toReadOnly().element(instanceIndex));
+  const rec = records(MAXT, 2);
+  const [r0, r1] = rec.at;
   // r0 (x, ground y, z, height), r1 (crown radius, kind, seed 0..1, near fade start m)
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   mat.alphaToCoverage = true;
@@ -265,7 +268,7 @@ export function createFarTrees(u) {
     const fwd = vec3(toCam.x, 0, toCam.z).div(dist); // horizontal, toward the camera
     const rgt = vec3(fwd.z, 0, fwd.x.negate());
     // pixel clamp: a crown never narrower than ~2 px
-    const wpp = length(toCam).mul(2).div(cameraProjectionMatrix.element(1).y.mul(screenSize.y));
+    const wpp = worldPerPixel(length(toCam));
     const grow = max(float(1), wpp.mul(2).div(R.mul(2)));
     const vid = vertexIndex.toUint();
     const cu = float(vid.mod(uint(2))).mul(2).sub(1), cv = float(vid.div(uint(2)));
@@ -291,13 +294,8 @@ export function createFarTrees(u) {
     const cAspen = color(palette.aspenLeaf);
     mat.colorNode = farTreeColor(u, { vUV, vRH, vKind, vSeed, vFade, vTrunkFar, vRgt, vFwd, vUp, vAir }, cAspen);
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(4 * 3), 3));
-  geo.setIndex([0, 1, 2, 1, 3, 2]);
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'far-trees';
-  mesh.frustumCulled = false;
-  mesh.count = 0;
+  const geo = templateGeometry(4, [0, 1, 2, 1, 3, 2]);
+  const mesh = shaderMesh(geo, mat, 'far-trees');
   group.add(mesh);
 
   const stats = { trees: 0, bluffs: 0, belts: 0, yards: 0, woods: 0 };
@@ -484,7 +482,7 @@ export function createFarTrees(u) {
       if (y === undefined) { y = groundYcpu(p, x, z); gy.set(k, y); }
       return y;
     };
-    const A0 = arrs[0].value.array, A1 = arrs[1].value.array;
+    const [A0, A1] = rec.arrays();
     let n = 0, nc = 0;
     const cr = casters.crowns;
     const nearReal = p.treeRange - 50;
@@ -513,7 +511,7 @@ export function createFarTrees(u) {
     woodsAspens(p, cx, cz, 250, (x, z, H) => { put(x, z, H, H * 0.2 * p.treeCrownWidth, 0, 0, Infinity); return nc < SHCAP; });
     stats.aspens = nc - nc0;
     stats.aspenMs = +(performance.now() - t0).toFixed(1);
-    for (const a of arrs) a.value.needsUpdate = true;
+    rec.upload();
     mesh.count = n;
     stats.trees = n;
     casters.nCrowns = nc;

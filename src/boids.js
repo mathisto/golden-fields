@@ -10,6 +10,7 @@ import {
   sin, cos, tan, sqrt, select, smoothstep, mix, step, atan, floor,
 } from 'three/tsl';
 import { birdMesh, blackbirdCells } from './birds.js';
+import { records } from './instanced.js';
 import { createBars } from './boids-bars.js';
 
 const F = 24, N = 128; // flock slots, birds per slot (the workgroup)
@@ -26,7 +27,7 @@ export function createBoids(u, H) {
   // per flock: (path ox, oz, amplitude, w), (path phases x1 x2 z1 z2), (height scale, count, episode start, reset),
   // (steps to run, first step, seconds past the last step, hash id)
   const FL = attributeArray(F * 4, 'vec4');
-  const recs = [0, 1, 2].map(() => attributeArray(F * N, 'vec4'));
+  const rec = records(F * N, 3), recs = rec.attrs;
   const uSteps = uniform(0, 'int'), uT = uniform(0), uBlur = uniform(1); // uBlur: the wingbeat's amplitude left after frame blur
 
   // the closed-form leader path (birds.js), absolute time t
@@ -221,7 +222,7 @@ export function createBoids(u, H) {
     recs[2].element(gi).assign(vec4(th1, th2, 2, float(1).sub(gate).mul(0.18)));
   })().compute(F * N);
 
-  const mesh = birdMesh(u, recs.map((r) => r.value), F * N);
+  const mesh = birdMesh(u, rec.bufs, F * N);
   mesh.name = 'boids';
   mesh.count = F * N;
 

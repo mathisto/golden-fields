@@ -20,6 +20,7 @@ import { unitHeight, unit2 } from './noise.js';
 import { groundYcpu, roadClearCpu, terrainKey } from './road.js';
 import { windClock, windProfileCpu } from './wind.js';
 import { valleyClearCpu } from './valley.js';
+import { adopt } from './instanced.js';
 
 export const MAX_TURBINES = 256;
 
@@ -254,7 +255,7 @@ export function createTurbines(u) {
   let rotorGeo = rotorGeometry(136);
   const rotor = new THREE.Mesh(rotorGeo, rotorMat);
   body.name = 'turbine-body'; rotor.name = 'turbine-rotor';
-  for (const m of [body, rotor]) { m.frustumCulled = false; m.count = 0; group.add(m); }
+  adopt(group, [body, rotor]);
 
   let geoKey = '', placeKey = '', count = 0;
   const stats = { turbines: 0, rpm: 0 };

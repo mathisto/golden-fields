@@ -9,10 +9,11 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, max, min, abs, mix, select, step, smoothstep, normalize, cross, dot, length, clamp, Fn, varying,
-  attributeArray, storage, instanceIndex, vertexIndex, uint, positionGeometry, positionWorld, cameraPosition,
-  cameraProjectionMatrix, screenSize, fwidth, Discard, If, dFdx, dFdy,
+  vertexIndex, uint, positionGeometry, positionWorld, cameraPosition, fwidth, Discard, If,
 } from 'three/tsl';
-import { quadIndex } from './geom.js';
+import { quadIndex, templateGeometry } from './geom.js';
+import { records, shaderMesh, adopt } from './instanced.js';
+import { faceNormal, faceCamera, worldPerPixel } from './shading.js';
 import { shade } from './light.js';
 import { fieldsOfQuarterMemo, Q, PASTURE, HAY, GRID_EW, gridDistCpu } from './landcover.js';
 import { GRID_FENCE_ON_ROAD, GRID_POST_CLEAR } from './grid.js';
@@ -59,11 +60,11 @@ export function fenceSidesCpu(p, cx, cz, R) {
 
 export function createRoadside(u) {
   const group = new THREE.Group();
-  const wppAt = (p) => length(p.sub(cameraPosition)).mul(2).div(cameraProjectionMatrix.element(1).y.mul(screenSize.y));
+  const wppAt = (p) => worldPerPixel(length(p.sub(cameraPosition)));
 
   // ---------- posts: (x, y, z, kind) kind 0 barbed line post, 1 brace, 2 electric; (lean x, lean z, tint, _) ----------
-  const pa = [0, 1].map(() => attributeArray(MAXP, 'vec4'));
-  const [p0, p1] = pa.map((a) => storage(a.value, 'vec4', MAXP).toReadOnly().element(instanceIndex));
+  const post4 = records(MAXP, 2);
+  const [p0, p1] = post4.at;
   const postMat = new THREE.MeshBasicNodeMaterial();
   postMat.alphaToCoverage = true; // (with no alpha test the MSAA samples take the coverage share, as the cattle's)
   {
@@ -89,12 +90,11 @@ export function createRoadside(u) {
   }
   const postGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
   postGeo.translate(0, 0.5, 0);
-  const posts = new THREE.Mesh(postGeo, postMat);
-  posts.name = 'fence-posts';
+  const posts = shaderMesh(postGeo, postMat, 'fence-posts');
 
   // ---------- wires: a span between two posts, (A.xyz, kind), (B.xyz, _) ----------
-  const wa = [0, 1].map(() => attributeArray(MAXW, 'vec4'));
-  const [w0, w1] = wa.map((a) => storage(a.value, 'vec4', MAXW).toReadOnly().element(instanceIndex));
+  const wire4 = records(MAXW, 2);
+  const [w0, w1] = wire4.at;
   const wireMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
   {
     const vid = vertexIndex.toUint();
@@ -118,16 +118,12 @@ export function createRoadside(u) {
     wireMat.colorNode = Fn(() => shade(u, vec3(0.3, 0.29, 0.27), vec3(0, 1, 0), positionWorld))();
     wireMat.opacityNode = vCov.mul(1.3).min(1);
   }
-  const wireGeo = new THREE.BufferGeometry();
-  wireGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(16 * 3), 3));
-  wireGeo.setIndex(quadIndex(4));
-  const wires = new THREE.Mesh(wireGeo, wireMat);
-  wires.name = 'fence-wires';
+  const wires = shaderMesh(templateGeometry(16, quadIndex(4)), wireMat, 'fence-wires');
   wires.renderOrder = 1;
 
   // ---------- crossings: stop signs and delineators, (x, y, z, kind 0 sign, 1 delineator), (facing x, facing z) ----------
-  const sa = [0, 1].map(() => attributeArray(MAXS, 'vec4'));
-  const [s0, s1] = sa.map((a) => storage(a.value, 'vec4', MAXS).toReadOnly().element(instanceIndex));
+  const sign4 = records(MAXS, 2);
+  const [s0, s1] = sign4.at;
   const signMat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   {
     // template: a unit box; the sign is a post plus a thin face on top, the delineator a slim white post
@@ -177,14 +173,12 @@ export function createRoadside(u) {
       const col = select(vSign.greaterThan(0.5), select(vFront.greaterThan(0.5), face, back), select(vPost.greaterThan(0.5), vec3(0.5, 0.5, 0.52), deli));
       If(vSign.greaterThan(0.5).and(oct.greaterThan(0)), () => { Discard(); });
       const p3 = positionWorld;
-      const nF = normalize(cross(dFdx(p3), dFdy(p3)));
-      return shade(u, col, select(dot(nF, cameraPosition.sub(p3)).lessThan(0), nF.negate(), nF), p3);
+      return shade(u, col, faceCamera(faceNormal(p3), p3), p3);
     })();
   }
-  const signs = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), signMat);
-  signs.name = 'roadside-signs';
+  const signs = shaderMesh(new THREE.BoxGeometry(1, 1, 1), signMat, 'roadside-signs');
 
-  for (const m of [posts, wires, signs]) { m.frustumCulled = false; m.count = 0; group.add(m); }
+  adopt(group, [posts, wires, signs]);
 
   const stats = { fencedFields: 0, posts: 0, spans: 0, signs: 0, nearFence: null }; // nearFence: a post near the camera
   let key = '';
@@ -195,7 +189,7 @@ export function createRoadside(u) {
     const kk = [cx, cz, terrainKey(p), p.hay, p.fieldEdge].join('|');
     if (kk === key) return;
     key = kk;
-    const P0 = pa[0].value.array, P1 = pa[1].value.array, W0 = wa[0].value.array, W1 = wa[1].value.array;
+    const [P0, P1] = post4.arrays(), [W0, W1] = wire4.arrays();
     let np = 0, nw = 0;
     stats.nearFence = null;
     const roadOff = roadOffCpu(p), fieldIds = new Set();
@@ -237,7 +231,7 @@ export function createRoadside(u) {
       }
     }
     // ---------- crossings ----------
-    const S0 = sa[0].value.array, S1 = sa[1].value.array;
+    const [S0, S1] = sign4.arrays();
     let ns = 0;
     if (p.road > 0.5 && p.gridRoads > 0.5) {
       const off = roadOffCpu(p);
@@ -256,7 +250,7 @@ export function createRoadside(u) {
         }
       }
     }
-    for (const a of [...pa, ...wa, ...sa]) a.value.needsUpdate = true;
+    post4.upload(); wire4.upload(); sign4.upload();
     posts.count = np; wires.count = nw; signs.count = ns;
     stats.fencedFields = fieldIds.size; stats.posts = np; stats.spans = nw; stats.signs = ns;
   }

@@ -6,11 +6,13 @@
 //   value        wall base darker than the crown (photo: upper crown ~1.7x the lower band)
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, int, cos, sin, mix, smoothstep, clamp, normalize, cross, dFdx, dFdy, select, positionGeometry, length, step,
-  positionWorld, instanceIndex, varying, color, Fn, attributeArray, storage, cameraPosition, faceDirection, If, Discard,
+  float, vec2, vec3, int, cos, sin, mix, smoothstep, clamp, normalize, select, positionGeometry, length, step,
+  positionWorld, varying, color, Fn, cameraPosition, faceDirection, If, Discard,
 } from 'three/tsl';
 import { gnoiseNode } from './noise-gpu.js';
 import { shade } from './light.js';
+import { records, shaderMesh } from './instanced.js';
+import { faceNormal } from './shading.js';
 import { palette } from './palette.js';
 import { listBluffs, edgeNode } from './bluff.js';
 import { terrainKey } from './road.js';
@@ -41,12 +43,9 @@ function polarGrid() {
 }
 
 export function createBluffShells(u, groundH) {
-  const rec0Attr = attributeArray(MAX_BLUFFS, 'vec4');
-  const rec1Attr = attributeArray(MAX_BLUFFS, 'vec4');
-  const rec0 = storage(rec0Attr.value, 'vec4', MAX_BLUFFS).toReadOnly();
-  const rec1 = storage(rec1Attr.value, 'vec4', MAX_BLUFFS).toReadOnly();
+  const rec = records(MAX_BLUFFS, 2);
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); // the underside shows near the camera
-  const a0 = rec0.element(instanceIndex), a1 = rec1.element(instanceIndex);
+  const [a0, a1] = rec.at;
   const center = a0.xy, R = a0.z, id = a0.w, aspect = a1.x, rot = a1.y, H = a1.z;
   const f = positionGeometry.x;
   const th = positionGeometry.z.mul(Math.PI * 2);
@@ -105,7 +104,7 @@ export function createBluffShells(u, groundH) {
   const leaf = color(palette.aspenLeaf);
   mat.colorNode = Fn(() => {
     const p = positionWorld;
-    const nF = normalize(cross(dFdx(p), dFdy(p)));
+    const nF = faceNormal(p);
     const nFace = select(nF.y.lessThan(-0.2), nF.negate(), nF);
     const under = float(1).sub(step(0, faceDirection)); // 1 on the underside (near shells, seen from below)
     // one crown volume: faceted normal bent toward an outward-and-up crown normal
@@ -133,10 +132,7 @@ export function createBluffShells(u, groundH) {
     If(isU.and(vInside.greaterThan(0.5)), () => { Discard(); });
     return shade(u, select(isU, ccU, cc), select(isU, vec3(0, -1, 0), N), p, { translucent: select(isU, float(0.8), float(0.25)) });
   })();
-  const mesh = new THREE.Mesh(polarGrid(), mat);
-  mesh.name = 'bluff-shells';
-  mesh.frustumCulled = false;
-  mesh.count = 0;
+  const mesh = shaderMesh(polarGrid(), mat, 'bluff-shells');
 
   const list = [];
   let key = '';
@@ -149,14 +145,13 @@ export function createBluffShells(u, groundH) {
     key = k;
     listBluffs(p, cx, cz, p.bluffRange, list);
     const n = Math.min(list.length, MAX_BLUFFS);
-    const r0 = rec0Attr.value.array, r1 = rec1Attr.value.array;
+    const [r0, r1] = rec.arrays();
     for (let i = 0; i < n; i++) {
       const b = list[i];
       r0[i * 4] = b.cx; r0[i * 4 + 1] = b.cz; r0[i * 4 + 2] = b.R; r0[i * 4 + 3] = b.id;
       r1[i * 4] = b.aspect; r1[i * 4 + 1] = b.rot; r1[i * 4 + 2] = b.H * 0.45; r1[i * 4 + 3] = 0; // under the far crowns (fartrees.js) the shell is fill
     }
-    rec0Attr.value.needsUpdate = true;
-    rec1Attr.value.needsUpdate = true;
+    rec.upload();
     mesh.count = n;
     mesh.visible = n > 0;
   }

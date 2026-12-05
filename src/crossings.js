@@ -13,10 +13,12 @@
 // with the lights. Parts are instanced boxes rebuilt on the CPU each frame (a few crossings, ~40 parts each).
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, sin, cos, abs, max, min, mix, select, step, smoothstep, normalize, cross, dot, length, clamp, fract,
-  fwidth, Fn, varying, attributeArray, storage, instanceIndex, vertexIndex, uint, positionGeometry, positionWorld,
-  cameraPosition, dFdx, dFdy, color, int,
+  float, vec2, vec3, sin, cos, abs, max, min, mix, select, step, smoothstep, length, clamp, fract,
+  fwidth, Fn, varying, vertexIndex, uint, positionGeometry, positionWorld, color, int, dot,
 } from 'three/tsl';
+import { records, shaderMesh, adopt } from './instanced.js';
+import { templateGeometry } from './geom.js';
+import { faceNormal, faceCamera } from './shading.js';
 import { shade } from './light.js';
 import { GRID_EW, valleyCoverCpu } from './landcover.js';
 import { railDeckCpu, TRACK_SEP, TOP_HALF } from './rail.js';
@@ -69,8 +71,8 @@ export function createCrossings(u, groundH) {
   const group = new THREE.Group();
 
   // ---------- ramps: (zc, deck, _, _) per crossing; a strip along x, 4 vertices per station ----------
-  const ra = attributeArray(MAXC, 'vec4');
-  const r0 = storage(ra.value, 'vec4', MAXC).toReadOnly().element(instanceIndex);
+  const ramp4 = records(MAXC, 1);
+  const [r0] = ramp4.at;
   const rampMat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   {
     const vid = vertexIndex.toUint();
@@ -89,8 +91,7 @@ export function createCrossings(u, groundH) {
     const cG = color(palette.gravel), cRub = color(0x2c2b29);
     rampMat.colorNode = Fn(() => {
       const p = positionWorld;
-      const nF = normalize(cross(dFdx(p), dFdy(p)));
-      const N = select(dot(nF, cameraPosition.sub(p)).lessThan(0), nF.negate(), nF);
+      const N = faceCamera(faceNormal(p), p);
       // rubber panels over each track's ties (2.6 m) with a dark flangeway inside
       // each rail; gravel elsewhere, mottled like the canopy's grid roads
       const lat = abs(abs(vS).sub(TRACK_SEP / 2));
@@ -103,23 +104,17 @@ export function createCrossings(u, groundH) {
       return shade(u, c, N, p);
     })();
   }
-  const rampGeo = new THREE.BufferGeometry();
-  rampGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array((NX + 1) * 4 * 3), 3));
-  {
-    const idx = [];
-    for (let i = 0; i < NX; i++) {
-      const a = i * 4, b = a + 4;
-      for (const [c0, c1] of [[0, 1], [1, 2], [2, 3]]) idx.push(a + c0, b + c0, a + c1, a + c1, b + c0, b + c1);
-    }
-    rampGeo.setIndex(idx);
+  const rampIdx = [];
+  for (let i = 0; i < NX; i++) {
+    const a = i * 4, b = a + 4;
+    for (const [c0, c1] of [[0, 1], [1, 2], [2, 3]]) rampIdx.push(a + c0, b + c0, a + c1, a + c1, b + c0, b + c1);
   }
-  const ramps = new THREE.Mesh(rampGeo, rampMat);
-  ramps.name = 'crossing-ramps';
+  const ramps = shaderMesh(templateGeometry((NX + 1) * 4, rampIdx), rampMat, 'crossing-ramps');
 
   // ---------- parts: (pivot xyz, kind), (half size xyz, yaw), (roll, offset x, offset y, lit) ----------
   // kinds: 0 galvanized, 1 black, 2 crossbuck blade, 3 tracks plate, 4 gate arm, 5 red lamp, 6 white strip
-  const pa = [0, 1, 2].map(() => attributeArray(MAXP, 'vec4'));
-  const [q0, q1, q2] = pa.map((a) => storage(a.value, 'vec4', MAXP).toReadOnly().element(instanceIndex));
+  const part4 = records(MAXP, 3);
+  const [q0, q1, q2] = part4.at;
   const partMat = new THREE.MeshBasicNodeMaterial();
   {
     const q = positionGeometry; // [-1, 1]^3
@@ -132,8 +127,7 @@ export function createCrossings(u, groundH) {
     const vFront = varying(step(0.99, q.z)), vLit = varying(q2.w);
     partMat.colorNode = Fn(() => {
       const p = positionWorld;
-      const nF = normalize(cross(dFdx(p), dFdy(p)));
-      const N = select(dot(nF, cameraPosition.sub(p)).lessThan(0), nF.negate(), nF);
+      const N = faceCamera(faceNormal(p), p);
       const is = (k) => abs(vK.sub(k)).lessThan(0.5);
       const uv = vUV, hw = vHalf;
       const border = max(step(hw.x.sub(0.05), abs(uv.x)), step(hw.y.sub(0.05), abs(uv.y)));
@@ -160,10 +154,9 @@ export function createCrossings(u, groundH) {
       return shade(u, c, N, p).add(glow);
     })();
   }
-  const parts = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), partMat);
-  parts.name = 'crossing-parts';
+  const parts = shaderMesh(new THREE.BoxGeometry(2, 2, 2), partMat, 'crossing-parts');
 
-  for (const m of [ramps, parts]) { m.frustumCulled = false; m.count = 0; group.add(m); }
+  adopt(group, [ramps, parts]);
 
   const stats = { crossings: 0, active: 0, parts: 0, near: null };
   let list = [], key = '';
@@ -175,12 +168,12 @@ export function createCrossings(u, groundH) {
     if (kk !== key) {
       key = kk;
       list = crossingsAround(p, cz, 3500).slice(0, MAXC);
-      const R = ra.value.array;
+      const [R] = ramp4.arrays();
       list.forEach((c, i) => { R[i * 4] = c.zc; R[i * 4 + 1] = c.deck; });
-      ra.value.needsUpdate = true;
+      ramp4.upload();
       ramps.count = list.length;
     }
-    const A0 = pa[0].value.array, A1 = pa[1].value.array, A2 = pa[2].value.array;
+    const [A0, A1, A2] = part4.arrays();
     let n = 0;
     const put = (x, y, z, kind, hx, hy, hz, yaw, roll = 0, ox = 0, oy = 0, lit = 0) => {
       if (n >= MAXP) return;
@@ -228,7 +221,7 @@ export function createCrossings(u, groundH) {
         }
       }
     }
-    for (const a of pa) a.value.needsUpdate = true;
+    part4.upload();
     parts.count = n;
     stats.crossings = list.length; stats.parts = n;
   }

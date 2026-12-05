@@ -14,6 +14,8 @@ import {
   positionWorld, cameraPosition, reflector, screenUV, screenSize, step, abs, clamp, fwidth, min,
 } from 'three/tsl';
 import { displayKnee } from './atmosphere.js';
+import { shaderMesh } from './instanced.js';
+import { templateGeometry } from './geom.js';
 import { waveSlope } from './waves.js';
 import { windAt } from './wind.js';
 import { valleyCenterZ, valleyZcCpu, CENTER_AMP } from './valley.js';
@@ -83,12 +85,8 @@ export function createLakes(u) {
     const bodyC = displayKnee(body.mul(ap.T).add(ap.L.mul(u.skyGain)));
     return mix(open, mix(bodyC, mirror, F).add(displayKnee(glint.mul(F).mul(ap.T))), hit);
   })();
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(4 * 3), 3));
-  geo.setIndex([0, 2, 1, 1, 2, 3]);
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'valley-lakes';
-  mesh.frustumCulled = false;
+  const geo = templateGeometry(4, [0, 2, 1, 1, 2, 3]);
+  const mesh = shaderMesh(geo, mat, 'valley-lakes');
   mesh.count = N;
   mesh.add(refl.target);
   let on = false;

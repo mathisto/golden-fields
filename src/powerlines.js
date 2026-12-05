@@ -11,13 +11,14 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   float, vec2, vec3, uint, int, floor, mix, max, min, normalize, cross, length, instanceIndex, atan, abs, fract, smoothstep, attribute,
-  vertexIndex, cameraPosition, color, Fn, select, positionWorld, varying, positionGeometry, attributeArray, storage, sin,
+  vertexIndex, cameraPosition, color, Fn, select, positionWorld, varying, positionGeometry, sin,
 } from 'three/tsl';
 import { shade } from './light.js';
 import { roadCenterXcpu, groundYcpu, roadOffCpu } from './road.js';
 import { unit2 } from './noise.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { Q } from './landcover.js';
+import { records, adopt } from './instanced.js';
 import { yardOfCpu, YARD } from './yards.js';
 
 const NPOLES = 60;
@@ -44,8 +45,8 @@ function hardwareGeometry() {
 // function, which kept three small materials among the slowest to compile (~0.6 s of a shared-shading reload).
 export function createPowerLines(u) {
   const group = new THREE.Group();
-  const A0 = attributeArray(NPOLES + 1, 'vec4'), A1 = attributeArray(NPOLES + 1, 'vec4'), A2 = attributeArray(NPOLES + 1, 'vec4');
-  const S0 = storage(A0.value, 'vec4', NPOLES + 1).toReadOnly(), S1 = storage(A1.value, 'vec4', NPOLES + 1).toReadOnly();
+  const rec = records(NPOLES + 1, 3);
+  const [S0, S1, S2] = rec.read();
   const baseOf = (i) => S0.element(i).xyz; // (x, ground y, z), weathering class * 10 + tint
   const extra = (i) => S1.element(i); // lean x, lean z, height above ground, this span's sag (share of its length)
   const armC = (i) => baseOf(i).add(vec3(0, extra(i).z.sub(TOP), 0));
@@ -138,7 +139,6 @@ export function createPowerLines(u) {
 
   // pole-top transformers (research powerlines/01: a 25-50 kVA gray can ~0.8 m tall, 0.5 m across, ~0.5 m under the
   // arm hardware): one on the pole nearest each farmyard within 800 m of the line, hung on the field side
-  const S2 = storage(A2.value, 'vec4', NPOLES + 1).toReadOnly();
   const xfMat = new THREE.MeshBasicNodeMaterial();
   {
     const f = S2.element(instanceIndex); // (on, side, 0, 0)
@@ -160,7 +160,7 @@ export function createPowerLines(u) {
   transformers.name = 'power-transformers';
 
   const meshes = [poles, arms, hardware, wires, transformers];
-  for (const m of meshes) { m.frustumCulled = false; m.count = NPOLES; group.add(m); }
+  adopt(group, meshes, NPOLES);
   wires.count = NPOLES - 1;
   poles.name = 'power-poles'; arms.name = 'power-arms'; hardware.name = 'power-hardware'; wires.name = 'power-wires';
 
@@ -169,7 +169,7 @@ export function createPowerLines(u) {
     group.visible = p.powerLines > 0.5 && p.road > 0.5;
     if (!group.visible) return;
     const k0 = Math.round(Math.floor(camera.position.z / p.poleSpan) - NPOLES / 2);
-    const a0 = A0.value.array, a1 = A1.value.array, off = roadOffCpu(p) + p.poleOffset;
+    const [a0, a1, a2] = rec.arrays(), off = roadOffCpu(p) + p.poleOffset;
     for (let i = 0; i <= NPOLES; i++) {
       const k = k0 + i, h = (j) => unit2(p.seed + 7001 + j, k, 3);
       const z = k * p.poleSpan + (h(1) - 0.5) * 0.16 * p.poleSpan; // spans ~ +-15%, as clearance and terrain set them
@@ -180,7 +180,7 @@ export function createPowerLines(u) {
       a1[i * 4 + 2] = h(6) < 0.6 ? 10.4 : 11.7; a1[i * 4 + 3] = 0.008 + 0.004 * h(7);
     }
     // the pole nearest each farmyard within 800 m of the line takes a transformer, on the yard's side
-    const a2 = A2.value.array; a2.fill(0); stats.transformers = [];
+    a2.fill(0); stats.transformers = [];
     const z0 = k0 * p.poleSpan, z1 = (k0 + NPOLES) * p.poleSpan, xl = roadCenterXcpu(p, camera.position.z) + off;
     for (let qi = Math.floor((xl - 800) / Q); qi <= Math.floor((xl + 800) / Q); qi++) {
       for (let qj = Math.floor(z0 / Q); qj <= Math.floor(z1 / Q); qj++) {
@@ -194,7 +194,7 @@ export function createPowerLines(u) {
         stats.transformers.push([Math.round(a0[bi * 4]), Math.round(a0[bi * 4 + 2])]);
       }
     }
-    A0.value.needsUpdate = true; A1.value.needsUpdate = true; A2.value.needsUpdate = true;
+    rec.upload();
   }
   function dispose() { for (const m of meshes) { m.geometry.dispose(); m.material.dispose(); } }
   return { group, follow, dispose, stats };

@@ -10,12 +10,13 @@
 import * as THREE from 'three/webgpu';
 import {
   float, int, vec2, vec3, sin, max, min, abs, mix, exp, sign, normalize, cross, dot, length, smoothstep,
-  select, Fn, varying, attributeArray, storage, instanceIndex, positionGeometry, positionWorld, cameraPosition,
+  select, Fn, varying, positionGeometry, positionWorld, cameraPosition,
 } from 'three/tsl';
 import { gridTrafficAt, gridRearAt, gridDust, gridWake } from './cars.js';
 import { groundYcpu } from './road.js';
 import { displayKnee } from './atmosphere.js';
 import { gnoiseNode } from './noise-gpu.js';
+import { records, shaderMesh } from './instanced.js';
 
 const MAXS = 1024;
 const DT = 1.0; // s per segment
@@ -34,8 +35,8 @@ const hg = (g, c) => float(1 - g * g).div(float(1 + g * g).sub(c.mul(2 * g)).pow
 
 export function createDust(u) {
   const group = new THREE.Group();
-  const arr = [0, 1, 2].map(() => attributeArray(MAXS, 'vec4'));
-  const [r0, r1, r2] = arr.map((a) => storage(a.value, 'vec4', MAXS).toReadOnly().element(instanceIndex));
+  const rec = records(MAXS, 3);
+  const [r0, r1, r2] = rec.at;
   // r0: A.xyz (the older end), sigma; r1: B.xyz, density (column density scale, already faded); r2: ground y, the trail coordinate of the older end (m of road), age
   const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   {
@@ -94,10 +95,7 @@ export function createDust(u) {
       return float(1).sub(exp(tau.negate())).mul(soft);
     })();
   }
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
-  mesh.name = 'dust-plumes';
-  mesh.frustumCulled = false;
-  mesh.count = 0;
+  const mesh = shaderMesh(new THREE.PlaneGeometry(1, 1), mat, 'dust-plumes');
   mesh.renderOrder = 3;
   group.add(mesh);
 
@@ -143,14 +141,14 @@ export function createDust(u) {
     }
     segs.sort((a, b) => b[8] - a[8]); // far to near
     if (segs.length > MAXS) segs.splice(0, segs.length - MAXS); // over the buffer: drop the farthest, keep the nearest
-    const A0 = arr[0].value.array, A1 = arr[1].value.array, A2 = arr[2].value.array;
+    const [A0, A1, A2] = rec.arrays();
     const n = segs.length;
     for (let i = 0; i < n; i++) {
       const s = segs[i];
       A0[i * 4] = s[0]; A0[i * 4 + 1] = s[1]; A0[i * 4 + 2] = s[2]; A0[i * 4 + 3] = s[3];
       A1[i * 4] = s[4]; A1[i * 4 + 1] = s[5]; A1[i * 4 + 2] = s[6]; A1[i * 4 + 3] = s[7]; A2[i * 4] = s[9]; A2[i * 4 + 1] = s[10] % 100000; A2[i * 4 + 2] = s[11];
     }
-    for (const a of arr) a.value.needsUpdate = true;
+    rec.upload();
     mesh.count = n;
     stats.plumes = plumes; stats.segments = n;
   }

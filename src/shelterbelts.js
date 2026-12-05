@@ -10,10 +10,13 @@
 //              the ground under it from a CPU profile (no terrain function in the shader)
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, int, uint, max, abs, mix, select, step, smoothstep, normalize, cross, dot, length, Fn, varying,
+  float, vec2, vec3, int, uint, max, abs, mix, select, step, smoothstep, normalize, length, Fn, varying,
   attributeArray, storage, instanceIndex, vertexIndex, positionWorld, cameraPosition, color, dFdx, dFdy, floor, clamp,
 } from 'three/tsl';
 import { shade } from './light.js';
+import { records, shaderMesh } from './instanced.js';
+import { templateGeometry } from './geom.js';
+import { faceNormal, faceCamera } from './shading.js';
 import { gnoiseNode } from './noise-gpu.js';
 import { hash2, U32 } from './noise.js';
 import { Q, GRID_NS, GRID_EW } from './landcover.js';
@@ -102,10 +105,9 @@ export function beltPoint(b, s) { return b.ew ? [b.a0 + s, b.c] : [b.c, b.a0 + s
 
 export function createShelterbelts(u) {
   const group = new THREE.Group();
-  const A0 = attributeArray(MAXB, 'vec4'), A1 = attributeArray(MAXB, 'vec4');
+  const rec = records(MAXB, 2);
   const G = attributeArray(MAXB * PROF, 'float');
-  const r0 = storage(A0.value, 'vec4', MAXB).toReadOnly().element(instanceIndex); // x, z0, z1, id
-  const r1 = storage(A1.value, 'vec4', MAXB).toReadOnly().element(instanceIndex); // H, W, lump, species
+  const [r0, r1] = rec.at; // r0: x, z0, z1, id; r1: H, W, lump, species
   const gS = storage(G.value, 'float', MAXB * PROF).toReadOnly();
   const mat = new THREE.MeshBasicNodeMaterial();
   {
@@ -145,8 +147,7 @@ export function createShelterbelts(u) {
     const leaf = color(palette.aspenLeaf);
     mat.colorNode = Fn(() => {
       const p = positionWorld;
-      const nF = normalize(cross(dFdx(p), dFdy(p)));
-      const N = normalize(mix(select(dot(nF, cameraPosition.sub(p)).lessThan(0), nF.negate(), nF), normalize(vN), 0.5));
+      const N = normalize(mix(faceCamera(faceNormal(p), p), normalize(vN), 0.5));
       // dark at the foot and inside, lighter at the sunlit crown; species tints
       const tint = select(vSp.lessThan(0.5), vec3(...BELT_SPECIES[0].tint), select(vSp.lessThan(1.5), vec3(...BELT_SPECIES[1].tint), select(vSp.lessThan(2.5), vec3(...BELT_SPECIES[2].tint), vec3(...BELT_SPECIES[3].tint))));
       const ao = mix(0.45, 1, smoothstep(0.0, 0.9, vH));
@@ -159,22 +160,15 @@ export function createShelterbelts(u) {
       return shade(u, leaf.mul(tint).mul(ao).mul(mottle).mul(0.8), Nb, p);
     })();
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array((SEGS + 1) * 7 * 3), 3));
-  {
-    const idx = [];
-    for (let s = 0; s < SEGS; s++) for (let k = 0; k < 6; k++) {
-      const a = s * 7 + k, b = a + 1, c = a + 7, d = c + 1;
-      idx.push(a, c, b, b, c, d);
-    }
-    // end caps: close the cross-section at both ends (a fan from the crown)
-    for (const s of [0, SEGS]) for (let k = 0; k < 6; k++) idx.push(s * 7 + 3, s * 7 + k, s * 7 + k + 1);
-    geo.setIndex(idx);
+  const idx = [];
+  for (let s = 0; s < SEGS; s++) for (let k = 0; k < 6; k++) {
+    const a = s * 7 + k, b = a + 1, c = a + 7, d = c + 1;
+    idx.push(a, c, b, b, c, d);
   }
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'shelterbelts';
-  mesh.frustumCulled = false;
-  mesh.count = 0;
+  // end caps: close the cross-section at both ends (a fan from the crown)
+  for (const s of [0, SEGS]) for (let k = 0; k < 6; k++) idx.push(s * 7 + 3, s * 7 + k, s * 7 + k + 1);
+  const geo = templateGeometry((SEGS + 1) * 7, idx);
+  const mesh = shaderMesh(geo, mat, 'shelterbelts');
   group.add(mesh);
 
   const stats = { belts: 0, near: null };
@@ -187,7 +181,7 @@ export function createShelterbelts(u) {
     if (kk === key) return;
     key = kk;
     const list = beltsAt(p, cx, cz);
-    const a0 = A0.value.array, a1 = A1.value.array, g = G.value.array;
+    const [a0, a1] = rec.arrays(), g = G.value.array;
     let nd = Infinity;
     stats.near = null;
     list.forEach((b, i) => {
@@ -200,7 +194,7 @@ export function createShelterbelts(u) {
       const [mx, mz] = beltPoint(b, L / 2), d = Math.hypot(mx - camera.position.x, mz - camera.position.z);
       if (d < nd) { nd = d; stats.near = [Math.round(mx), Math.round(mz), b.sp, b.ew]; }
     });
-    for (const a of [A0, A1, G]) a.value.needsUpdate = true;
+    rec.upload(); G.value.needsUpdate = true;
     mesh.count = list.length;
     stats.belts = list.length; stats.ew = list.filter((b) => b.ew).length;
   }

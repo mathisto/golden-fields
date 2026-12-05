@@ -2,11 +2,12 @@
 // the composite ground field (road.js), so the strip, the terrain, the plants and the camera all agree.
 import * as THREE from 'three/webgpu';
 import {
-  float, vec2, vec3, abs, floor, fract, mix, step, smoothstep, normalize, cross, dFdx, dFdy, hash, int, length, max,
+  float, vec2, vec3, abs, floor, fract, mix, step, smoothstep, normalize, hash, int, length, max,
   positionGeometry, positionWorld, cameraPosition, color, Fn, select,
 } from 'three/tsl';
 import { palette } from './palette.js';
 import { shade } from './light.js';
+import { faceNormal } from './shading.js';
 import { poolUniforms, poolLight, headLight, addLamps } from './nightpool.js';
 import { roadCenterX, roadD, roadProfileDist, XS } from './road.js';
 import { gnoiseNode } from './noise-gpu.js';
@@ -60,7 +61,7 @@ function roadSide(u, ground, side) {
 
   mat.colorNode = Fn(() => {
     const p = positionWorld;
-    const N0 = normalize(cross(dFdx(p), dFdy(p)));
+    const N0 = faceNormal(p);
     const N = select(N0.y.lessThan(0), N0.negate(), N0);
     const d = roadD(u, p.xz);
     const ad = roadProfileDist(u, p.xz); // from the nearer carriageway's center (median: one swale)

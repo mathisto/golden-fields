@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu';
 import {
-  float, vec3, sin, cos, normalize, instanceIndex, varying, attributeArray, storage,
+  float, vec3, sin, cos, normalize, varying,
   Fn, positionWorld, cameraPosition, dot, max, mix, smoothstep, select, vec2, positionGeometry,
   abs, min, length, If, acos, cross,
 } from 'three/tsl';
 import { groundYcpu } from './road.js';
+import { records, shaderMesh } from './instanced.js';
 
 export function createYardShadow(u, groundH, group) {
   // Ground shadows of the buildings (the yards had none: every building stood pasted on the ground, jq-a1). Each
@@ -15,10 +16,10 @@ export function createYardShadow(u, groundH, group) {
   // soften where the chord thins. Opacity is the share of the ground's light the sun gives (shade(): the ground keeps
   // its ambient), under the clouds' own shadow
   const CCAP = 4096;
-  const ca = [0, 1, 2].map(() => attributeArray(CCAP, 'vec4'));
+  const rec = records(CCAP, 3);
   let nC = 0, shadowMesh;
   {
-    const [c0, c1, c2] = ca.map((a) => storage(a.value, 'vec4', CCAP).toReadOnly().element(instanceIndex));
+    const [c0, c1, c2] = rec.at;
     const sMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
     const cs = cos(c0.w), sn = sin(c0.w);
     const toW = (v) => vec2(v.x.mul(cs).add(v.y.mul(sn)), v.y.mul(cs).sub(v.x.mul(sn))); // local xz -> world xz
@@ -117,14 +118,14 @@ export function createYardShadow(u, groundH, group) {
       return float(1).sub(r).mul(cov).add(r.mul(occ)).mul(T);
     })();
     const plane = new THREE.PlaneGeometry(1, 1, 6, 6); plane.rotateX(-Math.PI / 2);
-    const mesh = new THREE.Mesh(plane, sMat);
-    mesh.name = 'yard-shadows'; mesh.frustumCulled = false; mesh.count = 0; mesh.renderOrder = 1;
+    const mesh = shaderMesh(plane, sMat, 'yard-shadows');
+    mesh.renderOrder = 1;
     group.add(mesh);
     shadowMesh = mesh;
   }
   const cast = (x, z, yaw, hx, hz, h, shape, rise, yb, over, p) => {
     if (nC >= CCAP) return;
-    const i = nC++, [A0, A1, A2] = ca.map((a) => a.value.array);
+    const i = nC++, [A0, A1, A2] = rec.arrays();
     A0.set([x, groundYcpu(p, x, z), z, yaw], i * 4); A1.set([hx, h, hz, shape], i * 4); A2.set([rise, yb, over, 0], i * 4);
   };
   return {
@@ -132,6 +133,6 @@ export function createYardShadow(u, groundH, group) {
     get count() { return nC; },
     get full() { return nC >= CCAP; },
     reset() { nC = 0; },
-    flush() { for (const a of ca) a.value.needsUpdate = true; shadowMesh.count = nC; },
+    flush() { rec.upload(); shadowMesh.count = nC; },
   };
 }

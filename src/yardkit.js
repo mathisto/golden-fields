@@ -2,7 +2,7 @@
 // CPU records (put) through one procedural shader (siding, windows, steel, shingles, brick, name bands).
 import * as THREE from 'three/webgpu';
 import {
-  float, vec3, sin, cos, normalize, normalLocal, instanceIndex, varying, attributeArray, storage,
+  float, vec3, sin, cos, normalize, normalLocal, varying,
   Fn, positionWorld, cameraPosition, dot, max, pow, reflect, mix, smoothstep, select, int, vec2, positionGeometry, step,
   abs, floor, hash, uint, dFdx, dFdy, clamp, min, sign, array, faceDirection, length, vertexIndex, asin, atan,
 } from 'three/tsl';
@@ -10,6 +10,7 @@ import { shade } from './light.js';
 import { poolLight, addLamps } from './nightpool.js';
 import { groundYcpu } from './road.js';
 import { gnoiseNode } from './noise-gpu.js';
+import { records, shaderMesh } from './instanced.js';
 
 // a 3 x 5 block font for the elevators' name bands (rows top to bottom, 3 bits each, left bit first); 0 is a space
 const GLYPHS = [
@@ -112,10 +113,8 @@ export function createYardKit(u, group) {
   function kit(name, geo, cap, { arch = false, roof = false, gable = false, gambrel = false } = {}) {
     // roof: double-sided (under the rake overhang its underside shows), shingles or seams. gable: rec2.w is the eave
     // height under it (not hedge lumps), so wall-height cues (siding phase, windows, foundation, grime) carry on up
-    const a0 = attributeArray(cap, 'vec4'), a1 = attributeArray(cap, 'vec4'), a2 = attributeArray(cap, 'vec4');
-    const R0 = storage(a0.value, 'vec4', cap).toReadOnly(), R1 = storage(a1.value, 'vec4', cap).toReadOnly();
-    const R2 = storage(a2.value, 'vec4', cap).toReadOnly();
-    const r0 = R0.element(instanceIndex), r1 = R1.element(instanceIndex), r2 = R2.element(instanceIndex);
+    const rec = records(cap, 3);
+    const [a0, a1, a2] = rec.attrs, [r0, r1, r2] = rec.at;
     const mat = new THREE.MeshBasicNodeMaterial({ side: roof ? THREE.DoubleSide : THREE.FrontSide });
     // box: rec2.w is the axis its roof's ridge runs along (1: local x, 2: local z, 0: eaves all round), so the walls
     // under the gable ends take no eave shadow
@@ -597,10 +596,7 @@ export function createYardKit(u, group) {
       }
       return col;
     })();
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.name = `yard-${name}`;
-    mesh.frustumCulled = false;
-    mesh.count = 0;
+    const mesh = shaderMesh(geo, mat, `yard-${name}`);
     group.add(mesh);
     kinds[name] = { mesh, a0, a1, a2, cap, n: 0 };
   }
