@@ -124,7 +124,7 @@ export function createBluffShells(u, groundH) {
     // black band between them)
     // (under the far crowns of fartrees.js the shell is only the stand's lower band, stems and shrub skirt: at the whole
     // crown's value it was so dark that haze turned it a blue-black slab under green crowns at 1 km)
-    const fill = mix(float(1), float(3), step(0.5, u.farTrees));
+    const fill = float(3);
     const cc = leaf.mul(mix(float(u.bluffBaseDark), float(1), band)).mul(tint).mul(u.bluffValue).mul(mott).mul(vNear.mul(0.8).add(1)).mul(fill);
     // the underside: shaded leaves lit by what comes through and around the canopy
     const ccU = leaf.mul(u.bluffValue).mul(mott).mul(0.6);
@@ -144,7 +144,7 @@ export function createBluffShells(u, groundH) {
     const cx = Math.round(camera.position.x / 200) * 200, cz = Math.round(camera.position.z / 200) * 200;
     const k = [cx, cz, p.seed, p.bluffs, p.bluffCell, p.bluffDensity, p.bluffRMin, p.bluffRMax, p.bluffElong,
       p.bluffRange, p.treeHeightMin, p.treeHeightMax, p.road, p.roadX, p.roadCurve, p.roadCurveLen, p.fieldEdge,
-      p.hillWavelength, p.farTrees].join('|');
+      p.hillWavelength].join('|');
     if (k === key) return;
     key = k;
     listBluffs(p, cx, cz, p.bluffRange, list);
@@ -153,7 +153,7 @@ export function createBluffShells(u, groundH) {
     for (let i = 0; i < n; i++) {
       const b = list[i];
       r0[i * 4] = b.cx; r0[i * 4 + 1] = b.cz; r0[i * 4 + 2] = b.R; r0[i * 4 + 3] = b.id;
-      r1[i * 4] = b.aspect; r1[i * 4 + 1] = b.rot; r1[i * 4 + 2] = b.H * ((p.farTrees ?? 1) > 0 ? 0.45 : 1); r1[i * 4 + 3] = 0; // under the far crowns (fartrees.js) the shell is fill
+      r1[i * 4] = b.aspect; r1[i * 4 + 1] = b.rot; r1[i * 4 + 2] = b.H * 0.45; r1[i * 4 + 3] = 0; // under the far crowns (fartrees.js) the shell is fill
     }
     rec0Attr.value.needsUpdate = true;
     rec1Attr.value.needsUpdate = true;

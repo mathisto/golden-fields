@@ -615,7 +615,6 @@ export function createFarmyards(u, groundH) {
     kinds[name] = { mesh, a0, a1, a2, cap, n: 0 };
   }
   const box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, 0.5, 0);
-  const hedge = new THREE.BoxGeometry(1, 1, 1, 48, 3, 2); hedge.translate(0, 0.5, 0); // (48 along: the end taper needs ~3.5 m steps)
   const quon = new THREE.CylinderGeometry(1, 1, 1, 18, 1, false, 0, Math.PI); // the +x half...
   quon.rotateZ(Math.PI / 2); // ...turned up: axis along x, arch over the ground (from -PI/2 it stood half underground, bulging sideways)
   kit('box', box, 512);
@@ -629,7 +628,6 @@ export function createFarmyards(u, groundH) {
   kit('hopper', hopperGeometry(), 1024);
   kit('leg', box, 4096);
   kit('auger', augerGeometry(), 1024); // (augers and the legs' spouts)
-  kit('hedge', hedge, 1024);
   kit('chimney', box, 256);
 
   // Ground shadows of the buildings (the yards had none: every building stood pasted on the ground, jq-a1). Each
@@ -840,7 +838,7 @@ export function createFarmyards(u, groundH) {
   function follow(camera, p) {
     group.visible = p.farmyards > 0.5 || p.rail > 0.5;
     const cx = Math.round(camera.position.x / 200) * 200, cz = Math.round(camera.position.z / 200) * 200;
-    const k = [cx, cz, p.seed, p.farmDensity, p.farmyards, p.hillAmp, p.hillWavelength, p.road, p.roadDivided, p.rail, p.railX, p.valley, p.farTrees].join('|');
+    const k = [cx, cz, p.seed, p.farmDensity, p.farmyards, p.hillAmp, p.hillWavelength, p.road, p.roadDivided, p.rail, p.railX, p.valley].join('|');
     if (k === key) return;
     key = k;
     for (const kd of Object.values(kinds)) kd.n = 0;
@@ -862,12 +860,6 @@ export function createFarmyards(u, groundH) {
       // shelterbelts along the two outer sides: spruce outside, deciduous, caragana inside
       // a shelterbelt seen whole is mostly shadowed interior foliage: dark, like the bluffs
       const rows = [[3, 16 + 4 * rnd(1), [0.035, 0.06, 0.035]], [9, 12 + 3 * rnd(2), [0.07, 0.1, 0.045]], [15, 4.5, [0.1, 0.13, 0.06]]];
-      // with the crowns of fartrees.js (every distance) the rows are those trees: the hedge boxes under them, at any
-      // height, read as smooth green walls with sheer ends from the road
-      if ((p.farTrees ?? 1) <= 0) for (const [d, h, col] of rows) {
-        let [x, z] = W(YARD / 2, d); put('hedge', x, z, 0, YARD, h, 4.5, col, 0, 1, 0, p);
-        [x, z] = W(d, YARD / 2); put('hedge', x, z, Math.PI / 2, YARD, h, 4.5, col, 0, 1, 0, p);
-      }
       // house with a gable roof
       const houseC = [[0.82, 0.8, 0.74], [0.78, 0.74, 0.62], [0.6, 0.66, 0.7], [0.85, 0.85, 0.85]][Math.floor(rnd(3) * 4)];
       // the yard's age (buildings research 1.2): ~15% abandoned (the house left standing, boards gone gray), and on ~30%
@@ -1032,12 +1024,6 @@ export function createFarmyards(u, groundH) {
         put('box', chx, chz + 9, 0, 3.5, 13, 3.5, [0.88, 0.87, 0.83], 0, 1, 0, p);
         roofOn(chx, chz + 9, 0, 3.5, 6, 3.5, [0.25, 0.22, 0.2], 0, 13, p, [0.88, 0.87, 0.83], 0, 0.1);
         cast(chx, chz, Math.PI / 2, 8, 4.5, 6, 0, 5, 0, 0.3, p); cast(chx, chz + 9, 0, 1.75, 1.75, 13, 0, 6, 0, 0.1, p);
-        // shelterbelts on the north and west of the houses
-        // (with the crowns of fartrees.js the belts are those trees, as the yards' rows)
-        if ((p.farTrees ?? 1) <= 0) {
-          put('hedge', p.railX + 190, t.zc + TOWN_HALF - 6, 0, 280, 10, 6, [0.06, 0.09, 0.05], 0, 1, 0, p);
-          put('hedge', p.railX + TOWN_X1 - 6, t.zc, Math.PI / 2, 2 * TOWN_HALF, 9, 6, [0.07, 0.1, 0.05], 0, 1, 0, p);
-        }
       }
     }
     stats.towns = towns;

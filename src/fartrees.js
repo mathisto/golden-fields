@@ -321,7 +321,7 @@ export function createFarTrees(u) {
   const gy = new Map(); let gyKey = '';
   const bluffTrees = new Map();
   function follow(camera, p) {
-    group.visible = p.trees > 0.5 && (p.farTrees ?? 1) > 0;
+    group.visible = p.trees > 0.5;
     if (!group.visible) return;
     const cx = Math.round(camera.position.x / 150) * 150, cz = Math.round(camera.position.z / 150) * 150;
     const kk = [cx, cz, p.seed, p.bluffs, p.bluffCell, p.bluffDensity, p.bluffRMin, p.bluffRMax, p.bluffElong, p.treeHeightMin,

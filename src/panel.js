@@ -178,7 +178,6 @@ function groups(app) {
     ]],
     ['Trees', [
       r('shelterbelts', 0, 3, 0.05, 'shelterbelts'),
-      tog('farTrees', 'distant tree crowns'),
       h('Aspen'),
       tog('trees', 'show trees'),
       sel('treeLayout', { 'bluff edges': 0, 'one tree': 1, 'row of 10': 2 }, 'layout'),

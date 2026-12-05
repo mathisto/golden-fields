@@ -183,12 +183,12 @@ export function createTreeShadow(u, groundH) {
     updateTerrain(renderer, ox, oz, s, p);
     // a hot-reloaded fartrees.js hands a new casters object that reaches the same version: redraw for it
     if (src !== lastSrc) { lastSrc = src; key = ''; }
-    const k = [ox, oz, src.version, s.x.toFixed(3), s.y.toFixed(3), s.z.toFixed(3), p.trees, p.farTrees].join('|');
+    const k = [ox, oz, src.version, s.x.toFixed(3), s.y.toFixed(3), s.z.toFixed(3), p.trees].join('|');
     if (k === key) return;
     key = k;
     const A0 = arr[0].value.array, A1 = arr[1].value.array;
     let n = 0;
-    const on = p.trees > 0.5 && (p.farTrees ?? 1) > 0 && s.y > 0;
+    const on = p.trees > 0.5 && s.y > 0;
     if (on) {
       const cr = src.crowns;
       for (let i = 0; i < src.nCrowns && n < CAP; i++, n++) {

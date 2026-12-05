@@ -7,7 +7,7 @@
 import * as THREE from 'three/webgpu';
 import {
   float, vec2, vec3, int, mix, step, clamp, dot, normalize, abs, pow, max, min, exp, length, smoothstep, floor, hash, cos,
-  sin, uniform, cameraPosition, positionGeometry, positionWorld, varying, color, Fn, select, fract, dFdx, dFdy, cross, If,
+  sin, cameraPosition, positionGeometry, positionWorld, varying, color, Fn, select, fract, dFdx, dFdy, cross, If,
 } from 'three/tsl';
 import { palette } from '../palette.js';
 import { shade } from '../light.js';
@@ -105,10 +105,8 @@ export function createCanopy(u, groundH) {
   const fv = fieldAt(u, xz);
   const { cropHE } = shellHeight(u, xz, fv, rad);
   // valley cover (landcover.js): native grass, and woods as a crown layer ~11 m up with a lumpy top
-  u.farTrees ??= uniform(1);
   // (under the far crowns of fartrees.js the woods layer is fill: 75% of its height, the crowns make the skyline)
-  const woodsH = gnoiseNode(int(u.seed).add(707), xz.div(22)).mul(0.25).add(gnoiseNode(int(u.seed).add(709), xz.div(7)).mul(0.1)).add(1).mul(11)
-    .mul(mix(float(1), float(0.75), step(0.5, u.farTrees)));
+  const woodsH = gnoiseNode(int(u.seed).add(707), xz.div(22)).mul(0.25).add(gnoiseNode(int(u.seed).add(709), xz.div(7)).mul(0.1)).add(1).mul(11).mul(0.75);
   const vw = valleyWallAt(u, xz);
   // (the floor around a lake rises and falls about its level, as marsh: native cover there, not canola, whose stripes
   // showed through the water from the air)
