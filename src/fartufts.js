@@ -12,6 +12,7 @@ import {
   cameraPosition, positionWorld, floor, If, varying, uniform, normalize, dot, vec4, attributeArray,
 } from 'three/tsl';
 import { shade } from './light.js';
+import { gnoiseNode } from './noise-gpu.js';
 import { palette } from './palette.js';
 import { windAt } from './wind.js';
 import { fieldAt, fieldAtCpu, fieldRect, gridDist, gridRoad, gridRoadCpu, yardAt, cutHay, grassStraw, STRAW_AXIS } from './landcover.js';
@@ -52,7 +53,7 @@ export function createFarTufts(u, groundH) {
   const cPasture = color(palette.cropPasture), cHay = color(palette.hayStanding), cNative = color(palette.nativeGrass);
   const strawAx = color(STRAW_AXIS[0]).sub(color(STRAW_AXIS[1]));
   const cDitch = color(palette.ditchGreen), cDitchStraw = color(0xb0a468); // (as forage.js's ditch brome)
-  const cLeaf = color(0x4c6e2a); // (as forage.js's understory)
+  const cLeaf = color(0x4c6e2a), cLeafPale = color(0x5e7232), cLeafDark = color(0x3a5527); // (cLeaf as forage.js's understory)
   const computeK = Fn(() => {
     const i = instanceIndex;
     const { ring, pickR, cell, cx, cz, zr } = cellOf(i);
@@ -93,8 +94,9 @@ export function createFarTufts(u, groundH) {
       If(woods, () => {
         const g = groundH(xz).add(dist.mul(0.004)).add(0.06);
         recs[0].element(i).assign(vec4(xz.x, g, xz.y, mix(0.4, 1.0, hk(8)).mul(float(1).sub(smoothstep(150, 190, dist)))));
-        recs[1].element(i).assign(vec4(cLeaf.mul(mix(0.85, 1.2, hk(9))), cell.mul(0.75).mul(mix(0.7, 1.3, hk(6))).mul(2.5)));
-        recs[2].element(i).assign(vec4(0, 0, 3, 0));
+        const leaf = select(hk(9).lessThan(0.25), cLeafPale, select(hk(9).lessThan(0.5), cLeafDark, cLeaf)); // rose and saskatoon, chokecherry, aspen suckers
+        recs[1].element(i).assign(vec4(leaf.mul(mix(0.88, 1.12, hk(10))), cell.mul(0.75).mul(mix(0.7, 1.3, hk(6))).mul(2.5)));
+        recs[2].element(i).assign(vec4(0, 0, 4, 0));
       });
       If(ditch.not().and(grass).and(outside).and(gridDist(xz).greaterThan(10.5))
         .and(sloughSD(u, xz).greaterThan(0)).and(bluffSD(u, xz).greaterThan(0)), () => {
@@ -121,6 +123,15 @@ export function createFarTufts(u, groundH) {
   const vid = vertexIndex.toUint(), tri = vid.div(uint(3)), corner = vid.mod(uint(3));
   const hb = (salt) => hash(uint(cx).mul(2654435761).bitXor(uint(cz).mul(40503)).bitXor(ring.mul(97)).bitXor(tri.mul(131)).add(uint(salt)));
   const tip = corner.equal(uint(2));
+  // a woods shrub (kind 4): the five triangles fan from its foot into a half dome facing the camera, its rim ragged
+  // per spoke; lit by the dome's normal, so it rounds into shade on the side away from the sun
+  const shrub = r2.z.greaterThan(3.5);
+  const hi = (salt) => hash(uint(cx).mul(2654435761).bitXor(uint(cz).mul(40503)).bitXor(ring.mul(97)).add(uint(salt)));
+  const spoke = select(corner.equal(uint(1)), tri, tri.add(uint(1)));
+  const ang = float(spoke).mul(Math.PI / 5), rag = select(corner.equal(uint(0)), float(0), mix(0.72, 1.05, hash(uint(cx).mul(2654435761).bitXor(uint(cz).mul(40503)).bitXor(ring.mul(97)).bitXor(spoke.mul(7919)).add(uint(17)))));
+  const camDir = Fn(() => { const d = u.camPos.xz.sub(r0.xz); return d.div(max(length(d), 1)); })();
+  const sPerp = vec2(camDir.y.negate(), camDir.x);
+  const sOut = vec3(sPerp.x.mul(ang.cos()), ang.sin(), sPerp.y.mul(ang.cos()));
   mat.positionNode = Fn(() => {
     const out = vec3(0, -10000, 0).toVar();
     If(r0.w.greaterThan(0), () => {
@@ -135,12 +146,18 @@ export function createFarTufts(u, groundH) {
       const bend = r2.xy.add(perp.mul(hb(5).sub(0.5).mul(1.2))).mul(h);
       const pxz = select(tip, root.add(bend), root.add(perp.mul(select(corner.equal(uint(0)), half.negate(), half))));
       out.assign(vec3(pxz.x, select(tip, r0.y.add(h), r0.y.sub(0.04)), pxz.y));
+      If(shrub, () => {
+        const W = w.mul(0.5).mul(mix(0.8, 1.2, hi(4))), Hs = over.mul(mix(0.6, 1.1, hi(1)));
+        const at = r0.xz.add(perp.mul(hi(2).sub(0.5).mul(w).mul(0.5))).add(sPerp.mul(ang.cos().mul(W).mul(rag)));
+        out.assign(vec3(at.x, r0.y.sub(0.04).add(ang.sin().mul(Hs).mul(rag)), at.y));
+      });
     });
     return out;
   })();
-  const vT = varying(select(tip, float(1), float(0))), vK = varying(r2.z), vCer = vK.min(1);
+  const vT = varying(select(shrub, ang.sin().mul(rag), select(tip, float(1), float(0)))), vK = varying(r2.z), vCer = vK.min(1);
   // flax in bloom: green stems, the flowers on top (the whole spike blue read as blue-gray blades near)
   const vC = varying(r1.xyz), flaxT = u.flaxBloom.mul(0.85).mul(select(vK.greaterThan(2.5), float(0), vK.sub(1).max(0)));
+  const vShrubN = varying(normalize(sOut.mul(select(corner.equal(uint(0)), float(0), float(1))).add(vec3(camDir.x, 0.4, camDir.y).mul(0.7))));
   const vLeg = select(vK.greaterThan(2.5), float(1), float(0));
   const cHead = color(0xc8bd80);
   mat.colorNode = Fn(() => {
@@ -157,7 +174,12 @@ export function createFarTufts(u, groundH) {
     const c = mix(cL, cHead, smoothstep(5, 0.5, V.y.mul(57.3)).mul(0.12).mul(float(1).sub(vCer))); // the shell's pale lift toward the horizon (grass only)
     // (a cereal's heads are lit as the shell under them, up: leaning toward the camera, they went paler than it with
     // the sun behind the camera and darker against it)
-    return shade(u, c, normalize(vec3(0, 1, 0).add(vec3(V.x, 0, V.z).mul(float(0.3).mul(float(1).sub(vCer))))), positionWorld, { translucent: 0.3, hemi: 0, sunMul: u.treeSun(positionWorld.xz), ambMul: u.treeAmb(positionWorld.xz) });
+    // a shrub's leaves: ~15 cm clusters, dark gaps into the bush between them, a few lit; flat by ~150 m
+    const ln = gnoiseNode(int(7411), vec2(positionWorld.x.add(positionWorld.z), positionWorld.y).mul(6.5));
+    const mott = mix(float(1), mix(0.55, 1, smoothstep(-0.45, -0.1, ln)).mul(mix(1, 1.15, smoothstep(0.3, 0.6, ln))),
+      smoothstep(150, 90, length(toCam)).mul(select(vK.greaterThan(3.5), float(1), float(0))));
+    const Ng = normalize(vec3(0, 1, 0).add(vec3(V.x, 0, V.z).mul(float(0.3).mul(float(1).sub(vCer)))));
+    return shade(u, c.mul(mott), select(vK.greaterThan(3.5), normalize(vShrubN), Ng), positionWorld, { translucent: 0.3, hemi: 0, sunMul: u.treeSun(positionWorld.xz), ambMul: u.treeAmb(positionWorld.xz) });
   })();
 
   const geo = new THREE.BufferGeometry();
