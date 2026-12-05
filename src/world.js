@@ -275,7 +275,7 @@ export function createWorld(params, renderer) {
   const cereal = hot(createCereal, D, () => createCereal(u, H));
   const legumes = hot(createLegumes, D, () => createLegumes(u, H));
   const forage = hot(createForage, DT, () => createForage(u, H));
-  const tufts = hot(createFarTufts, D, () => createFarTufts(u, H));
+  const tufts = hot(createFarTufts, DT, () => createFarTufts(u, H));
   const cattails = hot(createCattails, D, () => createCattails(u, H));
   const cattailsFar = hot(createCattailsFar, D, () => createCattailsFar(u, H));
   const hay = hot(createHay, D, () => createHay(u, H));

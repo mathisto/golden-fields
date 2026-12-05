@@ -52,6 +52,7 @@ export function createFarTufts(u, groundH) {
   const cPasture = color(palette.cropPasture), cHay = color(palette.hayStanding), cNative = color(palette.nativeGrass);
   const strawAx = color(STRAW_AXIS[0]).sub(color(STRAW_AXIS[1]));
   const cDitch = color(palette.ditchGreen), cDitchStraw = color(0xb0a468); // (as forage.js's ditch brome)
+  const cLeaf = color(0x4c6e2a); // (as forage.js's understory)
   const computeK = Fn(() => {
     const i = instanceIndex;
     const { ring, pickR, cell, cx, cz, zr } = cellOf(i);
@@ -85,6 +86,15 @@ export function createFarTufts(u, groundH) {
         recs[1].element(i).assign(vec4(mix(cDitch.mul(1.45), cDitchStraw, hk(9).mul(0.35)).mul(mix(0.88, 1.12, hk(7))), cell.mul(0.75).mul(mix(0.7, 1.3, hk(6)))));
         const wnd = windAt(u, xz, { h: 0.4, bands: 2 });
         recs[2].element(i).assign(vec4(wnd.dir.mul(wnd.speed.mul(wnd.speed).mul(0.004).min(0.5)), 0, 0));
+      });
+      // the valley woods' understory (forage.js's leaves end at 25 m): low mounds of shrub and sucker on the floor,
+      // which canopy.js lifts dist * 0.004 + 6 cm; gone by ~190 m, where the shell starts rising to the crowns
+      const woods = f.crop.greaterThan(7.5).and(ditch.not()).and(outside).and(hk(5).lessThan(0.6)).and(bluffSD(u, xz).greaterThan(0));
+      If(woods, () => {
+        const g = groundH(xz).add(dist.mul(0.004)).add(0.06);
+        recs[0].element(i).assign(vec4(xz.x, g, xz.y, mix(0.4, 1.0, hk(8)).mul(float(1).sub(smoothstep(150, 190, dist)))));
+        recs[1].element(i).assign(vec4(cLeaf.mul(mix(0.85, 1.2, hk(9))), cell.mul(0.75).mul(mix(0.7, 1.3, hk(6))).mul(2.5)));
+        recs[2].element(i).assign(vec4(0, 0, 3, 0));
       });
       If(ditch.not().and(grass).and(outside).and(gridDist(xz).greaterThan(10.5))
         .and(sloughSD(u, xz).greaterThan(0)).and(bluffSD(u, xz).greaterThan(0)), () => {
@@ -147,7 +157,7 @@ export function createFarTufts(u, groundH) {
     const c = mix(cL, cHead, smoothstep(5, 0.5, V.y.mul(57.3)).mul(0.12).mul(float(1).sub(vCer))); // the shell's pale lift toward the horizon (grass only)
     // (a cereal's heads are lit as the shell under them, up: leaning toward the camera, they went paler than it with
     // the sun behind the camera and darker against it)
-    return shade(u, c, normalize(vec3(0, 1, 0).add(vec3(V.x, 0, V.z).mul(float(0.3).mul(float(1).sub(vCer))))), positionWorld, { translucent: 0.3, hemi: 0 });
+    return shade(u, c, normalize(vec3(0, 1, 0).add(vec3(V.x, 0, V.z).mul(float(0.3).mul(float(1).sub(vCer))))), positionWorld, { translucent: 0.3, hemi: 0, sunMul: u.treeSun(positionWorld.xz), ambMul: u.treeAmb(positionWorld.xz) });
   })();
 
   const geo = new THREE.BufferGeometry();
@@ -173,7 +183,7 @@ export function createFarTufts(u, groundH) {
         const st = 50 * Math.max(u.tuftZoom.value, 1); // (the rings reach out with the zoom)
         for (let i = -5; i <= 5 && !near; i++) for (let j = -5; j <= 5 && !near; j++) {
           const c = fieldAtCpu(p, camera.position.x + i * st, camera.position.z + j * st).crop;
-          if (c > 0.5 && c < 7.5) near = true;
+          if (c > 0.5) near = true; // (8: the woods' understory)
         }
         if (gridRoadCpu(p, camera.position.x, camera.position.z) < 300 * Math.max(u.tuftZoom.value, 1)) near = true; // a grid road's ditch
       }
