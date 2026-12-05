@@ -51,8 +51,8 @@ the highway verge past the ditch grass. Open, in order:
    canopy's shadow and sky occlusion, and the flat share of `lighting` hidden with the sky under trees. The understory
    (35fb765): leafy shrub and sucker clumps to 25 m (`forage.js` kind 7), leaf mounds to 190 m (`fartufts.js`).
    Shrub domes past 25 m in three greens with leaf clusters. Open: a seam at 20-25 m where forage's leaves meet the
-   domes (different shapes, the same greens); the real aspens (7 m grid) and the shadow clumps (15 m) are still separate lists, so a few
-   trunks stand in sunlit gaps the crowns over them would close.
+   domes (different shapes, the same greens). Real aspens and shadows share one list (woodsAspens); the sunlit
+   floor left is canopy gaps and the edge facing the road (correct with the sun on that side).
 2. Spruce cards from inside a yard row (~5 m) still show flat; a real spruce (trunk and whorls of branch cards)
    in `trees.js` is the fix if the camera goes there.
 3. Pasture blotches at 20 m are the grazing patches (`canopy.js` patchNoise), left as is; durum's pale mint, as is.
