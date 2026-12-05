@@ -7,8 +7,7 @@ export const Q = 805; // m, a quarter section
 export const SALT = 50021; // the land cover's hash salt: landcover.js (fields) and yards.js (lots, towns) draw from the one seed
 export const GRID_NS = 2 * Q, GRID_EW = 4 * Q;
 // Clearances, meters from a grid road's centerline. The gravel is 9 m wide, the ditch grass runs out past it, the crop
-// starts at ~10 m; each system draws its own edge, so the numbers below keep each system's own value (the pairs that
-// mean one thing with two values are noted).
+// starts at 10 m; each system draws its own edge from these.
 export const GRID_GRAVEL = 4.5; // the gravel's edge (the carriageway's half width; canopy paints it)
 export const GRID_DITCH_IN = 4.9; // the ditch grass starts just past the gravel (forage blades, far tufts)
 export const GRID_DITCH_OUT = 11; // the ditch grass ends (canopy's verge floor, forage's blades, far tufts)
