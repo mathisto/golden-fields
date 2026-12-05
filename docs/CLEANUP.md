@@ -8,8 +8,16 @@ near/far siblings, hand-listed cache keys, `?? default` copies of state.js and c
 already shipped real drift (below). Plan: make the harness trustworthy first, then delete for free, then give each
 shared fact one home, then the structural splits.
 
-**Where the next session starts.** Phases 0 and 1 are done except T2 (open, below); the `farTrees = 0` deletion and Phase 2 next. Before any refactor: full page reload, `fields.regress('save')`;
-after it, full reload, `fields.regress()` must say `pass`. Commit each step on its own.
+**Where the next session starts.** Done: Phase 0 except T2, Phase 1 (306f8be, 48d2d88), `farTrees = 0` deleted
+(9032aeb), Phase 2 keys and edge noise (one commit), woods rule (f9ee6b5), plant rules and crop facts (a4aac03). Next:
+the Phase 2 leftovers below, then Phase 3. Before any refactor: full page reload, `fields.regress('save')`; after it,
+full reload, `fields.regress()` must say `pass`. Commit each step on its own. Reload by `location.reload()` and wait
+~20 s; edit files with tools that write in place (`sed -i` swaps the file and Vite's watcher can miss it).
+
+**Phase 2 leftovers found on the way.** Two grid-road distances mean one thing with two values: the ditch's outer
+edge is 11 in the shell and far tufts but 11.3 in forage's blades; the crop edge is 10 for canola and the shell hole
+but 10.5 for the near plants (`grid.js` names them all). The road-curve slope (`roadCurve * 2pi / ...`) is written in
+`road.js:32`, cars.js `vehicleSources` and `createCars`.
 
 **The check.** `fields.regress()` (c1f1a5d): 20 views from DEFAULTS, ~10 s, `pass` or the views that changed. A
 2-level shift in one color is caught. `noise` = at most 0.1% of pixels and 12 levels (see T2); a single `CHANGED`
