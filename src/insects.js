@@ -18,7 +18,7 @@ import { shade } from './light.js';
 import { records, shaderMesh } from './instanced.js';
 import { faceNormal, faceCamera, pixelGrow } from './shading.js';
 import { groundYcpu, terrainKey } from './road.js';
-import { fieldAtCpu, Q, CROP } from './landcover.js';
+import { fieldAtCpu, Q, CROP, CROP_H } from './landcover.js';
 import { yardOfCpu, YARD } from './yards.js';
 import { listSloughs, sloughKey } from './slough.js';
 import { windClock, windProfileCpu } from './wind.js';
@@ -189,7 +189,8 @@ export function createInsects(u) {
     const cr = f.crop;
     const wB = inYard ? 0.15 : cr === CROP.CANOLA ? 1 : cr === CROP.FLAX || cr === CROP.PASTURE || cr === CROP.NATIVE ? 0.55 : cr === CROP.WOODS ? 0 : 0.2;
     const wBee = inYard ? 0.1 : cr === CROP.CANOLA ? 1 : cr === CROP.PASTURE || cr === CROP.FLAX ? 0.35 : 0.05;
-    const top = cr === CROP.CANOLA ? (p.plantHeightMin + p.plantHeightMax) / 2 : cr <= CROP.DURUM ? 0.95 : cr === CROP.FLAX ? 0.6 : 0.4;
+    // (cereal: the heads' top, which cereal.js draws at 0.88-1.06 m, above the shell's CROP_H.cereal)
+    const top = cr === CROP.CANOLA ? (p.plantHeightMin + p.plantHeightMax) / 2 : cr <= CROP.DURUM ? 0.95 : cr === CROP.FLAX ? CROP_H.flax : 0.4;
     c = { wB, wBee, top, g: groundYcpu(p, x, z), sulph: cr === CROP.PASTURE || cr === CROP.NATIVE ? 0.55 : 0.3 };
     memo.set(k, c);
     if (memo.size > 6000) memo.clear();
