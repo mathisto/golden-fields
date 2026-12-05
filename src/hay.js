@@ -34,18 +34,22 @@ const BALE_DRY = DRY; // m from a slough's reed edge: the windrows (and so the b
 // lines; arc length s = v t' on a cycle (t' = (t + off) mod period, busy 60% of it). A bale drops where the static
 // bales of a baled field sit (the same per-line hash), at the moment the baler passes that point.
 export const BALER = { v: 2.8, R: WINDROW / 2, share: 0.5, busy: 0.6 }; // 10 km/h (UNVERIFIED)
-export function balerPlan(p, f) {
-  if (!f.whole || f.crop !== PASTURE || f.hay !== HAY.windrows) return null; // (whole: no valley rim across it)
-  if (hash2(f.id % 1000003, 21, 5) / U32 >= BALER.share) return null;
+// the windrow lines of field f and the cycle on them, for machine K (the offset's hash is salted by oa, ob)
+function linePlan(f, K, oa, ob) {
   const alongX = f.ns === 0;
   const c0 = alongX ? f.z0 : f.x0, c1 = alongX ? f.z1 : f.x1;
   const b0 = (alongX ? f.x0 : f.z0) + HAY_INSET, b1 = (alongX ? f.x1 : f.z1) - HAY_INSET;
   const lis = [];
   for (let li = Math.ceil((c0 + HAY_INSET) / WINDROW - 0.5); (li + 0.5) * WINDROW < c1 - HAY_INSET; li++) lis.push(li);
-  const L = b1 - b0 + Math.PI * BALER.R;
-  const period = (lis.length * L) / BALER.v / BALER.busy;
-  const off = (hash2(f.id % 1000003, 23, 7) / U32) * period;
+  const L = b1 - b0 + Math.PI * K.R;
+  const period = (lis.length * L) / K.v / K.busy;
+  const off = (hash2(f.id % 1000003, oa, ob) / U32) * period;
   return { alongX, b0, b1, lis, L, period, off };
+}
+export function balerPlan(p, f) {
+  if (!f.whole || f.crop !== PASTURE || f.hay !== HAY.windrows) return null; // (whole: no valley rim across it)
+  if (hash2(f.id % 1000003, 21, 5) / U32 >= BALER.share) return null;
+  return linePlan(f, BALER, 23, 7);
 }
 // A windrower at work: about half of the standing-hay fields are being cut, line by line with a 9 m draper header
 // that lays one windrow per pass (the same lines the windrowed and baled fields use); 15 km/h (UNVERIFIED; lane 1
@@ -54,15 +58,7 @@ const CUTTER = { v: 4.2, R: WINDROW / 2, share: 0.5, busy: 0.6 };
 export function cutterPlan(p, f) {
   if (!f.whole || f.crop !== PASTURE || f.hay !== HAY.standing) return null;
   if (hash2(f.id % 1000003, 25, 9) / U32 >= CUTTER.share) return null;
-  const alongX = f.ns === 0;
-  const c0 = alongX ? f.z0 : f.x0, c1 = alongX ? f.z1 : f.x1;
-  const b0 = (alongX ? f.x0 : f.z0) + HAY_INSET, b1 = (alongX ? f.x1 : f.z1) - HAY_INSET;
-  const lis = [];
-  for (let li = Math.ceil((c0 + HAY_INSET) / WINDROW - 0.5); (li + 0.5) * WINDROW < c1 - HAY_INSET; li++) lis.push(li);
-  const L = b1 - b0 + Math.PI * CUTTER.R;
-  const period = (lis.length * L) / CUTTER.v / CUTTER.busy;
-  const off = (hash2(f.id % 1000003, 27, 11) / U32) * period;
-  return { alongX, b0, b1, lis, L, period, off, v: CUTTER.v, R: CUTTER.R };
+  return { ...linePlan(f, CUTTER, 27, 11), v: CUTTER.v, R: CUTTER.R };
 }
 // where the baler is at time t: { k (line slot), along, c, ha, hc (heading along/across), s } or null when idle
 export function balerAt(pl, t) {
@@ -92,6 +88,31 @@ export function baleDrops(p, f, pl, k) {
     along += 90 + rh(s * 11) * 60;
   }
   return out.sort((a, b) => a - b); // nearest first on return passes too
+}
+// the nearest field (within `lim` m, scanning `ra` quarters round the camera) with a plan from planOf, its rectangle in
+// `rect` and the machine's progress in `prog` (current line's across coordinate, along, dir): idle before the first
+// line (nothing done) or past the last (everything done) depending on the cycle phase
+function followWork(p, t, px, pz, planOf, ra, lim, rect, prog, v) {
+  let best = null, bd = Infinity;
+  if (p.hay > 0.5) {
+    const qi0 = Math.floor(px / Q), qj0 = Math.floor(pz / Q);
+    for (let qi = qi0 - ra; qi <= qi0 + ra; qi++) for (let qj = qj0 - ra; qj <= qj0 + ra; qj++) {
+      for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
+        const pl = planOf(p, f);
+        if (!pl) continue;
+        const d = Math.hypot(Math.max(f.x0 - px, 0, px - f.x1), Math.max(f.z0 - pz, 0, pz - f.z1));
+        if (d < bd) { bd = d; best = { f, pl }; }
+      }
+    }
+  }
+  if (best && bd < lim) {
+    const { f, pl } = best, g = balerAt(pl, t);
+    rect.value.set(f.x0, f.z0, f.x1, f.z1);
+    const tl = ((((t + pl.off) % pl.period) + pl.period) % pl.period);
+    if (g) prog.value.set((pl.lis[g.k] + 0.5) * WINDROW, g.along, g.k % 2 === 0 ? 1 : -1, 0);
+    else if (tl * v > pl.lis.length * pl.L - 1) prog.value.set(1e9, 0, 1, 0);
+    else prog.value.set(-1e9, 0, 1, 0);
+  } else rect.value.set(0, 0, 0, 0);
 }
 export function createHay(u, groundH) {
   const group = new THREE.Group();
@@ -268,52 +289,10 @@ export function createHay(u, groundH) {
   let key = '';
   const stats = { bales: 0, fields: 0 };
   function follow(camera, p, t = 0) {
-    // the nearest field being baled: its rectangle and the baler's progress, for the windrow ribbons (every frame)
-    {
-      const px = camera.position.x, pz = camera.position.z;
-      let best = null, bd = Infinity;
-      if (p.hay > 0.5) {
-        const qi0 = Math.floor(px / Q), qj0 = Math.floor(pz / Q);
-        for (let qi = qi0 - 1; qi <= qi0 + 1; qi++) for (let qj = qj0 - 1; qj <= qj0 + 1; qj++) {
-          for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
-            const pl = balerPlan(p, f);
-            if (!pl) continue;
-            const d = Math.hypot(Math.max(f.x0 - px, 0, px - f.x1), Math.max(f.z0 - pz, 0, pz - f.z1));
-            if (d < bd) { bd = d; best = { f, pl }; }
-          }
-        }
-      }
-      if (best && bd < 200) {
-        const { f, pl } = best, g = balerAt(pl, t);
-        u.baleRect.value.set(f.x0, f.z0, f.x1, f.z1);
-        // idle: before the first line (nothing baled) or done (everything baled) depending on the cycle phase
-        const tl = ((((t + pl.off) % pl.period) + pl.period) % pl.period);
-        if (g) u.baleProg.value.set((pl.lis[g.k] + 0.5) * WINDROW, g.along, g.k % 2 === 0 ? 1 : -1, 0);
-        else if (tl * BALER.v > pl.lis.length * pl.L - 1) u.baleProg.value.set(1e9, 0, 1, 0);
-        else u.baleProg.value.set(-1e9, 0, 1, 0);
-      } else u.baleRect.value.set(0, 0, 0, 0);
-      // the nearest field being cut (within 1.5 km): its rectangle and the windrower's progress
-      let bc = null, bdc = Infinity;
-      if (p.hay > 0.5) {
-        const qi0 = Math.floor(px / Q), qj0 = Math.floor(pz / Q);
-        for (let qi = qi0 - 2; qi <= qi0 + 2; qi++) for (let qj = qj0 - 2; qj <= qj0 + 2; qj++) {
-          for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
-            const pl = cutterPlan(p, f);
-            if (!pl) continue;
-            const d = Math.hypot(Math.max(f.x0 - px, 0, px - f.x1), Math.max(f.z0 - pz, 0, pz - f.z1));
-            if (d < bdc) { bdc = d; bc = { f, pl }; }
-          }
-        }
-      }
-      if (bc && bdc < 1500) {
-        const { f, pl } = bc, g = cutterAt(pl, t);
-        u.cutRect.value.set(f.x0, f.z0, f.x1, f.z1);
-        const tl = ((((t + pl.off) % pl.period) + pl.period) % pl.period);
-        if (g) u.cutProg.value.set((pl.lis[g.k] + 0.5) * WINDROW, g.along, g.k % 2 === 0 ? 1 : -1, 0);
-        else if (tl * pl.v > pl.lis.length * pl.L - 1) u.cutProg.value.set(1e9, 0, 1, 0);
-        else u.cutProg.value.set(-1e9, 0, 1, 0);
-      } else u.cutRect.value.set(0, 0, 0, 0);
-    }
+    // the nearest field being baled (within 200 m) and the nearest being cut (within 1.5 km): each one's rectangle and
+    // its machine's progress, for the windrow ribbons (every frame)
+    followWork(p, t, camera.position.x, camera.position.z, balerPlan, 1, 200, u.baleRect, u.baleProg, BALER.v);
+    followWork(p, t, camera.position.x, camera.position.z, cutterPlan, 2, 1500, u.cutRect, u.cutProg, CUTTER.v);
     const cx = Math.round(camera.position.x / 200) * 200, cz = Math.round(camera.position.z / 200) * 200;
     const kk = [cx, cz, p.hay, sloughKey(p)].join('|');
     if (kk === key) return;

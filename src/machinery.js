@@ -175,6 +175,17 @@ function onPath(ds, path, s) {
   return [P[0], P[1], (b[0] - a[0]) / l, (b[1] - a[1]) / l];
 }
 
+// calls fn(f) for every field of the quarters within `range` of (cx, cz), quarter by quarter (qi outer); quarterOk(qi, qj)
+// skips quarters
+function eachField(p, cx, cz, range, fn, quarterOk) {
+  const q0 = Math.floor((cx - range) / Q), q1 = Math.floor((cx + range) / Q);
+  const s0 = Math.floor((cz - range) / Q), s1 = Math.floor((cz + range) / Q);
+  for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
+    if (quarterOk && !quarterOk(qi, qj)) continue;
+    for (const f of fieldsOfQuarterMemo(p, qi, qj)) fn(f);
+  }
+}
+
 // The machines at work near (cx, cz) at time t, as calls put(type, m, f, x): type 'sprayer', 'cutter' (windrower),
 // 'baler' (m the baler, x.tractor the tractor, x.pl and x.g its plan and place), 'plane', or 'baleField' (a field
 // with a baler plan, for cameras). m holds the place and frame for drawing; x.vx, x.vz the velocity. Pure: the
@@ -184,146 +195,127 @@ export function machinesAround(p, t, cx, cz, put) {
   // field work stops at dark (past civil twilight, sun -4 deg: the hay is damp, spraying wants daylight); the planes
   // fly by day only (sun above 2 deg). UNVERIFIED thresholds, AUTO
   const dark = p.sunElevation < -4;
-  const q0 = Math.floor((cx - RANGE) / Q), q1 = Math.floor((cx + RANGE) / Q);
-  const s0 = Math.floor((cz - RANGE) / Q), s1 = Math.floor((cz + RANGE) / Q);
-  if (!dark) for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
-    for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
-      if (!f.whole || f.crop !== CANOLA) continue;
-      if (h01(f.id | 0, 3, p.seed) > 0.12) continue; // a sprayer works ~1 canola field in 8 at some point (AUTO)
-      // the field's spray lines (landcover sprayLinesCpu, as trackDist draws them): passes between the end headlands
-      // joined by U-turns of radius BOOM/2 whose apex touches the innermost headland loop
-      const { ns, H, c0, c1, a0, a1, cs } = sprayLinesCpu(f);
-      if (cs.length < 2) continue;
-      const v = 5.6; // m/s (20 km/h, UNVERIFIED)
-      const R = BOOM / 2, b0 = a0 + H - R, b1 = a1 - H + R, L = b1 - b0 - 2 * R + Math.PI * R;
-      // first the inner headland loop (the outer one, in 2 fields of 5, is an earlier pass's), from its near side at
-      // c0 + H round to the same point, then a quarter turn of radius R onto pass 0 (machinery 04: headlands first)
-      const d = H - R, cA = c0 + d, aA = a0 + d, cB = c1 - d, aB = a1 - d;
-      const loopL = 2 * (cB - cA + aB - aA - 4 * CORNER) + 2 * Math.PI * CORNER, pre = loopL + (Math.PI * R) / 2;
-      const work = (pre + cs.length * L) / v, period = work / 0.45; // at work 45% of the time (AUTO)
-      const tl = fract1((t + h01(f.id | 0, 5, p.seed) * period) / period) * period;
-      const path = (s) => {
-        const th = (s - loopL) / R, g = s < loopL ? loopAt(s + R - CORNER, cA, aA, cB, aB, CORNER)
-          : s < pre ? { c: c0 + H + R * Math.sin(th), a: a0 + H - R * Math.cos(th), hc: Math.cos(th), ha: Math.sin(th) }
-            : coverage(s - pre, b0, b1, cs, BOOM);
-        return g && [ns ? g.c : g.a, ns ? g.a : g.c, ns ? g.hc : g.ha, ns ? g.ha : g.hc];
-      };
-      const r = onPath(pathDetours(p, 's' + f.id, path, pre + cs.length * L, f), path, tl * v);
-      if (!r) continue;
-      const [x, z, hx, hz] = r;
-      if (Math.hypot(x - cx, z - cz) > RANGE) continue;
-      const m = { x, z, y: groundYcpu(p, x, z), yaw: Math.atan2(hx, hz), basis: basis(hx, hz), dist: tl * v };
-      put('sprayer', m, f, { paint: h01(f.id | 0, 7, p.seed), vx: hx * v, vz: hz * v });
-    }
-  }
+  if (!dark) eachField(p, cx, cz, RANGE, (f) => {
+    if (!f.whole || f.crop !== CANOLA) return;
+    if (h01(f.id | 0, 3, p.seed) > 0.12) return; // a sprayer works ~1 canola field in 8 at some point (AUTO)
+    // the field's spray lines (landcover sprayLinesCpu, as trackDist draws them): passes between the end headlands
+    // joined by U-turns of radius BOOM/2 whose apex touches the innermost headland loop
+    const { ns, H, c0, c1, a0, a1, cs } = sprayLinesCpu(f);
+    if (cs.length < 2) return;
+    const v = 5.6; // m/s (20 km/h, UNVERIFIED)
+    const R = BOOM / 2, b0 = a0 + H - R, b1 = a1 - H + R, L = b1 - b0 - 2 * R + Math.PI * R;
+    // first the inner headland loop (the outer one, in 2 fields of 5, is an earlier pass's), from its near side at
+    // c0 + H round to the same point, then a quarter turn of radius R onto pass 0 (machinery 04: headlands first)
+    const d = H - R, cA = c0 + d, aA = a0 + d, cB = c1 - d, aB = a1 - d;
+    const loopL = 2 * (cB - cA + aB - aA - 4 * CORNER) + 2 * Math.PI * CORNER, pre = loopL + (Math.PI * R) / 2;
+    const work = (pre + cs.length * L) / v, period = work / 0.45; // at work 45% of the time (AUTO)
+    const tl = fract1((t + h01(f.id | 0, 5, p.seed) * period) / period) * period;
+    const path = (s) => {
+      const th = (s - loopL) / R, g = s < loopL ? loopAt(s + R - CORNER, cA, aA, cB, aB, CORNER)
+        : s < pre ? { c: c0 + H + R * Math.sin(th), a: a0 + H - R * Math.cos(th), hc: Math.cos(th), ha: Math.sin(th) }
+          : coverage(s - pre, b0, b1, cs, BOOM);
+      return g && [ns ? g.c : g.a, ns ? g.a : g.c, ns ? g.hc : g.ha, ns ? g.ha : g.hc];
+    };
+    const r = onPath(pathDetours(p, 's' + f.id, path, pre + cs.length * L, f), path, tl * v);
+    if (!r) return;
+    const [x, z, hx, hz] = r;
+    if (Math.hypot(x - cx, z - cz) > RANGE) return;
+    const m = { x, z, y: groundYcpu(p, x, z), yaw: Math.atan2(hx, hz), basis: basis(hx, hz), dist: tl * v };
+    put('sprayer', m, f, { paint: h01(f.id | 0, 7, p.seed), vx: hx * v, vz: hz * v });
+  });
   // ---------- combines: straight-cutting the ripe winter wheat (harvest.js; the cut the shaders draw is the same plan) ----------
-  if (!dark) for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
-    for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
-      const pl = combinePlan(p, f);
-      if (pl?.state !== 'work') continue;
-      const s = combineS(pl, t), r = combineAt(pl, s);
-      if (!r) continue;
-      const [x, z, hx, hz] = r;
-      if (Math.hypot(x - cx, z - cz) > RANGE) continue;
-      put('combine', { x, z, y: groundYcpu(p, x, z), basis: basis(hx, hz), yaw: Math.atan2(hx, hz), dist: s }, f, { paint: h01(f.id | 0, 37, p.seed), vx: hx * COMBINE.v, vz: hz * COMBINE.v });
-    }
-  }
+  if (!dark) eachField(p, cx, cz, RANGE, (f) => {
+    const pl = combinePlan(p, f);
+    if (pl?.state !== 'work') return;
+    const s = combineS(pl, t), r = combineAt(pl, s);
+    if (!r) return;
+    const [x, z, hx, hz] = r;
+    if (Math.hypot(x - cx, z - cz) > RANGE) return;
+    put('combine', { x, z, y: groundYcpu(p, x, z), basis: basis(hx, hz), yaw: Math.atan2(hx, hz), dist: s }, f, { paint: h01(f.id | 0, 37, p.seed), vx: hx * COMBINE.v, vz: hz * COMBINE.v });
+  });
   // ---------- windrowers: half of the standing-hay fields are being cut (hay.js cutterPlan) ----------
-  {
-    for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
-      for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
-        const pl = cutterPlan(p, f);
-        if (!pl || dark) continue;
-        const g = cutterAt(pl, t);
-        if (!g) continue;
-        const path = (s) => { const h = lineAt(pl, s); return h && (pl.alongX ? [h.along, h.c, h.ha, h.hc] : [h.c, h.along, h.hc, h.ha]); };
-        const r = onPath(pathDetours(p, 'c' + f.id, path, pl.lis.length * pl.L, f), path, g.s);
-        if (!r) continue;
-        const [x, z, hx, hz] = r;
-        if (Math.hypot(x - cx, z - cz) > RANGE) continue;
-        put('cutter', { x, z, y: groundYcpu(p, x, z), basis: basis(hx, hz), yaw: Math.atan2(hx, hz), dist: g.s }, f, { paint: h01(f.id | 0, 29, p.seed), vx: hx * pl.v, vz: hz * pl.v, turn: !!g.turn });
-      }
-    }
-  }
+  eachField(p, cx, cz, RANGE, (f) => {
+    const pl = cutterPlan(p, f);
+    if (!pl || dark) return;
+    const g = cutterAt(pl, t);
+    if (!g) return;
+    const path = (s) => { const h = lineAt(pl, s); return h && (pl.alongX ? [h.along, h.c, h.ha, h.hc] : [h.c, h.along, h.hc, h.ha]); };
+    const r = onPath(pathDetours(p, 'c' + f.id, path, pl.lis.length * pl.L, f), path, g.s);
+    if (!r) return;
+    const [x, z, hx, hz] = r;
+    if (Math.hypot(x - cx, z - cz) > RANGE) return;
+    put('cutter', { x, z, y: groundYcpu(p, x, z), basis: basis(hx, hz), yaw: Math.atan2(hx, hz), dist: g.s }, f, { paint: h01(f.id | 0, 29, p.seed), vx: hx * pl.v, vz: hz * pl.v, turn: !!g.turn });
+  });
   // ---------- balers: in about a third of the windrowed hay fields (hay.js balerPlan; bales drop on its schedule) ----------
-  {
-    for (let qi = q0; qi <= q1; qi++) for (let qj = s0; qj <= s1; qj++) {
-      for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
-        const pl = balerPlan(p, f);
-        if (!pl) continue;
-        put('baleField', null, f);
-        if (dark) continue;
-        const g = balerAt(pl, t), gt = balerAt(pl, t + 5.6 / BALER.v);
-        if (!g || !gt) continue;
-        const pos = (h) => (pl.alongX ? [h.along, h.c] : [h.c, h.along]);
-        const hd = (h) => (pl.alongX ? [h.ha, h.hc] : [h.hc, h.ha]);
-        if (Math.hypot(pos(g)[0] - cx, pos(g)[1] - cz) > RANGE) continue;
-        const path = (s) => { const h = lineAt(pl, s); return h && [...pos(h), ...hd(h)]; }, ds = pathDetours(p, 'b' + f.id, path, pl.lis.length * pl.L, f);
-        const [bx, bz] = onPath(ds, path, g.s) ?? pos(g), [tx, tz, thx, thz] = onPath(ds, path, gt.s) ?? [...pos(gt), ...hd(gt)];
-        // the baler points at the tractor's hitch
-        const dx = tx - bx, dz = tz - bz;
-        put('baler', { x: bx, z: bz, y: groundYcpu(p, bx, bz), basis: basis(dx, dz), yaw: Math.atan2(dx, dz), dist: g.s }, f, {
-          tractor: { x: tx, z: tz, y: groundYcpu(p, tx, tz), basis: basis(thx, thz), yaw: Math.atan2(thx, thz), dist: g.s + 5.6 },
-          paintT: h01(f.id | 0, 19, p.seed), paintB: h01(f.id | 0, 23, p.seed), pl, g, vx: thx * BALER.v, vz: thz * BALER.v });
-      }
-    }
-  }
+  eachField(p, cx, cz, RANGE, (f) => {
+    const pl = balerPlan(p, f);
+    if (!pl) return;
+    put('baleField', null, f);
+    if (dark) return;
+    const g = balerAt(pl, t), gt = balerAt(pl, t + 5.6 / BALER.v);
+    if (!g || !gt) return;
+    const pos = (h) => (pl.alongX ? [h.along, h.c] : [h.c, h.along]);
+    const hd = (h) => (pl.alongX ? [h.ha, h.hc] : [h.hc, h.ha]);
+    if (Math.hypot(pos(g)[0] - cx, pos(g)[1] - cz) > RANGE) return;
+    const path = (s) => { const h = lineAt(pl, s); return h && [...pos(h), ...hd(h)]; }, ds = pathDetours(p, 'b' + f.id, path, pl.lis.length * pl.L, f);
+    const [bx, bz] = onPath(ds, path, g.s) ?? pos(g), [tx, tz, thx, thz] = onPath(ds, path, gt.s) ?? [...pos(gt), ...hd(gt)];
+    // the baler points at the tractor's hitch
+    const dx = tx - bx, dz = tz - bz;
+    put('baler', { x: bx, z: bz, y: groundYcpu(p, bx, bz), basis: basis(dx, dz), yaw: Math.atan2(dx, dz), dist: g.s }, f, {
+      tractor: { x: tx, z: tz, y: groundYcpu(p, tx, tz), basis: basis(thx, thz), yaw: Math.atan2(thx, thz), dist: g.s + 5.6 },
+      paintT: h01(f.id | 0, 19, p.seed), paintB: h01(f.id | 0, 23, p.seed), pl, g, vx: thx * BALER.v, vz: thz * BALER.v });
+  });
   // ---------- aerial applicators: one plane in about 1.5% of canola fields, working a third of the time ----------
   if (p.sunElevation > 2) {
     const PR = 7000, V = 55, SW = 20, EXT = 70, H = 4.5; // m/s, swath, overrun past the field, height over the crop (UNVERIFIED)
-    const q0p = Math.floor((cx - PR) / Q), q1p = Math.floor((cx + PR) / Q);
-    const s0p = Math.floor((cz - PR) / Q), s1p = Math.floor((cz + PR) / Q);
-    for (let qi = q0p; qi <= q1p; qi++) for (let qj = s0p; qj <= s1p; qj++) {
-      if (Math.hypot((qi + 0.5) * Q - cx, (qj + 0.5) * Q - cz) > PR + Q) continue;
-      for (const f of fieldsOfQuarterMemo(p, qi, qj)) {
-        if (!f.whole || f.crop !== CANOLA || h01(f.id | 0, 11, p.seed) > 0.015) continue;
-        // passes along the field's long side; the order skips m passes so every turn is a wide semicircle
-        const ns = (f.z1 - f.z0) >= (f.x1 - f.x0);
-        const c0 = ns ? f.x0 : f.z0, c1 = ns ? f.x1 : f.z1, a0 = (ns ? f.z0 : f.x0) - EXT, a1 = (ns ? f.z1 : f.x1) + EXT;
-        const n = Math.floor((c1 - c0) / SW), m = 7;
-        const order = [];
-        for (let b = 0; b < n; b += 2 * m) for (let j = 0; j < m; j++) { if (b + j < n) order.push(b + j); if (b + j + m < n) order.push(b + j + m); }
-        const cs = order.map((k) => c0 + (k + 0.5) * SW);
-        const st = a1 - a0;
-        let total = 0;
-        const seg = cs.map((c, k) => { const r = k < cs.length - 1 ? Math.max(Math.abs(cs[k + 1] - c) / 2, 30) : 0; const L = st + Math.PI * r; total += L; return r; });
-        const period = total / V / 0.33;
-        const tl = fract1((t + h01(f.id | 0, 13, p.seed) * period) / period) * period;
-        let sArc = tl * V;
-        if (sArc >= total) continue;
-        let k = 0;
-        for (; k < cs.length; k++) { const L = st + Math.PI * seg[k]; if (sArc < L) break; sArc -= L; }
-        if (k >= cs.length) continue;
-        const fwd = k % 2 === 0, sg = fwd ? 1 : -1;
-        let A, C, ha, hc, climb = 0, bank = 0, alt = H;
-        if (sArc <= st) { A = fwd ? a0 + sArc : a1 - sArc; C = cs[k]; ha = sg; hc = 0; }
-        else {
-          const r = seg[k], th = (sArc - st) / r, dc = Math.sign(cs[k + 1] - cs[k]) || 1;
-          A = (fwd ? a1 : a0) + sg * r * Math.sin(th); C = cs[k] + dc * (r - r * Math.cos(th));
-          ha = sg * Math.cos(th); hc = dc * Math.sin(th);
-          // the pull-up: climb out of the pass and dive back into the next, easing in and out (sin^2: level at both
-          // ends, so neither the pitch nor the climb rate snaps where the turn begins)
-          const up = Math.min(55, r * 0.7);
-          alt = H + up * Math.sin(th) ** 2;
-          climb = Math.atan2(up * Math.sin(2 * th), r);
-          // bank toward the turn's center: right of the heading or left
-          const rightA = ns ? -hc : hc, rightC = ns ? ha : -ha; // (right in a, c) = heading rotated
-          const toCa = (fwd ? a1 : a0) - A, toCc = cs[k] + dc * r - C;
-          const side = Math.sign(toCa * rightA + toCc * rightC) || 1;
-          bank = side * Math.min(Math.atan2(V * V / r, 9.81), 1.1);
-        }
-        const x = ns ? C : A, z = ns ? A : C;
-        if (Math.hypot(x - cx, z - cz) > PR) continue;
-        const hx = ns ? hc : ha, hz = ns ? ha : hc;
-        // over its field's ground, never down into a valley the turn swings over
-        const fg = groundYcpu(p, (f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2);
-        const gAt = (xx, zz) => Math.max(groundYcpu(p, xx, zz), fg - 2), D = 1 / 120;
-        const mm = { x, z, y: gAt(x, z) + 1.2 + alt, basis: basis(hx, hz, climb, bank) };
-        // vertical speed: the climb plus the ground it follows (the sound moves the plane by it between snapshots)
-        const vy = V * Math.tan(climb) + (gAt(x + hx * V * D, z + hz * V * D) - gAt(x - hx * V * D, z - hz * V * D)) / (2 * D);
-        put('plane', mm, f, { yellow: h01(f.id | 0, 17, p.seed) < 0.6, vx: hx * V, vy, vz: hz * V, rpm: h01(f.id | 0, 31, p.seed) });
+    eachField(p, cx, cz, PR, (f) => {
+      if (!f.whole || f.crop !== CANOLA || h01(f.id | 0, 11, p.seed) > 0.015) return;
+      // passes along the field's long side; the order skips m passes so every turn is a wide semicircle
+      const ns = (f.z1 - f.z0) >= (f.x1 - f.x0);
+      const c0 = ns ? f.x0 : f.z0, c1 = ns ? f.x1 : f.z1, a0 = (ns ? f.z0 : f.x0) - EXT, a1 = (ns ? f.z1 : f.x1) + EXT;
+      const n = Math.floor((c1 - c0) / SW), m = 7;
+      const order = [];
+      for (let b = 0; b < n; b += 2 * m) for (let j = 0; j < m; j++) { if (b + j < n) order.push(b + j); if (b + j + m < n) order.push(b + j + m); }
+      const cs = order.map((k) => c0 + (k + 0.5) * SW);
+      const st = a1 - a0;
+      let total = 0;
+      const seg = cs.map((c, k) => { const r = k < cs.length - 1 ? Math.max(Math.abs(cs[k + 1] - c) / 2, 30) : 0; const L = st + Math.PI * r; total += L; return r; });
+      const period = total / V / 0.33;
+      const tl = fract1((t + h01(f.id | 0, 13, p.seed) * period) / period) * period;
+      let sArc = tl * V;
+      if (sArc >= total) return;
+      let k = 0;
+      for (; k < cs.length; k++) { const L = st + Math.PI * seg[k]; if (sArc < L) break; sArc -= L; }
+      if (k >= cs.length) return;
+      const fwd = k % 2 === 0, sg = fwd ? 1 : -1;
+      let A, C, ha, hc, climb = 0, bank = 0, alt = H;
+      if (sArc <= st) { A = fwd ? a0 + sArc : a1 - sArc; C = cs[k]; ha = sg; hc = 0; }
+      else {
+        const r = seg[k], th = (sArc - st) / r, dc = Math.sign(cs[k + 1] - cs[k]) || 1;
+        A = (fwd ? a1 : a0) + sg * r * Math.sin(th); C = cs[k] + dc * (r - r * Math.cos(th));
+        ha = sg * Math.cos(th); hc = dc * Math.sin(th);
+        // the pull-up: climb out of the pass and dive back into the next, easing in and out (sin^2: level at both
+        // ends, so neither the pitch nor the climb rate snaps where the turn begins)
+        const up = Math.min(55, r * 0.7);
+        alt = H + up * Math.sin(th) ** 2;
+        climb = Math.atan2(up * Math.sin(2 * th), r);
+        // bank toward the turn's center: right of the heading or left
+        const rightA = ns ? -hc : hc, rightC = ns ? ha : -ha; // (right in a, c) = heading rotated
+        const toCa = (fwd ? a1 : a0) - A, toCc = cs[k] + dc * r - C;
+        const side = Math.sign(toCa * rightA + toCc * rightC) || 1;
+        bank = side * Math.min(Math.atan2(V * V / r, 9.81), 1.1);
       }
-    }
+      const x = ns ? C : A, z = ns ? A : C;
+      if (Math.hypot(x - cx, z - cz) > PR) return;
+      const hx = ns ? hc : ha, hz = ns ? ha : hc;
+      // over its field's ground, never down into a valley the turn swings over
+      const fg = groundYcpu(p, (f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2);
+      const gAt = (xx, zz) => Math.max(groundYcpu(p, xx, zz), fg - 2), D = 1 / 120;
+      const mm = { x, z, y: gAt(x, z) + 1.2 + alt, basis: basis(hx, hz, climb, bank) };
+      // vertical speed: the climb plus the ground it follows (the sound moves the plane by it between snapshots)
+      const vy = V * Math.tan(climb) + (gAt(x + hx * V * D, z + hz * V * D) - gAt(x - hx * V * D, z - hz * V * D)) / (2 * D);
+      put('plane', mm, f, { yellow: h01(f.id | 0, 17, p.seed) < 0.6, vx: hx * V, vy, vz: hz * V, rpm: h01(f.id | 0, 31, p.seed) });
+    }, (qi, qj) => Math.hypot((qi + 0.5) * Q - cx, (qj + 0.5) * Q - cz) <= PR + Q);
   }
 }
 
